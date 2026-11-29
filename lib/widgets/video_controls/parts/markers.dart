@@ -400,7 +400,7 @@ extension _PlexVideoControlsMarkerMethods on PlexVideoControlsState {
                     child: IconButton.filledTonal(
                       tooltip: t.workSkip.cancelVisit,
                       onPressed: _dismissSkipMarker,
-                      icon: const Icon(Icons.close),
+                      icon: const AppIcon(Symbols.close_rounded),
                     ),
                   ),
               ],

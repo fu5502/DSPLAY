@@ -23,21 +23,24 @@ class OAuthProxyClient {
   static String get baseUrl => ttplayServerBaseUrl;
 
   final http.Client _http;
+  final String _baseUrl;
 
-  OAuthProxyClient({http.Client? httpClient}) : _http = httpClient ?? platform.createPlatformClient();
+  OAuthProxyClient({http.Client? httpClient, String? baseUrl})
+    : _http = httpClient ?? platform.createPlatformClient(),
+      _baseUrl = baseUrl ?? OAuthProxyClient.baseUrl;
 
   void dispose() => _http.close();
 
   /// POST /auth/start — register a new session. Returns a handle including the
   /// URL to display as a QR code for the phone scan.
   Future<OAuthProxyStart> start(String service) async {
-    if (baseUrl.isEmpty) {
+    if (_baseUrl.isEmpty) {
       throw const OAuthProxyException('OAuth proxy relay is not configured');
     }
     final res = await sendAbortableHttpRequest(
       _http,
       'POST',
-      Uri.parse('$baseUrl/auth/start'),
+      Uri.parse('$_baseUrl/auth/start'),
       headers: {'Content-Type': 'application/json'},
       body: json.encode({'service': service}),
       timeout: TrackerConstants.authRequestTimeout,
@@ -58,7 +61,7 @@ class OAuthProxyClient {
   /// 50 s; 204 responses are retried transparently, and 429 responses are
   /// retried until the session's own lifetime expires.
   Future<OAuthProxyResult?> poll(String session, {bool Function()? shouldCancel, Future<void>? onCancel}) async {
-    final uri = Uri.parse('$baseUrl/auth/result').replace(queryParameters: {'session': session});
+    final uri = Uri.parse('$_baseUrl/auth/result').replace(queryParameters: {'session': session});
     final deadline = clock.now().add(TrackerConstants.oauthProxySessionTimeout);
     final cancelSentinel = Object();
     // Subscribe to onCancel once; reusing this derived future avoids

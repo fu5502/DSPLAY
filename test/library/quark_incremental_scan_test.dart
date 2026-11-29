@@ -284,41 +284,43 @@ void main() {
     final titles = await db.select(db.libraryItems).get();
     expect(
       titles.map((item) => (item.title, item.sourceAddedAt)),
-      unorderedEquals([
-        ('Old Movie', baseline),
-        ('New Movie', next),
-        ('Created Only', baseline - 200),
-      ]),
+      unorderedEquals([('Old Movie', baseline), ('New Movie', next), ('Created Only', baseline - 200)]),
     );
   });
 
-  test('subtitle-only uploads are found via refreshDirectorySubtitles without listing directories on playback', () async {
-    seasonFiles.add(_file('sub-en', 'Old Movie (2022).en.srt', baseline));
-    await scanner.scan(mount, driver);
-    folderReads.clear();
-    final repository = LibraryRepository(db);
-    final mounts = _MountManager(MountRegistry(db), driver);
-    addTearDown(mounts.dispose);
-    LocalLibraryClient client() => LocalLibraryClient(repository: repository, mounts: mounts);
-    final indexedVideo = (await db.select(db.libraryFiles).get()).singleWhere((file) => file.remoteId == 'old');
-    final media = (await client().fetchItem('${indexedVideo.itemId}'))!;
-    final options = PlaybackInitializationOptions(metadata: media, selectedMediaIndex: 0);
-    seasonFiles.add(_file('sub-zh', 'Old Movie (2022).chs.ass', next));
+  test(
+    'subtitle-only uploads are found via refreshDirectorySubtitles without listing directories on playback',
+    () async {
+      seasonFiles.add(_file('sub-en', 'Old Movie (2022).en.srt', baseline));
+      await scanner.scan(mount, driver);
+      folderReads.clear();
+      final repository = LibraryRepository(db);
+      final mounts = _MountManager(MountRegistry(db), driver);
+      addTearDown(mounts.dispose);
+      LocalLibraryClient client() => LocalLibraryClient(repository: repository, mounts: mounts);
+      final indexedVideo = (await db.select(db.libraryFiles).get()).singleWhere((file) => file.remoteId == 'old');
+      final media = (await client().fetchItem('${indexedVideo.itemId}'))!;
+      final options = PlaybackInitializationOptions(metadata: media, selectedMediaIndex: 0);
+      seasonFiles.add(_file('sub-zh', 'Old Movie (2022).chs.ass', next));
 
-    final initialPlayback = await client().getPlaybackInitialization(options);
-    expect(initialPlayback.subtitleSidecars.map((sidecar) => sidecar.track.language), ['en']);
-    expect(folderReads, isEmpty);
-    expect(await repository.subtitlesOf(indexedVideo.id), hasLength(1));
+      final initialPlayback = await client().getPlaybackInitialization(options);
+      expect(initialPlayback.subtitleSidecars.map((sidecar) => sidecar.track.language), ['en']);
+      expect(folderReads, isEmpty);
+      expect(await repository.subtitlesOf(indexedVideo.id), hasLength(1));
 
-    final added = await client().refreshDirectorySubtitles(media.id);
-    expect(added, 1);
-    expect(folderReads, ['season']);
+      final added = await client().refreshDirectorySubtitles(media.id);
+      expect(added, 1);
+      expect(folderReads, ['season']);
 
-    final reloadedPlayback = await client().getPlaybackInitialization(options);
-    expect(reloadedPlayback.subtitleSidecars.map((sidecar) => sidecar.track.language), unorderedEquals(['en', 'zh-Hans']));
-    expect(folderReads, ['season']);
-    expect(await repository.subtitlesOf(indexedVideo.id), hasLength(2));
-  });
+      final reloadedPlayback = await client().getPlaybackInitialization(options);
+      expect(
+        reloadedPlayback.subtitleSidecars.map((sidecar) => sidecar.track.language),
+        unorderedEquals(['en', 'zh-Hans']),
+      );
+      expect(folderReads, ['season']);
+      expect(await repository.subtitlesOf(indexedVideo.id), hasLength(2));
+    },
+  );
 
   test('an existing Web mount can establish a baseline and update through the service', () async {
     // Older Web mounts omit the login mode in their saved configuration.
@@ -362,22 +364,23 @@ void main() {
       scanner: scanner,
       mounts: _MountManager(MountRegistry(db), driver),
       onLibraryChanged: () => changes++,
-      scrape: ({
-        retryUnmatched = false,
-        mountIds,
-        refreshMatched = false,
-        allowKindChange = true,
-        refreshBeforeMs,
-        isCancelled,
-        onProgress,
-      }) async {
-        expect(mountIds, {mount.id});
-        seenModes.add(refreshMatched);
-        onProgress?.call(1, 1);
-        if (!scraping.isCompleted) scraping.complete();
-        await finishScraping.future;
-        return const LibraryScrapeOutcome(hasChanges: true);
-      },
+      scrape:
+          ({
+            retryUnmatched = false,
+            mountIds,
+            refreshMatched = false,
+            allowKindChange = true,
+            refreshBeforeMs,
+            isCancelled,
+            onProgress,
+          }) async {
+            expect(mountIds, {mount.id});
+            seenModes.add(refreshMatched);
+            onProgress?.call(1, 1);
+            if (!scraping.isCompleted) scraping.complete();
+            await finishScraping.future;
+            return const LibraryScrapeOutcome(hasChanges: true);
+          },
     );
     addTearDown(scans.dispose);
     final fullScan = scans.scanAllMounts();
@@ -400,26 +403,27 @@ void main() {
       repository: LibraryRepository(db),
       scanner: scanner,
       mounts: _MountManager(MountRegistry(db), driver),
-      scrape: ({
-        retryUnmatched = false,
-        mountIds,
-        refreshMatched = false,
-        allowKindChange = true,
-        refreshBeforeMs,
-        isCancelled,
-        onProgress,
-      }) async {
-        expect(mountIds, {mount.id});
-        seenModes.add(refreshMatched);
-        if (!refreshMatched) {
-          expect(allowKindChange, isFalse);
-          return const LibraryScrapeOutcome();
-        }
-        if (!scrapes.isCompleted) scrapes.complete();
-        await finishScraping.future;
-        if (!cancelled.isCompleted) cancelled.complete(isCancelled!());
-        return const LibraryScrapeOutcome();
-      },
+      scrape:
+          ({
+            retryUnmatched = false,
+            mountIds,
+            refreshMatched = false,
+            allowKindChange = true,
+            refreshBeforeMs,
+            isCancelled,
+            onProgress,
+          }) async {
+            expect(mountIds, {mount.id});
+            seenModes.add(refreshMatched);
+            if (!refreshMatched) {
+              expect(allowKindChange, isFalse);
+              return const LibraryScrapeOutcome();
+            }
+            if (!scrapes.isCompleted) scrapes.complete();
+            await finishScraping.future;
+            if (!cancelled.isCompleted) cancelled.complete(isCancelled!());
+            return const LibraryScrapeOutcome();
+          },
     );
     addTearDown(scans.dispose);
     final running = scans.updateMounts([mount], LibraryUpdateMode.full);
@@ -445,24 +449,25 @@ void main() {
       repository: LibraryRepository(db),
       scanner: scanner,
       mounts: _MountManager(MountRegistry(db), driver),
-      scrape: ({
-        retryUnmatched = false,
-        mountIds,
-        refreshMatched = false,
-        allowKindChange = true,
-        refreshBeforeMs,
-        isCancelled,
-        onProgress,
-      }) async {
-        if (mountIds == null) {
-          if (!restarted.isCompleted) restarted.complete(retryUnmatched);
-        } else {
-          if (!started.isCompleted) started.complete();
-          await release.future;
-          expect(isCancelled!(), isTrue);
-        }
-        return const LibraryScrapeOutcome();
-      },
+      scrape:
+          ({
+            retryUnmatched = false,
+            mountIds,
+            refreshMatched = false,
+            allowKindChange = true,
+            refreshBeforeMs,
+            isCancelled,
+            onProgress,
+          }) async {
+            if (mountIds == null) {
+              if (!restarted.isCompleted) restarted.complete(retryUnmatched);
+            } else {
+              if (!started.isCompleted) started.complete();
+              await release.future;
+              expect(isCancelled!(), isTrue);
+            }
+            return const LibraryScrapeOutcome();
+          },
     );
     addTearDown(scans.dispose);
     final update = scans.updateMounts([mount], LibraryUpdateMode.incremental);
@@ -478,7 +483,8 @@ void main() {
     var now = DateTime(2026, 11, 14);
     var canRun = true;
     var notifications = 0;
-    final registry = _MountRegistry(db, mount.copyWith(secrets: {MountKeys.secretCookie: 'test'}));
+    final autoMount = mount.copyWith(config: {...mount.config, MountKeys.autoIncrementalScan: true});
+    final registry = _MountRegistry(db, autoMount.copyWith(secrets: {MountKeys.secretCookie: 'test'}));
     final scans = LibraryScanService(
       repository: LibraryRepository(db),
       scanner: scanner,
@@ -491,7 +497,7 @@ void main() {
     await withClock(Clock(() => now), () async {
       await check();
       expect(searchPages, isEmpty, reason: 'no baseline must never trigger an automatic full scan');
-      await scans.updateMounts([mount], LibraryUpdateMode.full);
+      await scans.updateMounts([autoMount], LibraryUpdateMode.full);
       searchPages.clear();
       folderReads.clear();
       notifications = 0;
@@ -523,7 +529,8 @@ void main() {
 
   test('automatic checks back off after rate limits and wait for new credentials after unauthorized', () async {
     var now = DateTime(2026, 11, 14);
-    final registry = _MountRegistry(db, mount.copyWith(secrets: {MountKeys.secretCookie: 'old'}));
+    final autoMount = mount.copyWith(config: {...mount.config, MountKeys.autoIncrementalScan: true});
+    final registry = _MountRegistry(db, autoMount.copyWith(secrets: {MountKeys.secretCookie: 'old'}));
     final scans = LibraryScanService(
       repository: LibraryRepository(db),
       scanner: scanner,
@@ -533,7 +540,7 @@ void main() {
     Future<Duration> check() => scans.checkIncrementalUpdates(canRun: () => true);
 
     await withClock(Clock(() => now), () async {
-      await scanner.scan(mount, driver);
+      await scanner.scan(autoMount, driver);
       searchPages.clear();
       now = now.add(const Duration(minutes: 1));
       searchError = HttpStatus.tooManyRequests;
@@ -552,7 +559,7 @@ void main() {
       expect(searchPages, [1, 1]);
       expect(await checkpoint(), 'library:$baseline');
       searchError = null;
-      registry.mount = mount.copyWith(secrets: {MountKeys.secretCookie: 'new'});
+      registry.mount = autoMount.copyWith(secrets: {MountKeys.secretCookie: 'new'});
       await check();
       expect(searchPages, [1, 1, 1]);
       expect(scans.updateError, isNull);
@@ -578,40 +585,41 @@ void main() {
       scanner: LibraryScanner(db, repo),
       mounts: _DriverMountManager(MountRegistry(db), gatedDriver),
       onLibraryChanged: () => changes++,
-      scrape: ({
-        retryUnmatched = false,
-        mountIds,
-        refreshMatched = false,
-        allowKindChange = true,
-        refreshBeforeMs,
-        isCancelled,
-        onProgress,
-      }) async {
-        final pendingMovies = await (db.select(db.libraryItems)
-              ..where((t) => t.kind.equals(LibraryKinds.movie) & t.libraryType.equals(LibraryTypes.pending)))
-            .get();
-        if (pendingMovies.isEmpty) return const LibraryScrapeOutcome();
-        expect(refreshMatched, isFalse);
-        expect(allowKindChange, isFalse);
-        now = now.add(const Duration(seconds: 6));
-        for (final movie in pendingMovies) {
-          await repo.setLibraryType(movie.id, LibraryTypes.movie);
-          await repo.updateItem(
-            movie.id,
-            LibraryItemsCompanion(
-              metadataSource: const Value('tmdb'),
-              tmdbId: Value('${movie.id}'),
-              scrapedAt: Value(now.millisecondsSinceEpoch),
-            ),
-          );
-          await (db.update(db.libraryFiles)..where((t) => t.itemId.equals(movie.id))).write(
-            const LibraryFilesCompanion(matchState: Value(LibraryMatchStates.matched)),
-          );
-        }
-        onProgress?.call(pendingMovies.length, pendingMovies.length);
-        if (!firstScrapeDone.isCompleted) firstScrapeDone.complete();
-        return const LibraryScrapeOutcome(hasChanges: true);
-      },
+      scrape:
+          ({
+            retryUnmatched = false,
+            mountIds,
+            refreshMatched = false,
+            allowKindChange = true,
+            refreshBeforeMs,
+            isCancelled,
+            onProgress,
+          }) async {
+            final pendingMovies = await (db.select(
+              db.libraryItems,
+            )..where((t) => t.kind.equals(LibraryKinds.movie) & t.libraryType.equals(LibraryTypes.pending))).get();
+            if (pendingMovies.isEmpty) return const LibraryScrapeOutcome();
+            expect(refreshMatched, isFalse);
+            expect(allowKindChange, isFalse);
+            now = now.add(const Duration(seconds: 6));
+            for (final movie in pendingMovies) {
+              await repo.setLibraryType(movie.id, LibraryTypes.movie);
+              await repo.updateItem(
+                movie.id,
+                LibraryItemsCompanion(
+                  metadataSource: const Value('tmdb'),
+                  tmdbId: Value('${movie.id}'),
+                  scrapedAt: Value(now.millisecondsSinceEpoch),
+                ),
+              );
+              await (db.update(db.libraryFiles)..where((t) => t.itemId.equals(movie.id))).write(
+                const LibraryFilesCompanion(matchState: Value(LibraryMatchStates.matched)),
+              );
+            }
+            onProgress?.call(pendingMovies.length, pendingMovies.length);
+            if (!firstScrapeDone.isCompleted) firstScrapeDone.complete();
+            return const LibraryScrapeOutcome(hasChanges: true);
+          },
     );
     addTearDown(scans.dispose);
 
@@ -650,41 +658,42 @@ void main() {
       repository: repo,
       scanner: LibraryScanner(db, repo),
       mounts: _DriverMountManager(MountRegistry(db), gatedDriver),
-      scrape: ({
-        retryUnmatched = false,
-        mountIds,
-        refreshMatched = false,
-        allowKindChange = true,
-        refreshBeforeMs,
-        isCancelled,
-        onProgress,
-      }) async {
-        retryCalls.add(retryUnmatched);
-        if (!hasKey) {
-          if (!pausedOnce.isCompleted) pausedOnce.complete();
-          return const LibraryScrapeOutcome(note: LibraryScrapeRunner.noTmdbKey);
-        }
-        final pendingMovies = await (db.select(db.libraryItems)
-              ..where((t) => t.kind.equals(LibraryKinds.movie) & t.libraryType.equals(LibraryTypes.pending)))
-            .get();
-        for (final movie in pendingMovies) {
-          await repo.setLibraryType(movie.id, LibraryTypes.movie);
-          await repo.updateItem(
-            movie.id,
-            LibraryItemsCompanion(
-              metadataSource: const Value('tmdb'),
-              tmdbId: Value('${movie.id}'),
-              scrapedAt: Value(now.millisecondsSinceEpoch),
-            ),
-          );
-          await (db.update(db.libraryFiles)..where((t) => t.itemId.equals(movie.id))).write(
-            const LibraryFilesCompanion(matchState: Value(LibraryMatchStates.matched)),
-          );
-        }
-        onProgress?.call(pendingMovies.length, pendingMovies.length);
-        if (retryUnmatched && !retriedMidScan.isCompleted) retriedMidScan.complete();
-        return LibraryScrapeOutcome(hasChanges: pendingMovies.isNotEmpty);
-      },
+      scrape:
+          ({
+            retryUnmatched = false,
+            mountIds,
+            refreshMatched = false,
+            allowKindChange = true,
+            refreshBeforeMs,
+            isCancelled,
+            onProgress,
+          }) async {
+            retryCalls.add(retryUnmatched);
+            if (!hasKey) {
+              if (!pausedOnce.isCompleted) pausedOnce.complete();
+              return const LibraryScrapeOutcome(note: LibraryScrapeRunner.noTmdbKey);
+            }
+            final pendingMovies = await (db.select(
+              db.libraryItems,
+            )..where((t) => t.kind.equals(LibraryKinds.movie) & t.libraryType.equals(LibraryTypes.pending))).get();
+            for (final movie in pendingMovies) {
+              await repo.setLibraryType(movie.id, LibraryTypes.movie);
+              await repo.updateItem(
+                movie.id,
+                LibraryItemsCompanion(
+                  metadataSource: const Value('tmdb'),
+                  tmdbId: Value('${movie.id}'),
+                  scrapedAt: Value(now.millisecondsSinceEpoch),
+                ),
+              );
+              await (db.update(db.libraryFiles)..where((t) => t.itemId.equals(movie.id))).write(
+                const LibraryFilesCompanion(matchState: Value(LibraryMatchStates.matched)),
+              );
+            }
+            onProgress?.call(pendingMovies.length, pendingMovies.length);
+            if (retryUnmatched && !retriedMidScan.isCompleted) retriedMidScan.complete();
+            return LibraryScrapeOutcome(hasChanges: pendingMovies.isNotEmpty);
+          },
     );
     addTearDown(scans.dispose);
 

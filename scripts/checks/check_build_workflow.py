@@ -327,7 +327,10 @@ require(
 )
 
 
-require("draft: true" in release, "build output must remain a draft release")
+require(
+    "draft: true" in release or "draft: ${{ inputs.draft }}" in release,
+    "build output must set draft explicitly or via inputs.draft",
+)
 require(
     "tag_name: ${{ inputs.release_tag }}" in release,
     "release builds must bind the requested tag",

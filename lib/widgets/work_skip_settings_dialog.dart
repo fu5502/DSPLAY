@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+
+import 'app_icon.dart';
 
 import '../database/app_database.dart';
 import '../focus/focusable_text_field.dart';
@@ -183,8 +186,8 @@ class _WorkSkipSettingsDialogState extends State<WorkSkipSettingsDialog> {
   Widget _toggle(String label, bool value, Color color, VoidCallback toggle) => FocusableListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-    leading: Icon(Icons.circle, color: color, size: 12),
-    trailing: Icon(value ? Icons.check_circle : Icons.radio_button_unchecked),
+    leading: AppIcon(Symbols.circle_rounded, fill: 1, color: color, size: 12),
+    trailing: AppIcon(value ? Symbols.check_circle_rounded : Symbols.radio_button_unchecked_rounded),
     enabled: !_saving,
     onTap: toggle,
   );

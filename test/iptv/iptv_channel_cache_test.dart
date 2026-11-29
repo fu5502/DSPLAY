@@ -268,9 +268,16 @@ https://live.example.com/dragontv.m3u8
     );
     addTearDown(reader.dispose);
 
+    Future<void> waitForChannels(IptvProvider target, String sourceId, int expectedLength) async {
+      for (var i = 0; i < 50; i++) {
+        if (target.channelsFor(sourceId).length == expectedLength) return;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+
     await reader.setSessionScope(isSelfHosted: true, accountScopeKey: 'acct_a');
     reader.setCloudSources([acctASource]);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await waitForChannels(reader, 'cloud:c1', 2);
     expect(reader.channelsFor('cloud:c1'), hasLength(2));
 
     // Logout clears cloud in-memory sources without erasing disk cache.
@@ -281,12 +288,12 @@ https://live.example.com/dragontv.m3u8
     // Signing back into acct_a still has disk cache intact; acct_b keeps its own cache.
     await reader.setSessionScope(isSelfHosted: true, accountScopeKey: 'acct_a');
     reader.setCloudSources([acctASource]);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await waitForChannels(reader, 'cloud:c1', 2);
     expect(reader.channelsFor('cloud:c1'), hasLength(2));
 
     await reader.setSessionScope(isSelfHosted: true, accountScopeKey: 'acct_b');
     reader.setCloudSources([acctBSource]);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await waitForChannels(reader, 'cloud:c1', 3);
     expect(reader.channelsFor('cloud:c1'), hasLength(3));
 
     // Clearing cloud disk cache deletes only the active scope's entry.
@@ -328,9 +335,7 @@ https://live.example.com/dragontv.m3u8
     expect(cacheDir.listSync().whereType<File>(), isEmpty);
   });
 
-  testWidgets('IptvScreen shows disk-cached channels immediately when M3U fails and updates on retry', (
-    tester,
-  ) async {
+  testWidgets('IptvScreen shows disk-cached channels immediately when M3U fails and updates on retry', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -383,11 +388,7 @@ https://live.example.com/dragontv.m3u8
             value: provider,
             child: MaterialApp(
               theme: ThemeData(extensions: const [testMonoTokens]),
-              home: MainScreenFocusScope(
-                focusSidebar: () {},
-                sideNavigationWidth: 200,
-                child: const IptvScreen(),
-              ),
+              home: MainScreenFocusScope(focusSidebar: () {}, sideNavigationWidth: 200, child: const IptvScreen()),
             ),
           ),
         ),

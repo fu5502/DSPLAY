@@ -277,7 +277,18 @@ void main() {
     expect(response.statusCode, HttpStatus.ok);
     client.close(force: true);
 
+    late final Timer pump;
+    pump = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (cancelled.isCompleted || body.isClosed) {
+        pump.cancel();
+        return;
+      }
+      body.add(Uint8List(64 * 1024));
+    });
+    addTearDown(pump.cancel);
+
     await cancelled.future.timeout(const Duration(seconds: 3));
+    pump.cancel();
   });
 
   test('a bulk URL falls back to a plain read for drivers without parallel reads', () async {

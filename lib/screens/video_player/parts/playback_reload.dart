@@ -287,12 +287,19 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
         reason: 'source switch',
       );
       if (outcome == MediaReloadOutcome.opened) {
+        final matchedRequestedVersion = effectiveMediaSourceId != null
+            ? _requestedMediaSourceId == effectiveMediaSourceId
+            : _effectiveSelectedMediaIndex == effectiveMediaIndex;
         if (isVersionChange &&
             mounted &&
             _currentMetadata.globalKey == versionItem.globalKey &&
-            _effectiveSelectedMediaIndex == effectiveMediaIndex) {
+            matchedRequestedVersion) {
           try {
-            await saveMediaVersionPreferenceFor(versionItem, index: effectiveMediaIndex, versions: versions);
+            await saveMediaVersionPreferenceFor(
+              versionItem,
+              index: _effectiveSelectedMediaIndex,
+              versions: _availableVersions.isNotEmpty ? _availableVersions : versions,
+            );
           } catch (e) {
             appLogger.w('Failed to remember the selected file: $e');
           }

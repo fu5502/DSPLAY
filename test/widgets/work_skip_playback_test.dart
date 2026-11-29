@@ -87,6 +87,9 @@ class _Player implements Player {
   }
 
   @override
+  Future<bool> isHdrOutputSupported() async => false;
+
+  @override
   String get playerType => 'mpv';
   @override
   PlayerState get state => PlayerState(playing: playing, position: position, duration: duration, seekable: true);

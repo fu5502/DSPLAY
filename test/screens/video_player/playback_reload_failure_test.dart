@@ -69,8 +69,16 @@ void main() {
   late PathProviderPlatform previousPathProvider;
   late AppDatabase db;
 
+  const windowManagerChannel = MethodChannel('window_manager');
+
   setUp(() async {
     resetSharedPreferencesForTest();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(windowManagerChannel, (
+      call,
+    ) async {
+      if (call.method == 'isAlwaysOnTop') return false;
+      return null;
+    });
     SettingsService.resetForTesting();
     DownloadStorageService.resetForTesting();
     await SettingsService.getInstance();
@@ -82,6 +90,10 @@ void main() {
   });
 
   tearDown(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      windowManagerChannel,
+      null,
+    );
     await db.close();
     DownloadStorageService.resetForTesting();
     SettingsService.resetForTesting();
@@ -188,15 +200,21 @@ void main() {
               expect(key.currentState!.debugPlaybackParkedForTesting, isTrue);
               expect(fakePlayer.openCalls, 2);
               fakePlayer.opens = true;
-              await key.currentState!.debugSeekPlaybackForTesting(const Duration(seconds: 90));
+              var retryDone = false;
+              final retrySeek = key.currentState!
+                  .debugSeekPlaybackForTesting(const Duration(seconds: 90))
+                  .whenComplete(() => retryDone = true);
               for (
                 var i = 0;
-                i < 400 && (fakePlayer.openCalls < 3 || key.currentState!.debugPlaybackParkedForTesting);
+                i < 400 && (!retryDone || fakePlayer.openCalls < 3 || key.currentState!.debugPlaybackParkedForTesting);
                 i++
               ) {
                 await tester.pump(const Duration(milliseconds: 50));
-                await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
+                if (!retryDone || fakePlayer.openCalls < 3 || key.currentState!.debugPlaybackParkedForTesting) {
+                  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
+                }
               }
+              await retrySeek;
               await tester.pump(const Duration(milliseconds: 200));
               expect(fakePlayer.openCalls, 3, reason: 'parked EOF seek uses the actual source reload, not native seek');
 
@@ -599,6 +617,8 @@ void main() {
       );
       await repo.assignFile(file, id);
     }
+    mounts.setStatus('quark', MountOnlineStatus.onlinePrimary);
+    mounts.setStatus('smb', MountOnlineStatus.onlinePrimary);
     final item = (await client.fetchItem('$id'))!;
     final versions = item.mediaVersions!;
     final quark = versions.indexWhere((v) => v.name!.contains('Quark'));
@@ -1096,6 +1116,12 @@ class _VersionSwitchMounts extends MountManager {
   bool smbUnavailable = false;
 
   @override
+  Future<MountOnlineStatus> probeMount(
+    StorageMount mount, {
+    Duration timeout = const Duration(milliseconds: 2000),
+  }) async => MountOnlineStatus.onlinePrimary;
+
+  @override
   List<String> variantOrder(StorageMount mount) => mount.kind == StorageKind.quark ? ['high'] : [];
 
   @override
@@ -1107,7 +1133,7 @@ class _VersionSwitchMounts extends MountManager {
   @override
   Future<Uri> streamUrl(StorageMount mount, StorageEntry entry, {bool bulk = false}) async {
     if (smbUnavailable && mount.kind == StorageKind.smb) {
-      throw const StorageException(StorageErrorKind.network, 'SMB unavailable');
+      throw const StorageException(StorageErrorKind.other, 'SMB unavailable');
     }
     return Uri.parse('https://preview.invalid/${mount.id}/original');
   }

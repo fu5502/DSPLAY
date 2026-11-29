@@ -156,6 +156,7 @@ class IptvProvider extends ChangeNotifier {
     if (prevScopeKey != _currentCacheScopeKey) {
       if (prevWasCloud) {
         _clearInMemoryByPrefix('cloud:');
+        _cloudSources = const [];
       } else {
         _clearInMemoryWhere((id) => !id.startsWith('cloud:'));
       }
@@ -202,7 +203,7 @@ class IptvProvider extends ChangeNotifier {
     _localSources = List.unmodifiable(next);
     final fingerprintChanged = IptvChannelCache.buildFingerprint(prev) != IptvChannelCache.buildFingerprint(clean);
     if (fingerprintChanged) {
-      _invalidateSourceCache(clean.id, deleteDisk: true, scopeKey: _offlineCacheScopeKey);
+      await _invalidateSourceCache(clean.id, deleteDisk: true, scopeKey: _offlineCacheScopeKey);
     } else if (prev.epgUrl != clean.epgUrl) {
       _epgBySource.remove(clean.id);
       _epgLoadedAt.remove(clean.id);
@@ -215,15 +216,13 @@ class IptvProvider extends ChangeNotifier {
   Future<void> removeLocalSource(String id) async {
     _localSources = List.unmodifiable(_localSources.where((s) => s.id != id));
     if (_selectedSourceId == id) _selectedSourceId = null;
-    _invalidateSourceCache(id, deleteDisk: true, scopeKey: _offlineCacheScopeKey);
+    await _invalidateSourceCache(id, deleteDisk: true, scopeKey: _offlineCacheScopeKey);
     await _persistLocalSources();
     if (!_disposed) notifyListeners();
   }
 
   void setCloudSources(List<IptvSource> cloudSources) {
-    final normalized = List<IptvSource>.unmodifiable(
-      cloudSources.map((s) => s.copyWith(isCloud: true)),
-    );
+    final normalized = List<IptvSource>.unmodifiable(cloudSources.map((s) => s.copyWith(isCloud: true)));
     if (normalized.isEmpty) {
       // Logout / mode switch clears runtime cloud memory only so offline disk
       // cache for this self-hosted account survives until the next sign-in.
@@ -292,7 +291,7 @@ class IptvProvider extends ChangeNotifier {
     }
   }
 
-  void _invalidateSourceCache(String sourceId, {bool deleteDisk = false, String? scopeKey}) {
+  Future<void> _invalidateSourceCache(String sourceId, {bool deleteDisk = false, String? scopeKey}) {
     _sourceGeneration[sourceId] = (_sourceGeneration[sourceId] ?? 0) + 1;
     _channelsBySource.remove(sourceId);
     _headerEpgBySource.remove(sourceId);
@@ -303,8 +302,9 @@ class IptvProvider extends ChangeNotifier {
     _networkRefreshedSources.remove(sourceId);
     _errorBySource.remove(sourceId);
     if (deleteDisk) {
-      unawaited(_channelCache.delete(scopeKey: scopeKey ?? _currentCacheScopeKey, sourceId: sourceId));
+      return _channelCache.delete(scopeKey: scopeKey ?? _currentCacheScopeKey, sourceId: sourceId);
     }
+    return Future<void>.value();
   }
 
   Future<void> _warmDiskCacheForSources(List<IptvSource> targetSources) async {
@@ -318,11 +318,7 @@ class IptvProvider extends ChangeNotifier {
       if (_channelsBySource.containsKey(src.id)) continue;
 
       final expectedFp = IptvChannelCache.buildFingerprint(src);
-      final cached = await _channelCache.read(
-        scopeKey: scopeKey,
-        sourceId: src.id,
-        expectedFingerprint: expectedFp,
-      );
+      final cached = await _channelCache.read(scopeKey: scopeKey, sourceId: src.id, expectedFingerprint: expectedFp);
       if (_disposed || scopeEpoch != _favoritesEpoch) return;
       if (cached == null || _channelsBySource.containsKey(src.id)) continue;
 
@@ -344,9 +340,7 @@ class IptvProvider extends ChangeNotifier {
   }
 
   Future<void> ensureLoaded(IptvSource source, {bool forceRefresh = false}) {
-    if (!forceRefresh &&
-        _networkRefreshedSources.contains(source.id) &&
-        _channelsBySource.containsKey(source.id)) {
+    if (!forceRefresh && _networkRefreshedSources.contains(source.id) && _channelsBySource.containsKey(source.id)) {
       _maybeRefreshEpg(source, force: false);
       return Future<void>.value();
     }
@@ -437,9 +431,7 @@ class IptvProvider extends ChangeNotifier {
   }
 
   void _maybeRefreshEpg(IptvSource source, {required bool force}) {
-    final effectiveEpgUrl = (source.epgUrl?.isNotEmpty == true)
-        ? source.epgUrl
-        : _headerEpgBySource[source.id];
+    final effectiveEpgUrl = (source.epgUrl?.isNotEmpty == true) ? source.epgUrl : _headerEpgBySource[source.id];
     if (effectiveEpgUrl == null || effectiveEpgUrl.isEmpty) return;
     if (_loadingEpgSources.contains(source.id)) return;
     final lastAt = _epgLoadedAt[source.id];
@@ -527,12 +519,7 @@ class IptvProvider extends ChangeNotifier {
         throw FormatException('订阅拉取失败（HTTP ${resp.statusCode}）');
       }
       final body = utf8.decode(resp.bodyBytes, allowMalformed: true);
-      final result = M3uParser.parse(
-        body,
-        sourceId: sourceId,
-        defaultUserAgent: userAgent,
-        defaultReferer: referer,
-      );
+      final result = M3uParser.parse(body, sourceId: sourceId, defaultUserAgent: userAgent, defaultReferer: referer);
       if (result.channels.isEmpty) {
         throw const FormatException('未在订阅中解析到任何可播放频道');
       }

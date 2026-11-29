@@ -71,8 +71,7 @@ JNIEXPORT void JNICALL Java_com_ttai_ttplay_libass_Ass_nativeAssDeinit(JNIEnv* e
 
 // --- AssTrack ---
 
-JNIEXPORT jlong JNICALL
-Java_com_ttai_ttplay_libass_AssTrack_nativeAssTrackInit(JNIEnv* env, jclass clazz, jlong ass) {
+JNIEXPORT jlong JNICALL Java_com_ttai_ttplay_libass_AssTrack_nativeAssTrackInit(JNIEnv* env, jclass clazz, jlong ass) {
   ASS_Track* track = ass_new_track((ASS_Library*)ass);
   if (track != NULL) {
     if (ass_track_set_feature(track, ASS_FEATURE_FAST_BLUR, 1) != 0) {
@@ -506,8 +505,7 @@ JNIEXPORT jint JNICALL Java_com_ttai_ttplay_libass_AssFrameTimestamps_nativeInit
 }
 
 // Frame id the next eglSwapBuffers will produce; call immediately before it.
-JNIEXPORT jlong JNICALL
-Java_com_ttai_ttplay_libass_AssFrameTimestamps_nativeGetNextFrameId(JNIEnv* env, jclass clazz) {
+JNIEXPORT jlong JNICALL Java_com_ttai_ttplay_libass_AssFrameTimestamps_nativeGetNextFrameId(JNIEnv* env, jclass clazz) {
   if (pEglGetNextFrameId == NULL || gFtSurface == EGL_NO_SURFACE) return -1;
   EGLuint64KHR id = 0;
   if (!pEglGetNextFrameId(gFtDisplay, gFtSurface, &id)) return -1;
