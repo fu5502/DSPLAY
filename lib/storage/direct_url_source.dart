@@ -10,6 +10,7 @@ class DriveTransferProfile {
     this.windowBytes = 24 * 1024 * 1024,
     this.minSegmentBytes = 2 * 1024 * 1024,
     this.maxSegmentBytes = 16 * 1024 * 1024,
+    this.directMaxRangeBytes = 0,
     this.probeBypassBytes = 512 * 1024,
     this.cacheRedirectUrl = true,
     this.redirectCacheTtlSecs = 90,
@@ -32,6 +33,7 @@ class DriveTransferProfile {
   final int windowBytes;
   final int minSegmentBytes;
   final int maxSegmentBytes;
+  final int directMaxRangeBytes;
   final int probeBypassBytes;
   final bool cacheRedirectUrl;
   final int redirectCacheTtlSecs;
@@ -54,6 +56,7 @@ class DriveTransferProfile {
     'window_bytes': windowBytes,
     'min_segment_bytes': minSegmentBytes,
     'max_segment_bytes': maxSegmentBytes,
+    'direct_max_range_bytes': directMaxRangeBytes,
     'probe_bypass_bytes': probeBypassBytes,
     'cache_redirect_url': cacheRedirectUrl,
     'redirect_cache_ttl_secs': redirectCacheTtlSecs,

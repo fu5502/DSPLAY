@@ -22,6 +22,7 @@ void main() {
     String? decodedBody;
     String? downloadDecodedBody;
     var rejectDownload = false;
+    var onlyHlsVariants = false;
 
     setUp(() async {
       HttpOverrides.global = null;
@@ -30,6 +31,7 @@ void main() {
       decodedBody = null;
       downloadDecodedBody = null;
       rejectDownload = false;
+      onlyHlsVariants = false;
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
         final raw = await utf8.decodeStream(request);
@@ -61,17 +63,44 @@ void main() {
               'code': 0,
               'data': {
                 'fid-1': {
-                  'video_list': [
-                    {
-                      'resolution': 'low',
-                      'video_info': {'url': 'https://cdn.example/low.m3u8', 'width': 480, 'height': 270},
-                    },
-                    {
-                      'resolution': 'super',
-                      'trans_status': 'raw',
-                      'video_info': {'url': 'http://127.0.0.1:${server.port}/cdn/super.mp4', 'width': 1920, 'height': 1080},
-                    },
-                  ],
+                  'video_list': onlyHlsVariants
+                      ? [
+                          {
+                            'resolution': '4k',
+                            'trans_status': 'success',
+                            'video_info': {
+                              'url': 'https://cdn.example/4k.m3u8',
+                              'format': 'm3u8',
+                              'width': 3840,
+                              'height': 1630,
+                            },
+                          },
+                          {
+                            'resolution': 'super',
+                            'trans_status': 'success',
+                            'video_info': {
+                              'url': 'https://cdn.example/super.m3u8',
+                              'format': 'm3u8',
+                              'width': 1440,
+                              'height': 610,
+                            },
+                          },
+                        ]
+                      : [
+                          {
+                            'resolution': 'low',
+                            'video_info': {'url': 'https://cdn.example/low.m3u8', 'width': 480, 'height': 270},
+                          },
+                          {
+                            'resolution': 'super',
+                            'trans_status': 'raw',
+                            'video_info': {
+                              'url': 'http://127.0.0.1:${server.port}/cdn/super.mp4',
+                              'width': 1920,
+                              'height': 1080,
+                            },
+                          },
+                        ],
                 },
               },
             }),
@@ -196,6 +225,37 @@ void main() {
       } finally {
         await mountDriverA.close();
       }
+    });
+
+    test('resolveDirectPlayback prefers raw playInfo without calling /file/download and sets directMaxRangeBytes', () async {
+      const entry = StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1', size: 4096);
+      final source = await driver.resolveDirectPlayback(entry);
+
+      expect(source.link.url.path, '/cdn/super.mp4');
+      expect(source.link.headers[HttpHeaders.cookieHeader], allOf(startsWith('__kuus='), endsWith('; Video-Auth=va-1')));
+      expect(source.profile.directMaxRangeBytes, 16 * 1024 * 1024);
+      expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info')]);
+    });
+
+    test('resolveDirectPlayback(forceRefresh: true) re-fetches raw playInfo instead of falling back to /file/download', () async {
+      const entry = StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1', size: 4096);
+      await driver.resolveDirectPlayback(entry);
+      final refreshed = await driver.resolveDirectPlayback(entry, forceRefresh: true);
+
+      expect(refreshed.link.url.path, '/cdn/super.mp4');
+      expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info'), endsWith('/batch/file/play/info')]);
+    });
+
+    test('resolveDirectPlayback falls back to /file/download without duplicating playInfo when only HLS exists', () async {
+      onlyHlsVariants = true;
+      const entry = StorageEntry(path: '/baozhu.mkv', name: 'baozhu.mkv', isDirectory: false, id: 'fid-1', size: 4096);
+      final variants = await driver.streamVariants(entry);
+      expect(variants.every((v) => v.isHls), isTrue);
+
+      final source = await driver.resolveDirectPlayback(entry);
+      expect(source.link.url.path, '/cdn/dl.mkv');
+      expect(source.profile.directMaxRangeBytes, 16 * 1024 * 1024);
+      expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info'), endsWith('/file/download')]);
     });
   });
 }

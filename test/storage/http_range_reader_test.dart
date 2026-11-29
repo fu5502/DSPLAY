@@ -354,4 +354,41 @@ void main() {
     expect(logOutput.lines.join('\n'), isNot(contains('secretauth')));
     expect(logOutput.lines.join('\n'), isNot(contains('secret-video')));
   });
+
+  group('maxSingleRangeBytes', () {
+    test('splits open-ended and bounded single-connection reads into bounded rolling ranges', () async {
+      final reader = HttpRangeReader(client, chunkSize: 1000, maxSingleRangeBytes: 3000);
+
+      final openBytes = await collect(reader.read(resolverFor(['a'], []), start: 1000, connections: 1));
+      expect(openBytes, content.sublist(1000));
+      expect(origin.ranges, ['bytes=1000-3999', 'bytes=4000-6999', 'bytes=7000-9999']);
+
+      origin.ranges.clear();
+      final boundedBytes = await collect(
+        reader.read(resolverFor(['a'], []), start: 500, end: 7999, connections: 1),
+      );
+      expect(boundedBytes, content.sublist(500, 8000));
+      expect(origin.ranges, ['bytes=500-3499', 'bytes=3500-6499', 'bytes=6500-7999']);
+    });
+
+    test('refreshes stale link across rolled single-connection segments', () async {
+      origin.expiresAfter['/a'] = 1;
+      final calls = <bool>[];
+      final reader = HttpRangeReader(client, chunkSize: 1000, maxSingleRangeBytes: 4000);
+      final bytes = await collect(reader.read(resolverFor(['a', 'b'], calls), start: 0, connections: 1));
+
+      expect(bytes, content);
+      expect(calls, [false, true]);
+      expect(origin.refused, {'/a'});
+    });
+
+    test('streams 200 OK once without issuing subsequent segment requests', () async {
+      origin.ignoreRange = true;
+      final reader = HttpRangeReader(client, chunkSize: 1000, maxSingleRangeBytes: 3000);
+      final bytes = await collect(reader.read(resolverFor(['a'], []), start: 1000, end: 7999, connections: 1));
+
+      expect(bytes, content.sublist(1000, 8000));
+      expect(origin.ranges, ['bytes=1000-3999']);
+    });
+  });
 }

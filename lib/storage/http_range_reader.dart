@@ -50,13 +50,23 @@ typedef StorageLinkResolver = Future<StorageLink> Function({required bool forceR
 /// A link the origin rejects is refreshed once and the request retried, which
 /// is what keeps playback alive across an expiring cloud-drive link.
 class HttpRangeReader {
-  HttpRangeReader(this._client, {this.chunkSize = defaultChunkSize, this.stallTimeout = const Duration(seconds: 30)});
+  HttpRangeReader(
+    this._client, {
+    this.chunkSize = defaultChunkSize,
+    this.stallTimeout = const Duration(seconds: 30),
+    this.maxSingleRangeBytes,
+  });
 
   final HttpClient _client;
 
   /// How many bytes each connection of a parallel read fetches at a time,
   /// unless a read names its own.
   final int chunkSize;
+
+  /// Optional upper bound per upstream `Range` request when reading on a single
+  /// connection. Prevents CDNs (such as Quark's download host) from applying
+  /// large-range throttling on open-ended or whole-file single-stream reads.
+  final int? maxSingleRangeBytes;
 
   static const int defaultChunkSize = BulkReadOptions.defaultChunkSize;
 
@@ -95,7 +105,7 @@ class HttpRangeReader {
     final piece = options.effectiveChunkSize;
     final slots = options.effectiveConnections;
     if (end == null || (expectedSize == null && (connections <= 1 || end - start + 1 <= piece))) {
-      return _readSingle(resolve, start, end);
+      return _readSingle(resolve, start, end, expectedSize: expectedSize);
     }
 
     final pending = Queue<_Chunk>();
@@ -128,37 +138,107 @@ class HttpRangeReader {
     return controller.stream;
   }
 
-  Stream<List<int>> _readSingle(StorageLinkResolver resolve, int start, int? end) async* {
-    final sw = Stopwatch()..start();
-    var link = await resolve(forceRefresh: false);
-    var response = await _get(link, start, end);
-    if (_staleLinkStatuses.contains(response.statusCode)) {
-      await _discard(response);
-      link = await resolve(forceRefresh: true);
-      response = await _get(link, start, end);
-    }
-    sw.stop();
-    if (end == null || end - start + 1 >= 256 * 1024) {
-      final finalHost = response.redirects.isNotEmpty
-          ? response.redirects.fold<Uri>(link.url, (current, r) => current.resolveUri(r.location)).host
-          : link.url.host;
-      appLogger.d(
-        'Single-stream open: status=${response.statusCode} ttfb=${sw.elapsedMilliseconds}ms '
-        'redirects=${response.redirects.length} host=$finalHost range=$start-${end ?? ''}',
-      );
+  Stream<List<int>> _readSingle(StorageLinkResolver resolve, int start, int? end, {int? expectedSize}) async* {
+    final maxSpan = maxSingleRangeBytes;
+    final knownEnd = end ?? (expectedSize != null && expectedSize > 0 ? expectedSize - 1 : null);
+    if (maxSpan == null || maxSpan <= 0 || (knownEnd != null && knownEnd - start + 1 <= maxSpan)) {
+      final sw = Stopwatch()..start();
+      var link = await resolve(forceRefresh: false);
+      var response = await _get(link, start, end);
+      if (_staleLinkStatuses.contains(response.statusCode)) {
+        await _discard(response);
+        link = await resolve(forceRefresh: true);
+        response = await _get(link, start, end);
+      }
+      sw.stop();
+      if (end == null || end - start + 1 >= 256 * 1024) {
+        _logSingleOpen(response, link, start, end, sw.elapsedMilliseconds);
+      }
+
+      switch (response.statusCode) {
+        case HttpStatus.partialContent:
+          yield* response;
+        case HttpStatus.ok:
+          // The origin ignored the Range header and is sending the whole file.
+          yield* _slice(response, start, end);
+        default:
+          final status = response.statusCode;
+          await _discard(response);
+          throw StorageException(_kindFor(status), 'Origin answered HTTP $status');
+      }
+      return;
     }
 
-    switch (response.statusCode) {
-      case HttpStatus.partialContent:
-        yield* response;
-      case HttpStatus.ok:
-        // The origin ignored the Range header and is sending the whole file.
+    var cursor = start;
+    int? knownTotal = expectedSize != null && expectedSize > 0 ? expectedSize : null;
+    var link = await resolve(forceRefresh: false);
+    var refreshes = 0;
+
+    while (end == null || cursor <= end) {
+      if (knownTotal != null && cursor >= knownTotal) return;
+      final upper = end ?? (knownTotal != null ? knownTotal - 1 : null);
+      final segEnd = upper == null ? cursor + maxSpan - 1 : min(upper, cursor + maxSpan - 1);
+      final sw = cursor == start ? (Stopwatch()..start()) : null;
+      var response = await _get(link, cursor, segEnd);
+      while (_staleLinkStatuses.contains(response.statusCode) && refreshes < _maxRefreshes) {
+        await _discard(response);
+        refreshes++;
+        link = await resolve(forceRefresh: true);
+        response = await _get(link, cursor, segEnd);
+      }
+      sw?.stop();
+      if (sw != null && (end == null || end - start + 1 >= 256 * 1024)) {
+        _logSingleOpen(response, link, cursor, segEnd, sw.elapsedMilliseconds);
+      }
+
+      final status = response.statusCode;
+      if (status == HttpStatus.ok && cursor == start) {
         yield* _slice(response, start, end);
-      default:
-        final status = response.statusCode;
+        return;
+      }
+      if (status == HttpStatus.requestedRangeNotSatisfiable && end == null && cursor > start) {
+        await _discard(response);
+        return;
+      }
+      if (status != HttpStatus.partialContent) {
         await _discard(response);
         throw StorageException(_kindFor(status), 'Origin answered HTTP $status');
+      }
+
+      knownTotal ??= _parseTotalSize(response);
+      final segmentTargetEnd = knownTotal != null ? min(segEnd, knownTotal - 1) : segEnd;
+      var received = 0;
+      await for (final chunk in response) {
+        if (chunk.isEmpty) continue;
+        final maxAllowed = segmentTargetEnd - cursor + 1;
+        if (maxAllowed <= 0) break;
+        final slice = chunk.length > maxAllowed ? chunk.sublist(0, maxAllowed) : chunk;
+        cursor += slice.length;
+        received += slice.length;
+        yield slice;
+        if (cursor > segmentTargetEnd) break;
+      }
+      if (received == 0 && cursor <= segmentTargetEnd) {
+        throw StorageException(StorageErrorKind.network, 'Origin sent empty body for range $cursor-$segmentTargetEnd');
+      }
     }
+  }
+
+  static void _logSingleOpen(HttpClientResponse response, StorageLink link, int start, int? end, int ttfbMs) {
+    final finalHost = response.redirects.isNotEmpty
+        ? response.redirects.fold<Uri>(link.url, (current, r) => current.resolveUri(r.location)).host
+        : link.url.host;
+    appLogger.d(
+      'Single-stream open: status=${response.statusCode} ttfb=${ttfbMs}ms '
+      'redirects=${response.redirects.length} host=$finalHost range=$start-${end ?? ''}',
+    );
+  }
+
+  static int? _parseTotalSize(HttpClientResponse response) {
+    final value = response.headers.value(HttpHeaders.contentRangeHeader);
+    if (value == null) return null;
+    final match = _rangePattern.firstMatch(value);
+    return int.tryParse(match?.group(3) ?? '');
   }
 
   Stream<List<int>> _readBulk(

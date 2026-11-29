@@ -122,7 +122,7 @@ class QuarkStorageDriver
     _client
       ..connectionTimeout = const Duration(seconds: 15)
       ..userAgent = _transport.userAgent;
-    _reader = HttpRangeReader(_client);
+    _reader = HttpRangeReader(_client, maxSingleRangeBytes: _directMaxRangeBytes);
     _playbackCache = playbackCache ?? PlaybackPrefetchCache(_client);
     _folderIds[StoragePath.root] = rootFolderId.isEmpty ? defaultRootFolderId : rootFolderId;
   }
@@ -165,6 +165,12 @@ class QuarkStorageDriver
   static const int _pageSize = 100;
   static const int searchPageSize = 100;
   static const Duration _linkLifetime = Duration(minutes: 30);
+
+  /// Upper bound per upstream `Range` request when streaming on a single
+  /// connection. Quark's `dl-pc-*` CDN drops single-connection throughput to
+  /// ~100 KB/s on large/open-ended ranges, while staying at full speed below
+  /// its ~19.5 MiB `range_size` threshold.
+  static const int _directMaxRangeBytes = 16 * 1024 * 1024;
 
   final bool supportsIncremental;
   final QuarkMode _mode;
@@ -419,7 +425,7 @@ class QuarkStorageDriver
   @override
   Future<DirectPlaybackSource> resolveDirectPlayback(StorageEntry entry, {bool forceRefresh = false}) async {
     final totalSize = entry.size ?? (await stat(entry.path)).size ?? 0;
-    final link = await _linkFor(entry, forceRefresh: forceRefresh);
+    final link = await _linkFor(entry, forceRefresh: forceRefresh, preferRawPlay: _transport.prefersRawPlayInfo);
     final svipMax = Platform.isAndroid ? 4 : 5;
     final int maxConnections;
     final bool allowRuntimeMaxUpgrade;
@@ -449,6 +455,7 @@ class QuarkStorageDriver
         windowBytes: Platform.isAndroid ? 16 * 1024 * 1024 : 24 * 1024 * 1024,
         minSegmentBytes: 2 * 1024 * 1024,
         maxSegmentBytes: 16 * 1024 * 1024,
+        directMaxRangeBytes: _directMaxRangeBytes,
         allowRuntimeMaxUpgrade: allowRuntimeMaxUpgrade,
         userAgent: _transport.userAgent,
       ),
@@ -482,6 +489,7 @@ class QuarkStorageDriver
       ({required bool forceRefresh}) => _linkFor(entry, forceRefresh: forceRefresh),
       start: start,
       end: end,
+      expectedSize: end == null ? entry.size : null,
     );
   }
 
@@ -596,26 +604,67 @@ class QuarkStorageDriver
     );
   }
 
-  Future<StorageLink> _linkFor(StorageEntry entry, {required bool forceRefresh}) async {
+  Future<StorageLink> _linkFor(
+    StorageEntry entry, {
+    required bool forceRefresh,
+    bool preferRawPlay = false,
+  }) async {
     final fid = entry.id ?? (await stat(entry.path)).id!;
     if (forceRefresh) {
       _links.remove(fid);
       _rawLinks.remove(fid);
     } else {
-      final cached = _links[fid];
-      if (cached != null && cached.expiresAt!.isAfter(clock.now())) {
-        // Session cookies or signed tokens may have rotated since caching.
-        return StorageLink(
-          cached.url,
-          headers: await _transport.refreshHeaders(cached.headers),
-          expiresAt: cached.expiresAt,
-        );
-      }
-      if (_transport.prefersRawPlayInfo) {
+      if (preferRawPlay && _transport.prefersRawPlayInfo) {
         final raw = _rawLinks[fid];
         if (raw != null && raw.expiresAt!.isAfter(clock.now())) {
           return StorageLink(raw.url, headers: await _transport.refreshHeaders(raw.headers), expiresAt: raw.expiresAt);
         }
+        final cached = _links[fid];
+        final variantsCached = _variants[fid]?.expiresAt.isAfter(clock.now()) ?? false;
+        if (variantsCached && cached != null && cached.expiresAt!.isAfter(clock.now())) {
+          return StorageLink(
+            cached.url,
+            headers: await _transport.refreshHeaders(cached.headers),
+            expiresAt: cached.expiresAt,
+          );
+        }
+      } else {
+        final cached = _links[fid];
+        if (cached != null && cached.expiresAt!.isAfter(clock.now())) {
+          // Session cookies or signed tokens may have rotated since caching.
+          return StorageLink(
+            cached.url,
+            headers: await _transport.refreshHeaders(cached.headers),
+            expiresAt: cached.expiresAt,
+          );
+        }
+        if (_transport.prefersRawPlayInfo) {
+          final raw = _rawLinks[fid];
+          if (raw != null && raw.expiresAt!.isAfter(clock.now())) {
+            return StorageLink(raw.url, headers: await _transport.refreshHeaders(raw.headers), expiresAt: raw.expiresAt);
+          }
+        }
+      }
+    }
+
+    if (preferRawPlay && _transport.prefersRawPlayInfo) {
+      final variantsCached = !forceRefresh && (_variants[fid]?.expiresAt.isAfter(clock.now()) ?? false);
+      if (!variantsCached) {
+        try {
+          await _loadVariants(fid, forceRefresh: forceRefresh);
+        } on StorageException catch (e) {
+          if (e.kind == StorageErrorKind.unauthorized || e.kind == StorageErrorKind.rateLimited) {
+            rethrow;
+          }
+        }
+      }
+      final raw = _rawLinks[fid];
+      if (raw != null) {
+        appLogger.d(
+          'Quark link: mode=${_mode.name} source=raw_play accel=$_playbackAcceleration '
+          'dlConn=${_downloadConnections ?? 'default'} member=${_lastMemberType ?? 'unknown'} host=${raw.url.host}',
+        );
+        return StorageLink(raw.url, headers: await _transport.refreshHeaders(raw.headers), expiresAt: raw.expiresAt);
       }
     }
 
@@ -629,7 +678,8 @@ class QuarkStorageDriver
       );
       return link;
     } on StorageException catch (e) {
-      if (!_transport.prefersRawPlayInfo ||
+      if (preferRawPlay ||
+          !_transport.prefersRawPlayInfo ||
           e.kind == StorageErrorKind.unauthorized ||
           e.kind == StorageErrorKind.rateLimited) {
         rethrow;

@@ -1148,3 +1148,243 @@ async fn critical_empty_buffer_scales_up_even_with_low_bitrate_estimate() {
 
     stop_engine(engine).await;
 }
+
+#[tokio::test]
+async fn direct_reader_rolls_bounded_ranges_on_single_connection() {
+    let data = make_test_data(1500 * 1024);
+    let max_range = 512 * 1024u64;
+    let observed_ranges = Arc::new(Mutex::new(Vec::<(usize, usize)>::new()));
+    let content_ref = data.clone();
+    let ranges_ref = Arc::clone(&observed_ranges);
+
+    let (port, _srv) = spawn_mock_server(move |req| {
+        let content = content_ref.clone();
+        let ranges = Arc::clone(&ranges_ref);
+        async move {
+            let hdr = req
+                .headers()
+                .get(RANGE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            let (s, e) = parse_range(hdr.as_deref(), content.len()).unwrap();
+            ranges.lock().push((s, e));
+            let slice = content.slice(s..=e);
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(CONTENT_RANGE, format!("bytes {s}-{e}/{}", content.len()))
+                .header(hyper::header::CONTENT_LENGTH, slice.len().to_string())
+                .body(Full::new(slice).map_err(|n| match n {}).boxed())
+                .unwrap()
+        }
+    })
+    .await;
+
+    let engine = NativeEngine::start(None).unwrap();
+    engine
+        .register_stream(StreamRegistration {
+            token: "direct-roll".into(),
+            total_size: data.len() as u64,
+            content_type: None,
+            url: format!("http://127.0.0.1:{port}/dl.mkv"),
+            headers: HashMap::new(),
+            profile: DriveTransferProfile {
+                min_connections: 1,
+                max_connections: 1,
+                direct_max_range_bytes: max_range,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+
+    let client = reqwest::Client::new();
+    let got = client
+        .get(format!("http://127.0.0.1:{}/s/direct-roll/dl.mkv", engine.port()))
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+
+    assert_eq!(got, data);
+    let ranges = observed_ranges.lock().clone();
+    assert_eq!(
+        ranges,
+        vec![
+            (0, 524_287),
+            (524_288, 1_048_575),
+            (1_048_576, 1_535_999),
+        ]
+    );
+    for (s, e) in &ranges {
+        assert!((e - s + 1) as u64 <= max_range);
+    }
+
+    let snap = engine
+        .poll_stats()
+        .into_iter()
+        .find(|s| s.token == "direct-roll")
+        .unwrap();
+    assert_eq!(snap.peak_conns, 1);
+
+    stop_engine(engine).await;
+}
+
+#[tokio::test]
+async fn direct_reader_does_not_reopen_after_200_ok_full_body() {
+    let data = make_test_data(1200 * 1024);
+    let hits = Arc::new(AtomicUsize::new(0));
+    let content_ref = data.clone();
+    let hits_ref = Arc::clone(&hits);
+
+    let (port, _srv) = spawn_mock_server(move |_req| {
+        let content = content_ref.clone();
+        let hits = Arc::clone(&hits_ref);
+        async move {
+            hits.fetch_add(1, Ordering::Relaxed);
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(hyper::header::CONTENT_LENGTH, content.len().to_string())
+                .body(Full::new(content).map_err(|n| match n {}).boxed())
+                .unwrap()
+        }
+    })
+    .await;
+
+    let engine = NativeEngine::start(None).unwrap();
+    engine
+        .register_stream(StreamRegistration {
+            token: "direct-200".into(),
+            total_size: data.len() as u64,
+            content_type: None,
+            url: format!("http://127.0.0.1:{port}/dl.mkv"),
+            headers: HashMap::new(),
+            profile: DriveTransferProfile {
+                min_connections: 1,
+                max_connections: 1,
+                direct_max_range_bytes: 512 * 1024,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+
+    let client = reqwest::Client::new();
+    let got = client
+        .get(format!("http://127.0.0.1:{}/s/direct-200/dl.mkv", engine.port()))
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+
+    assert_eq!(got, data);
+    assert_eq!(hits.load(Ordering::Relaxed), 1);
+
+    stop_engine(engine).await;
+}
+
+#[tokio::test]
+async fn direct_reader_refreshes_stale_link_on_subsequent_rolled_segment() {
+    let data = make_test_data(1200 * 1024);
+    let content_ref = data.clone();
+    let first_seg_done = Arc::new(AtomicUsize::new(0));
+    let done_ref = Arc::clone(&first_seg_done);
+
+    let (port, _srv) = spawn_mock_server(move |req| {
+        let content = content_ref.clone();
+        let done = Arc::clone(&done_ref);
+        async move {
+            let path = req.uri().path().to_string();
+            let hdr = req
+                .headers()
+                .get(RANGE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            let (s, e) = parse_range(hdr.as_deref(), content.len()).unwrap();
+            if path == "/old" {
+                if s > 0 && done.load(Ordering::Relaxed) > 0 {
+                    return Response::builder()
+                        .status(StatusCode::FORBIDDEN)
+                        .body(Full::new(Bytes::new()).map_err(|n| match n {}).boxed())
+                        .unwrap();
+                }
+                done.fetch_add(1, Ordering::Relaxed);
+            }
+            let slice = content.slice(s..=e);
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(CONTENT_RANGE, format!("bytes {s}-{e}/{}", content.len()))
+                .header(hyper::header::CONTENT_LENGTH, slice.len().to_string())
+                .body(Full::new(slice).map_err(|n| match n {}).boxed())
+                .unwrap()
+        }
+    })
+    .await;
+
+    let engine_slot: Arc<Mutex<Option<Arc<NativeEngine>>>> = Arc::new(Mutex::new(None));
+    let engine_cb = Arc::clone(&engine_slot);
+    let refresh_calls = Arc::new(AtomicUsize::new(0));
+    let refresh_cb = Arc::clone(&refresh_calls);
+
+    let engine = Arc::new(
+        NativeEngine::start(Some(Arc::new(move |token, req_id| {
+            refresh_cb.fetch_add(1, Ordering::Relaxed);
+            if let Some(eng) = engine_cb.lock().as_ref() {
+                eng.update_link(
+                    token,
+                    req_id,
+                    LinkUpdatePayload {
+                        url: Some(format!("http://127.0.0.1:{port}/fresh")),
+                        headers: Some(HashMap::new()),
+                        error: None,
+                    },
+                );
+            }
+        })))
+        .unwrap(),
+    );
+    *engine_slot.lock() = Some(Arc::clone(&engine));
+
+    engine
+        .register_stream(StreamRegistration {
+            token: "direct-refresh".into(),
+            total_size: data.len() as u64,
+            content_type: None,
+            url: format!("http://127.0.0.1:{port}/old"),
+            headers: HashMap::new(),
+            profile: DriveTransferProfile {
+                min_connections: 1,
+                max_connections: 1,
+                direct_max_range_bytes: 512 * 1024,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+
+    let client = reqwest::Client::new();
+    let got = client
+        .get(format!(
+            "http://127.0.0.1:{}/s/direct-refresh/dl.mkv",
+            engine.port()
+        ))
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+
+    assert_eq!(got, data);
+    assert_eq!(refresh_calls.load(Ordering::Relaxed), 1);
+
+    let engine_owned = engine_slot.lock().take().unwrap();
+    drop(engine);
+    tokio::task::spawn_blocking(move || {
+        if let Ok(e) = Arc::try_unwrap(engine_owned) {
+            e.stop();
+        }
+    })
+    .await
+    .unwrap();
+}

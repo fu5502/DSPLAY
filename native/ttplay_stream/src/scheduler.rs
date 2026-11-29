@@ -1153,6 +1153,7 @@ pub struct DirectRangeReader {
     session: Arc<StreamSession>,
     cursor: u64,
     end: u64,
+    segment_end: u64,
     stream: Option<std::pin::Pin<Box<dyn futures_util::Stream<Item = Result<Bytes, reqwest::Error>> + Send>>>,
 }
 
@@ -1164,67 +1165,108 @@ impl DirectRangeReader {
             session,
             cursor: start,
             end,
+            segment_end: 0,
             stream: None,
         }
     }
 
     async fn next_chunk(&mut self) -> io::Result<Option<Bytes>> {
-        if self.cursor > self.end {
-            return Ok(None);
-        }
-        if self.stream.is_none() {
-            const DIRECT_OPEN_TIMEOUT_SECS: u64 = 12;
-            let opened = tokio::time::timeout(
-                Duration::from_secs(DIRECT_OPEN_TIMEOUT_SECS),
-                self.session.links.open_range(self.cursor, Some(self.end), true),
-            )
-            .await
-            .map_err(|_| {
-                let msg = format!("Direct open timed out after {DIRECT_OPEN_TIMEOUT_SECS}s");
-                self.session.stats.record_error(msg.clone());
-                io::Error::new(io::ErrorKind::TimedOut, msg)
-            })?
-            .map_err(|e| {
-                let msg = format!("{e:?}");
-                self.session.stats.record_error(msg.clone());
-                io::Error::new(io::ErrorKind::Other, msg)
-            })?;
-            self.session
-                .stats
-                .record_open(opened.ttfb_ms, opened.redirects, opened.final_host);
-            self.stream = Some(Box::pin(opened.response.bytes_stream()));
-        }
-
+        let mut short_eof_retries = 0usize;
         let stall_dur = Duration::from_secs(self.session.profile.stall_timeout_secs.max(5));
-        let stream = self.stream.as_mut().unwrap();
+        let max_span = self.session.profile.direct_max_range_bytes;
+
         loop {
-            let chunk_opt = tokio::time::timeout(stall_dur, stream.next())
+            if self.cursor > self.end {
+                return Ok(None);
+            }
+            if self.stream.is_none() {
+                const DIRECT_OPEN_TIMEOUT_SECS: u64 = 12;
+                let req_end = if max_span > 0 {
+                    self.cursor
+                        .saturating_add(max_span.saturating_sub(1))
+                        .min(self.end)
+                } else {
+                    self.end
+                };
+                let allow_full_ok = self.cursor == 0;
+                let opened = tokio::time::timeout(
+                    Duration::from_secs(DIRECT_OPEN_TIMEOUT_SECS),
+                    self.session
+                        .links
+                        .open_range(self.cursor, Some(req_end), allow_full_ok),
+                )
                 .await
                 .map_err(|_| {
-                    let msg = format!("Direct stream stalled after {}s", stall_dur.as_secs());
+                    let msg = format!("Direct open timed out after {DIRECT_OPEN_TIMEOUT_SECS}s");
                     self.session.stats.record_error(msg.clone());
                     io::Error::new(io::ErrorKind::TimedOut, msg)
+                })?
+                .map_err(|e| {
+                    let msg = format!("{e:?}");
+                    self.session.stats.record_error(msg.clone());
+                    io::Error::new(io::ErrorKind::Other, msg)
                 })?;
-            let Some(res) = chunk_opt else {
-                break;
+                let is_full_ok = opened.response.status() == StatusCode::OK;
+                self.segment_end = if is_full_ok { self.end } else { req_end };
+                self.session
+                    .stats
+                    .record_open(opened.ttfb_ms, opened.redirects, opened.final_host);
+                self.stream = Some(Box::pin(opened.response.bytes_stream()));
+            }
+
+            let chunk_opt = {
+                let stream = self.stream.as_mut().unwrap();
+                tokio::time::timeout(stall_dur, stream.next())
+                    .await
+                    .map_err(|_| {
+                        let msg = format!("Direct stream stalled after {}s", stall_dur.as_secs());
+                        self.session.stats.record_error(msg.clone());
+                        io::Error::new(io::ErrorKind::TimedOut, msg)
+                    })?
             };
-            let mut bytes = res.map_err(|e| {
-                self.session.stats.record_error(e.to_string());
-                io::Error::new(io::ErrorKind::BrokenPipe, e)
-            })?;
-            if bytes.is_empty() {
-                continue;
+
+            match chunk_opt {
+                Some(res) => {
+                    let mut bytes = res.map_err(|e| {
+                        self.session.stats.record_error(e.to_string());
+                        io::Error::new(io::ErrorKind::BrokenPipe, e)
+                    })?;
+                    if bytes.is_empty() {
+                        continue;
+                    }
+                    let remaining = (self.end - self.cursor + 1) as usize;
+                    if bytes.len() > remaining {
+                        bytes = bytes.slice(..remaining);
+                    }
+                    let len = bytes.len() as u64;
+                    self.cursor += len;
+                    self.session.stats.record_upstream_bytes(len);
+                    return Ok(Some(bytes));
+                }
+                None => {
+                    self.stream = None;
+                    if self.cursor > self.end {
+                        return Ok(None);
+                    }
+                    if self.cursor > self.segment_end {
+                        short_eof_retries = 0;
+                        continue;
+                    }
+                    if max_span == 0 {
+                        return Ok(None);
+                    }
+                    short_eof_retries += 1;
+                    if short_eof_retries > MAX_RETRIES_PER_TASK {
+                        let msg = format!(
+                            "Direct stream ended early at {} of {}",
+                            self.cursor, self.segment_end
+                        );
+                        self.session.stats.record_error(msg.clone());
+                        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, msg));
+                    }
+                }
             }
-            let remaining = (self.end - self.cursor + 1) as usize;
-            if bytes.len() > remaining {
-                bytes = bytes.slice(..remaining);
-            }
-            let len = bytes.len() as u64;
-            self.cursor += len;
-            self.session.stats.record_upstream_bytes(len);
-            return Ok(Some(bytes));
         }
-        Ok(None)
     }
 }
 
