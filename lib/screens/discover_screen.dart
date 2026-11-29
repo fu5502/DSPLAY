@@ -28,6 +28,7 @@ import '../widgets/toolbar_scrim.dart';
 import '../widgets/system_clock.dart';
 import '../providers/discover_provider.dart';
 import '../providers/multi_server_provider.dart';
+import '../providers/update_provider.dart';
 import '../providers/watch_state_store.dart';
 import '../widgets/hub_section.dart';
 import '../widgets/app_menu.dart';
@@ -56,6 +57,7 @@ import '../utils/formatters.dart';
 import '../utils/hub_icons.dart';
 import '../utils/provider_extensions.dart';
 import '../utils/snackbar_helper.dart';
+import '../utils/update_dialog.dart';
 import '../utils/video_player_navigation.dart';
 import '../utils/layout_constants.dart';
 import '../utils/platform_detector.dart';
@@ -783,6 +785,122 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     Navigator.push(context, buildSettingsRoute());
   }
 
+  Future<void> _handleSwitchMode(BuildContext context) async {
+    AppSessionController? appSession;
+    try {
+      appSession = context.read<AppSessionController?>();
+    } on ProviderNotFoundException {
+      appSession = null;
+    }
+    final isSelfHosted = appSession?.isSelfHosted == true;
+    final confirm = await showConfirmDialog(
+      context,
+      title: t.session.switchMode,
+      message: isSelfHosted ? t.session.switchModeFromSelfHostedConfirm : t.session.switchModeFromOfflineConfirm,
+      confirmText: t.session.switchMode,
+    );
+    if (confirm && mounted && context.mounted) {
+      await logoutAllProfiles(context);
+    }
+  }
+
+  Future<void> _handleUpdateAction(BuildContext context, UpdateProvider updateProvider) async {
+    switch (updateProvider.phase) {
+      case UpdatePhase.readyToRestart:
+        await showRestartToUpdateDialog(context, updateProvider);
+      case UpdatePhase.restarting:
+        return;
+      case UpdatePhase.downloading || UpdatePhase.extracting:
+        _handleOpenSettings(context);
+      case UpdatePhase.available || UpdatePhase.error:
+        if (updateProvider.isDesktopBackgroundUpdateSupported && updateProvider.desktopAsset != null) {
+          unawaited(updateProvider.startBackgroundDownload());
+          if (mounted && context.mounted) {
+            showAppSnackBar(context, t.update.downloading);
+          }
+        } else if (updateProvider.updateInfo != null) {
+          await showUpdateAvailableDialog(
+            context,
+            updateProvider.updateInfo!,
+            title: t.update.available,
+            dismissLabel: t.common.later,
+            showSkipVersion: true,
+          );
+        }
+      case UpdatePhase.idle || UpdatePhase.checking:
+        return;
+    }
+  }
+
+  FocusableAction _buildUpdateToolbarAction(
+    BuildContext context,
+    UpdateProvider updateProvider,
+    Color foregroundColor,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final phase = updateProvider.phase;
+    final isProgress = phase == UpdatePhase.downloading || phase == UpdatePhase.extracting;
+    final isRestart = phase == UpdatePhase.readyToRestart || phase == UpdatePhase.restarting;
+
+    final tooltip = switch (phase) {
+      UpdatePhase.readyToRestart || UpdatePhase.restarting => t.update.restartToUpdate,
+      UpdatePhase.downloading => t.update.downloading,
+      UpdatePhase.extracting => t.update.preparingUpdate,
+      UpdatePhase.available || UpdatePhase.error || UpdatePhase.idle || UpdatePhase.checking => t.update.installUpdate,
+    };
+
+    final Widget buttonChild;
+    if (isProgress) {
+      buttonChild = IconButton(
+        tooltip: tooltip,
+        onPressed: () => unawaited(_handleUpdateAction(context, updateProvider)),
+        icon: SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(
+            value: phase == UpdatePhase.downloading ? updateProvider.downloadProgress : null,
+            strokeWidth: 2,
+            color: colorScheme.primary,
+          ),
+        ),
+      );
+    } else {
+      buttonChild = Stack(
+        children: [
+          IconButton(
+            tooltip: tooltip,
+            icon: AppIcon(
+              isRestart ? Symbols.restart_alt_rounded : Symbols.system_update_rounded,
+              fill: 1,
+              color: colorScheme.primary,
+            ),
+            onPressed: () => unawaited(_handleUpdateAction(context, updateProvider)),
+          ),
+          Positioned(
+            top: 6,
+            right: 6,
+            child: IgnorePointer(
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  shape: BoxShape.circle,
+                  border: Border.fromBorderSide(BorderSide(color: foregroundColor, width: 1)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return FocusableAction(
+      tooltip: tooltip,
+      onPressed: () => unawaited(_handleUpdateAction(context, updateProvider)),
+      child: buttonChild,
+    );
+  }
+
   /// Build the [FocusableAction] wrapping the top-right mode & devices menu.
   FocusableAction _buildUserMenuAction(BuildContext context) {
     return FocusableAction(
@@ -791,6 +909,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         builder: (menuBtnContext) {
           final appSession = menuBtnContext.watch<AppSessionController?>();
           final lan = menuBtnContext.watch<LanPairingService?>();
+          final updateProvider = menuBtnContext.watch<UpdateProvider?>();
           final selfHosted = appSession?.selfHostedSession;
           final isSelfHosted = selfHosted != null;
           final requestCount = lan?.incomingPairRequests.length ?? 0;
@@ -853,6 +972,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               menuContext,
               appSession: Provider.of<AppSessionController?>(menuContext, listen: false) ?? appSession,
               lan: Provider.of<LanPairingService?>(menuContext, listen: false) ?? lan,
+              updateProvider: Provider.of<UpdateProvider?>(menuContext, listen: false) ?? updateProvider,
             ),
           );
         },
@@ -860,15 +980,71 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
   }
 
+  AppMenuItem<String>? _buildUpdateMenuItem(BuildContext context, UpdateProvider? updateProvider) {
+    if (updateProvider == null || !updateProvider.hasVisibleUpdateEntry) return null;
+    final colorScheme = Theme.of(context).colorScheme;
+    final version = updateProvider.availableVersion;
+    final versionLabel = (version != null && version.isNotEmpty) ? 'v$version' : null;
+
+    switch (updateProvider.phase) {
+      case UpdatePhase.readyToRestart:
+        return AppMenuItem<String>(
+          value: 'app_update',
+          icon: Symbols.restart_alt_rounded,
+          foregroundColor: colorScheme.primary,
+          label: t.update.restartToUpdate,
+          subtitle: versionLabel,
+        );
+      case UpdatePhase.restarting:
+        return AppMenuItem<String>(
+          value: 'app_update',
+          icon: Symbols.restart_alt_rounded,
+          label: t.update.restarting,
+          enabled: false,
+        );
+      case UpdatePhase.downloading:
+        final progress = updateProvider.downloadProgress;
+        final pct = progress != null ? '${(progress * 100).round()}%' : versionLabel;
+        return AppMenuItem<String>(
+          value: 'app_update',
+          icon: Symbols.downloading_rounded,
+          foregroundColor: colorScheme.primary,
+          label: t.update.downloading,
+          subtitle: pct,
+        );
+      case UpdatePhase.extracting:
+        return AppMenuItem<String>(
+          value: 'app_update',
+          icon: Symbols.folder_zip_rounded,
+          label: t.update.preparingUpdate,
+          subtitle: versionLabel,
+        );
+      case UpdatePhase.available:
+      case UpdatePhase.error:
+        return AppMenuItem<String>(
+          value: 'app_update',
+          icon: Symbols.system_update_rounded,
+          foregroundColor: colorScheme.primary,
+          label: t.update.installUpdate,
+          subtitle: versionLabel,
+        );
+      case UpdatePhase.idle:
+      case UpdatePhase.checking:
+        return null;
+    }
+  }
+
   List<AppMenuEntry<String>> _userMenuItems(
     BuildContext context, {
     required AppSessionController? appSession,
     required LanPairingService? lan,
+    UpdateProvider? updateProvider,
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final selfHosted = appSession?.selfHostedSession;
     final requestCount = lan?.incomingPairRequests.length ?? 0;
+    final updateItem = _buildUpdateMenuItem(context, updateProvider);
 
     if (selfHosted != null) {
       final serverLabel = (selfHosted.serverName?.isNotEmpty == true)
@@ -881,6 +1057,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           subtitle: t.session.menuModeSelfHostedSubtitle(user: selfHosted.username, server: serverLabel),
         ),
         const AppMenuDivider<String>(),
+        ?updateItem,
         AppMenuItem<String>(
           value: 'lan_devices',
           icon: Symbols.devices_rounded,
@@ -903,6 +1080,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         subtitle: t.session.menuModeOfflineSubtitle(device: deviceName),
       ),
       const AppMenuDivider<String>(),
+      ?updateItem,
       AppMenuItem<String>(
         value: 'lan_devices',
         icon: Symbols.devices_rounded,
@@ -930,6 +1108,16 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
   Future<void> _handleUserMenuAction(BuildContext context, String value) async {
     switch (value) {
+      case 'app_update':
+        UpdateProvider? updateProvider;
+        try {
+          updateProvider = context.read<UpdateProvider?>();
+        } on ProviderNotFoundException {
+          updateProvider = null;
+        }
+        if (updateProvider != null) {
+          await _handleUpdateAction(context, updateProvider);
+        }
       case 'lan_devices':
         unawaited(Navigator.push(context, MaterialPageRoute(builder: (_) => const LanDevicesScreen())));
       case 'self_hosted_login':
@@ -956,7 +1144,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       case 'settings':
         _handleOpenSettings(context);
       case 'switch_mode':
-        await logoutAllProfiles(context);
+        await _handleSwitchMode(context);
       case 'logout':
         unawaited(_handleLogout());
     }
@@ -990,6 +1178,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           ),
           Consumer<CompanionRemoteProvider>(
             builder: (context, companionRemote, _) {
+              final updateProvider = Provider.of<UpdateProvider?>(context);
               return FocusableActionBar(
                 key: _actionBarKey,
                 onNavigateLeft: _navigateToSidebar,
@@ -1062,6 +1251,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                       onPressed: () => _serverActivitiesButtonKey.currentState?.togglePanel(),
                       child: ServerActivitiesButton(key: _serverActivitiesButtonKey),
                     ),
+                  if (updateProvider != null && updateProvider.hasVisibleUpdateEntry)
+                    _buildUpdateToolbarAction(context, updateProvider, foregroundColor),
                   // Sync mode & devices menu
                   _buildUserMenuAction(context),
                 ],

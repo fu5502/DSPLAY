@@ -537,11 +537,16 @@ jobs:
             ~\.cargo\registry\cache
             ~\.cargo\git\db
             native/ttplay_stream/target
-          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-windows-${{ matrix.arch }}-${{ hashFiles('native/ttplay_stream/Cargo.lock') }}
+            native/ttplay_launcher/target
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-windows-${{ matrix.arch }}-${{ hashFiles('native/ttplay_stream/Cargo.lock', 'native/ttplay_launcher/Cargo.lock') }}
 
       - name: Build native stream engine (Rust)
         shell: pwsh
         run: cargo build --release --manifest-path native/ttplay_stream/Cargo.toml
+
+      - name: Build Windows launcher (Rust)
+        shell: pwsh
+        run: cargo build --release --manifest-path native/ttplay_launcher/Cargo.toml
 
       - name: Build Windows ${{ matrix.arch }}
         shell: pwsh
@@ -623,6 +628,12 @@ jobs:
           name: windows-${{ matrix.arch }}-build
           path: build/windows/${{ matrix.arch }}/runner/Release/
 
+      - name: Upload ${{ matrix.arch }} launcher
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: windows-${{ matrix.arch }}-launcher
+          path: native/ttplay_launcher/target/release/ttplay_launcher.exe
+
   package-windows:
     needs: build-windows
     if: ${{ inputs.build_windows }}
@@ -661,6 +672,18 @@ jobs:
           name: windows-arm64-build
           path: build-arm64
 
+      - name: Download x64 launcher
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: windows-x64-launcher
+          path: launcher-x64
+
+      - name: Download arm64 launcher
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: windows-arm64-launcher
+          path: launcher-arm64
+
       - name: Read version from pubspec
         id: version
         shell: bash
@@ -669,7 +692,7 @@ jobs:
           echo "version=${VERSION%%+*}" >> "$GITHUB_OUTPUT"
 
       - name: Build installer and portables
-        run: .\windows\build-installer.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -Version "${{ steps.version.outputs.version }}"
+        run: .\windows\build-installer.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -X64LauncherExe "launcher-x64/ttplay_launcher.exe" -Arm64LauncherExe "launcher-arm64/ttplay_launcher.exe" -Version "${{ steps.version.outputs.version }}"
 
       # Unsigned on purpose: the Store re-signs the bundle during
       # certification. See windows/build-msix.ps1.
@@ -705,6 +728,8 @@ jobs:
           subject-path: |
             ttplay-windows-x64-portable.7z
             ttplay-windows-arm64-portable.7z
+            ttplay-windows-x64-update.zip
+            ttplay-windows-arm64-update.zip
             ttplay-windows-installer.exe
             ttplay-windows.msixbundle
 
@@ -719,6 +744,18 @@ jobs:
         with:
           name: windows-arm64-portable
           path: ttplay-windows-arm64-portable.7z
+
+      - name: Upload x64 update zip
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: windows-x64-update
+          path: ttplay-windows-x64-update.zip
+
+      - name: Upload arm64 update zip
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: windows-arm64-update
+          path: ttplay-windows-arm64-update.zip
 
       - name: Upload installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -1089,6 +1126,20 @@ jobs:
           name: windows-installer
           path: artifacts/windows-installer
 
+      - name: Download Windows x64 update artifact
+        if: ${{ inputs.build_windows }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: windows-x64-update
+          path: artifacts/windows-x64-update
+
+      - name: Download Windows arm64 update artifact
+        if: ${{ inputs.build_windows }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: windows-arm64-update
+          path: artifacts/windows-arm64-update
+
       - name: Download Linux x64 artifacts
         if: ${{ inputs.build_linux }}
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -1195,6 +1246,8 @@ jobs:
             if [ "${{ inputs.build_windows }}" = "true" ]; then
               echo artifacts/windows-x64-portable/ttplay-windows-x64-portable.7z
               echo artifacts/windows-arm64-portable/ttplay-windows-arm64-portable.7z
+              echo artifacts/windows-x64-update/ttplay-windows-x64-update.zip
+              echo artifacts/windows-arm64-update/ttplay-windows-arm64-update.zip
               echo artifacts/windows-installer/ttplay-windows-installer.exe
             fi
             if [ "${{ inputs.build_linux }}" = "true" ]; then

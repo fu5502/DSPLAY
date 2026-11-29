@@ -256,6 +256,13 @@ class Translations$update$zh extends Translations$update$en {
 	@override String get installPermissionRequired => '请在系统设置中允许 TTPlay 安装未知应用，授权后返回此处即可继续安装。';
 	@override String get openSettings => '前往设置';
 	@override String get retry => '重试';
+	@override String get restartToUpdate => '重启更新';
+	@override String readyToRestart({required Object version}) => '版本 ${version} 已准备就绪，重启后生效';
+	@override String get restarting => '正在重启...';
+	@override String get preparingUpdate => '正在准备更新...';
+	@override String restartPrompt({required Object version}) => '是否立即重启 TTPlay 以切换至版本 ${version}？如果选择稍后，下次打开 TTPlay 时将自动进入新版本。';
+	@override String get downloadInBackground => '后台下载更新';
+	@override String get installUpdate => '安装更新';
 }
 
 // Path: supporter
@@ -451,6 +458,8 @@ class Translations$settings$zh extends Translations$settings$en {
 	@override String get checkForUpdates => '检查更新';
 	@override String get autoCheckUpdatesOnStartup => '启动时自动检查更新';
 	@override String get autoCheckUpdatesOnStartupDescription => '启动时有可用更新则通知';
+	@override String get autoDownloadUpdates => '自动后台下载更新';
+	@override String get autoDownloadUpdatesDescription => '在后台静默下载并准备更新，重启即可生效';
 	@override String get validationErrorEnterNumber => '请输入有效数字';
 	@override String validationErrorDuration({required Object min, required Object max, required Object unit}) => '时长必须介于 ${min} 和 ${max} ${unit} 之间';
 	@override String shortcutAlreadyAssigned({required Object action}) => '快捷键已被分配给 ${action}';
@@ -2956,6 +2965,8 @@ class Translations$session$zh extends Translations$session$en {
 	@override String get serverConnectedUnnamed => '服务器连接正常';
 	@override String get signInButton => '登录';
 	@override String get switchMode => '切换模式';
+	@override String get switchModeFromSelfHostedConfirm => '确定切换同步模式吗？将退出当前自建服务器登录并返回模式选择页面。';
+	@override String get switchModeFromOfflineConfirm => '确定切换同步模式吗？将返回模式选择页面；若切换至自建服务器，本机挂载源与媒体库会自动安全归档，切回离线模式即可恢复。';
 	@override String get switchToOffline => '切换到离线模式';
 	@override String get menuModeOfflineTitle => '离线模式';
 	@override String menuModeOfflineSubtitle({required Object device}) => '本机：${device}';
@@ -4272,6 +4283,13 @@ extension on TranslationsZh {
 			'update.installPermissionRequired' => '请在系统设置中允许 TTPlay 安装未知应用，授权后返回此处即可继续安装。',
 			'update.openSettings' => '前往设置',
 			'update.retry' => '重试',
+			'update.restartToUpdate' => '重启更新',
+			'update.readyToRestart' => ({required Object version}) => '版本 ${version} 已准备就绪，重启后生效',
+			'update.restarting' => '正在重启...',
+			'update.preparingUpdate' => '正在准备更新...',
+			'update.restartPrompt' => ({required Object version}) => '是否立即重启 TTPlay 以切换至版本 ${version}？如果选择稍后，下次打开 TTPlay 时将自动进入新版本。',
+			'update.downloadInBackground' => '后台下载更新',
+			'update.installUpdate' => '安装更新',
 			'supporter.title' => '主题与图标包',
 			'supporter.intro' => '可选的一次性购买，提供以下外观类附加内容：',
 			'supporter.presetThemes' => '预设主题',
@@ -4454,6 +4472,8 @@ extension on TranslationsZh {
 			'settings.checkForUpdates' => '检查更新',
 			'settings.autoCheckUpdatesOnStartup' => '启动时自动检查更新',
 			'settings.autoCheckUpdatesOnStartupDescription' => '启动时有可用更新则通知',
+			'settings.autoDownloadUpdates' => '自动后台下载更新',
+			'settings.autoDownloadUpdatesDescription' => '在后台静默下载并准备更新，重启即可生效',
 			'settings.validationErrorEnterNumber' => '请输入有效数字',
 			'settings.validationErrorDuration' => ({required Object min, required Object max, required Object unit}) => '时长必须介于 ${min} 和 ${max} ${unit} 之间',
 			'settings.shortcutAlreadyAssigned' => ({required Object action}) => '快捷键已被分配给 ${action}',
@@ -4629,6 +4649,8 @@ extension on TranslationsZh {
 			'settings.rememberPlayerChanges' => '记住播放器更改',
 			'settings.rememberPlayerChangesDescription' => '播放期间所做的更改保存并重新应用的位置',
 			'settings.scopePlaybackSpeed' => '播放速度',
+			_ => null,
+		} ?? switch (path) {
 			'settings.scopeShaderPreset' => '着色器预设',
 			'settings.scopeAspectRatio' => '宽高比',
 			'settings.scopeZoom' => '缩放',
@@ -4638,8 +4660,6 @@ extension on TranslationsZh {
 			'settings.playerScopeLibrary' => '按媒体库',
 			'settings.playerScopeTitle' => '按剧集或电影',
 			'settings.exportDialogTitle' => '导出 TTPlay 设置',
-			_ => null,
-		} ?? switch (path) {
 			'themeEditor.builtIn' => '内置',
 			'themeEditor.presets' => '预设',
 			'themeEditor.custom' => '自定义',
@@ -5143,6 +5163,8 @@ extension on TranslationsZh {
 			'profiles.setPinTitle' => '设置 PIN',
 			'profiles.confirmPinTitle' => '确认 PIN',
 			'profiles.pinSet' => '已设置 PIN',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.changePin' => '更改',
 			'profiles.removePin' => '移除',
 			'profiles.connectionsLabel' => '连接',
@@ -5152,8 +5174,6 @@ extension on TranslationsZh {
 			'profiles.noConnections' => '没有连接',
 			'profiles.plexHomeAccount' => 'Plex Home 账户',
 			'profiles.plexAccountChip' => ({required Object account}) => 'Plex 账户：${account}',
-			_ => null,
-		} ?? switch (path) {
 			'profiles.plexAccountUserChip' => ({required Object account, required Object user}) => '${account} 账户下的 ${user}',
 			'profiles.connectionDefault' => '默认',
 			'profiles.connectionAs' => ({required Object displayName}) => '以 ${displayName} 身份',
@@ -5657,6 +5677,8 @@ extension on TranslationsZh {
 			'liveTv.recordOptions' => '录制选项',
 			'liveTv.saveTo' => '保存到',
 			'liveTv.recordings' => '录制内容',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.scheduledRecordings' => '计划录制',
 			'liveTv.recordingRules' => '录制规则',
 			'liveTv.noScheduledRecordings' => '没有安排的录制',
@@ -5666,8 +5688,6 @@ extension on TranslationsZh {
 			'liveTv.cancelRecordingMessage' => ({required Object title}) => '将不再录制 ${title}。',
 			'liveTv.deleteRule' => '删除规则',
 			'liveTv.deleteRuleTitle' => '删除录制规则？',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.deleteRuleMessage' => ({required Object title}) => '今后将不再录制 ${title} 的剧集。',
 			'liveTv.recordingScheduled' => '录制已安排',
 			'liveTv.alreadyScheduled' => '此节目已安排录制',
@@ -6171,6 +6191,8 @@ extension on TranslationsZh {
 			'companionRemote.remote.fullscreen' => '全屏',
 			'companionRemote.remote.subtitles' => '字幕',
 			'companionRemote.remote.audio' => '音频',
+			_ => null,
+		} ?? switch (path) {
 			'companionRemote.remote.searchHint' => '在桌面端搜索…',
 			'companionRemote.errors.noNetworkInterface' => '未找到网络接口',
 			'companionRemote.errors.authenticationFailed' => '身份验证失败',
@@ -6180,8 +6202,6 @@ extension on TranslationsZh {
 			'companionRemote.errors.failedToConnectAnyAddress' => '无法连接到任何地址',
 			'companionRemote.errors.connectionLostAfterAttempts' => ({required Object attempts}) => '${attempts} 次尝试后连接丢失',
 			'companionRemote.errors.connectionLost' => '连接丢失',
-			_ => null,
-		} ?? switch (path) {
 			'companionRemote.closedBeforeAuth' => '连接在身份验证前已关闭',
 			'videoSettings.playbackSpeed' => '播放速度',
 			'videoSettings.normalSpeed' => '正常',
@@ -6685,6 +6705,8 @@ extension on TranslationsZh {
 			'storage.scraperSettings' => '刮削设置',
 			'storage.tmdbKey' => 'TMDB API key',
 			'storage.tmdbKeyHelp' => 'themoviedb.org 的 v3 API key 或 v4 读取令牌。电影和电视剧的刮削需要它。',
+			_ => null,
+		} ?? switch (path) {
 			'storage.metadataLanguage' => '元数据语言',
 			'storage.bangumiForAnime' => '动漫使用 Bangumi',
 			'storage.bangumiForAnimeHelp' => '动漫先查 Bangumi，查不到再查 TMDB',
@@ -6694,8 +6716,6 @@ extension on TranslationsZh {
 			'storage.tmdbImageBase' => 'TMDB 图片地址',
 			'storage.manualMatch' => '手动匹配',
 			'storage.noMatchResults' => '没有结果',
-			_ => null,
-		} ?? switch (path) {
 			'storage.mediaSources' => '本地挂载',
 			'storage.scraperSettingsDescription' => '官方元数据服务与刮削语言偏好',
 			'storage.metadataServiceTitle' => '官方元数据服务',
@@ -6901,6 +6921,8 @@ extension on TranslationsZh {
 			'session.serverConnectedUnnamed' => '服务器连接正常',
 			'session.signInButton' => '登录',
 			'session.switchMode' => '切换模式',
+			'session.switchModeFromSelfHostedConfirm' => '确定切换同步模式吗？将退出当前自建服务器登录并返回模式选择页面。',
+			'session.switchModeFromOfflineConfirm' => '确定切换同步模式吗？将返回模式选择页面；若切换至自建服务器，本机挂载源与媒体库会自动安全归档，切回离线模式即可恢复。',
 			'session.switchToOffline' => '切换到离线模式',
 			'session.menuModeOfflineTitle' => '离线模式',
 			'session.menuModeOfflineSubtitle' => ({required Object device}) => '本机：${device}',

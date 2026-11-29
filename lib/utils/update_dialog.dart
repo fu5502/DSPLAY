@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../exceptions/media_server_exceptions.dart';
 import '../i18n/strings.g.dart';
+import '../providers/update_provider.dart';
 import '../services/update_service.dart';
 import '../utils/app_logger.dart';
 import '../utils/formatters.dart';
@@ -42,12 +44,8 @@ class AndroidUpdateDialogDelegate {
 
   factory AndroidUpdateDialogDelegate.defaults() => AndroidUpdateDialogDelegate(
     resolveAsset: UpdateService.resolveAndroidAssetForDevice,
-    downloadUpdate: ({required asset, required version, onProgress, abort}) => UpdateService.downloadAndroidUpdate(
-      asset: asset,
-      version: version,
-      onProgress: onProgress,
-      abort: abort,
-    ),
+    downloadUpdate: ({required asset, required version, onProgress, abort}) =>
+        UpdateService.downloadAndroidUpdate(asset: asset, version: version, onProgress: onProgress, abort: abort),
     extractApkFromTarGz: UpdateService.extractApkFromTarGz,
     installApk: UpdateService.installAndroidApk,
     canRequestPackageInstalls: UpdateService.canRequestPackageInstalls,
@@ -68,6 +66,46 @@ class AndroidUpdateDialogDelegate {
 }
 
 enum _UpdateDialogPhase { idle, downloading, extracting, permissionRequired, readyToInstall, error }
+
+Future<void> showRestartToUpdateDialog(BuildContext context, UpdateProvider updateProvider) {
+  final version = updateProvider.readyVersion ?? (updateProvider.updateInfo?['latestVersion'] as String?) ?? '';
+  final releaseNotes = (updateProvider.updateInfo?['releaseNotes'] as String?)?.trim() ?? '';
+
+  return showScopedDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(t.update.restartToUpdate),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t.update.restartPrompt(version: version)),
+          if (releaseNotes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 160),
+              child: SingleChildScrollView(
+                child: Text(releaseNotes, style: Theme.of(dialogContext).textTheme.bodySmall),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        DialogActionButton(onPressed: () => Navigator.pop(dialogContext), label: t.common.later),
+        DialogActionButton(
+          onPressed: () {
+            Navigator.pop(dialogContext);
+            unawaited(updateProvider.restartToApplyUpdate());
+          },
+          label: t.update.restartToUpdate,
+          isPrimary: true,
+          autofocus: true,
+        ),
+      ],
+    ),
+  );
+}
 
 Future<void> showUpdateAvailableDialog(
   BuildContext context,
@@ -299,11 +337,7 @@ class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> with Wid
           _cancelDownload();
         }
       },
-      child: AlertDialog(
-        title: Text(widget.title),
-        content: _buildContent(context),
-        actions: _buildActions(context),
-      ),
+      child: AlertDialog(title: Text(widget.title), content: _buildContent(context), actions: _buildActions(context)),
     );
   }
 
@@ -321,10 +355,7 @@ class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> with Wid
             Text(t.update.versionAvailable(version: _latestVersion), style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(t.update.currentVersion(version: _currentVersion), style: theme.textTheme.bodySmall),
-            if (_asset != null) ...[
-              const SizedBox(height: 4),
-              Text(_asset!.name, style: theme.textTheme.bodySmall),
-            ],
+            if (_asset != null) ...[const SizedBox(height: 4), Text(_asset!.name, style: theme.textTheme.bodySmall)],
             if (size != null && size > 0) ...[
               const SizedBox(height: 4),
               Text(ByteFormatter.formatBytes(size), style: theme.textTheme.bodySmall),
@@ -333,17 +364,12 @@ class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> with Wid
               const SizedBox(height: 12),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 160),
-                child: SingleChildScrollView(
-                  child: Text(_releaseNotes, style: theme.textTheme.bodySmall),
-                ),
+                child: SingleChildScrollView(child: Text(_releaseNotes, style: theme.textTheme.bodySmall)),
               ),
             ],
             if (_wasCancelled) ...[
               const SizedBox(height: 12),
-              Text(
-                t.update.downloadCancelled,
-                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.primary),
-              ),
+              Text(t.update.downloadCancelled, style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.primary)),
             ],
           ],
         );
@@ -424,7 +450,10 @@ class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> with Wid
             DialogActionButton(
               onPressed: () async {
                 await UpdateService.skipVersion(_latestVersion);
-                if (context.mounted) Navigator.pop(context);
+                if (context.mounted) {
+                  Provider.of<UpdateProvider?>(context, listen: false)?.markVersionSkipped(_latestVersion);
+                  Navigator.pop(context);
+                }
               },
               label: t.update.skipVersion,
             ),
@@ -445,9 +474,7 @@ class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> with Wid
         ];
 
       case _UpdateDialogPhase.downloading:
-        return [
-          DialogActionButton(onPressed: _cancelDownload, label: t.common.cancel, autofocus: true),
-        ];
+        return [DialogActionButton(onPressed: _cancelDownload, label: t.common.cancel, autofocus: true)];
 
       case _UpdateDialogPhase.extracting:
         return const [];
@@ -467,12 +494,7 @@ class _UpdateAvailableDialogState extends State<_UpdateAvailableDialog> with Wid
       case _UpdateDialogPhase.readyToInstall:
         return [
           DialogActionButton(onPressed: () => Navigator.pop(context), label: t.common.close),
-          DialogActionButton(
-            onPressed: _launchInstaller,
-            label: t.update.installNow,
-            isPrimary: true,
-            autofocus: true,
-          ),
+          DialogActionButton(onPressed: _launchInstaller, label: t.update.installNow, isPrimary: true, autofocus: true),
         ];
 
       case _UpdateDialogPhase.error:

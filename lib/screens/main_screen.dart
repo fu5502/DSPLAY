@@ -46,6 +46,7 @@ import '../providers/hidden_libraries_provider.dart';
 import '../providers/libraries_provider.dart';
 import '../providers/playback_state_provider.dart';
 import '../providers/seerr_account_provider.dart';
+import '../providers/update_provider.dart';
 import '../widgets/settings_builder.dart';
 import '../widgets/tv_virtual_keyboard.dart';
 import '../services/api_cache.dart';
@@ -911,7 +912,29 @@ class _MainScreenState extends State<MainScreen>
   Future<void> _checkForUpdatesOnStartup() async {
     if (!mounted) return;
 
-    if (Platform.isAndroid) {
+    UpdateProvider? updateProvider;
+    try {
+      updateProvider = Provider.of<UpdateProvider?>(context, listen: false);
+    } on ProviderNotFoundException {
+      updateProvider = null;
+    }
+
+    if (updateProvider != null && updateProvider.isInAppUpdateEntrySupported) {
+      final settingsService = await SettingsService.getInstance();
+      final autoCheck = settingsService.read(SettingsService.autoCheckUpdatesOnStartup);
+      final autoDownload = settingsService.read(SettingsService.autoDownloadUpdates);
+      try {
+        final fallbackInfo = await updateProvider.initializeOnStartup(autoCheck: autoCheck, autoDownload: autoDownload);
+        if (fallbackInfo != null && mounted) {
+          await _showUpdateDialog(fallbackInfo);
+        }
+      } catch (e) {
+        appLogger.e('Error checking for updates', error: e);
+      }
+      return;
+    }
+
+    if (Platform.isAndroid || PlatformDetector.isDesktopOS()) {
       unawaited(UpdateService.cleanupCachedUpdates());
     }
 

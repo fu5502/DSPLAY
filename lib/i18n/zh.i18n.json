@@ -161,7 +161,14 @@
     "installFailed": "无法启动安装程序",
     "installPermissionRequired": "请在系统设置中允许 TTPlay 安装未知应用，授权后返回此处即可继续安装。",
     "openSettings": "前往设置",
-    "retry": "重试"
+    "retry": "重试",
+    "restartToUpdate": "重启更新",
+    "readyToRestart": "版本 ${version} 已准备就绪，重启后生效",
+    "restarting": "正在重启...",
+    "preparingUpdate": "正在准备更新...",
+    "restartPrompt": "是否立即重启 TTPlay 以切换至版本 ${version}？如果选择稍后，下次打开 TTPlay 时将自动进入新版本。",
+    "downloadInBackground": "后台下载更新",
+    "installUpdate": "安装更新"
   },
   "supporter": {
     "title": "主题与图标包",
@@ -350,6 +357,8 @@
     "checkForUpdates": "检查更新",
     "autoCheckUpdatesOnStartup": "启动时自动检查更新",
     "autoCheckUpdatesOnStartupDescription": "启动时有可用更新则通知",
+    "autoDownloadUpdates": "自动后台下载更新",
+    "autoDownloadUpdatesDescription": "在后台静默下载并准备更新，重启即可生效",
     "validationErrorEnterNumber": "请输入有效数字",
     "validationErrorDuration": "时长必须介于 ${min} 和 ${max} ${unit} 之间",
     "shortcutAlreadyAssigned": "快捷键已被分配给 ${action}",
@@ -3016,6 +3025,8 @@
     "serverConnectedUnnamed": "服务器连接正常",
     "signInButton": "登录",
     "switchMode": "切换模式",
+    "switchModeFromSelfHostedConfirm": "确定切换同步模式吗？将退出当前自建服务器登录并返回模式选择页面。",
+    "switchModeFromOfflineConfirm": "确定切换同步模式吗？将返回模式选择页面；若切换至自建服务器，本机挂载源与媒体库会自动安全归档，切回离线模式即可恢复。",
     "switchToOffline": "切换到离线模式",
     "menuModeOfflineTitle": "离线模式",
     "menuModeOfflineSubtitle": "本机：${device}",

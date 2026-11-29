@@ -456,6 +456,27 @@ class Translations$update$en {
 
 	/// en: 'Retry'
 	String get retry => 'Retry';
+
+	/// en: 'Restart to Update'
+	String get restartToUpdate => 'Restart to Update';
+
+	/// en: 'Version ${version} is ready to apply on restart'
+	String readyToRestart({required Object version}) => 'Version ${version} is ready to apply on restart';
+
+	/// en: 'Restarting...'
+	String get restarting => 'Restarting...';
+
+	/// en: 'Preparing update...'
+	String get preparingUpdate => 'Preparing update...';
+
+	/// en: 'Restart TTPlay now to switch to version ${version}? If you choose Later, the update will be applied automatically the next time you open TTPlay.'
+	String restartPrompt({required Object version}) => 'Restart TTPlay now to switch to version ${version}? If you choose Later, the update will be applied automatically the next time you open TTPlay.';
+
+	/// en: 'Download Update'
+	String get downloadInBackground => 'Download Update';
+
+	/// en: 'Install Update'
+	String get installUpdate => 'Install Update';
 }
 
 // Path: supporter
@@ -1004,6 +1025,12 @@ class Translations$settings$en {
 
 	/// en: 'Notify when an update is available at launch'
 	String get autoCheckUpdatesOnStartupDescription => 'Notify when an update is available at launch';
+
+	/// en: 'Automatically download updates'
+	String get autoDownloadUpdates => 'Automatically download updates';
+
+	/// en: 'Download and prepare updates silently in the background'
+	String get autoDownloadUpdatesDescription => 'Download and prepare updates silently in the background';
 
 	/// en: 'Please enter a valid number'
 	String get validationErrorEnterNumber => 'Please enter a valid number';
@@ -7507,6 +7534,12 @@ class Translations$session$en {
 	/// en: 'Switch Mode'
 	String get switchMode => 'Switch Mode';
 
+	/// en: 'Switch sync mode? You will sign out of the current self-hosted server and return to mode selection.'
+	String get switchModeFromSelfHostedConfirm => 'Switch sync mode? You will sign out of the current self-hosted server and return to mode selection.';
+
+	/// en: 'Switch sync mode? You will return to mode selection. If you switch to a self-hosted server, your local library and mounts will be safely archived until you return.'
+	String get switchModeFromOfflineConfirm => 'Switch sync mode? You will return to mode selection. If you switch to a self-hosted server, your local library and mounts will be safely archived until you return.';
+
 	/// en: 'Switch to Offline Mode'
 	String get switchToOffline => 'Switch to Offline Mode';
 
@@ -10203,6 +10236,13 @@ extension on Translations {
 			'update.installPermissionRequired' => 'Allow TTPlay to install updates in system settings, then return here to continue.',
 			'update.openSettings' => 'Open Settings',
 			'update.retry' => 'Retry',
+			'update.restartToUpdate' => 'Restart to Update',
+			'update.readyToRestart' => ({required Object version}) => 'Version ${version} is ready to apply on restart',
+			'update.restarting' => 'Restarting...',
+			'update.preparingUpdate' => 'Preparing update...',
+			'update.restartPrompt' => ({required Object version}) => 'Restart TTPlay now to switch to version ${version}? If you choose Later, the update will be applied automatically the next time you open TTPlay.',
+			'update.downloadInBackground' => 'Download Update',
+			'update.installUpdate' => 'Install Update',
 			'supporter.title' => 'Theme & Icon Pack',
 			'supporter.intro' => 'An optional one-time purchase that adds cosmetic extras:',
 			'supporter.presetThemes' => 'Preset themes',
@@ -10385,6 +10425,8 @@ extension on Translations {
 			'settings.checkForUpdates' => 'Check for Updates',
 			'settings.autoCheckUpdatesOnStartup' => 'Automatically check for updates on startup',
 			'settings.autoCheckUpdatesOnStartupDescription' => 'Notify when an update is available at launch',
+			'settings.autoDownloadUpdates' => 'Automatically download updates',
+			'settings.autoDownloadUpdatesDescription' => 'Download and prepare updates silently in the background',
 			'settings.validationErrorEnterNumber' => 'Please enter a valid number',
 			'settings.validationErrorDuration' => ({required Object min, required Object max, required Object unit}) => 'Duration must be between ${min} and ${max} ${unit}',
 			'settings.shortcutAlreadyAssigned' => ({required Object action}) => 'Shortcut already assigned to ${action}',
@@ -10560,6 +10602,8 @@ extension on Translations {
 			'settings.rememberPlayerChanges' => 'Remember Player Changes',
 			'settings.rememberPlayerChangesDescription' => 'Where a change made during playback is saved and reapplied from',
 			'settings.scopePlaybackSpeed' => 'Playback Speed',
+			_ => null,
+		} ?? switch (path) {
 			'settings.scopeShaderPreset' => 'Shader Preset',
 			'settings.scopeAspectRatio' => 'Aspect Ratio',
 			'settings.scopeZoom' => 'Zoom',
@@ -10569,8 +10613,6 @@ extension on Translations {
 			'settings.playerScopeLibrary' => 'Per library',
 			'settings.playerScopeTitle' => 'Per show or movie',
 			'settings.exportDialogTitle' => 'Export TTPlay settings',
-			_ => null,
-		} ?? switch (path) {
 			'themeEditor.builtIn' => 'Built-in',
 			'themeEditor.presets' => 'Presets',
 			'themeEditor.custom' => 'Custom',
@@ -11074,6 +11116,8 @@ extension on Translations {
 			'profiles.pinManagedByPlex' => 'PIN managed by Plex. Edit on plex.tv.',
 			'profiles.noPinSetEditOnPlex' => 'No PIN set. To require one, edit the home user on plex.tv.',
 			'profiles.setPin' => 'Set PIN',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.setPinTitle' => 'Set PIN',
 			'profiles.confirmPinTitle' => 'Confirm PIN',
 			'profiles.pinSet' => 'PIN set',
@@ -11083,8 +11127,6 @@ extension on Translations {
 			'profiles.add' => 'Add',
 			'profiles.deleteProfileButton' => 'Delete profile',
 			'profiles.noConnectionsHint' => 'No connections — add one to use this profile.',
-			_ => null,
-		} ?? switch (path) {
 			'profiles.noConnections' => 'No connections',
 			'profiles.plexHomeAccount' => 'Plex Home account',
 			'profiles.plexAccountChip' => ({required Object account}) => 'Plex account: ${account}',
@@ -11588,6 +11630,8 @@ extension on Translations {
 			'liveTv.joinSession' => 'Join Session in Progress',
 			'liveTv.watchFromStart' => ({required Object minutes}) => 'Watch from start (${minutes} min ago)',
 			'liveTv.watchLive' => 'Watch Live',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.goToLive' => 'Go to Live',
 			'liveTv.record' => 'Record',
 			'liveTv.recordEpisode' => 'Record Episode',
@@ -11597,8 +11641,6 @@ extension on Translations {
 			'liveTv.recordings' => 'Recordings',
 			'liveTv.scheduledRecordings' => 'Scheduled',
 			'liveTv.recordingRules' => 'Recording Rules',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.noScheduledRecordings' => 'Nothing scheduled to record',
 			'liveTv.manageRecording' => 'Manage recording',
 			'liveTv.cancelRecording' => 'Cancel recording',
@@ -12102,6 +12144,8 @@ extension on Translations {
 			'companionRemote.remote.next' => 'Next',
 			'companionRemote.remote.seekBack' => 'Seek Back',
 			'companionRemote.remote.stop' => 'Stop',
+			_ => null,
+		} ?? switch (path) {
 			'companionRemote.remote.seekForward' => 'Seek Fwd',
 			'companionRemote.remote.volume' => 'Volume',
 			'companionRemote.remote.volumeDown' => 'Down',
@@ -12111,8 +12155,6 @@ extension on Translations {
 			'companionRemote.remote.audio' => 'Audio',
 			'companionRemote.remote.searchHint' => 'Search on desktop...',
 			'companionRemote.errors.noNetworkInterface' => 'No network interface found',
-			_ => null,
-		} ?? switch (path) {
 			'companionRemote.errors.authenticationFailed' => 'Authentication failed',
 			'companionRemote.errors.serverStartFailed' => ({required Object error}) => 'Failed to start remote server: ${error}',
 			'companionRemote.errors.commandFailed' => ({required Object error}) => 'Failed to send remote command: ${error}',
@@ -12616,6 +12658,8 @@ extension on Translations {
 			'storage.sortReleaseDate' => 'Release date',
 			'storage.sortRating' => 'Rating',
 			'storage.sortAddedAt' => 'Date added',
+			_ => null,
+		} ?? switch (path) {
 			'storage.sortLastPlayed' => 'Last played',
 			'storage.recentlyAdded' => ({required Object shelf}) => 'Recently added in ${shelf}',
 			'storage.continueWatching' => 'Continue watching',
@@ -12625,8 +12669,6 @@ extension on Translations {
 			'storage.tmdbKey' => 'TMDB API key',
 			'storage.tmdbKeyHelp' => 'A v3 API key or v4 read access token from themoviedb.org. Needed for movies and TV shows.',
 			'storage.metadataLanguage' => 'Metadata language',
-			_ => null,
-		} ?? switch (path) {
 			'storage.bangumiForAnime' => 'Use Bangumi for anime',
 			'storage.bangumiForAnimeHelp' => 'Anime is looked up on Bangumi first, then TMDB',
 			'storage.metadataProxy' => 'HTTP proxy',
@@ -12840,6 +12882,8 @@ extension on Translations {
 			'session.serverConnectedUnnamed' => 'Server is reachable',
 			'session.signInButton' => 'Sign In',
 			'session.switchMode' => 'Switch Mode',
+			'session.switchModeFromSelfHostedConfirm' => 'Switch sync mode? You will sign out of the current self-hosted server and return to mode selection.',
+			'session.switchModeFromOfflineConfirm' => 'Switch sync mode? You will return to mode selection. If you switch to a self-hosted server, your local library and mounts will be safely archived until you return.',
 			'session.switchToOffline' => 'Switch to Offline Mode',
 			'session.menuModeOfflineTitle' => 'Offline Mode',
 			'session.menuModeOfflineSubtitle' => ({required Object device}) => 'This device: ${device}',

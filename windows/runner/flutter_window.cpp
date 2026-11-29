@@ -1,6 +1,12 @@
 #include "flutter_window.h"
 
+#include <propkey.h>
+#include <propvarutil.h>
+#include <shobjidl.h>
+
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "mpv/display_mode_manager.h"
@@ -136,6 +142,44 @@ static void DebounceSaveWindowPlacement(HWND hwnd) {
   g_saveTimerId = SetTimer(nullptr, 0, 500, SaveTimerProc);
 }
 
+static void ConfigureLauncherTaskbarProperties(HWND hwnd) {
+  DWORD required = ::GetEnvironmentVariableW(L"TTPLAY_LAUNCHER_EXE", nullptr, 0);
+  if (required == 0) {
+    return;
+  }
+  std::vector<wchar_t> buffer(required, L'\0');
+  DWORD written = ::GetEnvironmentVariableW(L"TTPLAY_LAUNCHER_EXE", buffer.data(), required);
+  if (written == 0 || written >= required) {
+    return;
+  }
+  const std::wstring launcher_exe(buffer.data(), written);
+  if (launcher_exe.empty()) {
+    return;
+  }
+
+  IPropertyStore* store = nullptr;
+  if (FAILED(::SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) || !store) {
+    return;
+  }
+
+  auto set_string_prop = [store](const PROPERTYKEY& key, const std::wstring& value) {
+    PROPVARIANT pv;
+    PropVariantInit(&pv);
+    if (SUCCEEDED(::InitPropVariantFromString(value.c_str(), &pv))) {
+      store->SetValue(key, pv);
+      ::PropVariantClear(&pv);
+    }
+  };
+
+  set_string_prop(PKEY_AppUserModel_ID, L"com.ttainet.TTPlay");
+  set_string_prop(PKEY_AppUserModel_RelaunchCommand, L"\"" + launcher_exe + L"\"");
+  set_string_prop(PKEY_AppUserModel_RelaunchDisplayNameResource, L"TTPlay");
+  set_string_prop(PKEY_AppUserModel_RelaunchIconResource, launcher_exe + L",0");
+
+  store->Commit();
+  store->Release();
+}
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project) : project_(project) {}
 
 FlutterWindow::~FlutterWindow() {
@@ -169,6 +213,7 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   HWND hwnd = GetHandle();
+  ConfigureLauncherTaskbarProperties(hwnd);
   bool maximized = LoadWindowPlacement(hwnd);
 
   flutter_controller_->engine()->SetNextFrameCallback(

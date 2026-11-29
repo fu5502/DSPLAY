@@ -12,6 +12,7 @@ import 'package:ttplay/utils/app_logger.dart';
 import 'package:ttplay/utils/media_server_http_client.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'base_shared_preferences_service.dart';
+import 'desktop_update_platform.dart';
 
 /// Release asset metadata for Android in-app updates.
 class AndroidUpdateAsset {
@@ -114,17 +115,11 @@ class UpdateService {
 
   /// Check if the Windows app was installed via winget.
   /// The Inno Setup installer writes a .winget marker file when invoked with /WINGET=1.
-  static bool _isWingetInstall() {
-    final exeDir = File(Platform.resolvedExecutable).parent.path;
-    return File('$exeDir\\.winget').existsSync();
-  }
+  static bool _isWingetInstall() => WindowsLauncherLayout.isWingetInstall();
 
   /// Check if the Windows app is an installed copy (not portable).
-  /// The Inno Setup installer places unins000.exe next to the executable.
-  static bool _isInstalledApp() {
-    final exeDir = File(Platform.resolvedExecutable).parent.path;
-    return File('$exeDir\\unins000.exe').existsSync();
-  }
+  /// The Inno Setup installer places unins000.exe in the install root.
+  static bool _isInstalledApp() => WindowsLauncherLayout.isInstalledApp();
 
   static Future<void> skipVersion(String version) async {
     final prefs = await BaseSharedPreferencesService.sharedCache();
@@ -198,7 +193,7 @@ class UpdateService {
       // Remove 'v' prefix if present
       final cleanVersion = latestVersion.startsWith('v') ? latestVersion.substring(1) : latestVersion;
 
-      final hasUpdate = _isNewerVersion(cleanVersion, currentVersion);
+      final hasUpdate = isNewerVersion(cleanVersion, currentVersion);
 
       if (hasUpdate) {
         // Check if this version was skipped
@@ -364,6 +359,69 @@ class UpdateService {
     return Directory(path.join(baseDir.path, 'updates'));
   }
 
+  /// Download an update asset into the app's temporary `updates/` directory via
+  /// a `.part` staging file, verifying size and SHA-256 before atomic rename.
+  static Future<String> downloadUpdateAssetFile({
+    required String url,
+    required String fileName,
+    int? expectedSize,
+    String? expectedSha256,
+    void Function(int receivedBytes, int? totalBytes)? onProgress,
+    AbortController? abort,
+    MediaServerHttpClient? client,
+    Directory? tempDirOverride,
+  }) async {
+    final updatesDir = await _updatesDirectory(tempDirOverride: tempDirOverride);
+    await updatesDir.create(recursive: true);
+    final targetPath = path.join(updatesDir.path, fileName);
+    final partPath = '$targetPath.part';
+    final partFile = File(partPath);
+    final targetFile = File(targetPath);
+
+    try {
+      if (await partFile.exists()) {
+        await partFile.delete();
+      }
+      await (client ?? httpClient).downloadFile(
+        url,
+        partPath,
+        timeout: const Duration(minutes: 15),
+        abort: abort,
+        onProgress: onProgress,
+      );
+
+      if (expectedSize != null && expectedSize > 0) {
+        final actualLength = await partFile.length();
+        if (actualLength != expectedSize) {
+          throw StateError('Downloaded update size mismatch: expected $expectedSize, got $actualLength');
+        }
+      }
+
+      if (expectedSha256 != null && expectedSha256.isNotEmpty) {
+        final actualSha256 = (await sha256.bind(partFile.openRead()).first).toString().toLowerCase();
+        if (actualSha256 != expectedSha256.toLowerCase()) {
+          throw StateError('Downloaded update checksum mismatch: expected $expectedSha256, got $actualSha256');
+        }
+      }
+
+      if (await targetFile.exists()) {
+        await targetFile.delete();
+      }
+      await partFile.rename(targetPath);
+    } catch (_) {
+      try {
+        if (await partFile.exists()) await partFile.delete();
+      } catch (_) {}
+      try {
+        if (await targetFile.exists()) await targetFile.delete();
+      } catch (_) {}
+      rethrow;
+    }
+
+    appLogger.i('Downloaded and verified update asset -> $targetPath');
+    return targetPath;
+  }
+
   /// Download an Android update asset into the app's temporary `updates/` directory.
   static Future<String> downloadAndroidUpdate({
     required AndroidUpdateAsset asset,
@@ -372,42 +430,40 @@ class UpdateService {
     AbortController? abort,
     MediaServerHttpClient? client,
     Directory? tempDirOverride,
-  }) async {
-    final updatesDir = await _updatesDirectory(tempDirOverride: tempDirOverride);
+  }) {
     final fileName = 'ttplay_${_sanitizeFileNameSegment(version)}_${_sanitizeFileNameSegment(asset.name)}';
-    final targetPath = path.join(updatesDir.path, fileName);
-
-    await (client ?? httpClient).downloadFile(
-      asset.downloadUrl,
-      targetPath,
-      timeout: const Duration(minutes: 15),
-      abort: abort,
+    return downloadUpdateAssetFile(
+      url: asset.downloadUrl,
+      fileName: fileName,
+      expectedSize: asset.size,
+      expectedSha256: asset.sha256,
       onProgress: onProgress,
+      abort: abort,
+      client: client,
+      tempDirOverride: tempDirOverride,
     );
+  }
 
-    final downloadedFile = File(targetPath);
-    if (asset.size != null && asset.size! > 0) {
-      final actualLength = await downloadedFile.length();
-      if (actualLength != asset.size) {
-        try {
-          if (await downloadedFile.exists()) await downloadedFile.delete();
-        } catch (_) {}
-        throw StateError('Downloaded update size mismatch: expected ${asset.size}, got $actualLength');
-      }
-    }
-
-    if (asset.sha256 != null && asset.sha256!.isNotEmpty) {
-      final actualSha256 = (await sha256.bind(downloadedFile.openRead()).first).toString().toLowerCase();
-      if (actualSha256 != asset.sha256) {
-        try {
-          if (await downloadedFile.exists()) await downloadedFile.delete();
-        } catch (_) {}
-        throw StateError('Downloaded update checksum mismatch: expected ${asset.sha256}, got $actualSha256');
-      }
-    }
-
-    appLogger.i('Downloaded and verified Android update asset: ${asset.name} -> $targetPath');
-    return targetPath;
+  /// Download a desktop update archive into the app's temporary `updates/` directory.
+  static Future<String> downloadDesktopUpdate({
+    required DesktopUpdateAsset asset,
+    required String version,
+    void Function(int receivedBytes, int? totalBytes)? onProgress,
+    AbortController? abort,
+    MediaServerHttpClient? client,
+    Directory? tempDirOverride,
+  }) {
+    final fileName = 'ttplay_${_sanitizeFileNameSegment(version)}_${_sanitizeFileNameSegment(asset.name)}';
+    return downloadUpdateAssetFile(
+      url: asset.downloadUrl,
+      fileName: fileName,
+      expectedSize: asset.size,
+      expectedSha256: asset.sha256,
+      onProgress: onProgress,
+      abort: abort,
+      client: client,
+      tempDirOverride: tempDirOverride,
+    );
   }
 
   static Future<bool> canRequestPackageInstalls() async {
@@ -449,7 +505,7 @@ class UpdateService {
 
   /// Clean up cached update archives and APKs from previous runs.
   static Future<void> cleanupCachedUpdates({Directory? tempDirOverride}) async {
-    if (!Platform.isAndroid && tempDirOverride == null) return;
+    if (!Platform.isAndroid && !PlatformDetector.isDesktopOS() && tempDirOverride == null) return;
     try {
       final updatesDir = await _updatesDirectory(tempDirOverride: tempDirOverride);
       if (await updatesDir.exists()) {
@@ -471,7 +527,7 @@ class UpdateService {
 
   /// Compare two version strings
   /// Returns true if newVersion is newer than currentVersion
-  static bool _isNewerVersion(String newVersion, String currentVersion) {
+  static bool isNewerVersion(String newVersion, String currentVersion) {
     try {
       final newParts = _parseVersionParts(newVersion);
       final currentParts = _parseVersionParts(currentVersion);

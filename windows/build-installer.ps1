@@ -8,6 +8,8 @@ param(
     [string]$Version = "1.0.0",
     [string]$X64BuildDir,
     [string]$Arm64BuildDir,
+    [string]$X64LauncherExe,
+    [string]$Arm64LauncherExe,
     # Write setup.iss and stop. Lets the generated script be inspected or
     # checked without 7-Zip, Inno Setup or a populated Flutter build output.
     [switch]$EmitScriptOnly
@@ -75,6 +77,19 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 $FilesSection
+
+[InstallDelete]
+Type: files; Name: "{app}\*.dll"
+Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\app-*"
+Type: filesandordirs; Name: "{app}\.staging-*"
+Type: files; Name: "{app}\current.json.tmp*"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\app-*"
+Type: filesandordirs; Name: "{app}\.staging-*"
+Type: files; Name: "{app}\current.json"
+Type: files; Name: "{app}\current.json.tmp*"
 
 [Icons]
 Name: "{group}\{#Name}"; Filename: "{app}\{#ExeName}"
@@ -266,6 +281,23 @@ if ($EmitScriptOnly) {
     exit 0
 }
 
+$AppDirVersion = ($Version -split '\+')[0]
+$DefaultLauncherExe = "native\ttplay_launcher\target\release\ttplay_launcher.exe"
+if ($HasX64 -and -not $X64LauncherExe -and (Test-Path $DefaultLauncherExe)) {
+    $X64LauncherExe = $DefaultLauncherExe
+}
+if ($HasArm64 -and -not $Arm64LauncherExe -and (Test-Path $DefaultLauncherExe) -and ($env:PROCESSOR_ARCHITECTURE -eq "ARM64")) {
+    $Arm64LauncherExe = $DefaultLauncherExe
+}
+if ($HasX64 -and (-not $X64LauncherExe -or -not (Test-Path $X64LauncherExe))) {
+    Write-Error "x64 launcher binary not found. Build native/ttplay_launcher or pass -X64LauncherExe."
+    exit 1
+}
+if ($HasArm64 -and (-not $Arm64LauncherExe -or -not (Test-Path $Arm64LauncherExe))) {
+    Write-Error "arm64 launcher binary not found. Build native/ttplay_launcher or pass -Arm64LauncherExe."
+    exit 1
+}
+
 Write-Host "`nChecking for 7-Zip..." -ForegroundColor Cyan
 if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
     Write-Host "7-Zip not found in PATH. Installing via Chocolatey..." -ForegroundColor Yellow
@@ -284,10 +316,56 @@ if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
     }
 }
 
+function Initialize-LauncherStaging {
+    param(
+        [Parameter(Mandatory)][string]$TargetDir,
+        [Parameter(Mandatory)][string]$BuildDir,
+        [Parameter(Mandatory)][string]$LauncherExe,
+        [Parameter(Mandatory)][string]$AppVersion
+    )
+
+    New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+    Copy-Item -Path $LauncherExe -Destination (Join-Path $TargetDir "ttplay.exe") -Force
+
+    $manifestObj = [ordered]@{
+        schemaVersion     = 1
+        active            = $AppVersion
+        pending           = $null
+        previous          = $null
+        pendingAttempts   = 0
+        lastFailedVersion = $null
+    }
+    $manifestJson = $manifestObj | ConvertTo-Json
+    $manifestPath = Join-Path $TargetDir "current.json"
+    [System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
+
+    $AppSubDir = Join-Path $TargetDir "app-$AppVersion"
+    New-Item -ItemType Directory -Path $AppSubDir -Force | Out-Null
+    Copy-Item -Path "$BuildDir\*" -Destination $AppSubDir -Recurse
+}
+
+Write-Host "`nStaging launcher + versioned app directories..." -ForegroundColor Cyan
+$StagingDir = "staging"
+if (Test-Path $StagingDir) { Remove-Item $StagingDir -Recurse -Force }
+
 if ($HasX64) {
+    Write-Host "`nCreating x64 update zip..." -ForegroundColor Cyan
+    $X64UpdateZip = Join-Path $ResolvedOutput "ttplay-windows-x64-update.zip"
+    Push-Location $X64BuildDir
+    try {
+        if (Test-Path $X64UpdateZip) { Remove-Item $X64UpdateZip -Force }
+        7z a -tzip -mx=9 $X64UpdateZip *
+        Write-Host "Created: $X64UpdateZip" -ForegroundColor Green
+    } finally {
+        Pop-Location
+    }
+
+    $X64Staging = Join-Path $StagingDir "x64"
+    Initialize-LauncherStaging -TargetDir $X64Staging -BuildDir $X64BuildDir -LauncherExe $X64LauncherExe -AppVersion $AppDirVersion
+
     Write-Host "`nCreating x64 portable archive..." -ForegroundColor Cyan
     $X64Portable = Join-Path $ResolvedOutput "ttplay-windows-x64-portable.7z"
-    Push-Location $X64BuildDir
+    Push-Location $X64Staging
     try {
         if (Test-Path $X64Portable) { Remove-Item $X64Portable -Force }
         7z a -mx=9 $X64Portable *
@@ -298,9 +376,23 @@ if ($HasX64) {
 }
 
 if ($HasArm64) {
+    Write-Host "`nCreating arm64 update zip..." -ForegroundColor Cyan
+    $Arm64UpdateZip = Join-Path $ResolvedOutput "ttplay-windows-arm64-update.zip"
+    Push-Location $Arm64BuildDir
+    try {
+        if (Test-Path $Arm64UpdateZip) { Remove-Item $Arm64UpdateZip -Force }
+        7z a -tzip -mx=9 $Arm64UpdateZip *
+        Write-Host "Created: $Arm64UpdateZip" -ForegroundColor Green
+    } finally {
+        Pop-Location
+    }
+
+    $Arm64Staging = Join-Path $StagingDir "arm64"
+    Initialize-LauncherStaging -TargetDir $Arm64Staging -BuildDir $Arm64BuildDir -LauncherExe $Arm64LauncherExe -AppVersion $AppDirVersion
+
     Write-Host "`nCreating arm64 portable archive..." -ForegroundColor Cyan
     $Arm64Portable = Join-Path $ResolvedOutput "ttplay-windows-arm64-portable.7z"
-    Push-Location $Arm64BuildDir
+    Push-Location $Arm64Staging
     try {
         if (Test-Path $Arm64Portable) { Remove-Item $Arm64Portable -Force }
         7z a -mx=9 $Arm64Portable *
@@ -308,21 +400,6 @@ if ($HasArm64) {
     } finally {
         Pop-Location
     }
-}
-
-Write-Host "`nStaging files for installer..." -ForegroundColor Cyan
-$StagingDir = "staging"
-if (Test-Path $StagingDir) { Remove-Item $StagingDir -Recurse -Force }
-
-if ($HasX64) {
-    $X64Staging = Join-Path $StagingDir "x64"
-    New-Item -ItemType Directory -Path $X64Staging -Force | Out-Null
-    Copy-Item -Path "$X64BuildDir\*" -Destination $X64Staging -Recurse
-}
-if ($HasArm64) {
-    $Arm64Staging = Join-Path $StagingDir "arm64"
-    New-Item -ItemType Directory -Path $Arm64Staging -Force | Out-Null
-    Copy-Item -Path "$Arm64BuildDir\*" -Destination $Arm64Staging -Recurse
 }
 
 Write-Host "`nGenerating Inno Setup script..." -ForegroundColor Cyan
@@ -360,6 +437,12 @@ if ($LASTEXITCODE -ne 0) {
 Remove-Item $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "`nBuild complete!" -ForegroundColor Green
-if ($HasX64)   { Write-Host "Portable (x64):   $X64Portable" -ForegroundColor White }
-if ($HasArm64) { Write-Host "Portable (arm64): $Arm64Portable" -ForegroundColor White }
+if ($HasX64)   {
+    Write-Host "Update Zip (x64): $X64UpdateZip" -ForegroundColor White
+    Write-Host "Portable (x64):   $X64Portable" -ForegroundColor White
+}
+if ($HasArm64) {
+    Write-Host "Update Zip (arm64): $Arm64UpdateZip" -ForegroundColor White
+    Write-Host "Portable (arm64):   $Arm64Portable" -ForegroundColor White
+}
 Write-Host "Installer:        $(Join-Path $ResolvedOutput 'ttplay-windows-installer.exe')" -ForegroundColor White

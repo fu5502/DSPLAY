@@ -91,9 +91,9 @@ dependencies:
   in_app_purchase_platform_interface: ^1.4.1
   in_app_purchase_storekit: ^0.4.13+3
   dart_smb2: 0.3.0
+  archive: ^4.0.9
 
 dev_dependencies:
-  archive: ^4.0.9
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

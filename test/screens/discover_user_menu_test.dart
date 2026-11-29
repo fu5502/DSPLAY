@@ -17,6 +17,7 @@ import 'package:ttplay/providers/discover_provider.dart';
 import 'package:ttplay/providers/hidden_libraries_provider.dart';
 import 'package:ttplay/providers/libraries_provider.dart';
 import 'package:ttplay/providers/multi_server_provider.dart';
+import 'package:ttplay/providers/update_provider.dart';
 import 'package:ttplay/screens/discover_screen.dart';
 import 'package:ttplay/screens/main_screen.dart';
 import 'package:ttplay/screens/storage/lan_devices_screen.dart';
@@ -25,6 +26,7 @@ import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
 import 'package:ttplay/services/companion_remote/lan_pairing_service.dart';
 import 'package:ttplay/services/multi_server_manager.dart';
 import 'package:ttplay/services/offline_watch_sync_service.dart';
+import 'package:ttplay/services/desktop_update_platform.dart';
 import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/session/app_session_controller.dart';
 import 'package:ttplay/session/app_session_models.dart';
@@ -210,6 +212,119 @@ void main() {
     expect(find.text(t.session.switchMode), findsOneWidget);
     expect(find.text(t.common.logout), findsNothing);
   });
+
+  testWidgets('readyToRestart UpdateProvider shows top-right restart icon, menu item, and prompt', (tester) async {
+    final driver = _FakeUpdateDriver()
+      ..isSupported = true
+      ..stagedVersion = '2.27.0';
+    final updateProvider = UpdateProvider(
+      driver: driver,
+      isPlatformSupportedOverride: true,
+      getCurrentVersion: () async => '2.26.26',
+      cleanupCachedUpdates: () async {},
+      checkOnStartup: () async => null,
+      requestGracefulExit: () async {},
+    );
+    await updateProvider.initializeOnStartup(autoCheck: false, autoDownload: false);
+
+    final harness = await _pumpDiscoverWithSession(tester, updateProvider: updateProvider);
+    addTearDown(() async {
+      await harness.dispose(tester);
+      updateProvider.dispose();
+    });
+
+    final toolbarUpdateBtn = find.byTooltip(t.update.restartToUpdate);
+    expect(toolbarUpdateBtn, findsOneWidget);
+
+    await tester.tap(find.byTooltip(t.sync.userMenuTooltip));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text(t.update.restartToUpdate), findsOneWidget);
+    expect(find.text('v2.27.0'), findsOneWidget);
+
+    await tester.tap(find.text(t.update.restartToUpdate));
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.update.restartPrompt(version: '2.27.0')), findsOneWidget);
+    await tester.tap(find.text(t.common.later));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('available non-launcher UpdateProvider shows top-right install icon and menu item', (tester) async {
+    final driver = _FakeUpdateDriver()..isSupported = false;
+    final updateProvider = UpdateProvider(
+      driver: driver,
+      isPlatformSupportedOverride: true,
+      cleanupCachedUpdates: () async {},
+      checkOnStartup: () async => {
+        'hasUpdate': true,
+        'currentVersion': '2.26.26',
+        'latestVersion': '2.28.0',
+        'releaseUrl': 'https://github.com/ttainet/TTPlay/releases/tag/2.28.0',
+        'releaseName': 'TTPlay 2.28.0',
+        'releaseNotes': 'Notes',
+        'publishedAt': '2026-11-29T00:00:00Z',
+        'assets': const <Map<String, dynamic>>[],
+      },
+    );
+    await updateProvider.initializeOnStartup(autoCheck: true, autoDownload: false);
+
+    final harness = await _pumpDiscoverWithSession(tester, updateProvider: updateProvider);
+    addTearDown(() async {
+      await harness.dispose(tester);
+      updateProvider.dispose();
+    });
+
+    expect(find.byTooltip(t.update.installUpdate), findsOneWidget);
+
+    await tester.tap(find.byTooltip(t.sync.userMenuTooltip));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text(t.update.installUpdate), findsOneWidget);
+    expect(find.text('v2.28.0'), findsOneWidget);
+  });
+
+  testWidgets('Switch Mode opens confirmation dialog for Offline and Self-Hosted modes', (tester) async {
+    final harness = await _pumpDiscoverWithSession(tester);
+    addTearDown(() => harness.dispose(tester));
+
+    // Offline mode confirmation
+    await tester.tap(find.byTooltip(t.sync.userMenuTooltip));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text(t.session.switchMode));
+    await tester.pumpAndSettle();
+    expect(find.text(t.session.switchModeFromOfflineConfirm), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    expect(harness.appSession.isOffline, isTrue);
+
+    // Self-Hosted mode confirmation
+    harness.appSession.debugSetStateForTesting(
+      mode: AppLoginMode.selfHosted,
+      selfHostedSession: SelfHostedSession(
+        serverUrl: 'https://nas.example.com',
+        username: 'alice',
+        accessToken: 'tok-1',
+        serverName: 'Home NAS',
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip(t.sync.userMenuTooltip));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text(t.session.switchMode));
+    await tester.pumpAndSettle();
+    expect(find.text(t.session.switchModeFromSelfHostedConfirm), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    expect(harness.appSession.isSelfHosted, isTrue);
+  });
 }
 
 class _MenuHarness {
@@ -253,7 +368,7 @@ class _MenuHarness {
   }
 }
 
-Future<_MenuHarness> _pumpDiscoverWithSession(WidgetTester tester) async {
+Future<_MenuHarness> _pumpDiscoverWithSession(WidgetTester tester, {UpdateProvider? updateProvider}) async {
   await SettingsService.getInstance();
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = const Size(1280, 720);
@@ -296,6 +411,7 @@ Future<_MenuHarness> _pumpDiscoverWithSession(WidgetTester tester) async {
           ChangeNotifierProvider<LibrariesProvider>.value(value: librariesProvider),
           ChangeNotifierProvider<CompanionRemoteProvider>.value(value: companionRemoteProvider),
           ChangeNotifierProvider<DiscoverProvider>.value(value: discoverProvider),
+          if (updateProvider != null) ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
         ],
         child: InputModeTracker(
           child: MaterialApp(
@@ -361,4 +477,27 @@ class _FakeClient implements MediaServerClient {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeUpdateDriver implements DesktopUpdateDriver {
+  @override
+  bool isSupported = false;
+
+  String? stagedVersion;
+
+  @override
+  Future<DesktopStartupConfirmResult> confirmRunningVersionAndCleanup(String currentVersion) async =>
+      const DesktopStartupConfirmResult();
+
+  @override
+  Future<String?> findAlreadyStagedVersion() async => stagedVersion;
+
+  @override
+  Future<bool> restartToApplyUpdate({required Future<void> Function() onBeforeExit}) async => true;
+
+  @override
+  DesktopUpdateAsset? selectAsset(List<dynamic>? rawAssets) => null;
+
+  @override
+  Future<void> stageDownloadedPackage({required String archivePath, required String version}) async {}
 }

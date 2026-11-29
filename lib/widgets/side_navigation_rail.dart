@@ -41,8 +41,10 @@ import '../utils/scroll_utils.dart';
 import '../utils/library_grouping.dart';
 import 'music/equalizer_icon.dart';
 import '../providers/multi_server_provider.dart';
+import '../providers/update_provider.dart';
 import '../services/fullscreen_state_manager.dart';
 import '../theme/mono_tokens.dart';
+import '../utils/update_dialog.dart';
 import '../widgets/backend_badge.dart';
 import '../i18n/strings.g.dart';
 
@@ -496,6 +498,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   static const _kDownloads = 'downloads';
   static const _kSettings = 'settings';
   static const _kReconnect = 'reconnect';
+  static const _kUpdateReady = 'updateReady';
   static const _kFullscreen = 'fullscreen';
   static const _kHiddenLibraries = 'hiddenLibraries';
   static const _kServerHeaderPrefix = 'serverHeader';
@@ -956,6 +959,11 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final librariesProvider = context.watch<LibrariesProvider>();
     final hiddenLibrariesProvider = context.watch<HiddenLibrariesProvider>();
     final multiServer = context.watch<MultiServerProvider>();
+    final updateProvider = Provider.of<UpdateProvider?>(context);
+    final showUpdateReady =
+        updateProvider != null &&
+        updateProvider.phase == UpdatePhase.readyToRestart &&
+        updateProvider.readyVersion != null;
     final serverManager = multiServer.serverManager;
     final hiddenKeys = hiddenLibrariesProvider.hiddenLibraryKeys;
 
@@ -975,10 +983,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       if (!serverManager.isServerOnline(ServerId(serverId))) continue;
       final client = multiServer.getClientForServer(ServerId(serverId));
       if (client == null) continue;
-      _remoteSources.putIfAbsent(
-        serverId,
-        () => (name: client.serverName ?? serverId, backend: client.backend),
-      );
+      _remoteSources.putIfAbsent(serverId, () => (name: client.serverName ?? serverId, backend: client.backend));
     }
     for (final lib in allLibraries) {
       final serverId = lib.serverId;
@@ -1306,6 +1311,18 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                 ),
                               ),
                             ),
+                            if (showUpdateReady)
+                              AnimatedPadding(
+                                padding: .fromLTRB(
+                                  horizontalPadding,
+                                  0,
+                                  horizontalPadding,
+                                  _showFullscreenToggle ? 4 : 12,
+                                ),
+                                duration: expandDuration,
+                                curve: expandCurve,
+                                child: _buildUpdateReadyItem(updateProvider, isCollapsed: isCollapsed),
+                              ),
                             if (_showFullscreenToggle)
                               AnimatedPadding(
                                 padding: .fromLTRB(horizontalPadding, 0, horizontalPadding, 12),
@@ -1432,6 +1449,53 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       // ignore: no-empty-block - no-op tap handler while reconnecting
       onTap: widget.isReconnecting ? () {} : () => widget.onReconnect?.call(),
       focusNode: _focusTracker.get(_kReconnect),
+      onNavigateRight: widget.onNavigateToContent,
+    );
+  }
+
+  Widget _buildUpdateReadyItem(UpdateProvider updateProvider, {required bool isCollapsed}) {
+    final t = tokens(context);
+    final accentColor = Theme.of(context).colorScheme.primary;
+    final labelText = Translations.of(context).update.restartToUpdate;
+    final version = updateProvider.readyVersion ?? '';
+
+    Widget buildLabel(double opacity) {
+      return Column(
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
+        children: [
+          Text(
+            labelText,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: .w600,
+              color: accentColor.withValues(alpha: accentColor.a * opacity),
+            ),
+            overflow: .ellipsis,
+            maxLines: 1,
+          ),
+          if (version.isNotEmpty)
+            Text(
+              'v$version',
+              style: TextStyle(fontSize: 11, color: t.textMuted.withValues(alpha: t.textMuted.a * opacity)),
+              overflow: .ellipsis,
+              maxLines: 1,
+            ),
+        ],
+      );
+    }
+
+    return NavigationRailItem(
+      icon: Symbols.system_update_rounded,
+      selectedIcon: Symbols.system_update_rounded,
+      iconWidget: AppIcon(Symbols.system_update_rounded, fill: 1, size: 22, color: accentColor),
+      label: buildLabel(1),
+      labelBuilder: buildLabel,
+      collapsedLabel: labelText,
+      isSelected: false,
+      isCollapsed: isCollapsed,
+      onTap: () => unawaited(showRestartToUpdateDialog(context, updateProvider)),
+      focusNode: _focusTracker.get(_kUpdateReady),
       onNavigateRight: widget.onNavigateToContent,
     );
   }

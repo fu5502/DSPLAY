@@ -26,6 +26,7 @@ import '../../services/saf_storage_service.dart';
 import '../../services/settings_export_service.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/seerr_account_provider.dart';
+import '../../providers/update_provider.dart';
 import '../../services/account_preferences_accounts.dart';
 import '../../services/keyboard_shortcuts_service.dart';
 import '../../services/background_work_diagnostics_service.dart';
@@ -35,6 +36,7 @@ import '../../services/supporter/supporter_mode.dart';
 import '../../widgets/background_download_warning_banner.dart';
 import '../../services/update_service.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/formatters.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/update_dialog.dart';
@@ -134,6 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   static const _kResetSettings = 'reset_settings';
   static const _kCheckForUpdates = 'check_for_updates';
   static const _kAutoCheckUpdatesOnStartup = 'auto_check_updates_on_startup';
+  static const _kAutoDownloadUpdates = 'auto_download_updates';
   static const _kAbout = 'about';
   static const _kExportSettings = 'export_settings';
   static const _kImportSettings = 'import_settings';
@@ -719,7 +722,169 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     subtitle: t.settings.autoCheckUpdatesOnStartupDescription,
   );
 
+  Widget _buildAutoDownloadUpdatesTile() => SettingSwitchTile(
+    focusNode: _focusTracker.get(_kAutoDownloadUpdates),
+    pref: settings.SettingsService.autoDownloadUpdates,
+    icon: Symbols.cloud_download_rounded,
+    title: t.settings.autoDownloadUpdates,
+    subtitle: t.settings.autoDownloadUpdatesDescription,
+  );
+
+  Widget _buildDesktopBackgroundUpdateSection(UpdateProvider updateProvider) {
+    final theme = Theme.of(context);
+    final phase = updateProvider.phase;
+    final latestVersion = (updateProvider.updateInfo?['latestVersion'] as String?) ?? '';
+
+    Widget leading;
+    Widget title;
+    Widget? subtitle;
+    Widget? trailing;
+    VoidCallback? onTap;
+
+    switch (phase) {
+      case UpdatePhase.readyToRestart:
+        final readyVersion = updateProvider.readyVersion ?? latestVersion;
+        leading = AppIcon(Symbols.restart_alt_rounded, fill: 1, color: theme.colorScheme.primary);
+        title = Text(t.update.restartToUpdate);
+        subtitle = Text(t.update.readyToRestart(version: readyVersion));
+        trailing = const AppIcon(Symbols.chevron_right_rounded, fill: 1);
+        onTap = () => unawaited(showRestartToUpdateDialog(context, updateProvider));
+
+      case UpdatePhase.restarting:
+        leading = AppIcon(Symbols.restart_alt_rounded, fill: 1, color: theme.colorScheme.primary);
+        title = Text(t.update.restarting);
+        trailing = const LoadingIndicatorBox(size: 24);
+
+      case UpdatePhase.downloading:
+        final progress = updateProvider.downloadProgress;
+        final received = ByteFormatter.formatBytes(updateProvider.receivedBytes);
+        final total = updateProvider.totalBytes;
+        final progressLabel = (total != null && total > 0 && progress != null)
+            ? '$received / ${ByteFormatter.formatBytes(total)} (${(progress * 100).round()}%)'
+            : (updateProvider.receivedBytes > 0 ? received : '');
+        leading = const AppIcon(Symbols.downloading_rounded, fill: 1);
+        title = Text(t.update.downloading);
+        subtitle = Column(
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
+          children: [
+            const SizedBox(height: 6),
+            LinearProgressIndicator(value: progress),
+            if (progressLabel.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(progressLabel, style: theme.textTheme.bodySmall),
+            ],
+          ],
+        );
+        trailing = IconButton(
+          tooltip: t.common.cancel,
+          icon: const AppIcon(Symbols.close_rounded, fill: 1),
+          onPressed: updateProvider.cancelDownload,
+        );
+
+      case UpdatePhase.extracting:
+        leading = const AppIcon(Symbols.folder_zip_rounded, fill: 1);
+        title = Text(t.update.preparingUpdate);
+        trailing = const LoadingIndicatorBox(size: 24);
+
+      case UpdatePhase.checking:
+        leading = const AppIcon(Symbols.system_update_rounded, fill: 1);
+        title = Text(t.settings.checkForUpdates);
+        trailing = const LoadingIndicatorBox(size: 24);
+
+      case UpdatePhase.available:
+        leading = const AppIcon(Symbols.system_update_rounded, fill: 1, color: Colors.orange);
+        title = Text(t.settings.updateAvailable);
+        if (updateProvider.desktopAsset != null) {
+          subtitle = Text('${t.update.versionAvailable(version: latestVersion)} · ${t.update.downloadInBackground}');
+          trailing = const AppIcon(Symbols.download_rounded, fill: 1);
+          onTap = () => unawaited(updateProvider.startBackgroundDownload());
+        } else {
+          subtitle = Text(t.update.versionAvailable(version: latestVersion));
+          trailing = const AppIcon(Symbols.chevron_right_rounded, fill: 1);
+          onTap = () {
+            final info = updateProvider.updateInfo;
+            if (info != null) {
+              unawaited(
+                showUpdateAvailableDialog(
+                  context,
+                  info,
+                  title: t.settings.updateAvailable,
+                  dismissLabel: t.common.close,
+                ),
+              );
+            }
+          };
+        }
+
+      case UpdatePhase.error:
+        leading = AppIcon(Symbols.error_rounded, fill: 1, color: theme.colorScheme.error);
+        title = Text(t.update.retry);
+        subtitle = Text(
+          updateProvider.errorMessage ?? t.update.checkFailed,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        );
+        trailing = const AppIcon(Symbols.chevron_right_rounded, fill: 1);
+        onTap = updateProvider.desktopAsset != null
+            ? () => unawaited(updateProvider.startBackgroundDownload())
+            : () => unawaited(_checkForDesktopUpdates(updateProvider));
+
+      case UpdatePhase.idle:
+        leading = const AppIcon(Symbols.check_circle_rounded, fill: 1);
+        title = Text(t.settings.checkForUpdates);
+        trailing = const AppIcon(Symbols.chevron_right_rounded, fill: 1);
+        onTap = () => unawaited(_checkForDesktopUpdates(updateProvider));
+    }
+
+    return SettingsGroup(
+      title: t.settings.updates,
+      children: [
+        FocusableListTile(
+          focusNode: _focusTracker.get(_kCheckForUpdates),
+          leading: leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: trailing,
+          onTap: onTap,
+        ),
+        _buildAutoCheckUpdatesOnStartupTile(),
+        _buildAutoDownloadUpdatesTile(),
+      ],
+    );
+  }
+
+  Future<void> _checkForDesktopUpdates(UpdateProvider updateProvider) async {
+    try {
+      final settingsService = await settings.SettingsService.getInstance();
+      final autoDownload = settingsService.read(settings.SettingsService.autoDownloadUpdates);
+      final hasUpdate = await updateProvider.checkForUpdatesManually(autoDownload: autoDownload);
+      if (!mounted) return;
+      if (!hasUpdate) {
+        showAppSnackBar(context, t.update.latestVersion);
+      } else if (updateProvider.desktopAsset == null && updateProvider.updateInfo != null) {
+        unawaited(
+          showUpdateAvailableDialog(
+            context,
+            updateProvider.updateInfo!,
+            title: t.settings.updateAvailable,
+            dismissLabel: t.common.close,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showErrorSnackBar(context, t.update.checkFailed);
+      }
+    }
+  }
+
   Widget _buildUpdateSection() {
+    final updateProvider = Provider.of<UpdateProvider?>(context);
+    if (updateProvider != null && updateProvider.isDesktopBackgroundUpdateSupported) {
+      return _buildDesktopBackgroundUpdateSection(updateProvider);
+    }
+
     if (UpdateService.useNativeUpdater) {
       return SettingsGroup(
         title: t.settings.updates,
@@ -992,6 +1157,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         if (updateInfo == null || updateInfo['hasUpdate'] != true) {
           showAppSnackBar(context, t.update.latestVersion);
         } else {
+          Provider.of<UpdateProvider?>(context, listen: false)?.recordDiscoveredUpdate(updateInfo);
           _showUpdateDialog();
         }
       }

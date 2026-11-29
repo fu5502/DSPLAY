@@ -65,6 +65,7 @@ import 'providers/download_provider.dart';
 import 'providers/offline_mode_provider.dart';
 import 'providers/offline_watch_provider.dart';
 import 'providers/shader_provider.dart';
+import 'providers/update_provider.dart';
 import 'utils/snackbar_helper.dart';
 import 'services/multi_server_manager.dart';
 import 'services/library_events/library_event_service.dart';
@@ -2426,6 +2427,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         // Shader presets are app-global — deliberately outside the
         // profile-scoped session in ProfileSessionScreen.
         ChangeNotifierProvider(create: (context) => ShaderProvider()),
+        ChangeNotifierProvider(create: (_) => UpdateProvider()),
         // Created eagerly: it must be listening when a Supporter refund is
         // confirmed, so the default app icon comes back even with Settings closed.
         ChangeNotifierProvider(

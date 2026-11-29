@@ -1,0 +1,62 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
+mod manifest;
+#[cfg(windows)]
+mod win32;
+
+use manifest::{parse_launcher_args, resolve_launch_decision, write_manifest_atomic};
+use std::env;
+use std::process::{self, Command};
+
+fn main() {
+    if let Err(err) = run() {
+        #[cfg(windows)]
+        win32::show_error_dialog("TTPlay", &err);
+        #[cfg(not(windows))]
+        eprintln!("TTPlay launcher error: {err}");
+        process::exit(1);
+    }
+}
+
+fn run() -> Result<(), String> {
+    let launcher_exe = env::current_exe()
+        .map_err(|e| format!("Unable to locate TTPlay launcher path: {e}"))?;
+    let install_root = launcher_exe
+        .parent()
+        .ok_or_else(|| "Unable to determine TTPlay install root directory".to_string())?;
+
+    let raw_args: Vec<_> = env::args_os().skip(1).collect();
+    let (wait_pid, forwarded_args) = parse_launcher_args(raw_args);
+
+    #[cfg(windows)]
+    if let Some(pid) = wait_pid {
+        win32::wait_for_pid_exit(pid, 20_000);
+    }
+    #[cfg(not(windows))]
+    let _ = wait_pid;
+
+    let decision = resolve_launch_decision(install_root)?;
+    if let Some(updated_manifest) = decision.updated_manifest.as_ref() {
+        let _ = write_manifest_atomic(install_root, updated_manifest);
+    }
+
+    Command::new(&decision.target_exe)
+        .current_dir(&decision.target_dir)
+        .args(&forwarded_args)
+        .env("TTPLAY_INSTALL_ROOT", install_root)
+        .env("TTPLAY_LAUNCHER_EXE", &launcher_exe)
+        .env("TTPLAY_LAUNCHED_VERSION", &decision.target_version)
+        .env(
+            "TTPLAY_LAUNCH_IS_PENDING",
+            if decision.is_pending { "1" } else { "0" },
+        )
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "Failed to start TTPlay ({}): {e}",
+                decision.target_exe.display()
+            )
+        })?;
+
+    Ok(())
+}

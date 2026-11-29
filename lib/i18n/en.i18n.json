@@ -161,7 +161,14 @@
     "installFailed": "Could not start installer",
     "installPermissionRequired": "Allow TTPlay to install updates in system settings, then return here to continue.",
     "openSettings": "Open Settings",
-    "retry": "Retry"
+    "retry": "Retry",
+    "restartToUpdate": "Restart to Update",
+    "readyToRestart": "Version ${version} is ready to apply on restart",
+    "restarting": "Restarting...",
+    "preparingUpdate": "Preparing update...",
+    "restartPrompt": "Restart TTPlay now to switch to version ${version}? If you choose Later, the update will be applied automatically the next time you open TTPlay.",
+    "downloadInBackground": "Download Update",
+    "installUpdate": "Install Update"
   },
   "supporter": {
     "title": "Theme & Icon Pack",
@@ -350,6 +357,8 @@
     "checkForUpdates": "Check for Updates",
     "autoCheckUpdatesOnStartup": "Automatically check for updates on startup",
     "autoCheckUpdatesOnStartupDescription": "Notify when an update is available at launch",
+    "autoDownloadUpdates": "Automatically download updates",
+    "autoDownloadUpdatesDescription": "Download and prepare updates silently in the background",
     "validationErrorEnterNumber": "Please enter a valid number",
     "validationErrorDuration": "Duration must be between ${min} and ${max} ${unit}",
     "shortcutAlreadyAssigned": "Shortcut already assigned to ${action}",
@@ -3028,6 +3037,8 @@
     "serverConnectedUnnamed": "Server is reachable",
     "signInButton": "Sign In",
     "switchMode": "Switch Mode",
+    "switchModeFromSelfHostedConfirm": "Switch sync mode? You will sign out of the current self-hosted server and return to mode selection.",
+    "switchModeFromOfflineConfirm": "Switch sync mode? You will return to mode selection. If you switch to a self-hosted server, your local library and mounts will be safely archived until you return.",
     "switchToOffline": "Switch to Offline Mode",
     "menuModeOfflineTitle": "Offline Mode",
     "menuModeOfflineSubtitle": "This device: ${device}",

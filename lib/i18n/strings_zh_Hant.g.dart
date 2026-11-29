@@ -96,8 +96,8 @@ class TranslationsZhHant extends TranslationsZh with BaseTranslations<AppLocale,
 	@override late final _Translations$addServer$zh_Hant addServer = _Translations$addServer$zh_Hant._(_root);
 	@override late final _Translations$deepLinks$zh_Hant deepLinks = _Translations$deepLinks$zh_Hant._(_root);
 	@override late final _Translations$storage$zh_Hant storage = _Translations$storage$zh_Hant._(_root);
-	@override late final _Translations$session$zh_Hant session = _Translations$session$zh_Hant._(_root);
 	@override late final _Translations$streamQuality$zh_Hant streamQuality = _Translations$streamQuality$zh_Hant._(_root);
+	@override late final _Translations$session$zh_Hant session = _Translations$session$zh_Hant._(_root);
 }
 
 // Path: app
@@ -253,6 +253,13 @@ class _Translations$update$zh_Hant extends Translations$update$zh {
 	@override String get installPermissionRequired => '請在系統設定中允許 TTPlay 安裝未知應用程式，授權後返回此處即可繼續安裝。';
 	@override String get openSettings => '前往設定';
 	@override String get retry => '重試';
+	@override String get restartToUpdate => '重新啟動以更新';
+	@override String readyToRestart({required Object version}) => '版本 ${version} 已準備就緒，重新啟動後生效';
+	@override String get restarting => '正在重新啟動...';
+	@override String get preparingUpdate => '正在準備更新...';
+	@override String restartPrompt({required Object version}) => '是否立即重新啟動 TTPlay 以切換至版本 ${version}？若選擇稍後，下次開啟 TTPlay 時將自動套用新版本。';
+	@override String get downloadInBackground => '背景下載更新';
+	@override String get installUpdate => '安裝更新';
 }
 
 // Path: supporter
@@ -448,6 +455,8 @@ class _Translations$settings$zh_Hant extends Translations$settings$zh {
 	@override String get checkForUpdates => '檢查更新';
 	@override String get autoCheckUpdatesOnStartup => '啟動時自動檢查更新';
 	@override String get autoCheckUpdatesOnStartupDescription => '啟動時若有可用更新便顯示通知';
+	@override String get autoDownloadUpdates => '自動於背景下載更新';
+	@override String get autoDownloadUpdatesDescription => '在背景靜默下載並準備更新，重新啟動即可生效';
 	@override String get validationErrorEnterNumber => '請輸入有效的數字';
 	@override String validationErrorDuration({required Object min, required Object max, required Object unit}) => '長度必須介於 ${min} 與 ${max} ${unit} 之間';
 	@override String shortcutAlreadyAssigned({required Object action}) => '該快速鍵已指派給 ${action}';
@@ -2671,6 +2680,23 @@ class _Translations$storage$zh_Hant extends Translations$storage$zh {
 	@override String get allFolders => '全部目錄（掃描整盤）';
 }
 
+// Path: streamQuality
+class _Translations$streamQuality$zh_Hant extends Translations$streamQuality$zh {
+	_Translations$streamQuality$zh_Hant._(TranslationsZhHant root) : this._root = root, super.internal(root);
+
+	final TranslationsZhHant _root; // ignore: unused_field
+
+	// Translations
+	@override String get preferred => '偏好畫質';
+	@override String get localPreference => '媒體庫畫質';
+	@override String get noneForFile => '這個檔案暫時沒有轉碼畫質，會播放原畫';
+	@override String get original => '原畫';
+	@override String get superHd => '超清';
+	@override String get high => '高清';
+	@override String get normal => '標清';
+	@override String get low => '流暢';
+}
+
 // Path: session
 class _Translations$session$zh_Hant extends Translations$session$zh {
 	_Translations$session$zh_Hant._(TranslationsZhHant root) : this._root = root, super.internal(root);
@@ -2693,6 +2719,8 @@ class _Translations$session$zh_Hant extends Translations$session$zh {
 	@override String get serverConnectedUnnamed => '伺服器連線正常';
 	@override String get signInButton => '登入';
 	@override String get switchMode => '切換模式';
+	@override String get switchModeFromSelfHostedConfirm => '確定要切換同步模式嗎？將登出目前的自建伺服器並返回模式選擇頁面。';
+	@override String get switchModeFromOfflineConfirm => '確定要切換同步模式嗎？將返回模式選擇頁面；若切換至自建伺服器，本機掛載來源與媒體庫會自動安全封存，切回離線模式即可恢復。';
 	@override String get switchToOffline => '切換至離線模式';
 	@override String get menuModeOfflineTitle => '離線模式';
 	@override String menuModeOfflineSubtitle({required Object device}) => '本機：${device}';
@@ -2705,23 +2733,6 @@ class _Translations$session$zh_Hant extends Translations$session$zh {
 	@override String get errInvalidCredentials => '使用者名稱或密碼錯誤。';
 	@override String errNetwork({required Object error}) => '連線失敗：${error}';
 	@override String errServer({required Object error}) => '伺服器回傳異常：${error}';
-}
-
-// Path: streamQuality
-class _Translations$streamQuality$zh_Hant extends Translations$streamQuality$zh {
-	_Translations$streamQuality$zh_Hant._(TranslationsZhHant root) : this._root = root, super.internal(root);
-
-	final TranslationsZhHant _root; // ignore: unused_field
-
-	// Translations
-	@override String get preferred => '偏好畫質';
-	@override String get localPreference => '媒體庫畫質';
-	@override String get noneForFile => '這個檔案暫時沒有轉碼畫質，會播放原畫';
-	@override String get original => '原畫';
-	@override String get superHd => '超清';
-	@override String get high => '高清';
-	@override String get normal => '標清';
-	@override String get low => '流暢';
 }
 
 // Path: appIcon.names
@@ -3848,6 +3859,13 @@ extension on TranslationsZhHant {
 			'update.installPermissionRequired' => '請在系統設定中允許 TTPlay 安裝未知應用程式，授權後返回此處即可繼續安裝。',
 			'update.openSettings' => '前往設定',
 			'update.retry' => '重試',
+			'update.restartToUpdate' => '重新啟動以更新',
+			'update.readyToRestart' => ({required Object version}) => '版本 ${version} 已準備就緒，重新啟動後生效',
+			'update.restarting' => '正在重新啟動...',
+			'update.preparingUpdate' => '正在準備更新...',
+			'update.restartPrompt' => ({required Object version}) => '是否立即重新啟動 TTPlay 以切換至版本 ${version}？若選擇稍後，下次開啟 TTPlay 時將自動套用新版本。',
+			'update.downloadInBackground' => '背景下載更新',
+			'update.installUpdate' => '安裝更新',
 			'supporter.title' => '主題與圖示包',
 			'supporter.intro' => '可選的一次性購買，提供外觀加值項目：',
 			'supporter.presetThemes' => '精選主題',
@@ -4030,6 +4048,8 @@ extension on TranslationsZhHant {
 			'settings.checkForUpdates' => '檢查更新',
 			'settings.autoCheckUpdatesOnStartup' => '啟動時自動檢查更新',
 			'settings.autoCheckUpdatesOnStartupDescription' => '啟動時若有可用更新便顯示通知',
+			'settings.autoDownloadUpdates' => '自動於背景下載更新',
+			'settings.autoDownloadUpdatesDescription' => '在背景靜默下載並準備更新，重新啟動即可生效',
 			'settings.validationErrorEnterNumber' => '請輸入有效的數字',
 			'settings.validationErrorDuration' => ({required Object min, required Object max, required Object unit}) => '長度必須介於 ${min} 與 ${max} ${unit} 之間',
 			'settings.shortcutAlreadyAssigned' => ({required Object action}) => '該快速鍵已指派給 ${action}',
@@ -4205,6 +4225,8 @@ extension on TranslationsZhHant {
 			'settings.rememberPlayerChanges' => '記住播放器變更',
 			'settings.rememberPlayerChangesDescription' => '播放期間所做的變更要儲存並從何處重新套用',
 			'settings.scopePlaybackSpeed' => '播放速度',
+			_ => null,
+		} ?? switch (path) {
 			'settings.scopeShaderPreset' => '著色器預設',
 			'settings.scopeAspectRatio' => '顯示比例',
 			'settings.scopeZoom' => '縮放',
@@ -4214,8 +4236,6 @@ extension on TranslationsZhHant {
 			'settings.playerScopeLibrary' => '依媒體庫',
 			'settings.playerScopeTitle' => '依影集或電影',
 			'settings.exportDialogTitle' => '匯出 TTPlay 設定',
-			_ => null,
-		} ?? switch (path) {
 			'themeEditor.builtIn' => '內建',
 			'themeEditor.presets' => '精選',
 			'themeEditor.custom' => '自訂',
@@ -4719,6 +4739,8 @@ extension on TranslationsZhHant {
 			'profiles.setPinTitle' => '設定 PIN 碼',
 			'profiles.confirmPinTitle' => '確認 PIN 碼',
 			'profiles.pinSet' => 'PIN 碼已設定',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.changePin' => '變更',
 			'profiles.removePin' => '移除',
 			'profiles.connectionsLabel' => '連線',
@@ -4728,8 +4750,6 @@ extension on TranslationsZhHant {
 			'profiles.noConnections' => '無連線資訊',
 			'profiles.plexHomeAccount' => 'Plex Home 帳戶',
 			'profiles.plexAccountChip' => ({required Object account}) => 'Plex 帳戶：${account}',
-			_ => null,
-		} ?? switch (path) {
 			'profiles.plexAccountUserChip' => ({required Object account, required Object user}) => '${account} 帳戶下的 ${user}',
 			'profiles.connectionDefault' => '預設',
 			'profiles.connectionAs' => ({required Object displayName}) => '以 ${displayName} 身分',
@@ -5233,6 +5253,8 @@ extension on TranslationsZhHant {
 			'liveTv.recordOptions' => '錄製選項',
 			'liveTv.saveTo' => '儲存至',
 			'liveTv.recordings' => '已錄製內容',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.scheduledRecordings' => '已排程錄製',
 			'liveTv.recordingRules' => '錄製規則',
 			'liveTv.noScheduledRecordings' => '沒有排程的錄製任務',
@@ -5242,8 +5264,6 @@ extension on TranslationsZhHant {
 			'liveTv.cancelRecordingMessage' => ({required Object title}) => '將不再錄製 ${title}。',
 			'liveTv.deleteRule' => '刪除規則',
 			'liveTv.deleteRuleTitle' => '刪除錄製規則？',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.deleteRuleMessage' => ({required Object title}) => '將不再錄製 ${title} 的後續單集。',
 			'liveTv.recordingScheduled' => '錄製已排程',
 			'liveTv.alreadyScheduled' => '此節目已安排排程錄製',
@@ -5747,6 +5767,8 @@ extension on TranslationsZhHant {
 			'performanceOverlay.rotation' => '旋轉角度',
 			'performanceOverlay.dvSource' => 'DV 來源',
 			'performanceOverlay.dvPath' => 'DV 路徑',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.dvRouteDecoder' => 'Dolby Vision 解碼器',
 			'performanceOverlay.dvRouteDecoderP81' => 'Dolby Vision 解碼器（P7→8.1）',
 			'performanceOverlay.dvRouteBaseLayer' => '基礎層',
@@ -5756,8 +5778,6 @@ extension on TranslationsZhHant {
 			'performanceOverlay.dvRouteReshaped' => 'RPU 重塑（gpu-next）',
 			'performanceOverlay.p7Conversion' => 'P7 轉換',
 			'performanceOverlay.sampleRate' => '取樣率',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.pixelFormat' => '像素格式',
 			'performanceOverlay.hwFormat' => '硬體格式',
 			'performanceOverlay.matrix' => '矩陣',
@@ -6223,6 +6243,14 @@ extension on TranslationsZhHant {
 			'storage.scraperSettingsDescription' => '官方中繼資料服務與刮削語言偏好',
 			'storage.addScanFolder' => '新增目錄',
 			'storage.allFolders' => '全部目錄（掃描整盤）',
+			'streamQuality.preferred' => '偏好畫質',
+			'streamQuality.localPreference' => '媒體庫畫質',
+			'streamQuality.noneForFile' => '這個檔案暫時沒有轉碼畫質，會播放原畫',
+			'streamQuality.original' => '原畫',
+			'streamQuality.superHd' => '超清',
+			'streamQuality.high' => '高清',
+			'streamQuality.normal' => '標清',
+			'streamQuality.low' => '流暢',
 			'session.modeOfflineTitle' => '離線模式（本機）',
 			'session.modeOfflineDesc' => '支援本機目錄、SMB、WebDAV 與網盤掛載，透過官方中繼資料服務直接刮削。',
 			'session.modeSelfHostedTitle' => '自建伺服器',
@@ -6238,6 +6266,8 @@ extension on TranslationsZhHant {
 			'session.serverConnectedUnnamed' => '伺服器連線正常',
 			'session.signInButton' => '登入',
 			'session.switchMode' => '切換模式',
+			'session.switchModeFromSelfHostedConfirm' => '確定要切換同步模式嗎？將登出目前的自建伺服器並返回模式選擇頁面。',
+			'session.switchModeFromOfflineConfirm' => '確定要切換同步模式嗎？將返回模式選擇頁面；若切換至自建伺服器，本機掛載來源與媒體庫會自動安全封存，切回離線模式即可恢復。',
 			'session.switchToOffline' => '切換至離線模式',
 			'session.menuModeOfflineTitle' => '離線模式',
 			'session.menuModeOfflineSubtitle' => ({required Object device}) => '本機：${device}',
@@ -6250,14 +6280,6 @@ extension on TranslationsZhHant {
 			'session.errInvalidCredentials' => '使用者名稱或密碼錯誤。',
 			'session.errNetwork' => ({required Object error}) => '連線失敗：${error}',
 			'session.errServer' => ({required Object error}) => '伺服器回傳異常：${error}',
-			'streamQuality.preferred' => '偏好畫質',
-			'streamQuality.localPreference' => '媒體庫畫質',
-			'streamQuality.noneForFile' => '這個檔案暫時沒有轉碼畫質，會播放原畫',
-			'streamQuality.original' => '原畫',
-			'streamQuality.superHd' => '超清',
-			'streamQuality.high' => '高清',
-			'streamQuality.normal' => '標清',
-			'streamQuality.low' => '流暢',
 			_ => null,
 		};
 	}
