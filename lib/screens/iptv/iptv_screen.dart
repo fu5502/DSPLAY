@@ -11,11 +11,14 @@ import '../../focus/focus_memory_tracker.dart';
 import '../../focus/focusable_action_bar.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../focus/focusable_wrapper.dart';
+import '../../i18n/strings.g.dart';
 import '../../iptv/iptv_models.dart';
 import '../../iptv/iptv_playback_session.dart';
 import '../../iptv/iptv_provider.dart';
 import '../../mixins/refreshable.dart';
 import '../../navigation/main_screen_scope.dart';
+import '../../providers/multi_server_provider.dart';
+import '../livetv/live_tv_screen.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/desktop_window_padding.dart';
 import '../../utils/dialogs.dart';
@@ -298,12 +301,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
               ],
             ),
           ),
-          actions: [
-            DialogActionButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              label: '取消',
-            ),
-          ],
+          actions: [DialogActionButton(onPressed: () => Navigator.of(dialogContext).pop(), label: '取消')],
         );
       },
     );
@@ -338,12 +336,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
               },
             ),
           ),
-          actions: [
-            DialogActionButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              label: '取消',
-            ),
-          ],
+          actions: [DialogActionButton(onPressed: () => Navigator.of(dialogContext).pop(), label: '取消')],
         );
       },
     );
@@ -363,12 +356,20 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     final appSession = maybeWatchAppSession(context);
     final isSelfHosted = (appSession?.isSelfHosted ?? false) || provider.isCloudMode;
     final isTvSyncReadOnly = isSelfHosted && PlatformDetector.isTV();
+    final isPhone = PlatformDetector.isPhone(context);
+    bool hasLiveTv = false;
+    try {
+      hasLiveTv = context.select<MultiServerProvider, bool>((p) => p.hasLiveTv);
+    } on ProviderNotFoundException {
+      hasLiveTv = false;
+    }
     final isRefreshing = _isRefreshing || (activeSource != null && provider.isLoading(activeSource.id));
     final refreshTooltip = isSelfHosted ? '同步并刷新频道列表' : '刷新频道列表';
 
     return Scaffold(
       appBar: AppBar(
-        title: _buildAppBarTitle(sources, activeSource, hasSourceChips: hasSourceChips),
+        centerTitle: isPhone && !hasSourceChips,
+        title: _buildAppBarTitle(sources, activeSource, hasSourceChips: hasSourceChips, isPhone: isPhone),
         actions: DesktopAppBarHelper.buildAdjustedActions([
           FocusableActionBar(
             key: _actionBarKey,
@@ -378,6 +379,13 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                 : _focusSidebar,
             onNavigateDown: focusActiveTabIfReady,
             actions: [
+              if (isPhone && hasLiveTv)
+                FocusableAction(
+                  icon: Symbols.dvr_rounded,
+                  tooltip: t.navigation.liveTv,
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LiveTvScreen())),
+                ),
               if (activeSource != null)
                 FocusableAction(
                   icon: _searchVisible ? Symbols.search_off_rounded : Symbols.search_rounded,
@@ -408,6 +416,12 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                   icon: Symbols.tune_rounded,
                   tooltip: '管理 IPTV 源',
                   onPressed: _openManageSources,
+                  child: isPhone
+                      ? Tooltip(
+                          message: '管理 IPTV 源',
+                          child: TextButton(onPressed: _openManageSources, child: const Text('管理源')),
+                        )
+                      : null,
                 ),
             ],
           ),
@@ -436,9 +450,14 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     );
   }
 
-  Widget _buildAppBarTitle(List<IptvSource> sources, IptvSource? active, {required bool hasSourceChips}) {
-    if (sources.isEmpty || active == null) return const Text('IPTV');
-    if (!hasSourceChips) return Text(active.name);
+  Widget _buildAppBarTitle(
+    List<IptvSource> sources,
+    IptvSource? active, {
+    required bool hasSourceChips,
+    bool isPhone = false,
+  }) {
+    if (sources.isEmpty || active == null) return Text(isPhone ? 'TV' : 'IPTV');
+    if (!hasSourceChips) return Text(isPhone ? 'TV' : active.name);
     return TabChipStrip(
       children: [
         for (int i = 0; i < sources.length; i++) ...[
@@ -517,7 +536,14 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     }
 
     final categoryEntries = <({String? value, String key, String label, int count, IconData? icon, Color? iconColor})>[
-      (value: null, key: _allGroupKey, label: '全部', count: channels.length, icon: Symbols.grid_view_rounded, iconColor: null),
+      (
+        value: null,
+        key: _allGroupKey,
+        label: '全部',
+        count: channels.length,
+        icon: Symbols.grid_view_rounded,
+        iconColor: null,
+      ),
       if (favoriteCount > 0)
         (
           value: _favoritesGroupKey,
@@ -528,7 +554,14 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
           iconColor: Colors.amber,
         ),
       for (final entry in groupCounts.entries)
-        (value: entry.key, key: _groupFocusKey(entry.key), label: entry.key, count: entry.value, icon: null, iconColor: null),
+        (
+          value: entry.key,
+          key: _groupFocusKey(entry.key),
+          label: entry.key,
+          count: entry.value,
+          icon: null,
+          iconColor: null,
+        ),
     ];
     _groupFocusTracker.pruneExcept({for (final entry in categoryEntries) entry.key});
 
@@ -566,9 +599,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      cachedAt != null
-                          ? '订阅刷新失败，当前显示本地缓存（${_cacheTimeFmt.format(cachedAt)}）'
-                          : '订阅刷新失败，当前显示本地缓存',
+                      cachedAt != null ? '订阅刷新失败，当前显示本地缓存（${_cacheTimeFmt.format(cachedAt)}）' : '订阅刷新失败，当前显示本地缓存',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -627,11 +658,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                       ),
                     ),
                   ),
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: scheme.outlineVariant.withValues(alpha: 0.45),
-                  ),
+                  VerticalDivider(width: 1, thickness: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
                   Expanded(
                     child: FocusTraversalGroup(
                       child: Column(
@@ -702,34 +729,31 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                                             crossAxisSpacing: 12,
                                             mainAxisExtent: 124,
                                           ),
-                                          delegate: SliverChildBuilderDelegate(
-                                            (context, idx) {
-                                              final channel = filtered[idx];
-                                              final prog = epg.currentAndNextFor(channel);
-                                              return _IptvChannelCard(
-                                                channel: channel,
-                                                focusNode: idx == 0 ? _firstContentFocusNode : null,
-                                                isFavorite: provider.isFavorite(channel),
-                                                currentProgram: prog.current,
-                                                nextProgram: prog.next,
-                                                timeFormat: _epgTimeFmt,
-                                                onTap: () => _playChannel(channel, filtered),
-                                                onLongPress: () => unawaited(_showChannelActions(channel, filtered)),
-                                                onToggleFavorite: () => unawaited(provider.toggleFavorite(channel)),
-                                                onPickVariant: channel.variants.length > 1
-                                                    ? () => unawaited(_pickAndPlayVariant(channel, filtered))
-                                                    : null,
-                                                onNavigateLeft: idx % crossAxisCount == 0 ? _focusSelectedGroup : null,
-                                                onNavigateUp: idx < crossAxisCount
-                                                    ? (_searchVisible
-                                                          ? () => _searchFocusNode.requestFocus()
-                                                          : () => _focusAppBar(hasSourceChips: hasSourceChips))
-                                                    : null,
-                                                onBack: _focusSelectedGroup,
-                                              );
-                                            },
-                                            childCount: filtered.length,
-                                          ),
+                                          delegate: SliverChildBuilderDelegate((context, idx) {
+                                            final channel = filtered[idx];
+                                            final prog = epg.currentAndNextFor(channel);
+                                            return _IptvChannelCard(
+                                              channel: channel,
+                                              focusNode: idx == 0 ? _firstContentFocusNode : null,
+                                              isFavorite: provider.isFavorite(channel),
+                                              currentProgram: prog.current,
+                                              nextProgram: prog.next,
+                                              timeFormat: _epgTimeFmt,
+                                              onTap: () => _playChannel(channel, filtered),
+                                              onLongPress: () => unawaited(_showChannelActions(channel, filtered)),
+                                              onToggleFavorite: () => unawaited(provider.toggleFavorite(channel)),
+                                              onPickVariant: channel.variants.length > 1
+                                                  ? () => unawaited(_pickAndPlayVariant(channel, filtered))
+                                                  : null,
+                                              onNavigateLeft: idx % crossAxisCount == 0 ? _focusSelectedGroup : null,
+                                              onNavigateUp: idx < crossAxisCount
+                                                  ? (_searchVisible
+                                                        ? () => _searchFocusNode.requestFocus()
+                                                        : () => _focusAppBar(hasSourceChips: hasSourceChips))
+                                                  : null,
+                                              onBack: _focusSelectedGroup,
+                                            );
+                                          }, childCount: filtered.length),
                                         ),
                                       ),
                                     ],
@@ -825,10 +849,7 @@ class _GroupNavTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  '$count',
-                  style: theme.textTheme.labelSmall?.copyWith(color: countFg),
-                ),
+                Text('$count', style: theme.textTheme.labelSmall?.copyWith(color: countFg)),
               ],
             ),
           ),
@@ -1026,12 +1047,10 @@ class _ChannelLogo extends StatelessWidget {
               ? CachedNetworkImage(
                   imageUrl: url,
                   fit: BoxFit.contain,
-                  placeholder: (_, _) => Center(
-                    child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant),
-                  ),
-                  errorBuilder: (_, _, _) => Center(
-                    child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant),
-                  ),
+                  placeholder: (_, _) =>
+                      Center(child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant)),
+                  errorBuilder: (_, _, _) =>
+                      Center(child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant)),
                 )
               : Center(child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant)),
         ),

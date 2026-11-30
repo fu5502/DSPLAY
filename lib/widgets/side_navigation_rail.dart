@@ -693,6 +693,8 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     switch (widget.selectedTab) {
       case NavigationTabId.discover:
         return _kHome;
+      case NavigationTabId.servers:
+        return null;
       case NavigationTabId.explore:
         return _kExplore;
       case NavigationTabId.libraries:

@@ -85,6 +85,10 @@ import 'profile/profile_switch_screen.dart';
 import 'video_player_screen.dart';
 import '../library/library_scan_service.dart';
 import '../library/local_library_client.dart';
+import '../ttplay/ttplay_server_client.dart';
+import '../utils/global_key_utils.dart';
+import 'phone/phone_library_screen.dart';
+import 'phone/phone_servers_screen.dart';
 import '../services/companion_remote/lan_identity_store.dart';
 import '../services/companion_remote/lan_pairing_service.dart';
 import '../session/app_session_controller.dart';
@@ -447,6 +451,7 @@ class _MainScreenState extends State<MainScreen>
   bool _lastHasLiveTv = false;
   bool _lastHasExplore = false;
   bool _lastHasIptv = false;
+  bool _usePhoneLayout = false;
 
   /// Whether a reconnection attempt is in progress
   bool _isReconnecting = false;
@@ -975,6 +980,14 @@ class _MainScreenState extends State<MainScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
 
+    final nextPhone = PlatformDetector.isPhone(context);
+    if (nextPhone != _usePhoneLayout) {
+      _usePhoneLayout = nextPhone;
+      _currentTab = _normalizeTabForMode(_currentTab, _isOffline);
+      _mountedTabs.add(_currentTab);
+      _screens = _buildScreens(_isOffline);
+    }
+
     // Listen for offline/online transitions to refresh navigation & screens.
     // If the provider already observed a failed bind before this listener
     // attached, mirror that missed state after build.
@@ -1374,8 +1387,23 @@ class _MainScreenState extends State<MainScreen>
   Widget _buildScreenSlot(NavigationTabId tab) {
     if (!_mountedTabs.contains(tab)) return const SizedBox.shrink();
 
+    if (_usePhoneLayout) {
+      return switch (tab) {
+        NavigationTabId.discover => PhoneLibraryScreen(key: _screenKeys[tab]),
+        NavigationTabId.servers => PhoneServersScreen(key: _screenKeys[tab]),
+        NavigationTabId.iptv => IptvScreen(key: _screenKeys[tab]),
+        NavigationTabId.search => SearchScreen(key: _screenKeys[tab]),
+        NavigationTabId.downloads => DownloadsScreen(key: _screenKeys[tab]),
+        NavigationTabId.settings => SettingsScreen(key: _screenKeys[tab]),
+        NavigationTabId.explore => ExploreScreen(key: _screenKeys[tab]),
+        NavigationTabId.libraries => PhoneLibraryScreen(key: _screenKeys[tab]),
+        NavigationTabId.liveTv => LiveTvScreen(key: _screenKeys[tab]),
+      };
+    }
+
     return switch (tab) {
       NavigationTabId.discover => DiscoverScreen(key: _screenKeys[tab]),
+      NavigationTabId.servers => const SizedBox.shrink(),
       NavigationTabId.explore => ExploreScreen(key: _screenKeys[tab]),
       NavigationTabId.libraries => LibrariesScreen(
         key: _screenKeys[tab],
@@ -1398,13 +1426,21 @@ class _MainScreenState extends State<MainScreen>
     return _defaultTabForMode(isOffline);
   }
 
-  NavigationTabId _defaultTabForMode(bool isOffline) => NavigationTab.resolveDefaultTab(
-    isOffline: isOffline,
-    hasLiveTv: _hasLiveTv,
-    hasExplore: _lastHasExplore,
-    hasIptv: _lastHasIptv,
-    preferredStartup: SettingsService.instanceOrNull?.read(SettingsService.startupSection),
-  );
+  NavigationTabId _defaultTabForMode(bool isOffline) {
+    if (_usePhoneLayout) {
+      return NavigationTab.resolvePhoneDefaultTab(
+        isOffline: isOffline,
+        preferredStartup: SettingsService.instanceOrNull?.read(SettingsService.startupSection),
+      );
+    }
+    return NavigationTab.resolveDefaultTab(
+      isOffline: isOffline,
+      hasLiveTv: _hasLiveTv,
+      hasExplore: _lastHasExplore,
+      hasIptv: _lastHasIptv,
+      preferredStartup: SettingsService.instanceOrNull?.read(SettingsService.startupSection),
+    );
+  }
 
   void _triggerReconnect() {
     if (_isReconnecting) return;
@@ -2003,8 +2039,34 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
-  /// Handle library selection from side navigation rail
+  /// Handle library selection from side navigation rail or phone quick picker
   void _selectLibrary(String libraryGlobalKey) {
+    if (_usePhoneLayout) {
+      final serverId = parseGlobalKey(libraryGlobalKey)?.serverId.toString();
+      final isPrimary =
+          serverId == null ||
+          serverId == LocalLibraryClient.localServerId ||
+          serverId == TtplayServerClient.primaryServerId;
+      if (isPrimary) {
+        _selectedLibraryGlobalKey = libraryGlobalKey;
+        _selectTab(NavigationTabId.discover);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _onScreen<LibraryLoadable>(NavigationTabId.discover, (screen) => screen.loadLibraryByKey(libraryGlobalKey));
+        });
+      } else {
+        _selectTab(NavigationTabId.servers);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final state = _screenKeys[NavigationTabId.servers]?.currentState;
+          if (state is PhoneServersScreenState) {
+            state.openServerByLibraryKey(libraryGlobalKey);
+          }
+        });
+      }
+      return;
+    }
+
     if (!_getVisibleTabs(_isOffline).any((tab) => tab.id == NavigationTabId.libraries)) return;
 
     _selectedLibraryGlobalKey = libraryGlobalKey;
@@ -2022,6 +2084,10 @@ class _MainScreenState extends State<MainScreen>
     if (PlatformDetector.shouldUseSideNavigation(context)) {
       _selectTab(NavigationTabId.settings);
       _focusContent(restorePreviousFocus: false);
+      return;
+    }
+    if (_usePhoneLayout) {
+      _selectTab(NavigationTabId.settings);
       return;
     }
 
@@ -2089,6 +2155,9 @@ class _MainScreenState extends State<MainScreen>
   bool get _hasLiveTv => _lastHasLiveTv;
 
   List<NavigationTab> _getVisibleTabs(bool isOffline) {
+    if (_usePhoneLayout) {
+      return NavigationTab.getPhoneVisibleTabs(isOffline: isOffline);
+    }
     return NavigationTab.getVisibleTabs(
       isOffline: isOffline,
       hasLiveTv: _hasLiveTv,
@@ -2098,6 +2167,9 @@ class _MainScreenState extends State<MainScreen>
   }
 
   List<NavigationTab> _getBottomNavigationTabs(BuildContext context) {
+    if (_usePhoneLayout) {
+      return _getVisibleTabs(_isOffline);
+    }
     return mainScreenBottomNavigationTabs(
       visibleTabs: _getVisibleTabs(_isOffline),
       isMobile: PlatformDetector.isMobile(context),
@@ -2147,7 +2219,9 @@ class _MainScreenState extends State<MainScreen>
       destinations: tabs.map((tab) => tab.toDestination()).toList(),
     );
 
-    final librariesIndex = tabs.indexWhere((tab) => tab.id == NavigationTabId.libraries);
+    final librariesIndex = tabs.indexWhere(
+      (tab) => tab.id == (_usePhoneLayout ? NavigationTabId.discover : NavigationTabId.libraries),
+    );
     if (tabs.isEmpty) return navigationBar;
 
     return LayoutBuilder(

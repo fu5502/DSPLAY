@@ -59,9 +59,14 @@ import '../../connection/connection_registry.dart';
 import '../../connection/connection.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../profiles/profile.dart';
+import '../../services/companion_remote/lan_pairing_service.dart';
+import '../../session/app_session_controller.dart';
+import '../../theme/mono_tokens.dart';
+import '../downloads/downloads_screen.dart';
 import '../iptv/iptv_sources_screen.dart';
 import '../library_admin/cloud_unmatched_screen.dart';
 import '../profile/profile_detail_screen.dart';
+import '../profile/profile_teardown.dart';
 import '../sources/cloud_sources_screen.dart';
 import '../storage/lan_devices_screen.dart';
 import '../storage/mounts_screen.dart';
@@ -71,6 +76,7 @@ import 'logs_screen.dart';
 import 'playback_settings_screen.dart';
 import 'services_settings_screen.dart';
 import 'settings_utils.dart';
+import 'subtitle_styling_screen.dart';
 import 'supporter_settings_tile.dart';
 import 'tracker_service_info.dart';
 import '../../widgets/loading_indicator_box.dart';
@@ -223,6 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   }
 
   Widget _buildContent(BuildContext sheetContext, {required bool hasLibraries}) {
+    if (PlatformDetector.isPhone(sheetContext)) {
+      return _buildPhoneContent(sheetContext, hasLibraries: hasLibraries);
+    }
     final appSession = maybeWatchAppSession(sheetContext);
     final ttplayBinder = maybeWatchTtplayBinder(sheetContext);
     final isSelfHosted = appSession?.isSelfHosted == true;
@@ -312,6 +321,413 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         ),
       ),
     );
+  }
+
+  Widget _buildPhoneContent(BuildContext sheetContext, {required bool hasLibraries}) {
+    final appSession = maybeWatchAppSession(sheetContext);
+    final ttplayBinder = maybeWatchTtplayBinder(sheetContext);
+    final isSelfHosted = appSession?.isSelfHosted == true;
+    final showSelfHostedAdmin = canUseTtplayAdmin(session: appSession, binder: ttplayBinder);
+    final hasAccounts = _safeHasAccountPreferences(sheetContext);
+    final storageService = DownloadStorageService.instance;
+    final isCustomDownloadPath = storageService.isUsingCustomPath();
+
+    return Scaffold(
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              centerTitle: true,
+              automaticallyImplyLeading: ModalRoute.of(sheetContext)?.canPop ?? false,
+              title: Text(t.settings.title),
+            ),
+            SliverList(
+              delegate: SliverChildListDelegate([
+                const SizedBox(height: 8),
+                _buildPhoneModeCard(sheetContext),
+                SettingsGroup(
+                  title: '常规与外观',
+                  children: [
+                    if (supporterBuildMode == SupporterMode.iap)
+                      SupporterSettingsTile(focusNode: _focusTracker.get(_kSupporter))
+                    else if (DonationService.isEnabled)
+                      _buildDonateTile(),
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kGeneral),
+                      icon: Symbols.settings_rounded,
+                      title: t.settings.general,
+                      destinationBuilder: (_) => const GeneralSettingsScreen(),
+                    ),
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kAppearance),
+                      icon: Symbols.palette_rounded,
+                      title: t.settings.appearance,
+                      destinationBuilder: (_) => const AppearanceSettingsScreen(),
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  title: '媒体与播放',
+                  children: [
+                    if (!isSelfHosted) ...[
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kStorageMounts),
+                        icon: Symbols.folder_rounded,
+                        title: '媒体源管理',
+                        destinationBuilder: (_) => const MountsScreen(),
+                      ),
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kIptvSources),
+                        icon: Symbols.live_tv_rounded,
+                        title: 'IPTV 直播源',
+                        destinationBuilder: (_) => const IptvSourcesScreen(),
+                      ),
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kScraperSettings),
+                        icon: Symbols.travel_explore_rounded,
+                        title: t.storage.scraperSettings,
+                        destinationBuilder: (_) => const ScraperSettingsScreen(),
+                      ),
+                    ] else if (showSelfHostedAdmin) ...[
+                      SettingNavigationTile(
+                        icon: Symbols.cloud_sync_rounded,
+                        title: '云端媒体源',
+                        destinationBuilder: (_) => const CloudSourcesScreen(),
+                      ),
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kIptvSources),
+                        icon: Symbols.live_tv_rounded,
+                        title: 'IPTV 直播源',
+                        destinationBuilder: (_) => const IptvSourcesScreen(),
+                      ),
+                      SettingNavigationTile(
+                        icon: Symbols.help_center_rounded,
+                        title: '云端待匹配中心',
+                        destinationBuilder: (_) => const CloudUnmatchedScreen(),
+                      ),
+                    ],
+                    if (hasLibraries)
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kManageLibraries),
+                        icon: Symbols.video_library_rounded,
+                        title: t.libraries.manageLibraries,
+                        onTap: () => showLibraryManagementSheet(sheetContext),
+                      ),
+                    if (!isSelfHosted && _hasServerConnections) ...[
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kMediaBrowserSources),
+                        icon: Symbols.dns_rounded,
+                        title: 'Emby / Jellyfin',
+                        destinationBuilder: (ctx) {
+                          Profile? activeProfile;
+                          try {
+                            activeProfile = Provider.of<ActiveProfileProvider?>(ctx, listen: false)?.active;
+                          } on ProviderNotFoundException {
+                            activeProfile = null;
+                          }
+                          if (activeProfile != null) {
+                            return ProfileDetailScreen(profile: activeProfile, mediaSourcesOnly: true);
+                          }
+                          return const AddConnectionScreen(mediaBrowserOnly: true);
+                        },
+                      ),
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kServices),
+                        icon: Symbols.sync_rounded,
+                        title: t.settings.services,
+                        destinationBuilder: (_) => const ServicesSettingsScreen(),
+                      ),
+                      if (hasAccounts) _buildAccountPreferencesTile(sheetContext),
+                    ],
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kPlayback),
+                      icon: Symbols.play_circle_rounded,
+                      title: t.settings.videoPlayback,
+                      destinationBuilder: (_) => const PlaybackSettingsScreen(),
+                    ),
+                    SettingNavigationTile(
+                      icon: Symbols.subtitles_rounded,
+                      title: t.screens.subtitleStyling,
+                      destinationBuilder: (_) => const SubtitleStylingScreen(),
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  title: '下载与设备',
+                  children: [
+                    SettingNavigationTile(
+                      icon: Symbols.download_rounded,
+                      title: t.navigation.downloads,
+                      destinationBuilder: (_) => const DownloadsScreen(),
+                    ),
+                    if (!Platform.isIOS)
+                      FutureBuilder<String>(
+                        future: storageService.getCurrentDownloadPathDisplay(),
+                        builder: (context, snapshot) {
+                          final currentPath = snapshot.data ?? '...';
+                          return FocusableListTile(
+                            focusNode: _focusTracker.get(_kDownloadLocation),
+                            leading: const AppIcon(Symbols.folder_rounded, fill: 1),
+                            title: Text(
+                              isCustomDownloadPath
+                                  ? t.settings.downloadLocationCustom
+                                  : t.settings.downloadLocationDefault,
+                            ),
+                            subtitle: Text(currentPath, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: const AppIcon(Symbols.chevron_right_rounded, fill: 1),
+                            onTap: () => _showDownloadLocationDialog(),
+                          );
+                        },
+                      ),
+                    SettingSwitchTile(
+                      focusNode: _focusTracker.get(_kDownloadOnWifiOnly),
+                      pref: settings.SettingsService.downloadOnWifiOnly,
+                      icon: Symbols.wifi_rounded,
+                      title: t.settings.downloadOnWifiOnly,
+                    ),
+                    SettingSwitchTile(
+                      focusNode: _focusTracker.get(_kAutoRemoveWatchedDownloads),
+                      pref: settings.SettingsService.autoRemoveWatchedDownloads,
+                      icon: Symbols.delete_sweep_rounded,
+                      title: t.settings.autoRemoveWatchedDownloads,
+                    ),
+                    if (_backgroundWorkDiagnostics.isSupported) _buildBackgroundDownloadsTile(),
+                    SettingNavigationTile(
+                      icon: Symbols.devices_rounded,
+                      title: t.sync.lanDevicesTitle,
+                      destinationBuilder: (_) => const LanDevicesScreen(),
+                    ),
+                    if (_keyboardService != null) ...[
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kVideoPlayerControls),
+                        icon: Symbols.keyboard_rounded,
+                        title: t.settings.videoPlayerControls,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => KeyboardShortcutsScreen(keyboardService: _keyboardService!),
+                            ),
+                          );
+                        },
+                      ),
+                      SettingSwitchTile(
+                        focusNode: _focusTracker.get(_kVideoPlayerNavigation),
+                        pref: settings.SettingsService.videoPlayerNavigationEnabled,
+                        icon: Symbols.gamepad_rounded,
+                        title: t.settings.videoPlayerNavigation,
+                      ),
+                    ],
+                    SettingSwitchTile(
+                      focusNode: _focusTracker.get(_kCompanionRemoteServer),
+                      pref: settings.SettingsService.enableCompanionRemoteServer,
+                      icon: Symbols.phone_android_rounded,
+                      title: t.settings.companionRemoteServer,
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  title: '系统',
+                  children: [
+                    SettingSwitchTile(
+                      focusNode: _focusTracker.get(_kCrashReporting),
+                      pref: settings.SettingsService.crashReporting,
+                      icon: Symbols.monitoring_rounded,
+                      title: t.settings.crashReporting,
+                    ),
+                    SettingSwitchTile(
+                      focusNode: _focusTracker.get(_kDebugLogging),
+                      pref: settings.SettingsService.enableDebugLogging,
+                      icon: Symbols.bug_report_rounded,
+                      title: t.settings.debugLogging,
+                    ),
+                    SettingSwitchTile(
+                      focusNode: _focusTracker.get(_kAutoHidePerformanceOverlay),
+                      pref: settings.SettingsService.autoHidePerformanceOverlay,
+                      icon: Symbols.speed_rounded,
+                      title: t.settings.autoHidePerformanceOverlay,
+                    ),
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kViewLogs),
+                      icon: Symbols.article_rounded,
+                      title: t.settings.viewLogs,
+                      destinationBuilder: (_) => const LogsScreen(),
+                    ),
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kClearImageCache),
+                      icon: Symbols.cleaning_services_rounded,
+                      title: t.settings.clearImageCache,
+                      onTap: () => _showClearImageCacheDialog(),
+                    ),
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kResetSettings),
+                      icon: Symbols.restore_rounded,
+                      title: t.settings.resetSettings,
+                      onTap: () => _showResetSettingsDialog(),
+                    ),
+                    if (!PlatformDetector.isTV() || PlatformDetector.isDesktopOS()) ...[
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kExportSettings),
+                        icon: Symbols.upload_rounded,
+                        title: t.settings.exportSettings,
+                        onTap: _handleExportSettings,
+                      ),
+                      SettingNavigationTile(
+                        focusNode: _focusTracker.get(_kImportSettings),
+                        icon: Symbols.download_rounded,
+                        title: t.settings.importSettings,
+                        onTap: _showImportSettingsDialog,
+                      ),
+                    ],
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kAbout),
+                      icon: Symbols.info_rounded,
+                      title: t.settings.about,
+                      destinationBuilder: (_) => const AboutScreen(),
+                    ),
+                    if (kDebugMode) ...[
+                      SettingNavigationTile(
+                        icon: Symbols.error_rounded,
+                        title: 'Test Sentry',
+                        onTap: () {
+                          throw Exception("Example exception");
+                        },
+                      ),
+                      SettingNavigationTile(
+                        icon: Symbols.timer_rounded,
+                        title: 'Test ANR',
+                        onTap: () {
+                          showSnackBar(context, 'Blocking main thread...');
+                          final end = DateTime.now().add(const Duration(seconds: 10));
+                          while (DateTime.now().isBefore(end)) {}
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+                if (UpdateService.isUpdateCheckAvailable) _buildUpdateSection(),
+                const SizedBox(height: 24),
+              ]),
+            ),
+            const SliverSystemBottomInset(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _safeHasAccountPreferences(BuildContext context) {
+    try {
+      return context.select<AccountPreferencesController, bool>((c) => c.accounts.isNotEmpty);
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
+  Widget _buildPhoneModeCard(BuildContext context) {
+    AppSessionController? appSession;
+    LanPairingService? lan;
+    try {
+      appSession = context.watch<AppSessionController?>();
+    } on ProviderNotFoundException {
+      appSession = null;
+    }
+    try {
+      lan = context.watch<LanPairingService?>();
+    } on ProviderNotFoundException {
+      lan = null;
+    }
+
+    final selfHosted = appSession?.selfHostedSession;
+    final isSelfHosted = selfHosted != null;
+    final tTokens = tokens(context);
+    final theme = Theme.of(context);
+    final serverLabel = selfHosted == null
+        ? (lan?.deviceName ?? 'TTPlay')
+        : (selfHosted.serverName?.isNotEmpty == true
+              ? selfHosted.serverName!
+              : (Uri.tryParse(selfHosted.serverUrl)?.host ?? selfHosted.serverUrl));
+    final subtitleText = isSelfHosted
+        ? t.session.menuModeSelfHostedSubtitle(user: selfHosted.username, server: serverLabel)
+        : t.session.menuModeOfflineSubtitle(device: serverLabel);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: tTokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tTokens.radiusLg),
+          side: BorderSide(color: tTokens.outline, width: 0.6),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Center(
+                  child: AppIcon(
+                    isSelfHosted ? Symbols.cloud_sync_rounded : Symbols.devices_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isSelfHosted ? t.session.menuModeSelfHostedTitle : t.session.menuModeOfflineTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: tTokens.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                onPressed: () => unawaited(_handlePhoneSwitchMode(context, isSelfHosted: isSelfHosted)),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: const Size(0, 34),
+                ),
+                child: Text(t.session.switchMode),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handlePhoneSwitchMode(BuildContext context, {required bool isSelfHosted}) async {
+    final confirm = await showConfirmDialog(
+      context,
+      title: t.session.switchMode,
+      message: isSelfHosted ? t.session.switchModeFromSelfHostedConfirm : t.session.switchModeFromOfflineConfirm,
+      confirmText: t.session.switchMode,
+    );
+    if (confirm && mounted) {
+      await logoutAllProfiles(this.context);
+    }
   }
 
   Widget _buildGeneralTile() {

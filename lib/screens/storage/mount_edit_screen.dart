@@ -27,6 +27,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
+import '../../widgets/settings_section.dart';
 import 'mounts_screen.dart';
 import 'quark_account_details.dart';
 import 'quark_qr_login_dialog.dart';
@@ -848,6 +849,26 @@ class _MountEditScreenState extends State<MountEditScreen> {
   }
 
   Widget _picker() {
+    if (PlatformDetector.isPhone(context)) {
+      Widget kindTile(StorageKind kind) => FocusableListTile(
+        dense: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: StorageKindBadge(kind: kind, size: 38),
+        title: Text(storageKindLabel(kind)),
+        trailing: const AppIcon(Symbols.chevron_right_rounded),
+        onTap: () => _chooseKind(kind),
+      );
+
+      return ListView(
+        padding: const EdgeInsets.only(top: 4, bottom: 24),
+        children: [
+          SettingsGroup(title: '本地存储', children: [kindTile(StorageKind.local)]),
+          SettingsGroup(title: '网络存储', children: [kindTile(StorageKind.smb), kindTile(StorageKind.webdav)]),
+          SettingsGroup(title: '云盘存储', children: [kindTile(StorageKind.quark)]),
+        ],
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [

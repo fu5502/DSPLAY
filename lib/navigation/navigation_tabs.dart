@@ -6,7 +6,7 @@ import '../i18n/strings.g.dart';
 import '../utils/platform_detector.dart';
 
 /// Navigation tab identifiers
-enum NavigationTabId { discover, explore, libraries, liveTv, search, iptv, downloads, settings }
+enum NavigationTabId { discover, servers, explore, libraries, liveTv, search, iptv, downloads, settings }
 
 /// Represents a navigation tab with its configuration
 class NavigationTab {
@@ -57,6 +57,46 @@ class NavigationTab {
     }).toList();
   }
 
+  /// Get phone-specific tabs: fixed 5 online tabs (`媒体库 / 服务器 / TV / 搜索 / 设置`),
+  /// or offline subset (`下载 / TV / 设置`).
+  static List<NavigationTab> getPhoneVisibleTabs({required bool isOffline}) {
+    if (isOffline) {
+      return const [
+        NavigationTab(
+          id: NavigationTabId.downloads,
+          onlineOnly: false,
+          icon: Symbols.download_rounded,
+          getLabel: _getDownloadsLabel,
+        ),
+        NavigationTab(
+          id: NavigationTabId.iptv,
+          onlineOnly: false,
+          icon: Symbols.live_tv_rounded,
+          getLabel: _getTvLabel,
+        ),
+        NavigationTab(
+          id: NavigationTabId.settings,
+          onlineOnly: false,
+          icon: Symbols.settings_rounded,
+          getLabel: _getSettingsLabel,
+        ),
+      ];
+    }
+    return phoneNavigationTabs;
+  }
+
+  /// Resolve which tab the phone layout should open to on launch.
+  static NavigationTabId resolvePhoneDefaultTab({required bool isOffline, required NavigationTabId? preferredStartup}) {
+    final tabs = getPhoneVisibleTabs(isOffline: isOffline);
+    if (isOffline && tabs.any((t) => t.id == NavigationTabId.downloads)) {
+      return NavigationTabId.downloads;
+    }
+    if (preferredStartup != null && tabs.any((t) => t.id == preferredStartup)) {
+      return preferredStartup;
+    }
+    return NavigationTabId.discover;
+  }
+
   /// Resolve which tab the app should open to on launch.
   ///
   /// Offline mode prefers Downloads when available. Online, honours the user's
@@ -94,13 +134,35 @@ const startupSectionTabs = [
 
 // Label getters (must be top-level for const constructor)
 String _getHomeLabel() => t.common.home;
+String _getServersLabel() => LocaleSettings.currentLocale.languageCode == 'zh' ? '服务器' : 'Servers';
 String _getExploreLabel() => t.navigation.explore;
 String _getLibrariesLabel() => t.navigation.libraries;
 String _getLiveTvLabel() => t.navigation.liveTv;
 String _getIptvLabel() => 'IPTV';
+String _getTvLabel() => 'TV';
 String _getSearchLabel() => t.common.search;
 String _getDownloadsLabel() => t.navigation.downloads;
 String _getSettingsLabel() => t.common.settings;
+
+/// Phone bottom-bar navigation tabs in fixed display order:
+/// 媒体库 (`discover`) · 服务器 (`servers`) · TV (`iptv`) · 搜索 (`search`) · 设置 (`settings`).
+const phoneNavigationTabs = [
+  NavigationTab(
+    id: NavigationTabId.discover,
+    onlineOnly: true,
+    icon: Symbols.video_library_rounded,
+    getLabel: _getLibrariesLabel,
+  ),
+  NavigationTab(id: NavigationTabId.servers, onlineOnly: true, icon: Symbols.dns_rounded, getLabel: _getServersLabel),
+  NavigationTab(id: NavigationTabId.iptv, onlineOnly: false, icon: Symbols.live_tv_rounded, getLabel: _getTvLabel),
+  NavigationTab(id: NavigationTabId.search, onlineOnly: true, icon: Symbols.search_rounded, getLabel: _getSearchLabel),
+  NavigationTab(
+    id: NavigationTabId.settings,
+    onlineOnly: false,
+    icon: Symbols.settings_rounded,
+    getLabel: _getSettingsLabel,
+  ),
+];
 
 /// All navigation tabs in display order
 const allNavigationTabs = [

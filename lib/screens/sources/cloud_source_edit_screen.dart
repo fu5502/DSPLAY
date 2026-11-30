@@ -37,10 +37,11 @@ import '../storage/storage_folder_picker.dart';
 /// Reuses the exact same QR sign-in, account info card, connectivity check,
 /// and visual folder picker components as the offline mount editor.
 class CloudSourceEditScreen extends StatefulWidget {
-  const CloudSourceEditScreen({super.key, required this.repo, this.existingSource});
+  const CloudSourceEditScreen({super.key, required this.repo, this.existingSource, this.allowedKinds});
 
   final CloudSourceRepository repo;
   final CloudSource? existingSource;
+  final List<String>? allowedKinds;
 
   @override
   State<CloudSourceEditScreen> createState() => _CloudSourceEditScreenState();
@@ -733,12 +734,16 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
 
   Widget _buildKindPicker(BuildContext context) {
     final theme = Theme.of(context);
+    final allowed = widget.allowedKinds;
+    final visibleKinds = allowed == null
+        ? _kinds
+        : _kinds.where((k) => allowed.contains(k.kind)).toList(growable: false);
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: _kinds.length,
+      itemCount: visibleKinds.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
-        final item = _kinds[index];
+        final item = visibleKinds[index];
         return Card(
           clipBehavior: Clip.antiAlias,
           child: FocusableListTile(
