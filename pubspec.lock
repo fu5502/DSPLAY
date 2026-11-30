@@ -86,13 +86,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  auto_updater_windows:
-    dependency: "direct overridden"
-    description:
-      path: "packages/auto_updater_windows"
-      relative: true
-    source: path
-    version: "1.0.0"
   background_downloader:
     dependency: "direct main"
     description:

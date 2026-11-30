@@ -647,19 +647,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: "stable"
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-          cache-key: "${{ env.TRUSTED_BUILD_CACHE_VERSION }}-flutter-:os:-:channel:-:version:-:arch:-:hash:"
-          pub-cache: false
-
-      - name: Install dependencies
-        shell: pwsh
-        run: flutter pub get --enforce-lockfile --no-example
-
       - name: Download x64 build
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -698,29 +685,6 @@ jobs:
       # certification. See windows/build-msix.ps1.
       - name: Build Store package (MSIX)
         run: .\windows\build-msix.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -Version "${{ steps.version.outputs.version }}"
-
-      - name: Sign installer for WinSparkle (EdDSA)
-        if: env.SPARKLE_PRIVATE_KEY != ''
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        shell: pwsh
-        run: |
-          $keyPath = Join-Path $env:RUNNER_TEMP "ttplay-winsparkle-ed25519.pem"
-          try {
-            Set-Content -Path $keyPath -Value $env:SPARKLE_PRIVATE_KEY -Encoding ascii -NoNewline
-            $output = & dart run auto_updater:sign_update ttplay-windows-installer.exe $keyPath
-            if ($LASTEXITCODE -ne 0) {
-              throw "WinSparkle signer failed with exit code $LASTEXITCODE"
-            }
-            $match = [regex]::Match($output, 'edSignature="([^"]*)"')
-            if (-not $match.Success) {
-              throw "WinSparkle signer returned no EdDSA signature"
-            }
-            Set-Content -Path win-ed-signature.txt -Value $match.Groups[1].Value -Encoding ascii -NoNewline
-            Set-Content -Path win-installer-size.txt -Value (Get-Item ttplay-windows-installer.exe).Length.ToString() -Encoding ascii -NoNewline
-          } finally {
-            Remove-Item -Path $keyPath -Force -ErrorAction SilentlyContinue
-          }
 
       - name: Attest Windows artifacts
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
@@ -761,10 +725,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-installer
-          path: |
-            ttplay-windows-installer.exe
-            win-ed-signature.txt
-            win-installer-size.txt
+          path: ttplay-windows-installer.exe
 
       # Deliberately not attached to the GitHub release in create-release: a
       # Store-identity package cannot be installed without the Store's
@@ -1172,16 +1133,6 @@ jobs:
             MACOS_DMG_SIZE=$(cat artifacts/macos-dmg/macos-dmg-size.txt)
           fi
 
-          # Read Windows signature metadata (may be empty if secrets not configured)
-          WIN_ED_SIG=""
-          WIN_INSTALLER_SIZE="0"
-          if [ -f artifacts/windows-installer/win-ed-signature.txt ]; then
-            WIN_ED_SIG=$(cat artifacts/windows-installer/win-ed-signature.txt)
-          fi
-          if [ -f artifacts/windows-installer/win-installer-size.txt ]; then
-            WIN_INSTALLER_SIZE=$(cat artifacts/windows-installer/win-installer-size.txt)
-          fi
-
           cat > appcast.xml << XMLEOF
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -1201,17 +1152,6 @@ jobs:
                            length="${MACOS_DMG_SIZE}" type="application/octet-stream"
                            sparkle:edSignature="${MACOS_ED_SIG}"
                            sparkle:os="macos" />
-          XMLEOF
-          fi
-
-          # Windows enclosure
-          if [ -n "$WIN_ED_SIG" ]; then
-            cat >> appcast.xml << XMLEOF
-                <enclosure url="https://github.com/${{ github.repository }}/releases/download/${VERSION}/ttplay-windows-installer.exe"
-                           length="${WIN_INSTALLER_SIZE}" type="application/octet-stream"
-                           sparkle:edSignature="${WIN_ED_SIG}"
-                           sparkle:installerArguments="/SILENT /SP-"
-                           sparkle:os="windows" />
           XMLEOF
           fi
 

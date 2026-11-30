@@ -36,9 +36,9 @@ enum AndroidInstallResult { launched, permissionRequired }
 /// Service to check for new versions on GitHub
 /// Enabled by default via ENABLE_UPDATE_CHECK (can be disabled at build time)
 ///
-/// On macOS (non-Homebrew) and installed Windows when ENABLE_NATIVE_UPDATER=true:
-/// delegates to Sparkle/WinSparkle via auto_updater for native update dialogs and in-app installs.
-/// On all other configurations: uses GitHub Releases API check + browser link dialog.
+/// On macOS (non-Homebrew) when ENABLE_NATIVE_UPDATER=true:
+/// delegates to Sparkle via auto_updater for native update dialogs and in-app installs.
+/// On all other configurations: uses GitHub Releases API check (and launcher self-update on Windows).
 class UpdateService {
   static const String _githubRepo = 'ttainet/TTPlay';
   static const String _feedUrl = 'https://cdn.jsdelivr.net/gh/ttainet/TTPlay@appcast/appcast.xml';
@@ -58,28 +58,26 @@ class UpdateService {
     return const bool.fromEnvironment('ENABLE_UPDATE_CHECK', defaultValue: true);
   }
 
-  /// Whether the native Sparkle/WinSparkle appcast updater is enabled at build time
+  /// Whether the native macOS Sparkle appcast updater is enabled at build time
   static bool get isNativeUpdaterEnabled {
     return const bool.fromEnvironment('ENABLE_NATIVE_UPDATER', defaultValue: false);
   }
 
   /// Whether any in-app update path applies to this install.
   /// False inside a packaged (MSIX/Store) install: the Store owns updates and
-  /// the package directory is read-only, so neither WinSparkle nor the GitHub
-  /// fallback dialog has anything it can do. Gates the settings entry too, so
+  /// the package directory is read-only. Gates the settings entry too, so
   /// no dead affordance ships.
   static bool get isUpdateCheckAvailable => isUpdateCheckEnabled && !PlatformDetector.isPackagedInstall();
 
-  /// Whether the native auto_updater (Sparkle/WinSparkle) should be used.
-  /// True on macOS (non-Homebrew) and installed Windows (has uninstaller) when ENABLE_NATIVE_UPDATER is enabled.
+  /// Whether the native auto_updater (macOS Sparkle) should be used.
+  /// True on macOS (non-Homebrew) when ENABLE_NATIVE_UPDATER is enabled.
   static bool get useNativeUpdater {
     if (!isNativeUpdaterEnabled || !isUpdateCheckAvailable) return false;
     if (Platform.isMacOS) return !_isHomebrewInstall();
-    if (Platform.isWindows) return _isInstalledApp() && !_isWingetInstall();
     return false;
   }
 
-  /// Initialize the native auto_updater (Sparkle/WinSparkle).
+  /// Initialize the native auto_updater (macOS Sparkle).
   /// Call once at startup if [useNativeUpdater] is true.
   static Future<void> initNativeUpdater() async {
     if (_nativeUpdaterInitialized) return;
@@ -92,7 +90,7 @@ class UpdateService {
     }
   }
 
-  /// Trigger a background update check via Sparkle/WinSparkle.
+  /// Trigger a background update check via macOS Sparkle.
   /// Only shows UI if an update is found.
   static Future<void> checkForUpdatesNative({bool inBackground = true}) async {
     if (!_nativeUpdaterInitialized) {
@@ -112,14 +110,6 @@ class UpdateService {
     final execPath = Platform.resolvedExecutable;
     return execPath.contains('/Caskroom/') || execPath.contains('/homebrew/');
   }
-
-  /// Check if the Windows app was installed via winget.
-  /// The Inno Setup installer writes a .winget marker file when invoked with /WINGET=1.
-  static bool _isWingetInstall() => WindowsLauncherLayout.isWingetInstall();
-
-  /// Check if the Windows app is an installed copy (not portable).
-  /// The Inno Setup installer places unins000.exe in the install root.
-  static bool _isInstalledApp() => WindowsLauncherLayout.isInstalledApp();
 
   static Future<void> skipVersion(String version) async {
     final prefs = await BaseSharedPreferencesService.sharedCache();

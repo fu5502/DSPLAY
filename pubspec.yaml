@@ -132,8 +132,6 @@ dependency_overrides:
     path: packages/auto_updater_platform_interface
   auto_updater_macos:
     path: packages/auto_updater_macos
-  auto_updater_windows:
-    path: packages/auto_updater_windows
   # Vendored 2.4.1: atomic replacement prevents upstream #1732 corruption.
   shared_preferences_windows:
     path: packages/shared_preferences_windows
