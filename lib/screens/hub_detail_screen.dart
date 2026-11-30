@@ -491,9 +491,9 @@ class _HubDetailScreenState extends State<HubDetailScreen>
       controller: scrollController,
       child: OverlaySheetHost(
         // Host owns sheet + system back: a back with a sheet open closes it;
-        // otherwise focus the app bar first, then pop (handleBackNavigation).
-        // canPop preserves the iOS interactive swipe-back.
-        canPop: PlatformDetector.isHandheldIOS(context),
+        // otherwise focus the app bar first on TV/keyboard mode, then pop
+        // (handleBackNavigation), while touch platforms pop directly.
+        canPop: !shouldFocusAppBarOnBack(context),
         onSystemBack: () {
           if (BackKeyCoordinator.consumeIfHandled()) return;
           if (handleBackNavigation() && mounted) Navigator.pop(context);

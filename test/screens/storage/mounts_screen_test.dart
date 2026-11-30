@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -15,11 +17,15 @@ import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_driver.dart';
 import 'package:ttplay/storage/storage_mount.dart';
+import 'package:ttplay/theme/mono_theme.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/prefs.dart';
 
 class _ClosingRaceDriver implements StorageDriver {
+  _ClosingRaceDriver({this.checkGate});
+
+  final Future<void>? checkGate;
   bool _closed = false;
 
   @override
@@ -27,7 +33,7 @@ class _ClosingRaceDriver implements StorageDriver {
 
   @override
   Future<void> check() async {
-    await Future<void>.delayed(Duration.zero);
+    await (checkGate ?? Future<void>.delayed(Duration.zero));
     if (_closed) throw StateError('Client is closed');
   }
 
@@ -84,8 +90,8 @@ void main() {
           Provider<MountManager>.value(value: mounts),
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
-        child: const InputModeTracker(
-          child: MaterialApp(home: MountsScreen()),
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
         ),
       ),
     );
@@ -119,7 +125,9 @@ void main() {
           Provider<MountManager>.value(value: mounts),
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
-        child: const InputModeTracker(child: MaterialApp(home: MountsScreen())),
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -181,7 +189,9 @@ void main() {
           Provider<MountManager>.value(value: mounts),
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
-        child: const InputModeTracker(child: MaterialApp(home: MountsScreen())),
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -236,27 +246,31 @@ void main() {
         config: {MountKeys.rootPath: '/nonexistent-rebuild-test'},
       ),
     );
-    await db.into(db.libraryItems).insert(
-      LibraryItemsCompanion.insert(
-        kind: 'movie',
-        libraryType: 'movie',
-        title: 'Old Movie',
-        sortTitle: 'old movie',
-        addedAt: 1,
-        updatedAt: 1,
-      ),
-    );
-    await db.into(db.workWatchStates).insert(
-      WorkWatchStatesCompanion.insert(
-        stateKey: 'local:movie:tmdb:1',
-        source: 'local',
-        kind: 'movie',
-        provider: 'tmdb',
-        externalId: '1',
-        watched: const Value(true),
-        updatedAt: 1,
-      ),
-    );
+    await db
+        .into(db.libraryItems)
+        .insert(
+          LibraryItemsCompanion.insert(
+            kind: 'movie',
+            libraryType: 'movie',
+            title: 'Old Movie',
+            sortTitle: 'old movie',
+            addedAt: 1,
+            updatedAt: 1,
+          ),
+        );
+    await db
+        .into(db.workWatchStates)
+        .insert(
+          WorkWatchStatesCompanion.insert(
+            stateKey: 'local:movie:tmdb:1',
+            source: 'local',
+            kind: 'movie',
+            provider: 'tmdb',
+            externalId: '1',
+            watched: const Value(true),
+            updatedAt: 1,
+          ),
+        );
 
     final mounts = MountManager(registry, driverFactory: (mount, {bool useFallback = false}) => _ClosingRaceDriver());
     final repo = LibraryRepository(db);
@@ -273,7 +287,9 @@ void main() {
           Provider<MountManager>.value(value: mounts),
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
-        child: const InputModeTracker(child: MaterialApp(home: MountsScreen())),
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -294,6 +310,128 @@ void main() {
     expect(remainingMounts, hasLength(1));
     expect(remainingWatchStates, hasLength(1));
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('MountEditScreen returns to storage kind picker on system back and AppBar back from step 2', (
+    tester,
+  ) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    final mounts = MountManager(registry, driverFactory: (mount, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(t.storage.addMount));
+    await tester.pumpAndSettle();
+    expect(find.byType(MountEditScreen), findsOneWidget);
+    expect(find.text(t.storage.kind.webdav), findsOneWidget);
+
+    await tester.tap(find.text(t.storage.kind.webdav));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.testAndSave), findsOneWidget);
+
+    // First system back in step 2 returns to the storage type picker.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(MountEditScreen), findsOneWidget);
+    expect(find.text(t.storage.kind.webdav), findsOneWidget);
+    expect(find.text(t.storage.testAndSave), findsNothing);
+
+    // Step-2 AppBar back arrow also returns to the storage type picker.
+    await tester.tap(find.text(t.storage.kind.webdav));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.testAndSave), findsOneWidget);
+    await tester.tap(find.byTooltip(t.common.back));
+    await tester.pumpAndSettle();
+    expect(find.byType(MountEditScreen), findsOneWidget);
+    expect(find.text(t.storage.kind.webdav), findsOneWidget);
+
+    // System back from step 1 pops MountEditScreen back to MountsScreen.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(MountEditScreen), findsNothing);
+    expect(find.byType(MountsScreen), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Back during an existing mount save keeps the editor until it returns to the list once', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    await registry.upsert(
+      const StorageMount(
+        id: 'movies',
+        kind: StorageKind.local,
+        displayName: 'Movies',
+        config: {MountKeys.rootPath: '/movies'},
+      ),
+    );
+    final gate = Completer<void>();
+    final mounts = MountManager(
+      registry,
+      driverFactory: (_, {bool useFallback = false}) => _ClosingRaceDriver(checkGate: gate.future),
+    );
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            navigatorKey: navigator,
+            theme: monoTheme(MonoPalette.dark),
+            home: const Scaffold(body: Text('home')),
+          ),
+        ),
+      ),
+    );
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const MountsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Movies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.testAndSave));
+    await tester.pump();
+    final editor = ModalRoute.of(tester.element(find.byType(MountEditScreen)))!;
+    expect(find.text(t.storage.connecting), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(editor.isCurrent, isTrue);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Movies'), findsOneWidget);
+    expect(find.byType(MountEditScreen), findsNothing);
+    expect(navigator.currentState!.canPop(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

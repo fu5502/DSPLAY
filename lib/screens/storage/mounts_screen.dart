@@ -6,12 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../focus/key_event_utils.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/library_scan_service.dart';
 import '../../library_cloud/cloud_mount_mirror.dart';
 import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/library_scan_controls.dart';
@@ -100,7 +102,7 @@ class MountsScreen extends StatelessWidget {
   Future<void> _confirmRemove(BuildContext context, StorageMount mount) async {
     final manager = context.read<MountManager>();
     final scans = context.read<LibraryScanService>();
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showScopedDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(t.storage.removeMountTitle),
@@ -119,6 +121,17 @@ class MountsScreen extends StatelessWidget {
     scans.notifyLibraryChanged();
   }
 
+  Widget _wrapWithBackKey(BuildContext context, Widget child) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (_, event) =>
+          isTextEditingFocused() ? KeyEventResult.ignored : handleBackKeyNavigation(context, event),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isSelfHosted = maybeWatchAppSession(context)?.isSelfHosted == true;
@@ -127,36 +140,39 @@ class MountsScreen extends StatelessWidget {
       final scheme = theme.colorScheme;
       final canManageCloud =
           !PlatformDetector.isTV() && (maybeWatchTtplayBinder(context)?.cloudSourceRepository != null);
-      return Scaffold(
-        appBar: AppBar(title: Text(t.storage.title)),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(Symbols.cloud_sync_rounded, size: 48, color: scheme.primary),
-                  const SizedBox(height: 16),
-                  Text(
-                    '当前处于同步模式，所有媒体源均由云端统一同步管理，不再混入本机独立媒体源。',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  if (canManageCloud) ...[
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: () {
-                        Navigator.of(
-                          context,
-                        ).pushReplacement(MaterialPageRoute<void>(builder: (_) => const CloudSourcesScreen()));
-                      },
-                      icon: const AppIcon(Symbols.open_in_new_rounded, size: 18),
-                      label: const Text('前往云端媒体源'),
+      return _wrapWithBackKey(
+        context,
+        Scaffold(
+          appBar: AppBar(title: Text(t.storage.title)),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIcon(Symbols.cloud_sync_rounded, size: 48, color: scheme.primary),
+                    const SizedBox(height: 16),
+                    Text(
+                      '当前处于同步模式，所有媒体源均由云端统一同步管理，不再混入本机独立媒体源。',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                     ),
+                    if (canManageCloud) ...[
+                      const SizedBox(height: 20),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(
+                            context,
+                          ).pushReplacement(MaterialPageRoute<void>(builder: (_) => const CloudSourcesScreen()));
+                        },
+                        icon: const AppIcon(Symbols.open_in_new_rounded, size: 18),
+                        label: const Text('前往云端媒体源'),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -165,89 +181,92 @@ class MountsScreen extends StatelessWidget {
     }
 
     final manager = context.read<MountManager>();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(t.storage.title),
-        actions: [
-          IconButton(
-            tooltip: t.storage.fullUpdate,
-            icon: const AppIcon(Symbols.sync_rounded),
-            onPressed: () => unawaited(confirmRebuildFullLibraryScan(context, context.read<LibraryScanService>())),
-          ),
-          IconButton(
-            tooltip: t.storage.scraperSettings,
-            icon: const AppIcon(Symbols.travel_explore_rounded),
-            onPressed: () =>
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen())),
-          ),
-          TextButton.icon(
-            onPressed: () =>
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LibraryPreviewScreen())),
-            icon: const AppIcon(Symbols.video_library_rounded),
-            label: Text(t.storage.scanResults),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: StreamBuilder<List<StorageMount>>(
-        stream: manager.registry.watch(),
-        builder: (context, snapshot) {
-          final allMounts = snapshot.data;
-          if (allMounts == null) return const Center(child: CircularProgressIndicator());
-          // Exclude cloud-mirrored (`cloud:*`) mounts; those are managed in CloudSourcesScreen.
-          final mounts = allMounts.where((m) => !CloudMountMirror.isCloudMountId(m.id)).toList(growable: false);
-          if (mounts.isEmpty) return _EmptyState(onAdd: () => _edit(context));
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
-              child: ListView.separated(
-                padding: const EdgeInsets.all(16),
-                itemCount: mounts.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  if (index == mounts.length) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: OutlinedButton.icon(
-                        onPressed: () => _edit(context),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                        icon: const AppIcon(Symbols.add_rounded),
-                        label: Text(t.storage.addMount),
-                      ),
-                    );
-                  }
-                  final mount = mounts[index];
-                  return _MountCard(
-                    key: ValueKey(mount.id),
-                    mount: mount,
-                    autofocus: index == 0,
-                    onBrowse: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
-                      ),
-                    ),
-                    onScan: () {
-                      final scans = context.read<LibraryScanService>();
-                      final job = scans.update;
-                      if (job != null && !job.isBackground) {
-                        if (job.mountIds.contains(mount.id)) {
-                          unawaited(confirmCancelLibraryUpdate(context, scans, job));
-                        }
-                      } else if (job == null && scans.isScanning(mount.id)) {
-                        scans.cancel(mount.id);
-                      } else {
-                        unawaited(confirmFullLibraryScan(context, scans, mount));
-                      }
-                    },
-                    onEdit: () => _edit(context, mount),
-                    onRemove: () => _confirmRemove(context, mount),
-                  );
-                },
-              ),
+    return _wrapWithBackKey(
+      context,
+      Scaffold(
+        appBar: AppBar(
+          title: Text(t.storage.title),
+          actions: [
+            IconButton(
+              tooltip: t.storage.fullUpdate,
+              icon: const AppIcon(Symbols.sync_rounded),
+              onPressed: () => unawaited(confirmRebuildFullLibraryScan(context, context.read<LibraryScanService>())),
             ),
-          );
-        },
+            IconButton(
+              tooltip: t.storage.scraperSettings,
+              icon: const AppIcon(Symbols.travel_explore_rounded),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen())),
+            ),
+            TextButton.icon(
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LibraryPreviewScreen())),
+              icon: const AppIcon(Symbols.video_library_rounded),
+              label: Text(t.storage.scanResults),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: StreamBuilder<List<StorageMount>>(
+          stream: manager.registry.watch(),
+          builder: (context, snapshot) {
+            final allMounts = snapshot.data;
+            if (allMounts == null) return const Center(child: CircularProgressIndicator());
+            // Exclude cloud-mirrored (`cloud:*`) mounts; those are managed in CloudSourcesScreen.
+            final mounts = allMounts.where((m) => !CloudMountMirror.isCloudMountId(m.id)).toList(growable: false);
+            if (mounts.isEmpty) return _EmptyState(onAdd: () => _edit(context));
+            return Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: mounts.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    if (index == mounts.length) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: OutlinedButton.icon(
+                          onPressed: () => _edit(context),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                          icon: const AppIcon(Symbols.add_rounded),
+                          label: Text(t.storage.addMount),
+                        ),
+                      );
+                    }
+                    final mount = mounts[index];
+                    return _MountCard(
+                      key: ValueKey(mount.id),
+                      mount: mount,
+                      autofocus: index == 0,
+                      onBrowse: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
+                        ),
+                      ),
+                      onScan: () {
+                        final scans = context.read<LibraryScanService>();
+                        final job = scans.update;
+                        if (job != null && !job.isBackground) {
+                          if (job.mountIds.contains(mount.id)) {
+                            unawaited(confirmCancelLibraryUpdate(context, scans, job));
+                          }
+                        } else if (job == null && scans.isScanning(mount.id)) {
+                          scans.cancel(mount.id);
+                        } else {
+                          unawaited(confirmFullLibraryScan(context, scans, mount));
+                        }
+                      },
+                      onEdit: () => _edit(context, mount),
+                      onRemove: () => _confirmRemove(context, mount),
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

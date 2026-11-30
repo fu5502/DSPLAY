@@ -367,9 +367,15 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
       _error = null;
     });
 
+    final route = ModalRoute.of(context)!;
     try {
       final result = _editing ? await _saveExisting(widget.existingSource!) : await _createNew(kind);
-      if (mounted) Navigator.of(context).pop<CloudSource>(result);
+      if (!mounted) return;
+      if (route.isCurrent) {
+        route.navigator!.pop<CloudSource>(result);
+      } else if (route.isActive) {
+        route.navigator!.removeRoute(route, result);
+      }
     } on CloudApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on StorageException catch (e) {
@@ -683,48 +689,60 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
     );
   }
 
+  void _changeType() => setState(() {
+    _kind = null;
+    _error = null;
+  });
+
   @override
   Widget build(BuildContext context) {
     final kind = _kind;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _editing
-              ? '编辑 ${widget.existingSource!.name}'
-              : kind == null
-              ? '添加云端媒体源'
-              : '添加${_kindTitle(kind)}',
-        ),
-        leading: (!_editing && kind != null)
-            ? IconButton(
-                tooltip: '返回选择类型',
-                icon: const AppIcon(Symbols.arrow_back_rounded),
-                onPressed: _saving ? null : () => setState(() => _kind = null),
-              )
-            : null,
-        actions: [
-          if (kind != null && !_loadingInitial) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: _saving
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('校验并保存'),
+    final showTypePickerOnBack = !_editing && kind != null;
+    return PopScope(
+      canPop: !_saving && !showTypePickerOnBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving && showTypePickerOnBack) _changeType();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _editing
+                ? '编辑 ${widget.existingSource!.name}'
+                : kind == null
+                ? '添加云端媒体源'
+                : '添加${_kindTitle(kind)}',
+          ),
+          leading: showTypePickerOnBack
+              ? IconButton(
+                  tooltip: '返回选择类型',
+                  icon: const AppIcon(Symbols.arrow_back_rounded),
+                  onPressed: _saving ? null : _changeType,
+                )
+              : null,
+          actions: [
+            if (kind != null && !_loadingInitial) ...[
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('校验并保存'),
+                ),
               ),
-            ),
+            ],
           ],
-        ],
-      ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _maxWidth),
-          child: _loadingInitial
-              ? const Center(child: CircularProgressIndicator())
-              : kind == null
-              ? _buildKindPicker(context)
-              : _buildForm(context, kind),
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxWidth),
+            child: _loadingInitial
+                ? const Center(child: CircularProgressIndicator())
+                : kind == null
+                ? _buildKindPicker(context)
+                : _buildForm(context, kind),
+          ),
         ),
       ),
     );

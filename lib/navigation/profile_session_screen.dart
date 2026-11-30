@@ -5,11 +5,13 @@ import '../services/companion_remote/lan_pairing_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
 import '../connection/connection_registry.dart';
 import '../focus/covered_route_focus_boundary.dart';
+import '../focus/dpad_navigator.dart';
 import '../focus/key_event_utils.dart';
 import '../media/ids.dart';
 import '../media/media_server_client.dart';
@@ -390,10 +392,38 @@ class _ProfileSessionNavigator extends StatefulWidget {
   State<_ProfileSessionNavigator> createState() => _ProfileSessionNavigatorState();
 }
 
-class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> {
+/// Android's predictive gesture checks currency within each navigator. A root
+/// dialog covers the session without changing which page is current inside it.
+class _SessionRouteObserver extends NavigatorObserver implements PopEntry<Object?> {
+  ModalRoute<dynamic>? topRoute;
+
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier<bool>(true);
+
+  @override
+  void didChangeTop(Route<dynamic> top, Route<dynamic>? previousTopRoute) {
+    topRoute?.unregisterPopEntry(this);
+    topRoute = top is ModalRoute<dynamic> ? top : null;
+    topRoute?.registerPopEntry(this);
+  }
+
+  @override
+  void onPopInvoked(bool didPop) {}
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {}
+
+  void dispose() {
+    topRoute?.unregisterPopEntry(this);
+    canPopNotifier.dispose();
+  }
+}
+
+class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _mainScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   final _routeObserver = RouteObserver<PageRoute<dynamic>>();
+  final _sessionRoutes = _SessionRouteObserver();
 
   // Music mini-player wiring: the route observer hides the overlay while the
   // video player / now-playing screen is up; the inset controller lets
@@ -405,17 +435,56 @@ class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     profileNavigationRegistry.attachNavigator(_navigatorKey);
     profileNavigationRegistry.attachMainScaffoldMessenger(_mainScaffoldMessengerKey);
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sessionRoutes.canPopNotifier.value = ModalRoute.isCurrentOf(context) ?? true;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sessionRoutes.dispose();
     profileNavigationRegistry.detachNavigator(_navigatorKey);
     profileNavigationRegistry.detachMainScaffoldMessenger(_mainScaffoldMessengerKey);
     _miniPlayerInsets.dispose();
     _musicRouteObserver.suppress.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Re-assert that the root route handles system back after cold-start or
+      // resume transitions, so Android's OnBackInvokedCallback stays armed even
+      // if an earlier NavigationNotification fired while lifecycleState was null.
+      const NavigationNotification(canHandlePop: true).dispatch(context);
+    });
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    // A fresh edge swipe is independent of any preceding hardware Back key.
+    if (!backEvent.isButtonEvent) BackKeyCoordinator.clear();
+    return false;
+  }
+
+  KeyEventResult _handleSessionBackKey(FocusNode _, KeyEvent event) {
+    if (!event.logicalKey.isBackKey) return KeyEventResult.ignored;
+    if (isTextEditingFocused()) return KeyEventResult.ignored;
+    if (ModalRoute.of(context)?.isCurrent != true) return KeyEventResult.ignored;
+
+    final route = _sessionRoutes.topRoute;
+    final pageContext = route?.subtreeContext;
+    if (route is PopupRoute || pageContext == null) return KeyEventResult.ignored;
+    return handleBackKeyNavigation(pageContext, event);
   }
 
   Widget _withAgentControls(Widget child) {
@@ -438,6 +507,7 @@ class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> {
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
+            if (BackKeyCoordinator.consumePlatformBack()) return;
             unawaited(_navigatorKey.currentState?.maybePop());
           },
           child: MultiProvider(
@@ -453,20 +523,27 @@ class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> {
               child: SettingsShortcut(
                 navigatorKey: _navigatorKey,
                 settingsRoutes: _settingsRouteTracker,
-                child: Stack(
-                  children: [
-                    Navigator(
-                      key: _navigatorKey,
-                      observers: [
-                        _routeObserver,
-                        _musicRouteObserver,
-                        _settingsRouteTracker,
-                        BackKeySuppressorObserver(),
-                      ],
-                      onGenerateRoute: _onGenerateRoute,
-                    ),
-                    const Positioned.fill(child: MusicMiniPlayerOverlay()),
-                  ],
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  onKeyEvent: _handleSessionBackKey,
+                  child: Stack(
+                    children: [
+                      Navigator(
+                        key: _navigatorKey,
+                        observers: [
+                          _routeObserver,
+                          _sessionRoutes,
+                          _musicRouteObserver,
+                          _settingsRouteTracker,
+                          BackKeySuppressorObserver(),
+                        ],
+                        onGenerateRoute: _onGenerateRoute,
+                      ),
+                      const Positioned.fill(child: MusicMiniPlayerOverlay()),
+                    ],
+                  ),
                 ),
               ),
             ),

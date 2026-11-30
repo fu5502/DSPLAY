@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/connection/connection_registry.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/focus/covered_route_focus_boundary.dart';
+import 'package:ttplay/focus/dpad_navigator.dart';
+import 'package:ttplay/focus/input_mode_tracker.dart';
+import 'package:ttplay/focus/key_event_utils.dart';
 import 'package:ttplay/models/plex/plex_home_user.dart';
 import 'package:ttplay/navigation/profile_navigation_scope.dart';
 import 'package:ttplay/navigation/profile_session_screen.dart';
@@ -35,6 +39,13 @@ void main() {
   setUp(() async {
     resetSharedPreferencesForTest();
     SystemShelfService().debugReset();
+    BackKeyCoordinator.clear();
+    BackKeyUpSuppressor.clearSuppression();
+  });
+
+  tearDown(() {
+    BackKeyCoordinator.clear();
+    BackKeyUpSuppressor.clearSuppression();
   });
 
   testWidgets('profile switch disposes the profile navigator, routes, and providers', (tester) async {
@@ -146,6 +157,8 @@ void main() {
     expect(trackerHttpClients.toSet(), hasLength(trackerAuthClientsPerProfile * 3));
     _expectCloseCount(trackerHttpClients, 1);
   });
+
+  _registerBackNavigationTests();
 
   testWidgets(
     'a root-navigator route over the session blocks focus steals below it and hands focus back on pop (#2239)',
@@ -426,28 +439,37 @@ class _SessionGraph {
     required FakeHttpClient Function() httpClientFactory,
     required WidgetBuilder profileShellBuilder,
     GlobalKey<NavigatorState>? navigatorKey,
-  }) => tester.pumpWidget(
-    MultiProvider(
-      providers: [
-        Provider<StorageService>.value(value: storage),
-        Provider<AppDatabase>.value(value: db),
-        Provider<ConnectionRegistry>.value(value: connectionRegistry),
-        Provider<ProfileConnectionRegistry>.value(value: profileConnectionRegistry),
-        Provider<PlexHomeService>.value(value: plexHome),
-        ChangeNotifierProvider<ActiveProfileProvider>.value(value: activeProfile),
-        ChangeNotifierProvider<MultiServerProvider>.value(value: multiServer),
-        ChangeNotifierProvider<OfflineWatchSyncService>.value(value: offlineWatch),
-      ],
-      child: MaterialApp(
-        navigatorKey: navigatorKey,
-        home: ProfileSessionScreen.forTesting(
-          initialPromptHandled: true,
-          httpClientFactory: httpClientFactory,
-          profileShellBuilder: profileShellBuilder,
-        ),
+    TargetPlatform? platform,
+    bool wrapInputModeTracker = false,
+  }) {
+    Widget app = MaterialApp(
+      navigatorKey: navigatorKey,
+      theme: platform == null ? null : ThemeData(platform: platform),
+      home: ProfileSessionScreen.forTesting(
+        initialPromptHandled: true,
+        httpClientFactory: httpClientFactory,
+        profileShellBuilder: profileShellBuilder,
       ),
-    ),
-  );
+    );
+    if (wrapInputModeTracker) {
+      app = InputModeTracker(child: app);
+    }
+    return tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<StorageService>.value(value: storage),
+          Provider<AppDatabase>.value(value: db),
+          Provider<ConnectionRegistry>.value(value: connectionRegistry),
+          Provider<ProfileConnectionRegistry>.value(value: profileConnectionRegistry),
+          Provider<PlexHomeService>.value(value: plexHome),
+          ChangeNotifierProvider<ActiveProfileProvider>.value(value: activeProfile),
+          ChangeNotifierProvider<MultiServerProvider>.value(value: multiServer),
+          ChangeNotifierProvider<OfflineWatchSyncService>.value(value: offlineWatch),
+        ],
+        child: app,
+      ),
+    );
+  }
 
   Future<void> dispose() async {
     await activeProfile.resetForTesting();
@@ -458,6 +480,259 @@ class _SessionGraph {
     offlineWatch.dispose();
     await db.close();
   }
+}
+
+Future<void> _sendBackGesture(WidgetTester tester, String method, [Object? arguments]) async {
+  const codec = StandardMethodCodec();
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.backGesture.name,
+    codec.encodeMethodCall(MethodCall(method, arguments)),
+    (_) {},
+  );
+}
+
+Future<void> _swipeBack(WidgetTester tester, {bool cancel = false}) async {
+  await _sendBackGesture(tester, 'startBackGesture', <String, Object?>{
+    'touchOffset': <double>[0, 200],
+    'progress': 0.0,
+    'swipeEdge': 0,
+  });
+  await tester.pump();
+  await _sendBackGesture(tester, 'updateBackGestureProgress', <String, Object?>{
+    'touchOffset': <double>[140, 200],
+    'progress': 0.5,
+    'swipeEdge': 0,
+  });
+  await tester.pump();
+  await _sendBackGesture(tester, cancel ? 'cancelBackGesture' : 'commitBackGesture');
+  await tester.pumpAndSettle();
+}
+
+Future<_SessionGraph> _pumpBackNavigationSession(
+  WidgetTester tester, {
+  TargetPlatform platform = TargetPlatform.android,
+  bool wrapInputModeTracker = true,
+  VoidCallback? onDialogPopVetoed,
+}) async {
+  final graph = await _SessionGraph.create();
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await graph.dispose();
+  });
+
+  final owner = Profile.local(id: 'local-owner', displayName: 'Owner', createdAt: DateTime(2026, 1, 1));
+  await graph.profileRegistry.upsert(owner);
+  await graph.storage.setActiveProfileId(owner.id);
+  await graph.activeProfile.initialize();
+
+  await graph.pump(
+    tester,
+    platform: platform,
+    wrapInputModeTracker: wrapInputModeTracker,
+    httpClientFactory: () => FakeHttpClient(200, const <int>[]),
+    profileShellBuilder: (context) => Scaffold(
+      body: Column(
+        children: [
+          const Text('shell-home'),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Center(child: Text('plain-pushed-page'))),
+                ),
+              );
+            },
+            child: const Text('open-plain-page'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (!didPop) onDialogPopVetoed?.call();
+                    },
+                    child: const Scaffold(body: Center(child: Text('vetoing-page'))),
+                  ),
+                ),
+              );
+            },
+            child: const Text('open-vetoing-page'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => const PopScope(canPop: false, child: AlertDialog(content: Text('locked-dialog'))),
+              );
+            },
+            child: const Text('open-locked-dialog'),
+          ),
+        ],
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return graph;
+}
+
+void _registerBackNavigationTests() {
+  testWidgets('system back pops a plain Scaffold route on the nested navigator', (tester) async {
+    await _pumpBackNavigationSession(tester);
+
+    await tester.tap(find.text('open-plain-page'));
+    await tester.pumpAndSettle();
+    expect(find.text('plain-pushed-page'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('plain-pushed-page'), findsNothing);
+    expect(find.text('shell-home'), findsOneWidget);
+  });
+
+  testWidgets('Android predictive back gesture pops a plain Scaffold route on the nested navigator', (tester) async {
+    await _pumpBackNavigationSession(tester, platform: TargetPlatform.android);
+
+    await tester.tap(find.text('open-plain-page'));
+    await tester.pumpAndSettle();
+    expect(find.text('plain-pushed-page'), findsOneWidget);
+
+    await _swipeBack(tester);
+
+    expect(find.text('plain-pushed-page'), findsNothing);
+    expect(find.text('shell-home'), findsOneWidget);
+  });
+
+  testWidgets('predictive back respects a covering root dialog and restores the inner gesture on dismissal', (
+    tester,
+  ) async {
+    await _pumpBackNavigationSession(tester);
+    await tester.tap(find.text('open-plain-page'));
+    await tester.pumpAndSettle();
+    final innerContext = tester.element(find.text('plain-pushed-page'));
+    final page = ModalRoute.of(innerContext)!;
+    final allowDismissal = ValueNotifier<bool>(false);
+    addTearDown(allowDismissal.dispose);
+    unawaited(
+      showDialog<void>(
+        context: innerContext,
+        builder: (_) => ValueListenableBuilder<bool>(
+          valueListenable: allowDismissal,
+          builder: (_, allowed, child) => PopScope(canPop: allowed, child: child!),
+          child: const AlertDialog(content: Text('root-dialog')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(page.popGestureEnabled, isFalse);
+    await _swipeBack(tester);
+    expect(find.text('root-dialog'), findsOneWidget);
+    expect(page.isActive, isTrue);
+
+    allowDismissal.value = true;
+    await tester.pump();
+    await _swipeBack(tester, cancel: true);
+    expect(find.text('root-dialog'), findsOneWidget);
+    await _swipeBack(tester);
+    expect(find.text('root-dialog'), findsNothing);
+    expect(find.text('plain-pushed-page'), findsOneWidget);
+    expect(page.popGestureEnabled, isTrue);
+  });
+
+  for (final gap in [Duration.zero, const Duration(milliseconds: 16)]) {
+    testWidgets('session back key and platform back ${gap.inMilliseconds} ms apart pop one page', (tester) async {
+      await _pumpBackNavigationSession(tester);
+
+      await tester.tap(find.text('open-plain-page'));
+      await tester.pumpAndSettle();
+
+      // Push a second plain route directly on the nested navigator to confirm only one pops.
+      profileNavigationRegistry.navigator!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Center(child: Text('second-plain-page'))),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('second-plain-page'), findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+      if (gap != Duration.zero) await tester.pump(gap);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('second-plain-page'), findsNothing);
+      expect(find.text('plain-pushed-page'), findsOneWidget);
+
+      // Escape key also pops the remaining plain route.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(find.text('plain-pushed-page'), findsNothing);
+      expect(find.text('shell-home'), findsOneWidget);
+    });
+  }
+
+  testWidgets('independent keys, a fresh edge swipe and a later platform Back all reach a guarded page', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await _pumpBackNavigationSession(tester, onDialogPopVetoed: () => attempts++);
+    await tester.tap(find.text('open-vetoing-page'));
+    await tester.pumpAndSettle();
+    Future<void> pressBack() => tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+
+    await pressBack();
+    await tester.pump(const Duration(milliseconds: 16));
+    await pressBack();
+    expect(attempts, 2);
+    await _swipeBack(tester);
+    expect(attempts, 3);
+
+    await pressBack();
+    await tester.pump();
+    expect(attempts, 4);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(attempts, 5);
+  });
+
+  testWidgets('session back-key fallback respects PopScope and never bypasses PopupRoute dialogs', (tester) async {
+    var vetoCount = 0;
+    await _pumpBackNavigationSession(tester, onDialogPopVetoed: () => vetoCount++);
+
+    await tester.tap(find.text('open-vetoing-page'));
+    await tester.pumpAndSettle();
+    expect(find.text('vetoing-page'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(vetoCount, 1);
+    expect(find.text('vetoing-page'), findsOneWidget);
+
+    // Pop the vetoing page cleanly, then open a non-dismissible dialog.
+    profileNavigationRegistry.navigator!.pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open-locked-dialog'));
+    await tester.pumpAndSettle();
+    expect(find.text('locked-dialog'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.text('locked-dialog'), findsOneWidget);
+    expect(find.text('shell-home'), findsOneWidget);
+  });
 }
 
 class _ProfileProbeShell extends StatefulWidget {

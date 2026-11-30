@@ -113,7 +113,7 @@ mixin FocusableDetailScreenMixin<T extends StatefulWidget> on State<T>, GridFocu
     return PrimaryScrollController(
       controller: scrollController,
       child: OverlaySheetHost(
-        canPop: PlatformDetector.isHandheldIOS(context),
+        canPop: !shouldFocusAppBarOnBack(context),
         onSystemBack: () {
           if (BackKeyCoordinator.consumeIfHandled()) return;
           if (handleBackNavigation() && mounted) {
@@ -125,12 +125,23 @@ mixin FocusableDetailScreenMixin<T extends StatefulWidget> on State<T>, GridFocu
     );
   }
 
+  /// Whether system back should focus the app bar before popping (TV or
+  /// keyboard/D-pad navigation), rather than letting touch back gestures pop
+  /// the route directly.
+  bool shouldFocusAppBarOnBack(BuildContext context) {
+    return PlatformDetector.isTV() || InputModeTracker.isKeyboardMode(context);
+  }
+
   /// Handle back navigation for PopScope. Returns true if should pop.
   bool handleBackNavigation() {
     // If BACK was already handled by a key event, don't pop
     if (backHandledByKeyEvent) {
       backHandledByKeyEvent = false;
       return false;
+    }
+
+    if (!PlatformDetector.isTV() && !InputModeTracker.isKeyboardMode(context, listen: false)) {
+      return true;
     }
 
     if (isAppBarFocused || getAppBarActions().isEmpty) {

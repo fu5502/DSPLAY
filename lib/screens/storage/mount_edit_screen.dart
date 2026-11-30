@@ -287,7 +287,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
     }
     final manager = context.read<MountManager>();
     final scans = context.read<LibraryScanService>();
-    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context)!;
     setState(() {
       _saving = true;
       _error = null;
@@ -326,7 +326,11 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
     if (!mounted) return;
     if (error == null) {
-      navigator.pop();
+      if (route.isCurrent) {
+        route.navigator!.pop();
+      } else if (route.isActive) {
+        route.navigator!.removeRoute(route);
+      }
     } else {
       setState(() {
         _saving = false;
@@ -972,77 +976,93 @@ class _MountEditScreenState extends State<MountEditScreen> {
     final theme = Theme.of(context);
     final kind = _kind;
     final error = _error;
-    return Scaffold(
-      appBar: AppBar(title: Text(_editing ? t.storage.editMount : t.storage.addMount)),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
-          child: kind == null ? _picker() : _form(kind),
+    final showTypePickerOnBack = !_editing && kind != null;
+    return PopScope(
+      canPop: !_saving && !showTypePickerOnBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving && showTypePickerOnBack) _changeType();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_editing ? t.storage.editMount : t.storage.addMount),
+          leading: showTypePickerOnBack
+              ? IconButton(
+                  tooltip: t.common.back,
+                  icon: const AppIcon(Symbols.arrow_back_rounded),
+                  onPressed: _saving ? null : _changeType,
+                )
+              : null,
         ),
-      ),
-      bottomNavigationBar: kind == null
-          ? null
-          : SafeArea(
-              child: Align(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.errorContainer,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Row(
-                                  children: [
-                                    AppIcon(Symbols.error_rounded, color: theme.colorScheme.onErrorContainer),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(error, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
-                                    ),
-                                  ],
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
+            child: kind == null ? _picker() : _form(kind),
+          ),
+        ),
+        bottomNavigationBar: kind == null
+            ? null
+            : SafeArea(
+                child: Align(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      AppIcon(Symbols.error_rounded, color: theme.colorScheme.onErrorContainer),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(error, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        FocusableButton(
-                          useBackgroundFocus: true,
-                          onPressed: _saving ? null : _save,
-                          child: FilledButton(
+                          FocusableButton(
+                            useBackgroundFocus: true,
                             onPressed: _saving ? null : _save,
-                            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                            child: _saving
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Text(t.storage.connecting),
-                                    ],
-                                  )
-                                : Text(t.storage.testAndSave),
+                            child: FilledButton(
+                              onPressed: _saving ? null : _save,
+                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                              child: _saving
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Text(t.storage.connecting),
+                                      ],
+                                    )
+                                  : Text(t.storage.testAndSave),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+      ),
     );
   }
 }

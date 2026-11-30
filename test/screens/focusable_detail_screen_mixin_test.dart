@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/focus/focusable_action_bar.dart';
+import 'package:ttplay/focus/input_mode_tracker.dart';
 import 'package:ttplay/focus/key_event_utils.dart';
 import 'package:ttplay/mixins/grid_focus_node_mixin.dart';
 import 'package:ttplay/screens/focusable_detail_screen_mixin.dart';
@@ -122,8 +123,11 @@ void main() {
     expect(find.text('Open actor detail'), findsOneWidget);
   });
 
-  testWidgets('collection surface system Back focuses its action bar before popping the route', (tester) async {
+  testWidgets('collection surface system Back focuses its action bar in keyboard mode before popping', (tester) async {
     await _pushDetailSurface(tester, surfaceName: 'collection', hasActions: true);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -137,21 +141,58 @@ void main() {
     expect(find.byType(_TestDetailScreen), findsNothing);
     expect(find.text('Open collection detail'), findsOneWidget);
   });
+
+  testWidgets('Android touch mode allows native back gesture and single system Back pops immediately', (tester) async {
+    MaterialPageRoute<void>? detailRoute;
+
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () {
+                  detailRoute = MaterialPageRoute<void>(
+                    builder: (_) => const _TestDetailScreen(surfaceName: 'collection', hasActions: true),
+                  );
+                  Navigator.of(context).push(detailRoute!);
+                },
+                child: const Text('Open android detail'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open android detail'));
+    await tester.pumpAndSettle();
+    expect(detailRoute?.popGestureEnabled, isTrue);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(_TestDetailScreen), findsNothing);
+    expect(find.text('Open android detail'), findsOneWidget);
+  });
 }
 
 Future<void> _pushDetailSurface(WidgetTester tester, {required String surfaceName, required bool hasActions}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.android),
-      home: Scaffold(
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => _TestDetailScreen(surfaceName: surfaceName, hasActions: hasActions),
+    InputModeTracker(
+      child: MaterialApp(
+        theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => _TestDetailScreen(surfaceName: surfaceName, hasActions: hasActions),
+                ),
               ),
+              child: Text('Open $surfaceName detail'),
             ),
-            child: Text('Open $surfaceName detail'),
           ),
         ),
       ),
