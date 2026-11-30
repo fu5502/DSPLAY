@@ -16,6 +16,7 @@ import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
 import '../../ttplay/ttplay_session_binder.dart';
+import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
@@ -299,7 +300,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
   Future<void> _deleteFolder(CloudSource source, CloudSourceFolder folder) async {
     final repo = _repo;
     if (repo == null) return;
-    final ok = await showDialog<bool>(
+    final ok = await showScopedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('移除扫描目录'),
@@ -325,7 +326,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
   Future<void> _deleteSource(CloudSource source) async {
     final repo = _repo;
     if (repo == null) return;
-    final ok = await showDialog<bool>(
+    final ok = await showScopedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('移除云端媒体源'),
@@ -358,7 +359,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
 
     if (runner.isScanning(source.id, folderId: folderId)) {
       if (runner.isCancelling(source.id, folderId: folderId)) return;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showScopedDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('停止扫描'),

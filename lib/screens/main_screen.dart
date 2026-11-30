@@ -1775,7 +1775,7 @@ class _MainScreenState extends State<MainScreen>
     if (event is KeyUpEvent) {
       final result = _handleMainBack();
       if (result == KeyEventResult.handled) {
-        BackKeyCoordinator.markHandled();
+        BackKeyCoordinator.markHandled(event);
       }
       return result;
     }

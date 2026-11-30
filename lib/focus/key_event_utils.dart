@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -32,11 +34,20 @@ import 'dpad_navigator.dart';
 /// )
 /// ```
 class BackKeyCoordinator {
+  // Android KEYCODE_BACK can also arrive as an untagged platform pop after
+  // the next frame. Only that key arms this short, single-use window.
+  static const _platformEchoWindow = Duration(milliseconds: 100);
+  static Stopwatch? _androidBackKeyAge;
   static bool _handledThisFrame = false;
   static bool _clearScheduled = false;
   static int _clearGeneration = 0;
 
-  static void markHandled() {
+  static void markHandled([KeyEvent? event]) {
+    if (event is KeyUpEvent &&
+        event.logicalKey == LogicalKeyboardKey.goBack &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      _androidBackKeyAge = clock.stopwatch()..start();
+    }
     _handledThisFrame = true;
     if (_clearScheduled) return;
 
@@ -53,6 +64,7 @@ class BackKeyCoordinator {
   }
 
   static void clear() {
+    _androidBackKeyAge = null;
     _handledThisFrame = false;
     _clearScheduled = false;
     // Invalidate a pending callback so it cannot clear a newer marker.
@@ -63,6 +75,13 @@ class BackKeyCoordinator {
     if (!_handledThisFrame) return false;
     clear();
     return true;
+  }
+
+  static bool consumePlatformBack() {
+    if (consumeIfHandled()) return true;
+    final age = _androidBackKeyAge;
+    _androidBackKeyAge = null;
+    return age != null && age.elapsed < _platformEchoWindow;
   }
 }
 
@@ -91,7 +110,7 @@ KeyEventResult handleBackKeyAction(KeyEvent event, VoidCallback onBack) {
   }
 
   if (event is KeyUpEvent) {
-    BackKeyCoordinator.markHandled();
+    BackKeyCoordinator.markHandled(event);
     onBack();
     return KeyEventResult.handled;
   }
@@ -124,7 +143,7 @@ KeyEventResult handleBackKeyNavigation<T>(BuildContext context, KeyEvent event, 
     // there. Its BackKeyCoordinator dedup must not take this press for a
     // duplicate of itself, so the marker is re-armed once the callback ran.
     BackKeyCoordinator.clear();
-    unawaited(Navigator.maybePop(context, result).whenComplete(BackKeyCoordinator.markHandled));
+    unawaited(Navigator.maybePop(context, result).whenComplete(() => BackKeyCoordinator.markHandled(event)));
   });
 }
 
