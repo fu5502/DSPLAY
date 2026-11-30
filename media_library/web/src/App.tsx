@@ -14,6 +14,7 @@ import { AdminOverviewPage } from './pages/AdminOverviewPage';
 import { ClientLogsPage } from './pages/ClientLogsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MetadataManagePage } from './pages/MetadataManagePage';
+import { HomePage } from './pages/HomePage';
 import { ServerLogsPage } from './pages/ServerLogsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UserDevicesPage } from './pages/user/UserDevicesPage';
@@ -161,7 +162,7 @@ export const App: React.FC = () => (
             <Route path="/admin/*" element={<AdminRoutes />} />
             <Route path="/login" element={<UserLoginRoute />} />
             <Route path="/app/*" element={<UserRoutes />} />
-            <Route path="/" element={<RootRedirect />} />
+            <Route path="/" element={<HomePage />} />
             <Route path="*" element={<RootRedirect />} />
           </Routes>
           <ToastStack />
