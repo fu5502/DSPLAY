@@ -469,6 +469,7 @@ class QuarkStorageDriver
   @override
   Stream<List<int>> openReadVariantPlayback({
     required String cacheKey,
+    required PlaybackConnectionCounter connections,
     required Future<({Uri url, Map<String, String> headers})> Function({required bool forceRefresh}) resolve,
     required int start,
     required int end,
@@ -476,6 +477,7 @@ class QuarkStorageDriver
   }) {
     return _playbackCache.read(
       fileKey: cacheKey,
+      connections: connections,
       resolve: ({required bool forceRefresh}) async {
         final resolved = await resolve(forceRefresh: forceRefresh);
         return StorageLink(resolved.url, headers: resolved.headers);

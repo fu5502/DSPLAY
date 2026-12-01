@@ -257,6 +257,25 @@ class StreamProxy {
     return engine.peekStatus(token);
   }
 
+  /// Active upstream reads for the exact playback URL. Dart renditions can
+  /// combine range, HLS and direct reads, so they have no shared ceiling.
+  ({int active, int? max})? peekPlaybackConnections(String? url) {
+    if (url == null) return null;
+    final native = peekNativeStreamStatus(url);
+    if (native != null) return (active: native.activeConns, max: native.maxConns);
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'http' ||
+        uri.host != InternetAddress.loopbackIPv4.address ||
+        uri.port != _server?.port) {
+      return null;
+    }
+    final parts = uri.pathSegments;
+    if (parts.length != 3 || parts.first != 'v') return null;
+    final source = _variants[parts[1]];
+    return source == null ? null : (active: source.connections.active, max: null);
+  }
+
   /// Pushes player bitrate, buffer, and startup state into [NativeStreamEngine].
   void updateNativePlaybackDemand({
     required String? url,
@@ -466,34 +485,39 @@ class StreamProxy {
       } else if (source.resourceMeta[resourceIndex] case final cached?) {
         return (size: cached.size, contentType: cached.contentType, isPlaylist: false);
       }
-      var (head, finalUrl) = await fetchWithMethod('HEAD', refresh: false);
-      if (_staleStatuses.contains(head.statusCode)) {
-        await head.drain<void>().catchError((Object _) {});
-        (head, finalUrl) = await fetchWithMethod('HEAD', refresh: true);
-      }
-      final status = head.statusCode;
-      final headContentType = head.headers.contentType?.mimeType.toLowerCase() ?? '';
-      final isPlaylist = headContentType.contains('mpegurl') || finalUrl.path.toLowerCase().endsWith('.m3u8');
-      final length = head.contentLength > 0 ? head.contentLength : null;
-      final rawContentType = head.headers.value(HttpHeaders.contentTypeHeader);
-      await head.drain<void>().catchError((Object _) {});
-      if (status >= 400 || isPlaylist || length == null) {
-        if (!isPlaylist && (status >= 400 || length == null) && !source.loggedHeadFallback) {
-          source.loggedHeadFallback = true;
-          appLogger.w(
-            'Stream proxy /v: HEAD probe failed, falling back to direct '
-            '(variant=${source.variantId} status=$status contentLength=${head.contentLength} host=${finalUrl.host})',
-          );
+      source.connections.active++;
+      try {
+        var (head, finalUrl) = await fetchWithMethod('HEAD', refresh: false);
+        if (_staleStatuses.contains(head.statusCode)) {
+          await head.drain<void>().catchError((Object _) {});
+          (head, finalUrl) = await fetchWithMethod('HEAD', refresh: true);
         }
-        return null;
+        final status = head.statusCode;
+        final headContentType = head.headers.contentType?.mimeType.toLowerCase() ?? '';
+        final isPlaylist = headContentType.contains('mpegurl') || finalUrl.path.toLowerCase().endsWith('.m3u8');
+        final length = head.contentLength > 0 ? head.contentLength : null;
+        final rawContentType = head.headers.value(HttpHeaders.contentTypeHeader);
+        await head.drain<void>().catchError((Object _) {});
+        if (status >= 400 || isPlaylist || length == null) {
+          if (!isPlaylist && (status >= 400 || length == null) && !source.loggedHeadFallback) {
+            source.loggedHeadFallback = true;
+            appLogger.w(
+              'Stream proxy /v: HEAD probe failed, falling back to direct '
+              '(variant=${source.variantId} status=$status contentLength=${head.contentLength} host=${finalUrl.host})',
+            );
+          }
+          return null;
+        }
+        if (resourceIndex == null) {
+          source.mediaSize = length;
+          source.mediaContentType = rawContentType;
+        } else {
+          source.resourceMeta[resourceIndex] = (size: length, contentType: rawContentType);
+        }
+        return (size: length, contentType: rawContentType, isPlaylist: false);
+      } finally {
+        source.connections.active--;
       }
-      if (resourceIndex == null) {
-        source.mediaSize = length;
-        source.mediaContentType = rawContentType;
-      } else {
-        source.resourceMeta[resourceIndex] = (size: length, contentType: rawContentType);
-      }
-      return (size: length, contentType: rawContentType, isPlaylist: false);
     }
 
     Future<void> serveRangePrefetch({required String cacheKey, required int size, String? contentType}) async {
@@ -509,6 +533,7 @@ class StreamProxy {
           ? StreamIterator(
               prefetchSource!.openReadVariantPlayback(
                 cacheKey: cacheKey,
+                connections: source.connections,
                 resolve: ({required bool forceRefresh}) async {
                   final v = await source.variant(forceRefresh: forceRefresh);
                   return (url: resource ?? v.url, headers: v.headers);
@@ -583,6 +608,7 @@ class StreamProxy {
         }
         final seg = await _hls.openSegment(
           playlistKey: segMeta.playlistKey,
+          connections: source.connections,
           segmentUrls: segMeta.segments,
           segmentPosition: segMeta.position,
           resolveHeaders: ({required bool forceRefresh}) async {
@@ -612,87 +638,95 @@ class StreamProxy {
       }
     }
 
-    var (upstream, finalUrl) = await fetchWithMethod(request.method, refresh: false);
-    if (_staleStatuses.contains(upstream.statusCode)) {
-      await upstream.drain<void>().catchError((Object _) {});
-      (upstream, finalUrl) = await fetchWithMethod(request.method, refresh: true);
-    }
-    final status = upstream.statusCode;
-    if (status >= 400) {
-      await upstream.drain<void>().catchError((Object _) {});
-      appLogger.w('Stream proxy: rendition ${source.variantId} answered HTTP $status');
-      return _finish(response, status == HttpStatus.notFound ? HttpStatus.notFound : HttpStatus.badGateway);
-    }
-
-    final contentType = upstream.headers.contentType?.mimeType.toLowerCase() ?? '';
-    final isPlaylist = contentType.contains('mpegurl') || finalUrl.path.toLowerCase().endsWith('.m3u8');
-    if (isPlaylist) {
-      final bytes = <int>[];
-      await for (final chunk in upstream) {
-        bytes.addAll(chunk);
-        if (bytes.length > _maxPlaylistBytes) {
-          throw const StorageException(StorageErrorKind.other, 'Playlist too large');
-        }
+    source.connections.active++;
+    try {
+      var (upstream, finalUrl) = await fetchWithMethod(request.method, refresh: false);
+      if (_staleStatuses.contains(upstream.statusCode)) {
+        await upstream.drain<void>().catchError((Object _) {});
+        (upstream, finalUrl) = await fetchWithMethod(request.method, refresh: true);
       }
-      final server = _server!;
-      final token = segments[1];
-      final mediaEntries = <({int resourceIndex, Uri url})>[];
-      final text = _rewritePlaylistInternal(utf8.decode(bytes, allowMalformed: true), finalUrl, (uri, isMediaSegment) {
-        final idx = source.indexOf(uri);
-        if (isMediaSegment) {
-          mediaEntries.add((resourceIndex: idx, url: uri));
-        }
-        final name = uri.pathSegments.isEmpty ? 'resource' : uri.pathSegments.last;
-        return Uri(
-          scheme: 'http',
-          host: InternetAddress.loopbackIPv4.address,
-          port: server.port,
-          pathSegments: ['v', token, 'r', '$idx', if (name.isEmpty) 'resource' else name],
-        ).toString();
-      });
-      if (mediaEntries.isNotEmpty) {
-        final playlistKey = '${source.cacheKey}\u0000pl\u0000${resourceIndex ?? 'root'}';
-        final segmentUrls = [for (final item in mediaEntries) item.url];
-        for (var pos = 0; pos < mediaEntries.length; pos++) {
-          source.segmentOrderByResourceIndex[mediaEntries[pos].resourceIndex] = (
-            playlistKey: playlistKey,
-            segments: segmentUrls,
-            position: pos,
-          );
-        }
+      final status = upstream.statusCode;
+      if (status >= 400) {
+        await upstream.drain<void>().catchError((Object _) {});
+        appLogger.w('Stream proxy: rendition ${source.variantId} answered HTTP $status');
+        return await _finish(response, status == HttpStatus.notFound ? HttpStatus.notFound : HttpStatus.badGateway);
       }
-      final body = utf8.encode(text);
-      response.headers
-        ..set(HttpHeaders.contentTypeHeader, 'application/vnd.apple.mpegurl')
-        ..set(HttpHeaders.cacheControlHeader, 'no-cache')
-        ..contentLength = body.length;
-      if (request.method == 'GET') response.add(body);
-      return response.close();
-    }
 
-    response.statusCode = status;
-    for (final name in [
-      HttpHeaders.contentTypeHeader,
-      HttpHeaders.contentRangeHeader,
-      HttpHeaders.acceptRangesHeader,
-    ]) {
-      final value = upstream.headers.value(name);
-      if (value != null) response.headers.set(name, value);
+      final contentType = upstream.headers.contentType?.mimeType.toLowerCase() ?? '';
+      final isPlaylist = contentType.contains('mpegurl') || finalUrl.path.toLowerCase().endsWith('.m3u8');
+      if (isPlaylist) {
+        final bytes = <int>[];
+        await for (final chunk in upstream) {
+          bytes.addAll(chunk);
+          if (bytes.length > _maxPlaylistBytes) {
+            throw const StorageException(StorageErrorKind.other, 'Playlist too large');
+          }
+        }
+        final server = _server!;
+        final token = segments[1];
+        final mediaEntries = <({int resourceIndex, Uri url})>[];
+        final text = _rewritePlaylistInternal(utf8.decode(bytes, allowMalformed: true), finalUrl, (
+          uri,
+          isMediaSegment,
+        ) {
+          final idx = source.indexOf(uri);
+          if (isMediaSegment) {
+            mediaEntries.add((resourceIndex: idx, url: uri));
+          }
+          final name = uri.pathSegments.isEmpty ? 'resource' : uri.pathSegments.last;
+          return Uri(
+            scheme: 'http',
+            host: InternetAddress.loopbackIPv4.address,
+            port: server.port,
+            pathSegments: ['v', token, 'r', '$idx', if (name.isEmpty) 'resource' else name],
+          ).toString();
+        });
+        if (mediaEntries.isNotEmpty) {
+          final playlistKey = '${source.cacheKey}\u0000pl\u0000${resourceIndex ?? 'root'}';
+          final segmentUrls = [for (final item in mediaEntries) item.url];
+          for (var pos = 0; pos < mediaEntries.length; pos++) {
+            source.segmentOrderByResourceIndex[mediaEntries[pos].resourceIndex] = (
+              playlistKey: playlistKey,
+              segments: segmentUrls,
+              position: pos,
+            );
+          }
+        }
+        final body = utf8.encode(text);
+        response.headers
+          ..set(HttpHeaders.contentTypeHeader, 'application/vnd.apple.mpegurl')
+          ..set(HttpHeaders.cacheControlHeader, 'no-cache')
+          ..contentLength = body.length;
+        if (request.method == 'GET') response.add(body);
+        return await response.close();
+      }
+
+      response.statusCode = status;
+      for (final name in [
+        HttpHeaders.contentTypeHeader,
+        HttpHeaders.contentRangeHeader,
+        HttpHeaders.acceptRangesHeader,
+      ]) {
+        final value = upstream.headers.value(name);
+        if (value != null) response.headers.set(name, value);
+      }
+      if (upstream.contentLength >= 0) response.headers.contentLength = upstream.contentLength;
+      if (request.method == 'GET' && !source.loggedRoute) {
+        source.loggedRoute = true;
+        appLogger.d(
+          'Stream proxy /v: variant=${source.variantId} route=direct prefetch=$usePrefetch '
+          'status=$status length=${upstream.contentLength} host=${finalUrl.host}',
+        );
+      }
+      if (request.method == 'GET') {
+        await response.addStream(upstream);
+      } else {
+        await upstream.drain<void>().catchError((Object _) {});
+      }
+      await response.close();
+    } finally {
+      source.connections.active--;
     }
-    if (upstream.contentLength >= 0) response.headers.contentLength = upstream.contentLength;
-    if (request.method == 'GET' && !source.loggedRoute) {
-      source.loggedRoute = true;
-      appLogger.d(
-        'Stream proxy /v: variant=${source.variantId} route=direct prefetch=$usePrefetch '
-        'status=$status length=${upstream.contentLength} host=${finalUrl.host}',
-      );
-    }
-    if (request.method == 'GET') {
-      await response.addStream(upstream);
-    } else {
-      await upstream.drain<void>().catchError((Object _) {});
-    }
-    await response.close();
   }
 
   /// [playlist] with every URL it refers to — media lines and `URI="…"`
@@ -959,6 +993,7 @@ class _VariantSource {
   _VariantSource(this.source, this.entry, this.variantId, this.cacheKey);
 
   final StreamVariantSource source;
+  final connections = PlaybackConnectionCounter();
   final StorageEntry entry;
   final String variantId;
   final String cacheKey;

@@ -30,6 +30,7 @@ StreamVariant _variant(String id, {String url = 'https://cdn.example/v.m3u8'}) =
 class _FakeCdn {
   late HttpServer server;
   String acceptedAuth = 'auth-1';
+  Future<void> Function()? onMediaRequest;
   final List<String> requests = [];
 
   Uri url(String path) => Uri.parse('http://127.0.0.1:${server.port}$path');
@@ -54,6 +55,7 @@ class _FakeCdn {
           'http://127.0.0.1:${server.port}/abs/seg1.m4s\n#EXT-X-ENDLIST\n',
         );
       } else if (path.endsWith('.m4s') || path.endsWith('.mp4')) {
+        await onMediaRequest?.call();
         response.headers.contentType = ContentType('video', 'mp4');
         response.add(utf8.encode('bytes of $path'));
       } else {
@@ -110,6 +112,7 @@ class _PrefetchVariantSource implements StreamVariantSource, PrefetchReadSource 
   @override
   Stream<List<int>> openReadVariantPlayback({
     required String cacheKey,
+    required PlaybackConnectionCounter connections,
     required Future<({Uri url, Map<String, String> headers})> Function({required bool forceRefresh}) resolve,
     required int start,
     required int end,
@@ -118,6 +121,7 @@ class _PrefetchVariantSource implements StreamVariantSource, PrefetchReadSource 
     variantPlaybackCalls.add((cacheKey: cacheKey, start: start, end: end, totalSize: totalSize));
     return _cache.read(
       fileKey: cacheKey,
+      connections: connections,
       resolve: ({required bool forceRefresh}) async {
         final r = await resolve(forceRefresh: forceRefresh);
         return StorageLink(r.url, headers: r.headers);
@@ -288,24 +292,39 @@ void main() {
         expect(segments, hasLength(2));
 
         cdn.requests.clear();
-        expect((await get(Uri.parse(segments[0]))).$2, 'bytes of /hls/media/seg0.m4s');
-
-        // Fetching seg0 must have triggered background prefetch of seg1.
-        final deadline = DateTime.now().add(const Duration(seconds: 2));
-        while (!cdn.requests.contains('/abs/seg1.m4s') && DateTime.now().isBefore(deadline)) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
+        final bothRequested = Completer<void>();
+        final release = Completer<void>();
+        cdn.onMediaRequest = () {
+          if (cdn.requests.length == 2) bothRequested.complete();
+          return release.future;
+        };
+        final first = get(Uri.parse(segments[0]));
+        try {
+          await bothRequested.future.timeout(const Duration(seconds: 3));
+          expect(proxy.peekPlaybackConnections(url.toString()), (active: 2, max: null));
+          expect(proxy.peekPlaybackConnections(v.url.toString()), isNull);
+        } finally {
+          cdn.onMediaRequest = null;
+          release.complete();
         }
+        expect((await first).$2, 'bytes of /hls/media/seg0.m4s');
         expect(cdn.requests, contains('/abs/seg1.m4s'));
 
         // Fetching seg1 now serves from prefetcher cache without another CDN request.
         final countBeforeSeg1 = cdn.requests.length;
         expect((await get(Uri.parse(segments[1]))).$2, 'bytes of /abs/seg1.m4s');
         expect(cdn.requests.length, countBeforeSeg1);
+        expect(proxy.peekPlaybackConnections(url.toString())?.active, 0);
 
         // Disabling acceleration stops prefetching and evicts cached segments.
         source.playbackPrefetchEnabled = false;
         cdn.requests.clear();
+        int? directConnections;
+        cdn.onMediaRequest = () async {
+          directConnections = proxy.peekPlaybackConnections(url.toString())?.active;
+        };
         expect((await get(Uri.parse(segments[0]))).$2, 'bytes of /hls/media/seg0.m4s');
+        expect(directConnections, 1);
         await Future<void>.delayed(const Duration(milliseconds: 80));
         expect(cdn.requests, ['/hls/media/seg0.m4s']);
       },
@@ -318,6 +337,8 @@ void main() {
         final mp4Server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         addTearDown(() => mp4Server.close(force: true));
         final mp4Ranges = <String?>[];
+        late Uri url;
+        final connectionsDuringRangeReads = <int?>[];
         mp4Server.listen((req) async {
           final resp = req.response;
           final range = req.headers.value(HttpHeaders.rangeHeader);
@@ -328,6 +349,7 @@ void main() {
             return;
           }
           mp4Ranges.add(range);
+          connectionsDuringRangeReads.add(proxy.peekPlaybackConnections(url.toString())?.active);
           final match = range == null ? null : RegExp(r'bytes=(\d+)-(\d*)').firstMatch(range);
           if (match == null) {
             resp.contentLength = mp4Bytes.length;
@@ -354,7 +376,7 @@ void main() {
         addTearDown(source.dispose);
         const entry = StorageEntry(path: '/Show/ep3.mkv', name: 'ep3.mkv', isDirectory: false);
         final v = (await source.streamVariants(entry)).single;
-        final url = await proxy.registerVariant(mountId: 'quark', source: source, entry: entry, variant: v);
+        url = await proxy.registerVariant(mountId: 'quark', source: source, entry: entry, variant: v);
         expect(url.path, endsWith('/ep3.mp4'));
 
         final req1 = await client.getUrl(url);
@@ -363,6 +385,7 @@ void main() {
         expect(body1, mp4Bytes);
         expect(source.variantPlaybackCalls, hasLength(1));
         expect(mp4Ranges, containsAll(['bytes=0-1023', 'bytes=1024-2047', 'bytes=2048-3071']));
+        expect(connectionsDuringRangeReads, everyElement(isPositive));
 
         // Disable acceleration -> falls back to direct single-request passthrough.
         source.playbackPrefetchEnabled = false;

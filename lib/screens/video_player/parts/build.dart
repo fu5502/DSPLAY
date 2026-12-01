@@ -89,6 +89,9 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
     );
   }
 
+  ({int active, int? max})? _readBufferingConnections() =>
+      _tryReadMountManager()?.proxy.peekPlaybackConnections(_currentMediaInfo?.videoUrl);
+
   Widget _buildLoadingSpinner() {
     return const Scaffold(
       backgroundColor: Colors.black,
@@ -388,6 +391,8 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
               // Buffering indicator (also shows during initial load, but not when exiting)
               // Hidden in PiP mode
               VideoPlayerBufferingOverlay(
+                key: ValueKey(_currentMediaInfo?.videoUrl),
+                connectionsReader: _readBufferingConnections,
                 isBuffering: _isBuffering,
                 hasFirstFrame: _firstFrame.uiReady,
                 isExiting: _isExiting,

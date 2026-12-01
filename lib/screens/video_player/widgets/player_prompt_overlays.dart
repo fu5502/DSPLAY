@@ -83,6 +83,7 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
   final ValueListenable<bool> isExiting;
   final Player? player;
   final bool showSpeed;
+  final ValueGetter<({int active, int? max})?>? connectionsReader;
   @visibleForTesting
   final Future<double?> Function()? speedReader;
   @visibleForTesting
@@ -95,6 +96,7 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
     required this.isExiting,
     this.player,
     this.showSpeed = true,
+    this.connectionsReader,
     @visibleForTesting this.speedReader,
     @visibleForTesting this.speedPollInterval = const Duration(milliseconds: 500),
   });
@@ -126,6 +128,7 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
                       child: _BufferingSpinnerWithSpeed(
                         player: showSpeed ? player : null,
                         speedReader: showSpeed ? speedReader : null,
+                        connectionsReader: showSpeed ? connectionsReader : null,
                         pollInterval: speedPollInterval,
                       ),
                     ),
@@ -143,11 +146,13 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
 class _BufferingSpinnerWithSpeed extends StatefulWidget {
   final Player? player;
   final Future<double?> Function()? speedReader;
+  final ValueGetter<({int active, int? max})?>? connectionsReader;
   final Duration pollInterval;
 
   const _BufferingSpinnerWithSpeed({
     required this.player,
     required this.speedReader,
+    required this.connectionsReader,
     required this.pollInterval,
   });
 
@@ -158,9 +163,10 @@ class _BufferingSpinnerWithSpeed extends StatefulWidget {
 class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> {
   Timer? _timer;
   double? _speedBytesPerSec;
+  ({int active, int? max})? _connections;
   bool _polling = false;
 
-  bool get _canPoll => widget.speedReader != null || widget.player != null;
+  bool get _canPoll => widget.speedReader != null || widget.player != null || widget.connectionsReader != null;
 
   @override
   void initState() {
@@ -173,10 +179,10 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
     super.didUpdateWidget(oldWidget);
     if (oldWidget.player != widget.player ||
         oldWidget.speedReader != widget.speedReader ||
+        (oldWidget.connectionsReader == null) != (widget.connectionsReader == null) ||
         oldWidget.pollInterval != widget.pollInterval) {
-      if (!_canPoll && _speedBytesPerSec != null) {
-        _speedBytesPerSec = null;
-      }
+      _speedBytesPerSec = null;
+      _connections = null;
       _syncPolling();
     }
   }
@@ -185,20 +191,26 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
     _timer?.cancel();
     _timer = null;
     if (!_canPoll) return;
-    unawaited(_pollSpeed());
-    _timer = Timer.periodic(widget.pollInterval, (_) => unawaited(_pollSpeed()));
+    _poll();
+    _timer = Timer.periodic(widget.pollInterval, (_) => _poll());
+  }
+
+  void _poll() {
+    final connections = widget.connectionsReader?.call();
+    if (connections != _connections) setState(() => _connections = connections);
+    if (widget.speedReader != null || widget.player != null) unawaited(_pollSpeed());
   }
 
   Future<void> _pollSpeed() async {
     if (_polling || !mounted) return;
     _polling = true;
+    final reader = widget.speedReader;
+    final activePlayer = widget.player;
     try {
       double? parsed;
-      final reader = widget.speedReader;
       if (reader != null) {
         parsed = await reader();
       } else {
-        final activePlayer = widget.player;
         if (activePlayer != null && !activePlayer.disposed) {
           final raw = await activePlayer.getProperty('cache-speed');
           if (raw != null) {
@@ -206,7 +218,7 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
           }
         }
       }
-      if (!mounted) return;
+      if (!mounted || reader != widget.speedReader || activePlayer != widget.player) return;
       final nextSpeed = (parsed != null && parsed.isFinite && parsed >= 0) ? parsed : null;
       if (nextSpeed != _speedBytesPerSec) {
         setState(() => _speedBytesPerSec = nextSpeed);
@@ -227,6 +239,12 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
   @override
   Widget build(BuildContext context) {
     final speed = _speedBytesPerSec;
+    final connections = _connections;
+    final metrics = [
+      if (speed != null) VideoPlayerBufferingOverlay.formatSpeed(speed),
+      if (connections != null)
+        '${t.performanceOverlay.connections} ${connections.active}${connections.max == null ? '' : '/${connections.max}'}',
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -235,7 +253,7 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
           decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), shape: BoxShape.circle),
           child: const PlayerLoadingIndicator(strokeWidth: 3),
         ),
-        if (speed != null) ...[
+        if (metrics.isNotEmpty) ...[
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -244,7 +262,7 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              VideoPlayerBufferingOverlay.formatSpeed(speed),
+              metrics.join(' · '),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 13,

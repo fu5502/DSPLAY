@@ -91,6 +91,7 @@ class HlsSegmentPrefetcher {
     required int segmentPosition,
     required HlsHeadersResolver resolveHeaders,
     int? maxConnections,
+    PlaybackConnectionCounter? connections,
   }) async {
     if (segmentPosition < 0 || segmentPosition >= segmentUrls.length) {
       throw const StorageException(StorageErrorKind.notFound, 'HLS segment index out of range');
@@ -98,6 +99,7 @@ class HlsSegmentPrefetcher {
 
     final configuredMax = max(1, maxConnections ?? defaultMaxConnections);
     final playlist = _playlistFor(playlistKey, resolveHeaders, configuredMax);
+    if (connections != null) playlist.connections = connections;
     final effectiveMax = playlist.effectiveMaxConnections(clock.now(), rateLimitCooldown);
 
     playlist.activeWindowStart = segmentPosition;
@@ -344,6 +346,8 @@ class HlsSegmentPrefetcher {
   }
 
   Future<void> _runFetch(_SegmentSlot slot, _PlaylistState playlist, List<Uri> segmentUrls, int effectiveMax) async {
+    final connections = playlist.connections;
+    connections?.active++;
     try {
       var headers = await slot.untilCancelled(playlist.refresher.current());
       var response = await _followRedirects(slot, slot.url, headers);
@@ -449,6 +453,7 @@ class HlsSegmentPrefetcher {
     } catch (e) {
       if (!slot.cancelled) _failSlot(slot, StorageException(StorageErrorKind.network, '$e', cause: e));
     } finally {
+      connections?.active--;
       slot.fetching = false;
       slot.releaseWaiters();
     }
@@ -709,6 +714,7 @@ class _PlaylistState {
 
   final String playlistKey;
   int configuredMaxConnections;
+  PlaybackConnectionCounter? connections;
   final _HeadersRefresher refresher;
 
   int activeWindowStart = 0;

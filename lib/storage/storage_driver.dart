@@ -109,6 +109,12 @@ abstract interface class ParallelReadSource {
   });
 }
 
+/// Number of upstream reads in progress for one registered rendition, including
+/// background prefetches. Cache hits do not open a connection.
+class PlaybackConnectionCounter {
+  int active = 0;
+}
+
 /// A driver that can accelerate `/v/` variant playback (HLS segments and
 /// variant streams) when enabled. Direct `/s/` playback uses [DirectUrlReadSource]
 /// through the native streaming engine.
@@ -117,6 +123,7 @@ abstract interface class PrefetchReadSource {
 
   Stream<List<int>> openReadVariantPlayback({
     required String cacheKey,
+    required PlaybackConnectionCounter connections,
     required Future<({Uri url, Map<String, String> headers})> Function({required bool forceRefresh}) resolve,
     required int start,
     required int end,

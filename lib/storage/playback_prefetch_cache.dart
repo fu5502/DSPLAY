@@ -112,6 +112,7 @@ class PlaybackPrefetchCache {
     required int end,
     required int totalSize,
     int? maxConnections,
+    PlaybackConnectionCounter? connections,
   }) {
     if (totalSize <= 0 || end < start || start < 0) {
       return const Stream<List<int>>.empty();
@@ -119,6 +120,7 @@ class PlaybackPrefetchCache {
     final clampedEnd = min(end, totalSize - 1);
     final configuredMax = max(1, maxConnections ?? defaultMaxConnections);
     final file = _fileFor(fileKey, resolve, configuredMax);
+    if (connections != null) file.connections = connections;
 
     final firstChunk = start ~/ chunkSize;
     final lastChunk = clampedEnd ~/ chunkSize;
@@ -130,6 +132,7 @@ class PlaybackPrefetchCache {
         end: clampedEnd,
         totalSize: totalSize,
         maxConnections: configuredMax,
+        connections: file.connections,
         firstChunk: firstChunk,
         lastChunk: lastChunk,
       );
@@ -221,6 +224,7 @@ class PlaybackPrefetchCache {
     required int end,
     required int totalSize,
     required int maxConnections,
+    required PlaybackConnectionCounter? connections,
     required int firstChunk,
     required int lastChunk,
   }) async* {
@@ -235,6 +239,7 @@ class PlaybackPrefetchCache {
           start: max(start, i * chunkSize),
           end: end,
           totalSize: totalSize,
+          connections: connections,
           maxConnections: maxConnections,
         );
         return;
@@ -287,6 +292,8 @@ class PlaybackPrefetchCache {
     int totalSize,
     _CancelSignal cancelSignal,
   ) async* {
+    final connections = file.connections;
+    connections?.active++;
     final op = _SingleOp(cancelSignal);
     try {
       final opened = await _openRangeWithRedirects(
@@ -306,6 +313,7 @@ class PlaybackPrefetchCache {
     } on _CancelledException {
       return;
     } finally {
+      connections?.active--;
       op.cancel();
     }
   }
@@ -361,7 +369,13 @@ class PlaybackPrefetchCache {
               _removeSlotIfExact(slot);
               slot.cancel();
               final resumeAt = slot.from + cursor;
-              yield* _sliceAndTrack(fallback, resumeAt, end, cancelSignal);
+              final connections = file.connections;
+              connections?.active++;
+              try {
+                yield* _sliceAndTrack(fallback, resumeAt, end, cancelSignal);
+              } finally {
+                connections?.active--;
+              }
               return;
             }
 
@@ -646,6 +660,8 @@ class PlaybackPrefetchCache {
         if (slot.cancelled || slot.completed) return;
         final baseWritten = slot.written;
         final fetch = _InFlightFetch(slot);
+        final connections = file.connections;
+        connections?.active++;
         slot.inFlight.add(fetch);
         try {
           await _executeFetchAttempt(
@@ -686,6 +702,7 @@ class PlaybackPrefetchCache {
             return;
           }
         } finally {
+          connections?.active--;
           slot.inFlight.remove(fetch);
           fetch.abort();
         }
@@ -714,6 +731,8 @@ class PlaybackPrefetchCache {
 
   Future<void> _runHedgeFetch(_ChunkSlot slot, _FileState file, int snapshotWritten) async {
     final fetch = _InFlightFetch(slot);
+    final connections = file.connections;
+    connections?.active++;
     slot.inFlight.add(fetch);
     try {
       await _executeFetchAttempt(
@@ -742,6 +761,7 @@ class PlaybackPrefetchCache {
         _failSlot(slot, StorageException(StorageErrorKind.network, '$e', cause: e));
       }
     } finally {
+      connections?.active--;
       slot.inFlight.remove(fetch);
       fetch.abort();
       if (slot.inFlight.isEmpty && !slot.primaryActive) {
@@ -1162,6 +1182,7 @@ class _FileState {
 
   final String fileKey;
   int configuredMaxConnections;
+  PlaybackConnectionCounter? connections;
   final _WindowedLinkRefresher refresher;
   final List<_PlaybackSession> sessions = [];
   bool rangeUnsupported = false;

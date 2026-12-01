@@ -250,6 +250,7 @@ void main() {
     final peek = proxy.peekNativeStreamStatus(url.toString());
     expect(peek, isNotNull);
     expect(peek!.maxConns, 4);
+    expect(proxy.peekPlaybackConnections(url.toString())?.max, 4);
 
     final stats = engine.pollStats();
     expect(stats, hasLength(1));
