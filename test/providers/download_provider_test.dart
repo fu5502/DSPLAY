@@ -236,12 +236,12 @@ class _RecordingRetryManager extends DownloadManagerService {
   }
 }
 
-Future<void> _insertProfile(AppDatabase db, String id) => db
-    .into(db.profiles)
+Future<void> _insertProfile(AppDatabase db, String id) => db.userDb
+    .into(db.userDb.profiles)
     .insert(ProfilesCompanion.insert(id: id, kind: 'local', displayName: id, configJson: '{}', createdAt: 0));
 
-Future<void> _insertPlexConnection(AppDatabase db, ServerId serverId) => db
-    .into(db.connections)
+Future<void> _insertPlexConnection(AppDatabase db, ServerId serverId) => db.userDb
+    .into(db.userDb.connections)
     .insert(
       ConnectionsCompanion.insert(id: serverId, kind: 'plex', displayName: serverId, configJson: '{}', createdAt: 0),
     );
@@ -2004,8 +2004,8 @@ void main() {
 
   group('DownloadProvider — scoped Jellyfin metadata', () {
     Future<void> insertJellyfinConnection(String userId) {
-      return db
-          .into(db.connections)
+      return db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: 'jf-machine/$userId',
@@ -2204,8 +2204,8 @@ void main() {
     test('cold Jellyfin profile restores its persisted scoped queued watch action', () async {
       await insertJellyfinConnection('user-a');
       await insertJellyfinConnection('user-b');
-      await db
-          .into(db.profileConnections)
+      await db.userDb
+          .into(db.userDb.profileConnections)
           .insert(
             ProfileConnectionsCompanion.insert(
               profileId: 'test-profile',
@@ -2257,8 +2257,8 @@ void main() {
     test('cold Jellyfin hydration issues a constant number of selects as downloads grow', () async {
       await insertJellyfinConnection('user-a');
       await insertJellyfinConnection('user-b');
-      await db
-          .into(db.profileConnections)
+      await db.userDb
+          .into(db.userDb.profileConnections)
           .insert(
             ProfileConnectionsCompanion.insert(
               profileId: 'test-profile',
@@ -2511,8 +2511,8 @@ void main() {
       await _insertProfile(db, 'profile-a');
       await _insertProfile(db, 'profile-b');
       for (final (profileId, userId) in [('profile-a', 'user-a'), ('profile-b', 'user-b')]) {
-        await db
-            .into(db.profileConnections)
+        await db.userDb
+            .into(db.userDb.profileConnections)
             .insert(
               ProfileConnectionsCompanion.insert(
                 profileId: profileId,
@@ -2671,8 +2671,8 @@ void main() {
       expect(transferred?.viewCount, isNull);
       expect(transferred?.viewOffsetMs, isNull);
 
-      await db.delete(db.profiles).go();
-      await db.delete(db.connections).go();
+      await db.userDb.delete(db.userDb.profiles).go();
+      await db.userDb.delete(db.userDb.connections).go();
       await _insertProfile(db, 'profile-b');
       await _insertPlexConnection(db, serverId);
 
@@ -2747,8 +2747,8 @@ void main() {
       const accountId = 'plex-account';
       final homeProfileId = plexHomeProfileId(accountConnectionId: accountId, homeUserUuid: 'aaaaaaaaaaaaaaaa');
       final homeScope = buildPlexProfileScopeId(serverId: serverId, profileId: homeProfileId);
-      Future<void> addAccount() => db
-          .into(db.connections)
+      Future<void> addAccount() => db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: accountId,
@@ -2782,7 +2782,7 @@ void main() {
 
       // Signing out while keeping downloads removes the account, not the
       // download's owner row or pinned snapshot.
-      await (db.delete(db.connections)..where((t) => t.id.equals(accountId))).go();
+      await (db.userDb.delete(db.userDb.connections)..where((t) => t.id.equals(accountId))).go();
 
       final provider = DownloadProvider.forTesting(
         downloadManager: downloadManager,

@@ -95,9 +95,10 @@ class JellyfinCacheResolver {
             .get();
     if (rows.isEmpty) return const [];
 
-    final connections = await (database.select(database.connections)..where((t) => _mediaBrowserKind(t.kind))).get();
+    final userDb = database.userDb;
+    final connections = await (userDb.select(userDb.connections)..where((t) => _mediaBrowserKind(t.kind))).get();
     final connectionById = {for (final connection in connections) connection.id: connection};
-    final bindings = await database.select(database.profileConnections).get();
+    final bindings = await userDb.select(userDb.profileConnections).get();
     final bindingsByConnection = <String, List<ProfileConnectionRow>>{};
     for (final binding in bindings) {
       bindingsByConnection.putIfAbsent(binding.connectionId, () => []).add(binding);
@@ -136,8 +137,9 @@ class JellyfinCacheResolver {
   Future<String?> findProfileScopeId(String serverOrScopeId, String profileId) async {
     if (profileId.isEmpty) return null;
     final requested = _splitScope(serverOrScopeId);
+    final userDb = database.userDb;
     final bindings =
-        await (database.select(database.profileConnections)
+        await (userDb.select(userDb.profileConnections)
               ..where((t) => t.profileId.equals(profileId))
               ..orderBy([
                 (t) => OrderingTerm.desc(t.isDefault),
@@ -149,8 +151,8 @@ class JellyfinCacheResolver {
     // One select for every bound connection; bindings keep their precedence
     // order above, so the first matching binding still wins.
     final connections = {
-      for (final connection in await (database.select(
-        database.connections,
+      for (final connection in await (userDb.select(
+        userDb.connections,
       )..where((t) => t.id.isIn(bindings.map((binding) => binding.connectionId)) & _mediaBrowserKind(t.kind))).get())
         connection.id: connection,
     };
@@ -199,8 +201,9 @@ class JellyfinCacheResolver {
       return null;
     }
 
-    final exact = await (database.select(
-      database.connections,
+    final userDb = database.userDb;
+    final exact = await (userDb.select(
+      userDb.connections,
     )..where((t) => t.id.equals(scope.machineId))).getSingleOrNull();
     if (exact != null) return exact;
 
@@ -208,19 +211,20 @@ class JellyfinCacheResolver {
     if (plex != null) return plex;
 
     final prefix = '${scope.machineId}/';
-    return (database.select(database.connections)
+    return (userDb.select(userDb.connections)
           ..where((t) => t.id.substr(1, prefix.length).equals(prefix) & _mediaBrowserKind(t.kind))
           ..orderBy([(t) => OrderingTerm.asc(t.id)])
           ..limit(1))
         .getSingleOrNull();
   }
 
-  Future<ConnectionRow?> _mediaBrowserConnection(String id) => (database.select(
-    database.connections,
+  Future<ConnectionRow?> _mediaBrowserConnection(String id) => (database.userDb.select(
+    database.userDb.connections,
   )..where((t) => t.id.equals(id) & _mediaBrowserKind(t.kind))).getSingleOrNull();
 
   Future<ConnectionRow?> _findPlexConnectionForServer(String serverId) async {
-    final accounts = await (database.select(database.connections)..where((t) => t.kind.equals('plex'))).get();
+    final accounts = await (database.userDb.select(database.userDb.connections)..where((t) => t.kind.equals('plex')))
+        .get();
     for (final account in accounts) {
       try {
         final config = jsonDecode(account.configJson);
@@ -240,8 +244,8 @@ class JellyfinCacheResolver {
   }
 
   Future<bool> _matchesProfileBinding(String connectionId, String userId) async {
-    final bindings = await (database.select(
-      database.profileConnections,
+    final bindings = await (database.userDb.select(
+      database.userDb.profileConnections,
     )..where((t) => t.connectionId.equals(connectionId))).get();
     return bindings.isEmpty || bindings.any((binding) => binding.userIdentifier == userId);
   }

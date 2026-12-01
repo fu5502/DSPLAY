@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/connection/connection.dart';
 import 'package:ttplay/connection/connection_registry.dart';
@@ -107,7 +106,7 @@ final class _FailingStringPreferencesPlatform extends SharedPreferencesAsyncPlat
 }
 
 Future<void> _deleteDatabase(File file) async {
-  for (final path in [file.path, '${file.parent.path}/ttplay_scan.db']) {
+  for (final path in [file.path, '${file.parent.path}/ttplay_scan.db', userDatabaseFileFor(file).path]) {
     for (final suffix in ['', '-journal', '-wal', '-shm']) {
       final candidate = File('$path$suffix');
       if (await candidate.exists()) await candidate.delete();
@@ -116,12 +115,12 @@ Future<void> _deleteDatabase(File file) async {
 }
 
 Future<List<List<Object>>> _criticalRows(AppDatabase db) async => [
-  await (db.select(db.connections)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
-  await (db.select(db.profiles)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
-  await (db.select(
-    db.profileConnections,
+  await (db.userDb.select(db.userDb.connections)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
+  await (db.userDb.select(db.userDb.profiles)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
+  await (db.userDb.select(
+    db.userDb.profileConnections,
   )..orderBy([(t) => OrderingTerm.asc(t.profileId), (t) => OrderingTerm.asc(t.connectionId)])).get(),
-  await (db.select(db.offlineWatchProgress)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
+  await (db.userDb.select(db.userDb.offlineWatchProgress)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
 ];
 
 Future<bool> _hasProfile(AppDatabase db, String id) async =>
@@ -165,11 +164,13 @@ Future<void> _seedCriticalRows(AppDatabase db) async {
 
   final rows = await db.getPendingWatchActions(profileId: 'local-1');
   for (var index = 0; index < rows.length; index++) {
-    await (db.update(db.offlineWatchProgress)..where((t) => t.id.equals(rows[index].id))).write(
+    await (db.userDb.update(db.userDb.offlineWatchProgress)..where((t) => t.id.equals(rows[index].id))).write(
       OfflineWatchProgressCompanion(createdAt: Value(3000 + index), updatedAt: Value(4000 + index)),
     );
   }
-  final revisedFirst = await (db.select(db.offlineWatchProgress)..where((t) => t.id.equals(rows.first.id))).getSingle();
+  final revisedFirst = await (db.userDb.select(
+    db.userDb.offlineWatchProgress,
+  )..where((t) => t.id.equals(rows.first.id))).getSingle();
   await db.updateSyncAttemptIfUnchanged(revisedFirst.id, revisedFirst.updatedAt, 'retry-without-protected-payload');
   await db.updateSyncAttemptIfUnchanged(revisedFirst.id, revisedFirst.updatedAt, 'retry-without-protected-payload');
 }
@@ -335,12 +336,12 @@ void main() {
     final restored = await open();
     expect(restored.recoveryOutcome, TvosDatabaseRecoveryOutcome.restored);
 
-    final connectionRow = await restored.database.select(restored.database.connections).getSingle();
+    final connectionRow = await restored.database.userDb.select(restored.database.userDb.connections).getSingle();
     final restoredConfig = jsonDecode(connectionRow.configJson) as Map<String, dynamic>;
     final protectedConnectionToken = restoredConfig['accessToken'] as String;
     expect(CredentialVault.isProtected(protectedConnectionToken), isTrue);
     expect(await CredentialVault.reveal(protectedConnectionToken), connectionToken);
-    final joinRow = await restored.database.select(restored.database.profileConnections).getSingle();
+    final joinRow = await restored.database.userDb.select(restored.database.userDb.profileConnections).getSingle();
     expect(CredentialVault.isProtected(joinRow.userToken), isTrue);
     expect(await CredentialVault.reveal(joinRow.userToken), profileToken);
 
@@ -623,8 +624,8 @@ void main() {
     });
 
     test('existing database without marker is adopted', () async {
-      final raw = AppDatabase.forTesting(NativeDatabase(databaseFile));
-      await raw.select(raw.connections).get();
+      final raw = AppDatabase.forTestingFile(databaseFile);
+      await raw.userDb.select(raw.userDb.connections).get();
       await raw.close();
 
       final result = await open();
@@ -686,8 +687,8 @@ void main() {
     }
 
     test('existing database remains authoritative when recovery preferences cannot be written', () async {
-      final raw = AppDatabase.forTesting(NativeDatabase(databaseFile));
-      await raw.select(raw.connections).get();
+      final raw = AppDatabase.forTestingFile(databaseFile);
+      await raw.userDb.select(raw.userDb.connections).get();
       await raw.close();
       final store = TvosDatabaseRecoveryStore(
         prefs,
@@ -703,8 +704,8 @@ void main() {
     });
 
     test('existing database remains authoritative when recovery image exceeds its budget', () async {
-      final raw = AppDatabase.forTesting(NativeDatabase(databaseFile));
-      await raw.select(raw.connections).get();
+      final raw = AppDatabase.forTestingFile(databaseFile);
+      await raw.userDb.select(raw.userDb.connections).get();
       await raw.close();
       final store = TvosDatabaseRecoveryStore(prefs, isTvos: true, preferenceImageByteCeiling: 1);
 
@@ -869,7 +870,7 @@ void main() {
       ConnectionRegistry(result.database).upsert(_connection('blocked-before-acknowledgement')),
       throwsA(isA<TvosDatabaseDurabilityException>()),
     );
-    expect(await result.database.select(result.database.connections).get(), isEmpty);
+    expect(await result.database.userDb.select(result.database.userDb.connections).get(), isEmpty);
 
     await result.database.acknowledgeTvosDatabaseRecoveryRequired();
     await ConnectionRegistry(result.database).upsert(_connection('new-sign-in'));
@@ -956,7 +957,7 @@ void main() {
     }
     expect(failure, isA<TvosDatabaseDurabilityException>());
     expect(failure.toString(), isNot(contains('protected-connection-canary')));
-    expect(await first.database.select(first.database.connections).get(), hasLength(1));
+    expect(await first.database.userDb.select(first.database.userDb.connections).get(), hasLength(1));
     armed = false;
     await first.database.close();
     database = null;
@@ -966,7 +967,7 @@ void main() {
     await closeAndDelete();
     final restored = await open();
     expect(restored.recoveryOutcome, TvosDatabaseRecoveryOutcome.restored);
-    expect(await restored.database.select(restored.database.connections).get(), hasLength(1));
+    expect(await restored.database.userDb.select(restored.database.userDb.connections).get(), hasLength(1));
   });
 
   test('oversized identity degrades recovery without rejecting authoritative mutations', () async {
@@ -987,14 +988,14 @@ void main() {
 
     await ConnectionRegistry(first.database).upsert(huge);
     await ProfileRegistry(first.database).upsert(_profile('after-degradation'));
-    expect(await first.database.select(first.database.connections).get(), hasLength(1));
-    expect(await first.database.select(first.database.profiles).get(), hasLength(1));
+    expect(await first.database.userDb.select(first.database.userDb.connections).get(), hasLength(1));
+    expect(await first.database.userDb.select(first.database.userDb.profiles).get(), hasLength(1));
 
     await closeAndDelete();
     final missing = await open(store: TvosDatabaseRecoveryStore(prefs, isTvos: true, preferenceImageByteCeiling: 1200));
     expect(missing.recoveryOutcome, TvosDatabaseRecoveryOutcome.recoveryRequired);
-    expect(await missing.database.select(missing.database.connections).get(), isEmpty);
-    expect(await missing.database.select(missing.database.profiles).get(), isEmpty);
+    expect(await missing.database.userDb.select(missing.database.userDb.connections).get(), isEmpty);
+    expect(await missing.database.userDb.select(missing.database.userDb.profiles).get(), isEmpty);
   });
 
   test('oversized pending actions retain identity in a bounded recovery image', () async {
@@ -1018,7 +1019,7 @@ void main() {
       store: TvosDatabaseRecoveryStore(prefs, isTvos: true, preferenceImageByteCeiling: ceiling),
     );
     expect(restored.recoveryOutcome, TvosDatabaseRecoveryOutcome.restored);
-    expect(await restored.database.select(restored.database.connections).get(), hasLength(1));
+    expect(await restored.database.userDb.select(restored.database.userDb.connections).get(), hasLength(1));
     expect(await restored.database.getPendingWatchActions(), isEmpty);
   });
 
@@ -1133,12 +1134,14 @@ void main() {
       final protectedEnvelope = jsonDecode(protectedToken.substring('enc:v1:'.length)) as Map<String, dynamic>;
       final ciphertext = protectedEnvelope['c'] as String;
       protectedEnvelope['c'] = '${ciphertext.startsWith('A') ? 'B' : 'A'}${ciphertext.substring(1)}';
-      await (database!.update(database!.profileConnections)..where((t) => t.connectionId.equals('c1'))).write(
+      await (database!.userDb.update(
+        database!.userDb.profileConnections,
+      )..where((t) => t.connectionId.equals('c1'))).write(
         ProfileConnectionsCompanion(userToken: Value('enc:v1:${jsonEncode(protectedEnvelope)}')),
       );
       await joins().get('p1', 'c1');
-      final clearedTokenRow = await (database!.select(
-        database!.profileConnections,
+      final clearedTokenRow = await (database!.userDb.select(
+        database!.userDb.profileConnections,
       )..where((t) => t.connectionId.equals('c1'))).getSingle();
       expect(clearedTokenRow.userToken, isEmpty);
       await recoverCriticalRows();

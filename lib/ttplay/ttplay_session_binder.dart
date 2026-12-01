@@ -134,13 +134,27 @@ class TtplaySessionBinder extends ChangeNotifier {
   Future<({int records, int mounts, int rejected})> pendingSummary() async {
     final scope = sessionController.selfHostedSession?.scopeKey;
     if (scope == null) return (records: 0, mounts: 0, rejected: 0);
-    final row = await localLibraryClient.repository.database.customSelect(
-      '''SELECT COUNT(*) + (SELECT COUNT(*) FROM library_items WHERE scope=? AND sync_mark IS NOT NULL) AS records,COUNT(failure) AS rejected,
-        (SELECT COUNT(*) FROM member_mount_owners WHERE scope=? AND config_rev!=synced_config_rev) + (SELECT COUNT(*) FROM member_portable_credentials WHERE scope=? AND op IS NOT NULL) + (SELECT COUNT(*) FROM member_source_configs WHERE scope=? AND op IS NOT NULL) AS mounts
-        FROM member_sync_outbox WHERE scope=?''',
-      variables: List.filled(5, Variable.withString(scope)),
-    ).getSingle();
-    return (records: row.read<int>('records'), mounts: row.read<int>('mounts'), rejected: row.read<int>('rejected'));
+    final db = localLibraryClient.repository.database;
+    final userRow = await db.userDb
+        .customSelect(
+          'SELECT COUNT(*) AS outbox_count, COUNT(failure) AS rejected FROM user_sync_outbox WHERE scope=?',
+          variables: [Variable.withString(scope)],
+        )
+        .getSingle();
+    final libRow = await db
+        .customSelect(
+          '''SELECT (SELECT COUNT(*) FROM library_items WHERE scope=? AND sync_mark IS NOT NULL) AS docs,
+        (SELECT COUNT(*) FROM member_mount_owners WHERE scope=? AND config_rev!=synced_config_rev) +
+        (SELECT COUNT(*) FROM member_portable_credentials WHERE scope=? AND op IS NOT NULL) +
+        (SELECT COUNT(*) FROM member_source_configs WHERE scope=? AND op IS NOT NULL) AS mounts''',
+          variables: List.filled(4, Variable.withString(scope)),
+        )
+        .getSingle();
+    return (
+      records: userRow.read<int>('outbox_count') + libRow.read<int>('docs'),
+      mounts: libRow.read<int>('mounts'),
+      rejected: userRow.read<int>('rejected'),
+    );
   }
 
   Future<int> pendingMutationCount() async {
@@ -195,11 +209,9 @@ class TtplaySessionBinder extends ChangeNotifier {
   }
 
   Future<void> _restoreOfflineIptvScope(IptvProvider provider) async {
-    final row = await localLibraryClient.repository.database
-        .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
-        .getSingleOrNull();
+    final activeScope = await localLibraryClient.repository.database.userDb.activeMemberScope();
     if (_disposed || sessionController.isSelfHosted || _iptvProvider != provider) return;
-    await provider.setSessionScope(isSelfHosted: false, accountScopeKey: row?.read<String>('scope'));
+    await provider.setSessionScope(isSelfHosted: false, accountScopeKey: activeScope);
   }
 
   /// Synchronously binds the active self-hosted session before Frame 1 on cold start.
@@ -366,11 +378,9 @@ class TtplaySessionBinder extends ChangeNotifier {
 
     if (sessionController.isOffline) {
       final removedDirect = _directCloudExternalServerIds;
-      final active = await localLibraryClient.repository.database
-          .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
-          .getSingleOrNull();
+      final active = await localLibraryClient.repository.database.userDb.activeMemberScope();
       if (_disposed || gen != _syncGeneration) return;
-      _clearSelfHostedState(retainedScope: active?.read<String>('scope'));
+      _clearSelfHostedState(retainedScope: active);
       configureLocalLibraryClientLabels(localLibraryClient);
       await localLibraryClient.refreshMounts();
       if (_disposed || gen != _syncGeneration) return;
@@ -383,11 +393,9 @@ class TtplaySessionBinder extends ChangeNotifier {
     // Logged out to mode selection: drop self-hosted clients while leaving any
     // previously registered LocalLibraryClient intact for Setup/Auth flows.
     final removedDirect = _directCloudExternalServerIds;
-    final active = await localLibraryClient.repository.database
-        .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
-        .getSingleOrNull();
+    final active = await localLibraryClient.repository.database.userDb.activeMemberScope();
     if (_disposed || gen != _syncGeneration) return;
-    _clearSelfHostedState(retainedScope: active?.read<String>('scope'));
+    _clearSelfHostedState(retainedScope: active);
     _syncVisibleServerIds(includeLocal: true, removedDirectExternalIds: removedDirect);
     if (!_disposed) notifyListeners();
   }

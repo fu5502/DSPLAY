@@ -255,7 +255,7 @@ void main() {
         accountId: 'mem_1',
         masterKeyB64: base64Encode(hk),
       );
-      await db.customStatement('INSERT INTO member_sync_active VALUES(1,?)', [session.scopeKey]);
+      await db.setActiveScope(session.scopeKey);
       sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
 
       final settings = await SettingsService.getInstance();

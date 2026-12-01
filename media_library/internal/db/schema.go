@@ -15,12 +15,16 @@ import (
 )
 
 type Store struct {
-	db      *sql.DB
-	rdb     *sql.DB
-	dbPath  string
-	dataDir string
-	vault   *vault.Vault
-	metaMu  sync.Mutex
+	db       *sql.DB
+	rdb      *sql.DB
+	cacheDB  *sql.DB
+	cacheRDB *sql.DB
+	logsDB   *sql.DB
+	logsRDB  *sql.DB
+	dbPath   string
+	dataDir  string
+	vault    *vault.Vault
+	metaMu   sync.Mutex
 
 	// In-memory cache of server_settings (see store_settings.go).
 	settingsMu       sync.RWMutex
@@ -29,72 +33,149 @@ type Store struct {
 	settingsGen      uint64
 }
 
+// readPoolSize bounds concurrent read connections for core and cache databases.
+const (
+	readPoolSize     = 6
+	logsReadPoolSize = 2
+)
+
+func openSQLiteWriter(dbPath string) (*sql.DB, error) {
+	sqlDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite %s: %w", filepath.Base(dbPath), err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	for _, pragma := range []string{
+		`PRAGMA journal_mode = WAL`,
+		`PRAGMA busy_timeout = 5000`,
+		`PRAGMA synchronous = NORMAL`,
+		`PRAGMA foreign_keys = ON`,
+	} {
+		if _, err := sqlDB.Exec(pragma); err != nil {
+			_ = sqlDB.Close()
+			return nil, fmt.Errorf("exec %s on %s: %w", pragma, filepath.Base(dbPath), err)
+		}
+	}
+	return sqlDB, nil
+}
+
+func openSQLiteReader(dbPath string, poolSize int) (*sql.DB, error) {
+	readDB, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(ON)")
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite read pool %s: %w", filepath.Base(dbPath), err)
+	}
+	readDB.SetMaxOpenConns(poolSize)
+	readDB.SetMaxIdleConns(poolSize)
+	readDB.SetConnMaxIdleTime(5 * time.Minute)
+	if err := readDB.Ping(); err != nil {
+		_ = readDB.Close()
+		return nil, fmt.Errorf("ping sqlite read pool %s: %w", filepath.Base(dbPath), err)
+	}
+	return readDB, nil
+}
+
 func Open(dataDir string, v *vault.Vault) (*Store, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
-	dbPath := filepath.Join(dataDir, "library.db")
-	sqlDB, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		return nil, fmt.Errorf("open sqlite: %w", err)
-	}
-	sqlDB.SetMaxOpenConns(1)
+	corePath := filepath.Join(dataDir, "library.db")
+	cachePath := filepath.Join(dataDir, "cache.db")
+	logsPath := filepath.Join(dataDir, "logs.db")
 
 	s := &Store{
-		db:      sqlDB,
-		dbPath:  dbPath,
+		dbPath:  corePath,
 		dataDir: dataDir,
 		vault:   v,
 	}
-	if err := s.initSchema(); err != nil {
-		_ = sqlDB.Close()
+	closeOnErr := func(err error) (*Store, error) {
+		_ = s.Close()
 		return nil, err
 	}
 
-	// Separate read-only pool. The writer connection above stays single (SQLite
-	// allows one writer), but in WAL mode readers never block on it.
-	readDB, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(ON)")
-	if err != nil {
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("open sqlite read pool: %w", err)
+	var err error
+	if s.db, err = openSQLiteWriter(corePath); err != nil {
+		return closeOnErr(err)
 	}
-	readDB.SetMaxOpenConns(readPoolSize)
-	readDB.SetMaxIdleConns(readPoolSize)
-	readDB.SetConnMaxIdleTime(5 * time.Minute)
-	if err := readDB.Ping(); err != nil {
-		_ = readDB.Close()
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("open sqlite read pool: %w", err)
+	if s.cacheDB, err = openSQLiteWriter(cachePath); err != nil {
+		return closeOnErr(err)
 	}
-	s.rdb = readDB
+	if s.logsDB, err = openSQLiteWriter(logsPath); err != nil {
+		return closeOnErr(err)
+	}
+
+	if err := s.runMigrations(); err != nil {
+		return closeOnErr(err)
+	}
+	s.Optimize()
+
+	if s.rdb, err = openSQLiteReader(corePath, readPoolSize); err != nil {
+		return closeOnErr(err)
+	}
+	if s.cacheRDB, err = openSQLiteReader(cachePath, readPoolSize); err != nil {
+		return closeOnErr(err)
+	}
+	if s.logsRDB, err = openSQLiteReader(logsPath, logsReadPoolSize); err != nil {
+		return closeOnErr(err)
+	}
 	return s, nil
 }
 
-// readPoolSize bounds concurrent read connections.
-const readPoolSize = 6
-
 func (s *Store) Close() error {
-	if s.rdb != nil {
-		_ = s.rdb.Close()
+	var firstErr error
+	for _, conn := range []*sql.DB{s.logsRDB, s.logsDB, s.cacheRDB, s.cacheDB, s.rdb, s.db} {
+		if conn == nil {
+			continue
+		}
+		if err := conn.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
 	}
-	if s.db != nil {
-		return s.db.Close()
-	}
-	return nil
+	return firstErr
 }
 
-// DB returns the single writer connection. Use it for writes and for reads that
-// must observe an in-progress write sequence.
+// DB returns the single writer connection for the core account/sync database (`library.db`).
 func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-// ReadDB returns the read-only connection pool for independent queries.
+// ReadDB returns the read-only connection pool for the core account/sync database (`library.db`).
 func (s *Store) ReadDB() *sql.DB {
 	if s.rdb != nil {
 		return s.rdb
 	}
 	return s.db
+}
+
+// CacheDB returns the single writer connection for the disposable public cache database (`cache.db`).
+func (s *Store) CacheDB() *sql.DB {
+	if s.cacheDB != nil {
+		return s.cacheDB
+	}
+	return s.db
+}
+
+// CacheReadDB returns the read-only connection pool for the disposable public cache database (`cache.db`).
+func (s *Store) CacheReadDB() *sql.DB {
+	if s.cacheRDB != nil {
+		return s.cacheRDB
+	}
+	return s.CacheDB()
+}
+
+// LogsDB returns the single writer connection for the client diagnostics log database (`logs.db`).
+func (s *Store) LogsDB() *sql.DB {
+	if s.logsDB != nil {
+		return s.logsDB
+	}
+	return s.db
+}
+
+// LogsReadDB returns the read-only connection pool for the client diagnostics log database (`logs.db`).
+func (s *Store) LogsReadDB() *sql.DB {
+	if s.logsRDB != nil {
+		return s.logsRDB
+	}
+	return s.LogsDB()
 }
 
 func (s *Store) DataDir() string {
@@ -109,30 +190,15 @@ func (s *Store) NowMs() int64 {
 	return time.Now().UnixMilli()
 }
 
-func (s *Store) initSchema() error {
-	pragmas := []string{
-		`PRAGMA journal_mode = WAL`,
-		`PRAGMA busy_timeout = 5000`,
-		`PRAGMA synchronous = NORMAL`,
-		`PRAGMA foreign_keys = ON`,
-	}
-	for _, p := range pragmas {
-		if _, err := s.db.Exec(p); err != nil {
-			return fmt.Errorf("exec %s: %w", p, err)
-		}
-	}
-
-	if err := s.runMigrations(); err != nil {
-		return err
-	}
-	s.Optimize()
-	return nil
-}
-
-// Optimize refreshes SQLite planner statistics (bounded cost).
+// Optimize refreshes SQLite planner statistics (bounded cost) across all store databases.
 func (s *Store) Optimize() {
-	_, _ = s.db.Exec(`PRAGMA analysis_limit = 1000`)
-	_, _ = s.db.Exec(`PRAGMA optimize = 0x10002`)
+	for _, conn := range []*sql.DB{s.db, s.cacheDB, s.logsDB} {
+		if conn == nil {
+			continue
+		}
+		_, _ = conn.Exec(`PRAGMA analysis_limit = 1000`)
+		_, _ = conn.Exec(`PRAGMA optimize = 0x10002`)
+	}
 }
 
 func SortTitleFor(title string) string {

@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/library/library_repository.dart';
@@ -113,7 +112,7 @@ void main() {
     setUp(() async {
       temp = await Directory.systemTemp.createTemp('plezy_skip_test');
       file = File('${temp.path}/library.db');
-      db = AppDatabase.forTesting(NativeDatabase(file));
+      db = AppDatabase.forTestingFile(file);
       store = WorkSkipSettingsStore(db);
       repo = LibraryRepository(db);
     });
@@ -156,7 +155,7 @@ void main() {
       await store.save(work, rules);
       await (db.delete(db.libraryItems)..where((t) => t.id.equals(id))).go();
       await db.close();
-      db = AppDatabase.forTesting(NativeDatabase(file));
+      db = AppDatabase.forTestingFile(file);
       store = WorkSkipSettingsStore(db);
       repo = LibraryRepository(db);
       final replacement = await add();
@@ -196,7 +195,7 @@ void main() {
         expect((await store.read(key)).introEndMs, 60000);
       }
       expect(
-        await db.select(db.workWatchStates).get(),
+        await db.userDb.select(db.userDb.userWatchStates).get(),
         isEmpty,
         reason: 'skip editing does not create or overwrite progress',
       );
@@ -211,7 +210,7 @@ void main() {
       final resolved = (await store.resolve(local(episode, kind: MediaKind.episode), null))!;
       expect(resolved.stateKey(), key.stateKey());
       expect((await store.read(resolved)).introEndMs, 60000);
-      expect(await db.select(db.workWatchStates).get(), isEmpty);
+      expect(await db.userDb.select(db.userDb.userWatchStates).get(), isEmpty);
     });
 
     test('unmatched items never get a settings identity', () async {
@@ -220,6 +219,7 @@ void main() {
       expect(await store.resolve(local(pending), null), isNull);
       expect(await store.resolve(local(noId), null), isNull);
       expect(await db.select(db.librarySettings).get(), isEmpty);
+      expect(await db.userDb.select(db.userDb.userKvEntries).get(), isEmpty);
     });
 
     test('local, Emby servers and Jellyfin remain independent; offline resolves cached series', () async {

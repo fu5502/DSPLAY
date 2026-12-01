@@ -42,7 +42,7 @@ Future<void> persistAndBindConnection({
   final priorConnection = await connections.get(connection.id);
 
   await db.runIdentityMutation(
-    () => db.transaction(() async {
+    () => db.userDb.runAtomicWithPostCommit(() async {
       if (firstRunProfile != null) {
         await profiles.upsert(firstRunProfile);
       }
@@ -93,7 +93,7 @@ Future<void> _compensateFailedActivation({
 }) async {
   try {
     await db.runIdentityMutation(
-      () => db.transaction(() async {
+      () => db.userDb.runAtomicWithPostCommit(() async {
         if (bindToProfile != null) {
           await profileConnections.remove(bindToProfile.profileId, bindToProfile.connectionId);
         }

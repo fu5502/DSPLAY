@@ -350,7 +350,7 @@ void main() {
 
         // Straight to the table: the registry deliberately refuses to restamp
         // an existing row, so this stands in for an out-of-band correction.
-        await (db.update(db.connections)..where((t) => t.id.equals('a'))).write(
+        await (db.userDb.update(db.userDb.connections)..where((t) => t.id.equals('a'))).write(
           ConnectionsCompanion(createdAt: Value(DateTime(2027, 1, 1).millisecondsSinceEpoch)),
         );
         await changed.future.timeout(const Duration(seconds: 2));

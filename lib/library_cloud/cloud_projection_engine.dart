@@ -58,7 +58,7 @@ class CloudProjectionEngine {
   final void Function()? onMemberLibraryChanged;
   final void Function(bool syncing)? onSyncStateChanged;
 
-  static const String _seqKeyPrefix = 'cloud-projection-seq:';
+  static const String _seqKeyPrefix = UserDatabase.metaCloudSeqPrefix;
   static const int _sqlInChunkSize = 300;
 
   int _lastSeq = 0;
@@ -109,8 +109,8 @@ class CloudProjectionEngine {
       return;
     }
     _seqLoaded = true;
-    final row = await (db.select(db.librarySettings)..where((t) => t.key.equals(_seqStorageKey))).getSingleOrNull();
-    final persisted = row == null ? null : int.tryParse(row.value.trim());
+    final raw = await db.userDb.getMeta(_seqStorageKey);
+    final persisted = raw == null ? null : int.tryParse(raw.trim());
     if (syncClient.memberOnly && persisted != null && persisted >= 0) {
       _hasMemberBaseline = true;
       _lastSeq = persisted;
@@ -130,9 +130,7 @@ class CloudProjectionEngine {
 
   Future<void> _persistSeq(int seq) async {
     if (seq <= 0 && !syncClient.memberOnly) return;
-    await db
-        .into(db.librarySettings)
-        .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: _seqStorageKey, value: '$seq'));
+    await db.userDb.setMeta(_seqStorageKey, '$seq');
   }
 
   Future<CloudSyncResult> _withSyncLock(Future<CloudSyncResult> Function() action, {bool queueIfBusy = false}) async {
@@ -649,16 +647,15 @@ class CloudProjectionEngine {
       if (entity == 'favorite') {
         final wk = c['entity_id'];
         if (syncClient.memberOnly && wk is String && (op == 'delete' || op == 'upsert')) {
-          await db.transaction(() async {
-            if (await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': wk}))) return;
-            final item = await (db.select(db.libraryItems)..where((i) => i.workKey.equals(wk))).getSingleOrNull();
-            if (item == null) return;
-            favoriteChanged |= await LibraryWatchStateStore(db).applyRemoteFavorite(
-              item: item,
+          if (!await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': wk}))) {
+            final item = await _accountCatalogItem(wk);
+            favoriteChanged |= await LibraryWatchStateStore(db).applyRemoteFavoriteByKey(
+              workKey: wk,
               favorite: op == 'upsert',
               updatedAt: (c['changed_at'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
+              localItemId: item?.id,
             );
-          });
+          }
         } else {
           hasUserDataChange = true;
         }
@@ -1832,29 +1829,29 @@ class CloudProjectionEngine {
   }
 
   /// Removes all cloud-mapped collections and playlists while preserving
-  /// local-only unmapped lists.
+  /// Clears all user-owned projected lists for the active scope that have no
+  /// pending outbound mutations, leaving scraper TMDB collections untouched.
   Future<void> clearProjectedLists() async {
-    const prefix = 'cloud-list-local:';
-    await db.transaction(() async {
-      final mappingRows = await (db.select(db.librarySettings)..where((t) => t.key.like('$prefix%'))).get();
-      for (final row in mappingRows) {
-        if (!row.key.startsWith(prefix)) continue;
-        final cloudId = row.key.substring(prefix.length);
-        if (await _hasPendingList(cloudId)) continue;
-        await _deleteProjectedList(cloudId);
-      }
-    });
+    final userDb = db.userDb;
+    final scope = await userDb.activeScope();
+    final rows = await (userDb.select(userDb.userLists)..where((t) => t.scope.equals(scope))).get();
+    for (final row in rows) {
+      if (await _hasPendingList(row.id, scope: scope)) continue;
+      await _deleteProjectedList(row.id);
+    }
   }
 
-  Future<bool> _hasPendingList(String id) async =>
-      await db
-          .customSelect(
-            """SELECT 1 FROM member_sync_outbox WHERE scope=COALESCE((SELECT scope FROM member_sync_active),'guest')
-       AND ((kind='list' AND k=?) OR (kind='entry' AND json_extract(body,'\$.list')=?)) LIMIT 1""",
-            variables: [Variable.withString(id), Variable.withString(id)],
-          )
-          .getSingleOrNull() !=
-      null;
+  Future<bool> _hasPendingList(String id, {String? scope}) async {
+    final effectiveScope = scope ?? await db.userDb.activeScope();
+    return await db.userDb
+            .customSelect(
+              """SELECT 1 FROM user_sync_outbox WHERE scope=?
+         AND ((kind='list' AND k=?) OR (kind='entry' AND json_extract(body,'\$.list')=?)) LIMIT 1""",
+              variables: [Variable.withString(effectiveScope), Variable.withString(id), Variable.withString(id)],
+            )
+            .getSingleOrNull() !=
+        null;
+  }
 
   Future<String?> _upsertProjectedList(Map<String, dynamic> raw) async {
     final cloudId = (raw['id'] as String? ?? '').trim();
@@ -1862,7 +1859,10 @@ class CloudProjectionEngine {
     final title = (raw['title'] as String? ?? '').trim();
     if (cloudId.isEmpty || title.isEmpty) return null;
     if (kind != LibraryListKinds.collection && kind != LibraryListKinds.playlist) return null;
-    if (await _hasPendingList(cloudId)) return cloudId;
+
+    final userDb = db.userDb;
+    final scope = await userDb.activeScope();
+    if (await _hasPendingList(cloudId, scope: scope)) return cloudId;
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final createdAt = (raw['created_at'] as num?)?.toInt() ?? nowMs;
@@ -1871,70 +1871,136 @@ class CloudProjectionEngine {
     final poster = _nonEmptyString(raw['poster_source']);
     final tmdbId = _nonEmptyString(raw['tmdb_id']);
 
-    final localMapKey = 'cloud-list-local:$cloudId';
-    final mapRow = await (db.select(db.librarySettings)..where((t) => t.key.equals(localMapKey))).getSingleOrNull();
-    var localListId = mapRow == null ? null : int.tryParse(mapRow.value);
-    if (localListId != null) {
-      final existing = await (db.select(db.libraryLists)..where((t) => t.id.equals(localListId!))).getSingleOrNull();
-      if (existing == null) {
-        localListId = null;
-      }
-    }
-
-    if (localListId != null) {
-      await (db.update(db.libraryLists)..where((t) => t.id.equals(localListId!))).write(
-        LibraryListsCompanion(
-          kind: Value(kind),
-          title: Value(title),
-          summary: Value(summary),
-          posterSource: Value(poster),
-          tmdbId: Value(tmdbId),
-          updatedAt: Value(updatedAt),
-        ),
-      );
-    } else {
-      localListId = await db
-          .into(db.libraryLists)
-          .insert(
-            LibraryListsCompanion.insert(
-              kind: kind,
-              title: title,
-              summary: Value(summary),
-              posterSource: Value(poster),
-              tmdbId: Value(tmdbId),
-              createdAt: createdAt,
-              updatedAt: updatedAt,
-            ),
-          );
-      await db
-          .into(db.librarySettings)
-          .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: localMapKey, value: '$localListId'));
-      await db
-          .into(db.librarySettings)
-          .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: 'cloud-list-id:$localListId', value: cloudId));
-    }
-
     final entriesRaw = raw['entries'];
+    final parsedEntries = <({String entryKey, String workKey, int seasonNumber, int episodeNumber, int sortOrder})>[];
     if (entriesRaw is List) {
-      await (db.delete(db.libraryListItems)..where((t) => t.listId.equals(localListId!))).go();
       for (var i = 0; i < entriesRaw.length; i++) {
         final e = entriesRaw[i];
         if (e is! Map) continue;
-        final wk = (e['work_key'] as String? ?? '').trim();
-        if (wk.isEmpty) continue;
+        final rawWk = (e['work_key'] as String? ?? '').trim();
+        if (rawWk.isEmpty) continue;
+        final wk = DeterministicKeys.canonicalizeWorkKey(rawWk);
         final sNum = (e['season_number'] as num?)?.toInt() ?? -1;
         final eNum = (e['episode_number'] as num?)?.toInt() ?? -1;
         final sortOrder = (e['sort_order'] as num?)?.toInt() ?? i;
-        final localItem = await _resolveLocalItemForListEntry(wk, sNum, eNum);
-        if (localItem == null) continue;
-        await db
-            .into(db.libraryListItems)
-            .insert(
-              LibraryListItemsCompanion.insert(listId: localListId, itemId: localItem.id, sortOrder: Value(sortOrder)),
-              mode: InsertMode.insertOrIgnore,
-            );
+        final entryKey = eNum >= 0 ? '$wk:s${sNum < 0 ? 0 : sNum}:e$eNum' : wk;
+        parsedEntries.add((
+          entryKey: entryKey,
+          workKey: wk,
+          seasonNumber: eNum >= 0 ? (sNum < 0 ? 0 : sNum) : -1,
+          episodeNumber: eNum,
+          sortOrder: sortOrder,
+        ));
       }
     }
+
+    int? rev;
+    if (tmdbId == null) {
+      rev = await userDb.transaction(() async {
+        await userDb
+            .into(userDb.userLists)
+            .insertOnConflictUpdate(
+              UserListsCompanion.insert(
+                scope: Value(scope),
+                id: cloudId,
+                kind: kind,
+                title: title,
+                summary: Value(summary),
+                posterSource: Value(poster),
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+            );
+        if (entriesRaw is List) {
+          await (userDb.delete(
+            userDb.userListEntries,
+          )..where((t) => t.scope.equals(scope) & t.listId.equals(cloudId))).go();
+          for (final entry in parsedEntries) {
+            await userDb
+                .into(userDb.userListEntries)
+                .insert(
+                  UserListEntriesCompanion.insert(
+                    scope: Value(scope),
+                    listId: cloudId,
+                    entryKey: entry.entryKey,
+                    workKey: entry.workKey,
+                    seasonNumber: Value(entry.seasonNumber),
+                    episodeNumber: Value(entry.episodeNumber),
+                    sortOrder: Value(entry.sortOrder),
+                    addedAt: updatedAt,
+                  ),
+                  mode: InsertMode.insertOrIgnore,
+                );
+          }
+        }
+        return userDb.bumpProjectionRev();
+      });
+    }
+
+    // Project onto `library_lists` + `library_list_items` in `ttplay_library.db`.
+    final resolvedItemIds = <({int itemId, int sortOrder})>[];
+    if (entriesRaw is List) {
+      for (final entry in parsedEntries) {
+        final localItem = await _resolveLocalItemForListEntry(entry.workKey, entry.seasonNumber, entry.episodeNumber);
+        if (localItem != null) {
+          resolvedItemIds.add((itemId: localItem.id, sortOrder: entry.sortOrder));
+        }
+      }
+    }
+
+    await db.transaction(() async {
+      final existing = tmdbId != null
+          ? await (db.select(db.libraryLists)..where((t) => t.tmdbId.equals(tmdbId))).getSingleOrNull()
+          : await (db.select(db.libraryLists)..where((t) => t.userListId.equals(cloudId))).getSingleOrNull();
+      final int localListId;
+      if (existing != null) {
+        localListId = existing.id;
+        await (db.update(db.libraryLists)..where((t) => t.id.equals(localListId))).write(
+          LibraryListsCompanion(
+            kind: Value(kind),
+            title: Value(title),
+            summary: Value(summary),
+            posterSource: Value(poster),
+            tmdbId: Value(tmdbId),
+            userListId: Value(tmdbId == null ? cloudId : null),
+            updatedAt: Value(updatedAt),
+          ),
+        );
+      } else {
+        localListId = await db
+            .into(db.libraryLists)
+            .insert(
+              LibraryListsCompanion.insert(
+                kind: kind,
+                title: title,
+                summary: Value(summary),
+                posterSource: Value(poster),
+                tmdbId: Value(tmdbId),
+                userListId: Value(tmdbId == null ? cloudId : null),
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+            );
+      }
+      if (entriesRaw is List) {
+        await (db.delete(db.libraryListItems)..where((t) => t.listId.equals(localListId))).go();
+        for (final entry in resolvedItemIds) {
+          await db
+              .into(db.libraryListItems)
+              .insert(
+                LibraryListItemsCompanion.insert(
+                  listId: localListId,
+                  itemId: entry.itemId,
+                  sortOrder: Value(entry.sortOrder),
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+        }
+      }
+      if (rev != null) {
+        await db.advanceProjectionWatermarkIfCaughtUp(scope, rev);
+      }
+    });
     return cloudId;
   }
 
@@ -1970,38 +2036,39 @@ class CloudProjectionEngine {
   }
 
   Future<bool> _deleteProjectedList(String cloudListId) async {
-    final localMapKey = 'cloud-list-local:$cloudListId';
-    final row = await (db.select(db.librarySettings)..where((t) => t.key.equals(localMapKey))).getSingleOrNull();
-    var removed = false;
-    if (row != null) {
-      final localId = int.tryParse(row.value);
-      if (localId != null) {
-        final cnt = await (db.delete(db.libraryLists)..where((t) => t.id.equals(localId))).go();
-        removed = cnt > 0;
-        await (db.delete(db.librarySettings)..where((t) => t.key.equals('cloud-list-id:$localId'))).go();
+    final userDb = db.userDb;
+    final scope = await userDb.activeScope();
+    final deleted = await userDb.transaction<({int count, int rev})>(() async {
+      final cnt = await (userDb.delete(
+        userDb.userLists,
+      )..where((t) => t.scope.equals(scope) & t.id.equals(cloudListId))).go();
+      final rev = cnt > 0 ? await userDb.bumpProjectionRev() : await userDb.projectionRev();
+      return (count: cnt, rev: rev);
+    });
+    final removedLocal = await db.transaction(() async {
+      final cnt = await (db.delete(db.libraryLists)..where((t) => t.userListId.equals(cloudListId))).go();
+      if (deleted.count > 0) {
+        await db.advanceProjectionWatermarkIfCaughtUp(scope, deleted.rev);
       }
-      await (db.delete(db.librarySettings)..where((t) => t.key.equals(localMapKey))).go();
-    }
-    return removed;
+      return cnt;
+    });
+    return deleted.count > 0 || removedLocal > 0;
   }
 
   Future<void> _syncListsFromServer(List<Map<String, dynamic>> remoteLists) async {
     final activeCloudIds = <String>{};
-    await db.transaction(() async {
-      for (final raw in remoteLists) {
-        final id = await _upsertProjectedList(raw);
-        if (id != null) activeCloudIds.add(id);
+    for (final raw in remoteLists) {
+      final id = await _upsertProjectedList(raw);
+      if (id != null) activeCloudIds.add(id);
+    }
+    final userDb = db.userDb;
+    final scope = await userDb.activeScope();
+    final existingUserLists = await (userDb.select(userDb.userLists)..where((t) => t.scope.equals(scope))).get();
+    for (final row in existingUserLists) {
+      if (!activeCloudIds.contains(row.id) && !await _hasPendingList(row.id, scope: scope)) {
+        await _deleteProjectedList(row.id);
       }
-      const prefix = 'cloud-list-local:';
-      final mappingRows = await (db.select(db.librarySettings)..where((t) => t.key.like('$prefix%'))).get();
-      for (final row in mappingRows) {
-        if (!row.key.startsWith(prefix)) continue;
-        final cloudId = row.key.substring(prefix.length);
-        if (!activeCloudIds.contains(cloudId) && !await _hasPendingList(cloudId)) {
-          await _deleteProjectedList(cloudId);
-        }
-      }
-    });
+    }
   }
 
   Future<LibraryItemRow?> _resolveLocalItemForProgress(Map<String, dynamic> p) async {
@@ -2046,13 +2113,34 @@ class CloudProjectionEngine {
     var applied = false;
     final watchStates = LibraryWatchStateStore(db);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    await db.transaction(() async {
-      for (final p in ops) {
-        await MemberSyncOutbox.observe(db, mountMirror.accountScopeKey, p);
-        if (await MemberSyncOutbox.hasPending(db, 'progress', MemberSyncOutbox.coords(p))) continue;
-        final item = await _resolveLocalItemForProgress(p);
-        if (item == null) continue;
-        final changed = await watchStates.applyRemoteProgress(
+    for (final p in ops) {
+      await MemberSyncOutbox.observe(db, mountMirror.accountScopeKey, p);
+      if (await MemberSyncOutbox.hasPending(db, 'progress', MemberSyncOutbox.coords(p))) continue;
+      final rawWk = (p['work_key'] as String? ?? '').trim();
+      final rawProgKey = (p['progress_key'] as String? ?? '').trim();
+      final wk = rawWk.isNotEmpty ? DeterministicKeys.canonicalizeWorkKey(rawWk) : '';
+      final seasonNum = (p['season_number'] as num?)?.toInt() ?? -1;
+      final episodeNum = (p['episode_number'] as num?)?.toInt() ?? -1;
+      final isEpisodeProgress = episodeNum >= 0 || (rawProgKey.contains(':s') && rawProgKey.contains(':e'));
+      final item = await _resolveLocalItemForProgress(p);
+      final bool changed;
+      if (wk.isNotEmpty) {
+        changed = await watchStates.applyRemoteProgressByKey(
+          workKey: wk,
+          seasonNumber: isEpisodeProgress ? (seasonNum < 0 ? 0 : seasonNum) : -1,
+          episodeNumber: isEpisodeProgress ? episodeNum : -1,
+          positionMs: (p['position_ms'] as num?)?.toInt() ?? 0,
+          durationMs: (p['duration_ms'] as num?)?.toInt(),
+          watched: p['watched'] == true,
+          playCount: (p['play_count'] as num?)?.toInt() ?? 0,
+          lastPlayedAt: (p['last_played_at'] as num?)?.toInt(),
+          favorite: null,
+          hiddenFromContinue: p['hidden_from_continue'] == true,
+          updatedAt: (p['updated_at'] as num?)?.toInt() ?? nowMs,
+          localItemId: item?.id,
+        );
+      } else if (item != null) {
+        changed = await watchStates.applyRemoteProgress(
           item: item,
           positionMs: (p['position_ms'] as num?)?.toInt() ?? 0,
           durationMs: (p['duration_ms'] as num?)?.toInt(),
@@ -2063,9 +2151,11 @@ class CloudProjectionEngine {
           hiddenFromContinue: p['hidden_from_continue'] == true,
           updatedAt: (p['updated_at'] as num?)?.toInt() ?? nowMs,
         );
-        if (changed) applied = true;
+      } else {
+        changed = false;
       }
-    });
+      if (changed) applied = true;
+    }
     return applied;
   }
 
@@ -2101,19 +2191,36 @@ class CloudProjectionEngine {
 
       final watchStates = LibraryWatchStateStore(db);
       final dbSw = Stopwatch()..start();
-      await db.transaction(() async {
-        final nowMs = DateTime.now().millisecondsSinceEpoch;
-        for (final p in progressList) {
-          await MemberSyncOutbox.observe(db, mountMirror.accountScopeKey, p);
-          if (await MemberSyncOutbox.hasPending(db, 'progress', MemberSyncOutbox.coords(p))) continue;
-          final rawWk = (p['work_key'] as String? ?? '').trim();
-          final rawProgKey = (p['progress_key'] as String? ?? '').trim();
-          final wk = rawWk.isNotEmpty ? DeterministicKeys.canonicalizeWorkKey(rawWk) : '';
-          final episodeNum = (p['episode_number'] as num?)?.toInt() ?? 0;
-          final isEpisodeProgress = episodeNum > 0 || (rawProgKey.contains(':s') && rawProgKey.contains(':e'));
-          final item = await _resolveLocalItemForProgress(p);
-          if (item == null) continue;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      for (final p in progressList) {
+        await MemberSyncOutbox.observe(db, mountMirror.accountScopeKey, p);
+        if (await MemberSyncOutbox.hasPending(db, 'progress', MemberSyncOutbox.coords(p))) continue;
+        final rawWk = (p['work_key'] as String? ?? '').trim();
+        final rawProgKey = (p['progress_key'] as String? ?? '').trim();
+        final wk = rawWk.isNotEmpty ? DeterministicKeys.canonicalizeWorkKey(rawWk) : '';
+        final seasonNum = (p['season_number'] as num?)?.toInt() ?? -1;
+        final episodeNum = (p['episode_number'] as num?)?.toInt() ?? -1;
+        final isEpisodeProgress = episodeNum >= 0 || (rawProgKey.contains(':s') && rawProgKey.contains(':e'));
+        final item = await _resolveLocalItemForProgress(p);
+        final favPending = await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': wk}));
+        final favValue = favPending ? null : !isEpisodeProgress && wk.isNotEmpty && favKeys.contains(wk);
 
+        if (wk.isNotEmpty) {
+          await watchStates.applyRemoteProgressByKey(
+            workKey: wk,
+            seasonNumber: isEpisodeProgress ? (seasonNum < 0 ? 0 : seasonNum) : -1,
+            episodeNumber: isEpisodeProgress ? episodeNum : -1,
+            positionMs: (p['position_ms'] as num?)?.toInt() ?? 0,
+            durationMs: (p['duration_ms'] as num?)?.toInt(),
+            watched: p['watched'] == true,
+            playCount: (p['play_count'] as num?)?.toInt() ?? 0,
+            lastPlayedAt: (p['last_played_at'] as num?)?.toInt(),
+            favorite: favValue,
+            hiddenFromContinue: p['hidden_from_continue'] == true,
+            updatedAt: (p['updated_at'] as num?)?.toInt() ?? nowMs,
+            localItemId: item?.id,
+          );
+        } else if (item != null) {
           await watchStates.applyRemoteProgress(
             item: item,
             positionMs: (p['position_ms'] as num?)?.toInt() ?? 0,
@@ -2121,21 +2228,23 @@ class CloudProjectionEngine {
             watched: p['watched'] == true,
             playCount: (p['play_count'] as num?)?.toInt() ?? 0,
             lastPlayedAt: (p['last_played_at'] as num?)?.toInt(),
-            favorite: await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': wk}))
-                ? null
-                : !isEpisodeProgress && wk.isNotEmpty && favKeys.contains(wk),
+            favorite: favValue,
             hiddenFromContinue: p['hidden_from_continue'] == true,
             updatedAt: (p['updated_at'] as num?)?.toInt() ?? nowMs,
           );
         }
+      }
 
-        for (final favWk in favKeys) {
-          if (await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': favWk}))) continue;
-          final item = await _accountCatalogItem(favWk);
-          if (item == null) continue;
-          await watchStates.applyRemoteFavorite(item: item, favorite: true, updatedAt: nowMs);
-        }
-      });
+      for (final favWk in favKeys) {
+        if (await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': favWk}))) continue;
+        final item = await _accountCatalogItem(favWk);
+        await watchStates.applyRemoteFavoriteByKey(
+          workKey: favWk,
+          favorite: true,
+          updatedAt: nowMs,
+          localItemId: item?.id,
+        );
+      }
       final dbWriteMs = dbSw.elapsedMilliseconds;
 
       final kvApplySw = Stopwatch()..start();

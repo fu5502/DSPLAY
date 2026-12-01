@@ -125,7 +125,7 @@ void main() {
       await registry.upsert(_emby(id: 'e'));
 
       final restored = await registry.get('e') as JellyfinConnection;
-      final row = await (db.select(db.connections)..where((table) => table.id.equals('e'))).getSingle();
+      final row = await (db.userDb.select(db.userDb.connections)..where((table) => table.id.equals('e'))).getSingle();
 
       expect(restored.dialect, MediaBrowserDialect.emby);
       expect(restored.kind, MediaBackend.emby);
@@ -139,7 +139,7 @@ void main() {
 
       final jellyfin = await registry.get('j') as JellyfinConnection;
       final emby = await registry.get('e') as JellyfinConnection;
-      final rows = await db.select(db.connections).get();
+      final rows = await db.userDb.select(db.userDb.connections).get();
       final kindById = {for (final row in rows) row.id: row.kind};
 
       expect(jellyfin.dialect, MediaBrowserDialect.jellyfin);
@@ -154,7 +154,7 @@ void main() {
       await registry.upsert(_jellyfin(id: 'j'));
       await registry.upsert(_emby(id: 'e', accessToken: 'emby-raw-token'));
 
-      final rows = await db.select(db.connections).get();
+      final rows = await db.userDb.select(db.userDb.connections).get();
       expect(rows.singleWhere((r) => r.id == 'p').configJson, isNot(contains('tok-p')));
       expect(rows.singleWhere((r) => r.id == 'p').configJson, isNot(contains('server-token-p')));
       expect(rows.singleWhere((r) => r.id == 'j').configJson, isNot(contains('tok-j')));
@@ -170,8 +170,8 @@ void main() {
       final plex = _plex(id: 'legacy');
       final config = plex.toConfigJson();
       config['accountToken'] = await CredentialVault.protect(plex.accountToken);
-      await db
-          .into(db.connections)
+      await db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: plex.id,
@@ -186,7 +186,7 @@ void main() {
       expect(restored.accountToken, 'tok-legacy');
       expect(restored.servers.single.accessToken, 'server-token-legacy');
 
-      final row = await (db.select(db.connections)..where((t) => t.id.equals('legacy'))).getSingle();
+      final row = await (db.userDb.select(db.userDb.connections)..where((t) => t.id.equals('legacy'))).getSingle();
       expect(row.configJson, isNot(contains('server-token-legacy')));
     });
 

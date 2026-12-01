@@ -415,7 +415,7 @@ class _TvSyncIptvHarness {
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
 
     final scope = session.scopeKey;
-    await db.customStatement('INSERT INTO member_sync_active VALUES(1,?)',[scope]);
+    await db.setActiveScope(scope);
     const playlistUrl = 'http://10.0.10.48:1905/interface.m3u';
     final id = MemberSourceStore.playlistId(playlistUrl);
     final key = CloudKeyring.computeIdentityKey(hk,jsonEncode([scope,['iptv',id]]));

@@ -39,8 +39,8 @@ void main() {
     required String serverName,
     String accessToken = 'token',
   }) async {
-    await db
-        .into(db.connections)
+    await db.userDb
+        .into(db.userDb.connections)
         .insert(
           ConnectionsCompanion.insert(
             id: '$machineId/$userId',

@@ -46,11 +46,11 @@ class _AppDatabaseTestSuite {
         expect(await db.select(db.downloadOwners).get(), isEmpty);
         expect(await db.select(db.downloadQueue).get(), isEmpty);
         expect(await db.select(db.apiCache).get(), isEmpty);
-        expect(await db.select(db.offlineWatchProgress).get(), isEmpty);
+        expect(await db.userDb.select(db.userDb.offlineWatchProgress).get(), isEmpty);
         expect(await db.select(db.syncRules).get(), isEmpty);
-        expect(await db.select(db.connections).get(), isEmpty);
-        expect(await db.select(db.profiles).get(), isEmpty);
-        expect(await db.select(db.profileConnections).get(), isEmpty);
+        expect(await db.userDb.select(db.userDb.connections).get(), isEmpty);
+        expect(await db.userDb.select(db.userDb.profiles).get(), isEmpty);
+        expect(await db.userDb.select(db.userDb.profileConnections).get(), isEmpty);
       });
 
       test('ProfileConnections has no profile_id FK (virtual plex_home profiles)', () async {
@@ -60,14 +60,14 @@ class _AppDatabaseTestSuite {
         // ProfileConnectionCleanup.removeAllProfileConnections) before deleting
         // the profile, so the cascade isn't needed.
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.connections)
+        await db.userDb
+            .into(db.userDb.connections)
             .insert(
               ConnectionsCompanion.insert(id: 'c1', kind: 'plex', displayName: 'C1', configJson: '{}', createdAt: now),
             );
         // No `profiles` row inserted — this would have failed pre-v20.
-        await db
-            .into(db.profileConnections)
+        await db.userDb
+            .into(db.userDb.profileConnections)
             .insert(
               ProfileConnectionsCompanion.insert(
                 profileId: 'plex-home-c1-uuid',
@@ -75,33 +75,33 @@ class _AppDatabaseTestSuite {
                 userIdentifier: 'uuid',
               ),
             );
-        expect(await db.select(db.profileConnections).get(), hasLength(1));
+        expect(await db.userDb.select(db.userDb.profileConnections).get(), hasLength(1));
       });
 
       test('ProfileConnections FK cascades when a Connection is deleted', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.connections)
+        await db.userDb
+            .into(db.userDb.connections)
             .insert(
               ConnectionsCompanion.insert(id: 'c2', kind: 'plex', displayName: 'C2', configJson: '{}', createdAt: now),
             );
-        await db
-            .into(db.profiles)
+        await db.userDb
+            .into(db.userDb.profiles)
             .insert(
               ProfilesCompanion.insert(id: 'p2', kind: 'local', displayName: 'P2', configJson: '{}', createdAt: now),
             );
-        await db
-            .into(db.profileConnections)
+        await db.userDb
+            .into(db.userDb.profileConnections)
             .insert(ProfileConnectionsCompanion.insert(profileId: 'p2', connectionId: 'c2', userIdentifier: 'u2'));
 
-        await (db.delete(db.connections)..where((t) => t.id.equals('c2'))).go();
-        expect(await db.select(db.profileConnections).get(), isEmpty);
+        await (db.userDb.delete(db.userDb.connections)..where((t) => t.id.equals('c2'))).go();
+        expect(await db.userDb.select(db.userDb.profileConnections).get(), isEmpty);
       });
 
       test('hot-query indices exist in sqlite_master', () async {
         // sqlite_master rows let us assert the indices physically exist
         // without depending on Drift's `Migrator` having run them.
-        final rows = await db.customSelect("SELECT name FROM sqlite_master WHERE type = 'index'").get();
+        final rows = await db.userDb.customSelect("SELECT name FROM sqlite_master WHERE type = 'index'").get();
         final names = rows.map((r) => r.read<String>('name')).toSet();
         expect(
           names,
@@ -221,10 +221,10 @@ class _AppDatabaseTestSuite {
         }
 
         try {
-          seeded = AppDatabase.forTesting(NativeDatabase(file));
-          await seeded.select(seeded.connections).get();
-          await seeded
-              .into(seeded.connections)
+          seeded = AppDatabase.forTestingFile(file);
+          await seeded.userDb.select(seeded.userDb.connections).get();
+          await seeded.userDb
+              .into(seeded.userDb.connections)
               .insert(
                 ConnectionsCompanion.insert(
                   id: 'plex-account',
@@ -239,8 +239,8 @@ class _AppDatabaseTestSuite {
                   createdAt: 1000,
                 ),
               );
-          await seeded
-              .into(seeded.profiles)
+          await seeded.userDb
+              .into(seeded.userDb.profiles)
               .insert(
                 ProfilesCompanion.insert(
                   id: 'profile-a',
@@ -250,8 +250,8 @@ class _AppDatabaseTestSuite {
                   createdAt: 1000,
                 ),
               );
-          await seeded
-              .into(seeded.profileConnections)
+          await seeded.userDb
+              .into(seeded.userDb.profileConnections)
               .insert(
                 ProfileConnectionsCompanion.insert(
                   profileId: 'profile-a',
@@ -267,8 +267,8 @@ class _AppDatabaseTestSuite {
           opened = bootstrap.database;
           expect(bootstrap.recoveryOutcome, TvosDatabaseRecoveryOutcome.adoptedExistingDatabase);
 
-          final connectionRow = await opened.select(opened.connections).getSingle();
-          final profileConnectionRow = await opened.select(opened.profileConnections).getSingle();
+          final connectionRow = await opened.userDb.select(opened.userDb.connections).getSingle();
+          final profileConnectionRow = await opened.userDb.select(opened.userDb.profileConnections).getSingle();
           await expectProtectedConfig(connectionRow.configJson);
           expect(CredentialVault.isProtected(profileConnectionRow.userToken), isTrue);
           expect(await CredentialVault.reveal(profileConnectionRow.userToken), profileToken);
@@ -404,8 +404,8 @@ class _AppDatabaseTestSuite {
       test('shared owner release rebinds only incomplete media and retains the final owner', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
         for (final profileId in const ['profile-a', 'profile-b']) {
-          await db
-              .into(db.profiles)
+          await db.userDb
+              .into(db.userDb.profiles)
               .insert(
                 ProfilesCompanion.insert(
                   id: profileId,
@@ -488,8 +488,8 @@ class _AppDatabaseTestSuite {
         'ownerless Jellyfin download adopts the profile connection scope instead of the removed user scope',
         () async {
           final now = DateTime.now().millisecondsSinceEpoch;
-          await db
-              .into(db.profiles)
+          await db.userDb
+              .into(db.userDb.profiles)
               .insert(
                 ProfilesCompanion.insert(
                   id: 'profile-b',
@@ -499,8 +499,8 @@ class _AppDatabaseTestSuite {
                   createdAt: now,
                 ),
               );
-          await db
-              .into(db.connections)
+          await db.userDb
+              .into(db.userDb.connections)
               .insert(
                 ConnectionsCompanion.insert(
                   id: 'jf-machine/user-b',
@@ -510,8 +510,8 @@ class _AppDatabaseTestSuite {
                   createdAt: now,
                 ),
               );
-          await db
-              .into(db.profileConnections)
+          await db.userDb
+              .into(db.userDb.profileConnections)
               .insert(
                 ProfileConnectionsCompanion.insert(
                   profileId: 'profile-b',
@@ -539,8 +539,8 @@ class _AppDatabaseTestSuite {
       test('ownerless Jellyfin download defers adoption when the profile has multiple user scopes', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
         for (final userId in const ['user-b', 'user-c']) {
-          await db
-              .into(db.connections)
+          await db.userDb
+              .into(db.userDb.connections)
               .insert(
                 ConnectionsCompanion.insert(
                   id: 'jf-machine/$userId',
@@ -550,8 +550,8 @@ class _AppDatabaseTestSuite {
                   createdAt: now,
                 ),
               );
-          await db
-              .into(db.profileConnections)
+          await db.userDb
+              .into(db.userDb.profileConnections)
               .insert(
                 ProfileConnectionsCompanion.insert(
                   profileId: 'profile-b',
@@ -600,8 +600,8 @@ class _AppDatabaseTestSuite {
         required String actionType,
         required int updatedAt,
       }) {
-        return db
-            .into(db.offlineWatchProgress)
+        return db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: serverId,
@@ -625,7 +625,7 @@ class _AppDatabaseTestSuite {
           shouldMarkWatched: false,
         );
 
-        final rows = await db.select(db.offlineWatchProgress).get();
+        final rows = await db.userDb.select(db.userDb.offlineWatchProgress).get();
         expect(rows, hasLength(1));
         expect(rows.first.globalKey, 'srv:42');
         expect(rows.first.clientScopeId, isNull);
@@ -652,7 +652,7 @@ class _AppDatabaseTestSuite {
           shouldMarkWatched: true,
         );
 
-        final rows = await db.select(db.offlineWatchProgress).get();
+        final rows = await db.userDb.select(db.userDb.offlineWatchProgress).get();
         expect(rows, hasLength(1));
         expect(rows.first.viewOffset, 9500);
         expect(rows.first.shouldMarkWatched, isTrue);
@@ -676,8 +676,8 @@ class _AppDatabaseTestSuite {
           shouldMarkWatched: true,
         );
 
-        final rows = await (db.select(
-          db.offlineWatchProgress,
+        final rows = await (db.userDb.select(
+          db.userDb.offlineWatchProgress,
         )..orderBy([(t) => OrderingTerm.asc(t.clientScopeId)])).get();
         expect(rows, hasLength(2));
         expect(rows.map((r) => r.clientScopeId), ['srv/user-a', 'srv/user-b']);
@@ -700,7 +700,7 @@ class _AppDatabaseTestSuite {
           actionType: OfflineActionType.watched.id,
         );
 
-        final rows = await db.select(db.offlineWatchProgress).get();
+        final rows = await db.userDb.select(db.userDb.offlineWatchProgress).get();
         expect(rows, hasLength(1));
         expect(rows.first.actionType, OfflineActionType.watched.id);
         expect(rows.first.viewOffset, isNull);
@@ -731,8 +731,8 @@ class _AppDatabaseTestSuite {
           actionType: OfflineActionType.watched.id,
         );
 
-        final rows = await (db.select(
-          db.offlineWatchProgress,
+        final rows = await (db.userDb.select(
+          db.userDb.offlineWatchProgress,
         )..orderBy([(t) => OrderingTerm.asc(t.clientScopeId), (t) => OrderingTerm.asc(t.actionType)])).get();
         expect(rows, hasLength(2));
         expect(rows.map((r) => (r.clientScopeId, r.actionType)).toList(), [
@@ -744,8 +744,8 @@ class _AppDatabaseTestSuite {
       test('getPendingWatchActions returns rows ordered by createdAt asc', () async {
         // Inject deterministic createdAt by raw inserts
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -756,8 +756,8 @@ class _AppDatabaseTestSuite {
                 updatedAt: now + 100,
               ),
             );
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -802,8 +802,8 @@ class _AppDatabaseTestSuite {
 
       test('getLatestWatchAction picks the most recently updated row', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -814,8 +814,8 @@ class _AppDatabaseTestSuite {
                 updatedAt: now - 100,
               ),
             );
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -1026,8 +1026,8 @@ class _AppDatabaseTestSuite {
 
       test('getLatestWatchActionsForKeys batches lookups, latest per key', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -1038,8 +1038,8 @@ class _AppDatabaseTestSuite {
                 updatedAt: now,
               ),
             );
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -1050,8 +1050,8 @@ class _AppDatabaseTestSuite {
                 updatedAt: now + 100,
               ),
             );
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -1071,8 +1071,8 @@ class _AppDatabaseTestSuite {
 
       test('getLatestWatchActionsForKeys filters by expected clientScopeId', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 'jf',
@@ -1084,8 +1084,8 @@ class _AppDatabaseTestSuite {
                 updatedAt: now,
               ),
             );
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 'jf',
@@ -1107,8 +1107,8 @@ class _AppDatabaseTestSuite {
 
       test('getLatestWatchActionsForKeys filters by profile when requested', () async {
         final now = DateTime.now().millisecondsSinceEpoch;
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -1120,8 +1120,8 @@ class _AppDatabaseTestSuite {
                 updatedAt: now,
               ),
             );
-        await db
-            .into(db.offlineWatchProgress)
+        await db.userDb
+            .into(db.userDb.offlineWatchProgress)
             .insert(
               OfflineWatchProgressCompanion.insert(
                 serverId: 's',
@@ -1149,32 +1149,32 @@ class _AppDatabaseTestSuite {
 
       test('updateSyncAttemptIfUnchanged increments syncAttempts and stores lastError', () async {
         await db.insertWatchAction(serverId: ServerId('s'), ratingKey: '1', actionType: OfflineActionType.watched.id);
-        final inserted = (await db.select(db.offlineWatchProgress).get()).single;
+        final inserted = (await db.userDb.select(db.userDb.offlineWatchProgress).get()).single;
 
         expect(await db.updateSyncAttemptIfUnchanged(inserted.id, inserted.updatedAt, 'boom'), isTrue);
-        var row = (await db.select(db.offlineWatchProgress).get()).single;
+        var row = (await db.userDb.select(db.userDb.offlineWatchProgress).get()).single;
         expect(row.syncAttempts, 1);
         expect(row.lastError, 'boom');
 
         expect(await db.updateSyncAttemptIfUnchanged(row.id, row.updatedAt, null), isTrue);
-        row = (await db.select(db.offlineWatchProgress).get()).single;
+        row = (await db.userDb.select(db.userDb.offlineWatchProgress).get()).single;
         expect(row.syncAttempts, 2);
         expect(row.lastError, isNull);
       });
 
       test('updateSyncAttemptIfUnchanged is a no-op when id does not exist', () async {
         expect(await db.updateSyncAttemptIfUnchanged(999, 0, 'irrelevant'), isFalse);
-        expect(await db.select(db.offlineWatchProgress).get(), isEmpty);
+        expect(await db.userDb.select(db.userDb.offlineWatchProgress).get(), isEmpty);
       });
 
       test('deleteWatchActionIfUnchanged removes only the matching row', () async {
         await db.insertWatchAction(serverId: ServerId('s'), ratingKey: '1', actionType: OfflineActionType.watched.id);
         await db.insertWatchAction(serverId: ServerId('s'), ratingKey: '2', actionType: OfflineActionType.watched.id);
-        final rows = await db.select(db.offlineWatchProgress).get();
+        final rows = await db.userDb.select(db.userDb.offlineWatchProgress).get();
         expect(rows, hasLength(2));
 
         expect(await db.deleteWatchActionIfUnchanged(rows.first.id, rows.first.updatedAt), isTrue);
-        expect(await db.select(db.offlineWatchProgress).get(), hasLength(1));
+        expect(await db.userDb.select(db.userDb.offlineWatchProgress).get(), hasLength(1));
       });
 
       test('getPendingSyncCount counts every row', () async {
@@ -1190,7 +1190,7 @@ class _AppDatabaseTestSuite {
         await db.insertWatchAction(serverId: ServerId('s'), ratingKey: '2', actionType: OfflineActionType.unwatched.id);
 
         await db.clearAllWatchActions();
-        expect(await db.select(db.offlineWatchProgress).get(), isEmpty);
+        expect(await db.userDb.select(db.userDb.offlineWatchProgress).get(), isEmpty);
       });
     });
   }

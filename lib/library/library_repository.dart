@@ -635,8 +635,8 @@ class LibraryRepository {
   }
 
   /// Clears all scanned local library entries, files, metadata relations, and
-  /// incremental scan cursors while preserving mounts, settings, lists, and
-  /// cross-scan watch history (`work_watch_states`).
+  /// incremental scan cursors while preserving mounts, scraper settings, and
+  /// all durable user data inside `UserDatabase` (`ttplay_user.db`).
   Future<void> clearScannedCatalog() async {
     await _db.transaction(() async {
       await _db.customStatement('PRAGMA defer_foreign_keys = ON');
@@ -652,9 +652,11 @@ class LibraryRepository {
         'library_catalog_entries',
         'library_season_details',
         'library_scan_states',
+        'user_projection_state',
       ]) {
         await _db.customStatement('DELETE FROM $table');
       }
+      await (_db.delete(_db.libraryLists)..where((t) => t.tmdbId.isNotNull())).go();
     });
   }
 
@@ -1307,22 +1309,12 @@ class LibraryRepository {
   // ─── User state ────────────────────────────────────────────────────────
 
   Future<void> _writeState(int itemId, LibraryUserStatesCompanion changes) async {
-    await _db.transaction(() async {
-      await documents.anchor(itemId);
-      if (!await _watchStates.prepareWrite(itemId)) return;
-      final existing = await (_db.select(
-        _db.libraryUserStates,
-      )..where((t) => t.itemId.equals(itemId))).getSingleOrNull();
-      final now = existing != null ? math.max(_now(), existing.updatedAt + 1) : _now();
-      final updated = await (_db.update(
-        _db.libraryUserStates,
-      )..where((t) => t.itemId.equals(itemId))).write(changes.copyWith(updatedAt: Value(now)));
-      if (updated == 0) {
-        await _db.into(_db.libraryUserStates).insert(changes.copyWith(itemId: Value(itemId), updatedAt: Value(now)));
-      }
-      await _watchStates.saveProjectedState(itemId);
-      await MemberSyncOutbox.stage(_db, itemId, changes.favorite.present);
-    });
+    await documents.anchor(itemId);
+    await _watchStates.writeLocalState(
+      itemId: itemId,
+      changes: changes,
+      stageFavorite: changes.favorite.present,
+    );
   }
 
   /// Records where playback of a movie or episode is without automatically
@@ -1349,25 +1341,23 @@ class LibraryRepository {
       LibraryKinds.season => (await children(itemId)).map((v) => v.item.id).toList(),
       _ => [itemId],
     };
-    await _db.transaction(() async {
-      final now = _now();
-      for (final target in targets) {
-        final existing = await (_db.select(
-          _db.libraryUserStates,
-        )..where((t) => t.itemId.equals(target))).getSingleOrNull();
-        final becameWatched = watched && !(existing?.watched ?? false);
-        await _writeState(
-          target,
-          LibraryUserStatesCompanion(
-            watched: Value(watched),
-            positionMs: const Value(0),
-            playCount: Value(watched ? (existing?.playCount ?? 0) + (becameWatched ? 1 : 0) : 0),
-            lastPlayedAt: watched ? Value(now) : Value(existing?.lastPlayedAt),
-            hiddenFromContinue: watched ? const Value(false) : const Value.absent(),
-          ),
-        );
-      }
-    });
+    final now = _now();
+    for (final target in targets) {
+      final existing = await (_db.select(
+        _db.libraryUserStates,
+      )..where((t) => t.itemId.equals(target))).getSingleOrNull();
+      final becameWatched = watched && !(existing?.watched ?? false);
+      await _writeState(
+        target,
+        LibraryUserStatesCompanion(
+          watched: Value(watched),
+          positionMs: const Value(0),
+          playCount: Value(watched ? (existing?.playCount ?? 0) + (becameWatched ? 1 : 0) : 0),
+          lastPlayedAt: watched ? Value(now) : Value(existing?.lastPlayedAt),
+          hiddenFromContinue: watched ? const Value(false) : const Value.absent(),
+        ),
+      );
+    }
   }
 
   Future<void> setFavorite(int itemId, {required bool favorite}) {
@@ -1758,39 +1748,81 @@ class LibraryRepository {
 
   // ─── Collections and playlists ─────────────────────────────────────────
 
-  Future<int> createList({required String kind, required String title, String? summary, String? tmdbId}) =>
-      _db.transaction(() async {
-        final now = _now();
-        final id = await _db
+  Future<int> createList({required String kind, required String title, String? summary, String? tmdbId}) async {
+    final now = _now();
+    if (tmdbId != null) {
+      return _db
+          .into(_db.libraryLists)
+          .insert(
+            LibraryListsCompanion.insert(
+              kind: kind,
+              title: title,
+              summary: Value(summary),
+              tmdbId: Value(tmdbId),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+    }
+
+    final listUuid = const Uuid().v4();
+    final userDb = _db.userDb;
+    final scope = await userDb.activeScope();
+    final rev = await userDb.transaction(() async {
+      await userDb
+          .into(userDb.userLists)
+          .insert(
+            UserListsCompanion.insert(
+              scope: Value(scope),
+              id: listUuid,
+              kind: kind,
+              title: title,
+              summary: Value(summary),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await MemberSyncOutbox.putInUserDb(
+        userDb,
+        'list',
+        listUuid,
+        {
+          'client_id': listUuid,
+          'kind': kind,
+          'title': title,
+          'summary': ?summary,
+          'shared': false,
+        },
+        scope: scope,
+      );
+      return userDb.bumpProjectionRev();
+    });
+
+    return _db.transaction(() async {
+      final existing = await (_db.select(
+        _db.libraryLists,
+      )..where((t) => t.userListId.equals(listUuid))).getSingleOrNull();
+      final int id;
+      if (existing != null) {
+        id = existing.id;
+      } else {
+        id = await _db
             .into(_db.libraryLists)
             .insert(
               LibraryListsCompanion.insert(
                 kind: kind,
                 title: title,
                 summary: Value(summary),
-                tmdbId: Value(tmdbId),
+                userListId: Value(listUuid),
                 createdAt: now,
                 updatedAt: now,
               ),
             );
-        if (tmdbId == null) {
-          final cloud = const Uuid().v4();
-          await _db.customStatement('INSERT INTO library_settings(key,value) VALUES(?,?),(?,?)', [
-            'cloud-list-id:$id',
-            cloud,
-            'cloud-list-local:$cloud',
-            '$id',
-          ]);
-          await MemberSyncOutbox.put(_db, 'list', cloud, {
-            'client_id': cloud,
-            'kind': kind,
-            'title': title,
-            'summary': ?summary,
-            'shared': false,
-          });
-        }
-        return id;
-      });
+      }
+      await _db.advanceProjectionWatermarkIfCaughtUp(scope, rev);
+      return id;
+    });
+  }
 
   Future<List<LibraryListRow>> lists(String kind) {
     final query = _db.select(_db.libraryLists)
@@ -1799,52 +1831,211 @@ class LibraryRepository {
     return query.get();
   }
 
-  Future<void> deleteList(int listId) => _db.transaction(() async {
-    final cloud = await MemberSyncOutbox.listKey(_db, listId);
-    if (cloud != null) {
-      await _db.customStatement(
-        "DELETE FROM member_sync_outbox WHERE scope=COALESCE((SELECT scope FROM member_sync_active),'guest') AND kind='entry' AND json_extract(body,'\$.list')=?",
-        [cloud],
-      );
-      await MemberSyncOutbox.put(_db, 'list', cloud, {'client_id': cloud, 'remove': true});
-      await _db.customStatement('DELETE FROM library_settings WHERE key IN (?,?)', [
-        'cloud-list-id:$listId',
-        'cloud-list-local:$cloud',
-      ]);
+  Future<void> deleteList(int listId) async {
+    final existing = await (_db.select(_db.libraryLists)..where((t) => t.id.equals(listId))).getSingleOrNull();
+    final userListId = existing?.userListId;
+    if (userListId != null) {
+      final userDb = _db.userDb;
+      final scope = await userDb.activeScope();
+      final rev = await userDb.transaction(() async {
+        await (userDb.delete(
+          userDb.userLists,
+        )..where((t) => t.scope.equals(scope) & t.id.equals(userListId))).go();
+        await userDb.customStatement(
+          "DELETE FROM user_sync_outbox WHERE scope=? AND kind='entry' AND json_extract(body,'\$.list')=?",
+          [scope, userListId],
+        );
+        await MemberSyncOutbox.putInUserDb(
+          userDb,
+          'list',
+          userListId,
+          {'client_id': userListId, 'remove': true},
+          scope: scope,
+        );
+        return userDb.bumpProjectionRev();
+      });
+      await _db.transaction(() async {
+        await (_db.delete(_db.libraryLists)..where((t) => t.id.equals(listId))).go();
+        await _db.advanceProjectionWatermarkIfCaughtUp(scope, rev);
+      });
+      return;
     }
     await (_db.delete(_db.libraryLists)..where((t) => t.id.equals(listId))).go();
-  });
+  }
+
+  Future<({String workKey, int seasonNumber, int episodeNumber, String entryKey})?> _resolveListEntryCoords(
+    int itemId,
+  ) async {
+    final row = await _db
+        .customSelect(
+          '''SELECT COALESCE(s.work_key,i.work_key) AS wk, i.kind, i.season_number, i.episode_number
+          FROM library_catalog_entries i
+          LEFT JOIN library_catalog_entries s ON s.id = i.show_id
+          WHERE i.id = ?''',
+          variables: [Variable.withInt(itemId)],
+        )
+        .getSingleOrNull();
+    final rawWk = row?.readNullable<String>('wk');
+    if (row == null || rawWk == null || rawWk.isEmpty) return null;
+    final wk = DeterministicKeys.canonicalizeWorkKey(rawWk);
+    final isEp = row.read<String>('kind') == LibraryKinds.episode;
+    final season = isEp ? (row.readNullable<int>('season_number') ?? 0) : -1;
+    final episode = isEp ? (row.readNullable<int>('episode_number') ?? -1) : -1;
+    final entryKey = (isEp && episode >= 0) ? '$wk:s$season:e$episode' : wk;
+    return (workKey: wk, seasonNumber: season, episodeNumber: episode, entryKey: entryKey);
+  }
 
   /// Appends [itemId] to the list; a title already in it stays where it is.
-  Future<void> addToList(int listId, int itemId) => _db.transaction(() async {
+  Future<void> addToList(int listId, int itemId) async {
     await documents.anchor(itemId);
-    final links = _db.libraryListItems;
-    final max = links.sortOrder.max();
-    final last =
-        await (_db.selectOnly(links)
-              ..addColumns([max])
-              ..where(links.listId.equals(listId)))
-            .map((row) => row.read(max))
-            .getSingle();
-    await _db
-        .into(links)
-        .insert(
-          LibraryListItemsCompanion.insert(listId: listId, itemId: itemId, sortOrder: Value((last ?? -1) + 1)),
-          mode: InsertMode.insertOrIgnore,
-        );
-    await (_db.update(
-      _db.libraryLists,
-    )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(_now())));
-    await MemberSyncOutbox.stageEntry(_db, listId, itemId, remove: false);
-  });
+    final listRow = await (_db.select(_db.libraryLists)..where((t) => t.id.equals(listId))).getSingleOrNull();
+    final userListId = listRow?.userListId;
+    final now = _now();
 
-  Future<void> removeFromList(int listId, int itemId) => _db.transaction(() async {
-    await (_db.delete(_db.libraryListItems)..where((t) => t.listId.equals(listId) & t.itemId.equals(itemId))).go();
-    await (_db.update(
-      _db.libraryLists,
-    )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(_now())));
-    await MemberSyncOutbox.stageEntry(_db, listId, itemId, remove: true);
-  });
+    if (userListId != null) {
+      final coords = await _resolveListEntryCoords(itemId);
+      int sortOrder = 0;
+      if (coords != null) {
+        final userDb = _db.userDb;
+        final scope = await userDb.activeScope();
+        final committed = await userDb.transaction<({int sortOrder, int rev})>(() async {
+          final maxCol = userDb.userListEntries.sortOrder.max();
+          final last =
+              await (userDb.selectOnly(userDb.userListEntries)
+                    ..addColumns([maxCol])
+                    ..where(userDb.userListEntries.scope.equals(scope) & userDb.userListEntries.listId.equals(userListId)))
+                  .map((r) => r.read(maxCol))
+                  .getSingle();
+          final nextOrder = (last ?? -1) + 1;
+          final inserted = await userDb
+              .into(userDb.userListEntries)
+              .insert(
+                UserListEntriesCompanion.insert(
+                  scope: Value(scope),
+                  listId: userListId,
+                  entryKey: coords.entryKey,
+                  workKey: coords.workKey,
+                  seasonNumber: Value(coords.seasonNumber),
+                  episodeNumber: Value(coords.episodeNumber),
+                  sortOrder: Value(nextOrder),
+                  addedAt: now,
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+          final actualOrder = inserted > 0
+              ? nextOrder
+              : ((await (userDb.select(userDb.userListEntries)..where(
+                          (t) =>
+                              t.scope.equals(scope) &
+                              t.listId.equals(userListId) &
+                              t.entryKey.equals(coords.entryKey),
+                        ))
+                        .getSingleOrNull())
+                      ?.sortOrder ??
+                  nextOrder);
+          await (userDb.update(userDb.userLists)..where((t) => t.scope.equals(scope) & t.id.equals(userListId))).write(
+            UserListsCompanion(updatedAt: Value(now)),
+          );
+          await MemberSyncOutbox.stageEntryInUserDb(
+            userDb,
+            scope: scope,
+            listId: userListId,
+            entryKey: coords.entryKey,
+            workKey: coords.workKey,
+            seasonNumber: coords.seasonNumber,
+            episodeNumber: coords.episodeNumber,
+            sortOrder: actualOrder,
+            remove: false,
+          );
+          final rev = await userDb.bumpProjectionRev();
+          return (sortOrder: actualOrder, rev: rev);
+        });
+        sortOrder = committed.sortOrder;
+        await _db.transaction(() async {
+          await _db
+              .into(_db.libraryListItems)
+              .insert(
+                LibraryListItemsCompanion.insert(listId: listId, itemId: itemId, sortOrder: Value(sortOrder)),
+                mode: InsertMode.insertOrIgnore,
+              );
+          await (_db.update(
+            _db.libraryLists,
+          )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(now)));
+          await _db.advanceProjectionWatermarkIfCaughtUp(scope, committed.rev);
+        });
+        return;
+      }
+    }
+
+    await _db.transaction(() async {
+      final links = _db.libraryListItems;
+      final max = links.sortOrder.max();
+      final last =
+          await (_db.selectOnly(links)
+                ..addColumns([max])
+                ..where(links.listId.equals(listId)))
+              .map((row) => row.read(max))
+              .getSingle();
+      await _db
+          .into(links)
+          .insert(
+            LibraryListItemsCompanion.insert(listId: listId, itemId: itemId, sortOrder: Value((last ?? -1) + 1)),
+            mode: InsertMode.insertOrIgnore,
+          );
+      await (_db.update(
+        _db.libraryLists,
+      )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(now)));
+    });
+  }
+
+  Future<void> removeFromList(int listId, int itemId) async {
+    final listRow = await (_db.select(_db.libraryLists)..where((t) => t.id.equals(listId))).getSingleOrNull();
+    final userListId = listRow?.userListId;
+    final now = _now();
+
+    if (userListId != null) {
+      final coords = await _resolveListEntryCoords(itemId);
+      if (coords != null) {
+        final userDb = _db.userDb;
+        final scope = await userDb.activeScope();
+        final rev = await userDb.transaction(() async {
+          await (userDb.delete(userDb.userListEntries)..where(
+                (t) => t.scope.equals(scope) & t.listId.equals(userListId) & t.entryKey.equals(coords.entryKey),
+              ))
+              .go();
+          await (userDb.update(userDb.userLists)..where((t) => t.scope.equals(scope) & t.id.equals(userListId))).write(
+            UserListsCompanion(updatedAt: Value(now)),
+          );
+          await MemberSyncOutbox.stageEntryInUserDb(
+            userDb,
+            scope: scope,
+            listId: userListId,
+            entryKey: coords.entryKey,
+            workKey: coords.workKey,
+            seasonNumber: coords.seasonNumber,
+            episodeNumber: coords.episodeNumber,
+            remove: true,
+          );
+          return userDb.bumpProjectionRev();
+        });
+        await _db.transaction(() async {
+          await (_db.delete(_db.libraryListItems)..where((t) => t.listId.equals(listId) & t.itemId.equals(itemId))).go();
+          await (_db.update(
+            _db.libraryLists,
+          )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(now)));
+          await _db.advanceProjectionWatermarkIfCaughtUp(scope, rev);
+        });
+        return;
+      }
+    }
+
+    await _db.transaction(() async {
+      await (_db.delete(_db.libraryListItems)..where((t) => t.listId.equals(listId) & t.itemId.equals(itemId))).go();
+      await (_db.update(
+        _db.libraryLists,
+      )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(now)));
+    });
+  }
 
   Future<List<LibraryItemView>> listItems(int listId) async {
     final items = _db.libraryItems;

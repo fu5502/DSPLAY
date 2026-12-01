@@ -98,18 +98,18 @@ class LanIdentityStore {
   static const _uuid = Uuid();
 
   Future<String?> _getMeta(String key) async {
-    final row = await (db.select(db.syncMetadata)..where((t) => t.key.equals(key))).getSingleOrNull();
+    final row = await (db.userDb.select(db.userDb.syncMetadata)..where((t) => t.key.equals(key))).getSingleOrNull();
     return row?.value;
   }
 
   Future<void> _setMeta(String key, String value) async {
-    await db
-        .into(db.syncMetadata)
+    await db.userDb
+        .into(db.userDb.syncMetadata)
         .insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
   }
 
   Future<void> _deleteMeta(String key) async {
-    await (db.delete(db.syncMetadata)..where((t) => t.key.equals(key))).go();
+    await (db.userDb.delete(db.userDb.syncMetadata)..where((t) => t.key.equals(key))).go();
   }
 
   Future<String> getOrCreateDeviceId() async {

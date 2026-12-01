@@ -127,7 +127,7 @@ func (sc *Scraper) RecordWorkIDLinks(kind, canonicalKey string, work metadata.Wo
 
 	nowMs := sc.store.NowMs()
 	for _, pair := range pairs {
-		_, _ = sc.store.DB().Exec(`
+		_, _ = sc.store.CacheDB().Exec(`
 			INSERT INTO work_id_links(kind, provider, external_id, canonical_key, implied_season, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT(kind, provider, external_id) DO UPDATE SET
@@ -154,7 +154,7 @@ func (sc *Scraper) ResolveWorkKey(kind, provider, externalID string) (canonicalK
 	if k == "" || p == "" || id == "" {
 		return "", 0, false
 	}
-	err := sc.store.ReadDB().QueryRow(
+	err := sc.store.CacheReadDB().QueryRow(
 		`SELECT canonical_key, implied_season FROM work_id_links WHERE kind = ? AND provider = ? AND external_id = ?`,
 		k, p, id,
 	).Scan(&canonicalKey, &impliedSeason)

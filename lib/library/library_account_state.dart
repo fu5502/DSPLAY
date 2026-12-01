@@ -1,30 +1,28 @@
 import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
-import '../services/credential_vault.dart';
-import 'member_source_store.dart';
+import 'library_watch_state_store.dart';
 import 'media_document_schema.dart';
+import 'member_source_store.dart';
 
-/// Keeps member-owned viewing state separate from the always-mounted device library.
-/// The working tables are used by the player and by Drift subscriptions. Switching
-/// a member replaces only those personal rows, never a device's files or mounts.
+/// Coordinates account-scoped catalog/sync tables in [AppDatabase] with the
+/// natively-scoped durable user truth in [UserDatabase].
+///
+/// Personal rows (`user_watch_states`, `user_lists`, `user_list_entries`,
+/// `user_kv_entries`, `user_sync_outbox`) live natively partitioned by `scope`
+/// inside `ttplay_user.db` — switching accounts never copies shadow tables; it
+/// simply switches the active scope and re-projects into `ttplay_library.db`.
 class LibraryAccountState {
   LibraryAccountState(this.db);
 
   final AppDatabase db;
-  static const guest = 'guest';
-  static const _tables = [
-    'library_lists',
-    'library_list_items',
-    'work_watch_states',
-    'library_user_states',
-    'library_settings',
-  ];
+  UserDatabase get _userDb => db.userDb;
+  static const guest = UserDatabase.guestScope;
 
   static Future<void> createSchema(AppDatabase db) async {
     await MemberSourceStore.createSchema(db);
-    await db.customStatement('CREATE TABLE IF NOT EXISTS account_library_scopes (scope TEXT PRIMARY KEY)');
     await db.customStatement(
       'CREATE TABLE IF NOT EXISTS cloud_catalog_items (item_id INTEGER PRIMARY KEY REFERENCES library_catalog_entries(id) ON DELETE CASCADE)',
     );
@@ -42,15 +40,6 @@ class LibraryAccountState {
       BEGIN UPDATE member_mount_owners SET config_rev=config_rev+1 WHERE local_id=NEW.id; END""",
     );
     await db.customStatement(
-      'CREATE TABLE IF NOT EXISTS guest_import_owner (singleton INTEGER PRIMARY KEY, scope TEXT NOT NULL)',
-    );
-    await db.customStatement(
-      'CREATE TABLE IF NOT EXISTS member_sync_outbox (scope TEXT NOT NULL,kind TEXT NOT NULL,k TEXT NOT NULL,op TEXT NOT NULL,body TEXT NOT NULL,base_rev INTEGER NOT NULL,failure TEXT, PRIMARY KEY(scope,kind,k))',
-    );
-    await db.customStatement(
-      'CREATE TABLE IF NOT EXISTS member_watch_revisions (scope TEXT NOT NULL,k TEXT NOT NULL,rev INTEGER NOT NULL,PRIMARY KEY(scope,k))',
-    );
-    await db.customStatement(
       'CREATE TABLE IF NOT EXISTS member_sync_active (singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL)',
     );
     await db.customStatement(
@@ -65,30 +54,6 @@ class LibraryAccountState {
       'CREATE TABLE IF NOT EXISTS member_sync_cursor (scope TEXT PRIMARY KEY,rev INTEGER NOT NULL)',
     );
     await createMediaSchema(db);
-    for (final table in _tables) {
-      await db.customStatement("CREATE TABLE IF NOT EXISTS scoped_$table AS SELECT '' AS scope, * FROM $table WHERE 0");
-      await db.customStatement('CREATE INDEX IF NOT EXISTS idx_scoped_${table}_owner ON scoped_$table(scope)');
-    }
-  }
-
-  String _filter(String table) => table == 'library_settings' ? "(key GLOB 'kv:*' OR key GLOB 'cloud-list-*')" : '1';
-
-  Future<void> _protectPending(String scope, {required bool lock}) async {
-    if (scope == guest) return;
-    final rows = await db
-        .customSelect('SELECT op,body FROM member_sync_outbox WHERE scope=?', variables: [Variable.withString(scope)])
-        .get();
-    for (final row in rows) {
-      final body = row.read<String>('body');
-      if (CredentialVault.isProtected(body) == lock) continue;
-      final value = lock ? await CredentialVault.protect(body) : await CredentialVault.reveal(body);
-      if (value == null) throw StateError('本机待传记录无法解锁');
-      await db.customStatement('UPDATE member_sync_outbox SET body=? WHERE scope=? AND op=?', [
-        value,
-        scope,
-        row.read<String>('op'),
-      ]);
-    }
   }
 
   Future<int> pruneEmptyProjectedItems() async {
@@ -115,44 +80,27 @@ class LibraryAccountState {
     });
   }
 
+  /// Seals [scope]'s pending outbox rows in [UserDatabase] and marks the scope
+  /// as known. No table copying is needed because personal tables are natively
+  /// partitioned by `scope`.
   Future<void> save(String scope) async {
-    await _protectPending(scope, lock: true);
-    for (final table in _tables) {
-      await db.customStatement('DELETE FROM scoped_$table WHERE scope = ?', [scope]);
-      await db.customStatement('INSERT INTO scoped_$table SELECT ?, * FROM $table WHERE ${_filter(table)}', [scope]);
-    }
-    await db.customStatement('INSERT OR IGNORE INTO account_library_scopes VALUES (?)', [scope]);
+    await _userDb.protectPendingOutbox(scope, lock: true);
+    await _userDb.markScopeKnown(scope);
   }
 
-  Future<bool> has(String scope) async =>
-      await db
-          .customSelect('SELECT 1 FROM account_library_scopes WHERE scope = ?', variables: [Variable.withString(scope)])
-          .getSingleOrNull() !=
-      null;
+  Future<bool> has(String scope) => _userDb.hasScope(scope);
 
+  /// Unlocks [scope]'s pending outbox rows, activates [scope] in both databases,
+  /// and projects [scope]'s personal state into `ttplay_library.db`.
   Future<void> restore(String scope) async {
-    await _protectPending(scope, lock: false);
-    for (final table in _tables.reversed) {
-      await db.customStatement('DELETE FROM $table WHERE ${_filter(table)}');
-    }
-    for (final table in _tables) {
-      final info = await db.customSelect('PRAGMA table_info($table)').get();
-      final columns = info.map((row) => '"${row.read<String>('name')}"').join(',');
-      final filter = switch (table) {
-        'library_user_states' || 'library_list_items' => ' AND item_id IN (SELECT id FROM library_catalog_entries)',
-        _ => '',
-      };
-      await db.customStatement(
-        'INSERT INTO $table ($columns) SELECT $columns FROM scoped_$table WHERE scope = ?$filter',
-        [scope],
-      );
-    }
+    await _userDb.protectPendingOutbox(scope, lock: false);
+    await _userDb.setActiveScope(scope);
+    await db.syncActiveScopeMirrorFromUserDb();
+    await LibraryWatchStateStore(db).reconcileProjection(force: true);
     db.markTablesUpdated([
       db.libraryLists,
       db.libraryListItems,
-      db.workWatchStates,
       db.libraryUserStates,
-      db.librarySettings,
     ]);
   }
 
@@ -201,9 +149,8 @@ class LibraryAccountState {
     await db.customStatement(
       'UPDATE member_sync_records SET dirty=1 WHERE body IS NOT NULL AND scope IN (SELECT scope FROM member_sync_active)',
     );
-    await db.customUpdate(
-      "DELETE FROM library_settings WHERE key GLOB 'cloud-projection-seq:*'",
-      updates: {db.librarySettings},
+    await _userDb.customStatement(
+      "DELETE FROM user_state_meta WHERE key GLOB '${UserDatabase.metaCloudSeqPrefix}*'",
     );
   }
 }

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show Value, Variable;
 import '../database/app_database.dart';
 import '../i18n/strings.g.dart';
 import '../media/artist_discography.dart';
@@ -1106,35 +1106,21 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
 
   Future<String?> _cloudListIdForLocal(int localListId) async {
     final db = _repo.database;
-    final row = await (db.select(
-      db.librarySettings,
-    )..where((t) => t.key.equals('cloud-list-id:$localListId'))).getSingleOrNull();
-    final id = row?.value.trim();
+    final row = await (db.select(db.libraryLists)..where((t) => t.id.equals(localListId))).getSingleOrNull();
+    final id = row?.userListId?.trim();
     return id == null || id.isEmpty ? null : id;
   }
 
   Future<void> _bindCloudListMapping(int localListId, String cloudListId) async {
     final db = _repo.database;
-    await db.transaction(() async {
-      await db
-          .into(db.librarySettings)
-          .insertOnConflictUpdate(
-            LibrarySettingsCompanion.insert(key: 'cloud-list-id:$localListId', value: cloudListId),
-          );
-      await db
-          .into(db.librarySettings)
-          .insertOnConflictUpdate(
-            LibrarySettingsCompanion.insert(key: 'cloud-list-local:$cloudListId', value: '$localListId'),
-          );
-    });
+    await (db.update(db.libraryLists)..where((t) => t.id.equals(localListId))).write(
+      LibraryListsCompanion(userListId: Value(cloudListId)),
+    );
   }
 
   Future<void> _deleteCloudListMapping(int localListId, String? cloudListId) async {
-    final db = _repo.database;
-    await (db.delete(db.librarySettings)..where((t) => t.key.equals('cloud-list-id:$localListId'))).go();
-    if (cloudListId != null && cloudListId.isNotEmpty) {
-      await (db.delete(db.librarySettings)..where((t) => t.key.equals('cloud-list-local:$cloudListId'))).go();
-    }
+    // User list UUIDs live directly on `library_lists.user_list_id`; deleting
+    // the list removes the binding automatically.
   }
 
   Future<void> _pushCloudCreateList(

@@ -243,7 +243,7 @@ func (s *Service) HTTPClientForProxy(proxyRaw string) (*http.Client, error) {
 
 func (s *Service) CacheStats() CacheStats {
 	var st CacheStats
-	d := s.store.DB()
+	d := s.store.CacheReadDB()
 	_ = d.QueryRow(`SELECT COUNT(*) FROM meta_works_cache`).Scan(&st.Works)
 	_ = d.QueryRow(`SELECT COUNT(*) FROM meta_seasons_cache`).Scan(&st.Seasons)
 	_ = d.QueryRow(`SELECT COUNT(*) FROM meta_people_cache`).Scan(&st.People)
@@ -273,7 +273,7 @@ func (s *Service) ClearCache(scope string) (int64, CacheStats, error) {
 	}
 	var deleted int64
 	for _, tbl := range tables {
-		res, err := s.store.DB().Exec(`DELETE FROM ` + tbl)
+		res, err := s.store.CacheDB().Exec(`DELETE FROM ` + tbl)
 		if err != nil {
 			return deleted, CacheStats{}, err
 		}
@@ -734,7 +734,7 @@ func (s *Service) FindByExternalID(ctx context.Context, externalSource, external
 	var payloadJSON string
 	var expiresAt int64
 	if !refresh {
-		err := s.store.DB().QueryRow(
+		err := s.store.CacheReadDB().QueryRow(
 			`SELECT payload_json, expires_at FROM meta_search_cache WHERE cache_key = ?`, ck,
 		).Scan(&payloadJSON, &expiresAt)
 		if err == nil && payloadJSON != "" && expiresAt > now {
@@ -800,7 +800,7 @@ func (s *Service) FindByExternalID(ctx context.Context, externalSource, external
 		applog.Infof("metadata", "TMDB 外键反查 [%s=%s] -> movie=%d tv=%d (%dms)", src, extID, len(env.Movie), len(env.Show), time.Since(start).Milliseconds())
 		b, _ := json.Marshal(env)
 		writeNow := s.nowFn()
-		_, _ = s.store.DB().Exec(`
+		_, _ = s.store.CacheDB().Exec(`
 			INSERT OR REPLACE INTO meta_search_cache(cache_key, provider, kind, query, year, lang, payload_json, fetched_at, expires_at)
 			VALUES (?, 'tmdb_find', ?, ?, 0, ?, ?, ?, ?)`,
 			ck, src, extID, effectiveLang, string(b), writeNow, writeNow+metaSearchTTLMs,
@@ -837,7 +837,7 @@ func (s *Service) Search(ctx context.Context, provider, kind, query string, year
 
 	var payloadJSON string
 	var expiresAt int64
-	err := s.store.DB().QueryRow(
+	err := s.store.CacheReadDB().QueryRow(
 		`SELECT payload_json, expires_at FROM meta_search_cache WHERE cache_key = ?`, ck,
 	).Scan(&payloadJSON, &expiresAt)
 	if err == nil && payloadJSON != "" {
@@ -884,7 +884,7 @@ func (s *Service) Search(ctx context.Context, provider, kind, query string, year
 		applog.Infof("metadata", "上游搜索 [%s/%s] year=%d lang=%s refresh=%v -> %d 条候选 (%dms)", prov, k, year, effectiveLang, refresh, len(fetched), time.Since(start).Milliseconds())
 		raw, _ := json.Marshal(fetched)
 		writeNow := s.nowFn()
-		_, _ = s.store.DB().Exec(`
+		_, _ = s.store.CacheDB().Exec(`
 			INSERT OR REPLACE INTO meta_search_cache(cache_key, provider, kind, query, year, lang, payload_json, fetched_at, expires_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			ck, prov, k, q, year, effectiveLang, string(raw), writeNow, writeNow+metaSearchTTLMs,
@@ -923,7 +923,7 @@ func (s *Service) GetWork(ctx context.Context, provider, kind, externalID, lang 
 
 	var payloadJSON string
 	var expiresAt int64
-	err := s.store.DB().QueryRow(
+	err := s.store.CacheReadDB().QueryRow(
 		`SELECT payload_json, expires_at FROM meta_works_cache WHERE provider = ? AND kind = ? AND external_id = ? AND lang = ?`,
 		prov, k, id, effectiveLang,
 	).Scan(&payloadJSON, &expiresAt)
@@ -978,7 +978,7 @@ func (s *Service) GetWork(ctx context.Context, provider, kind, externalID, lang 
 		}
 		ttl := computeWorkSeasonTTLMs(fetched.Status, relDate, writeNow)
 		raw, _ := json.Marshal(fetched)
-		_, _ = s.store.DB().Exec(`
+		_, _ = s.store.CacheDB().Exec(`
 			INSERT OR REPLACE INTO meta_works_cache(provider, kind, external_id, lang, payload_json, status, release_date, fetched_at, expires_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			prov, k, id, effectiveLang, string(raw), fetched.Status, relDate, writeNow, writeNow+ttl,
@@ -1025,7 +1025,7 @@ func (s *Service) GetSeason(ctx context.Context, provider, externalID string, se
 
 	var payloadJSON string
 	var expiresAt int64
-	err := s.store.DB().QueryRow(
+	err := s.store.CacheReadDB().QueryRow(
 		`SELECT payload_json, expires_at FROM meta_seasons_cache WHERE provider = ? AND external_id = ? AND season_number = ? AND lang = ?`,
 		prov, id, seasonNumber, effectiveLang,
 	).Scan(&payloadJSON, &expiresAt)
@@ -1061,7 +1061,7 @@ func (s *Service) GetSeason(ctx context.Context, provider, externalID string, se
 		writeNow := s.nowFn()
 		raw, _ := json.Marshal(fetched)
 		var workStatus, workRelDate string
-		_ = s.store.DB().QueryRow(
+		_ = s.store.CacheReadDB().QueryRow(
 			`SELECT status, release_date FROM meta_works_cache WHERE provider = ? AND kind = 'show' AND external_id = ? AND lang = ?`,
 			prov, id, effectiveLang,
 		).Scan(&workStatus, &workRelDate)
@@ -1070,7 +1070,7 @@ func (s *Service) GetSeason(ctx context.Context, provider, externalID string, se
 			refDate = workRelDate
 		}
 		ttl := computeWorkSeasonTTLMs(workStatus, refDate, writeNow)
-		_, _ = s.store.DB().Exec(`
+		_, _ = s.store.CacheDB().Exec(`
 			INSERT OR REPLACE INTO meta_seasons_cache(provider, external_id, season_number, lang, payload_json, fetched_at, expires_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			prov, id, seasonNumber, effectiveLang, string(raw), writeNow, writeNow+ttl,
@@ -1107,7 +1107,7 @@ func (s *Service) GetPerson(ctx context.Context, provider, personID, lang string
 	var expiresAt int64
 	var stale Person
 	var hasStale bool
-	err := s.store.DB().QueryRow(
+	err := s.store.CacheReadDB().QueryRow(
 		`SELECT name, profile_path, extra_json, expires_at FROM meta_people_cache WHERE provider = ? AND person_id = ?`,
 		prov, pid,
 	).Scan(&name, &profilePath, &extraJSON, &expiresAt)
@@ -1159,7 +1159,7 @@ func (s *Service) GetPerson(ctx context.Context, provider, personID, lang string
 		if person.ProfilePath != nil {
 			pp = *person.ProfilePath
 		}
-		_, _ = s.store.DB().Exec(`
+		_, _ = s.store.CacheDB().Exec(`
 			INSERT OR REPLACE INTO meta_people_cache(provider, person_id, name, profile_path, extra_json, fetched_at, expires_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			prov, pid, person.Name, pp, string(extraRaw), writeNow, writeNow+metaPersonTTLMs,
@@ -1185,7 +1185,7 @@ func (s *Service) hydrateWorkCredits(work *Work) {
 			continue
 		}
 		var profilePath string
-		if err := s.store.DB().QueryRow(
+		if err := s.store.CacheReadDB().QueryRow(
 			`SELECT profile_path FROM meta_people_cache WHERE provider = 'tmdb' AND person_id = ?`,
 			*work.Credits[i].TmdbID,
 		).Scan(&profilePath); err == nil && profilePath != "" {
@@ -1205,7 +1205,7 @@ func (s *Service) upsertPeopleFromCredits(credits []Credit, now int64) {
 		if c.PhotoPath != nil {
 			pp = *c.PhotoPath
 		}
-		_, _ = s.store.DB().Exec(`
+		_, _ = s.store.CacheDB().Exec(`
 			INSERT INTO meta_people_cache (provider, person_id, name, profile_path, extra_json, fetched_at, expires_at)
 			VALUES ('tmdb', ?, ?, ?, '{}', ?, ?)
 			ON CONFLICT(provider, person_id) DO UPDATE SET

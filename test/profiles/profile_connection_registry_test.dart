@@ -20,13 +20,13 @@ void main() {
     // schema v17.
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final id in ['p1', 'p2']) {
-      await db
-          .into(db.profiles)
+      await db.userDb
+          .into(db.userDb.profiles)
           .insert(ProfilesCompanion.insert(id: id, kind: 'local', displayName: id, configJson: '{}', createdAt: now));
     }
     for (final id in ['c1', 'c2']) {
-      await db
-          .into(db.connections)
+      await db.userDb
+          .into(db.userDb.connections)
           .insert(ConnectionsCompanion.insert(id: id, kind: 'plex', displayName: id, configJson: '{}', createdAt: now));
     }
   });
@@ -48,7 +48,7 @@ void main() {
       expect(list, hasLength(1));
       expect(list.first.userToken, 'tok');
       expect(list.first.userIdentifier, 'uid-1');
-      final raw = await db.select(db.profileConnections).getSingle();
+      final raw = await db.userDb.select(db.userDb.profileConnections).getSingle();
       expect(raw.userToken, isNot('tok'));
     });
 
@@ -171,7 +171,7 @@ void main() {
       );
       // Deleting the connection cascades away p1's default join row (c1) via
       // the connectionId FK, silently leaving p1 with no default flag.
-      await (db.delete(db.connections)..where((t) => t.id.equals('c1'))).go();
+      await (db.userDb.delete(db.userDb.connections)..where((t) => t.id.equals('c1'))).go();
       final beforeRepair = await registry.listForProfile('p1');
       expect(beforeRepair.single.connectionId, 'c2');
       expect(beforeRepair.single.isDefault, isFalse);

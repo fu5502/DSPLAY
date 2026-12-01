@@ -481,10 +481,11 @@ void main() {
     final library = LibraryRepository(db);
     final file = await library.upsertFile(mountId: 'm1', path: '/Old Movie.mkv', role: 'video', scanId: 1);
     await library.assignFile(file, item);
-    await db
-        .into(db.workWatchStates)
+    await db.userDb
+        .into(db.userDb.userWatchStates)
         .insert(
-          WorkWatchStatesCompanion.insert(
+          UserWatchStatesCompanion.insert(
+            scope: const Value(UserDatabase.guestScope),
             stateKey: 'local:movie:tmdb:1',
             source: 'local',
             kind: 'movie',
@@ -529,7 +530,7 @@ void main() {
 
     final remainingItems = await db.select(db.libraryItems).get();
     final remainingMounts = await registry.list();
-    final remainingWatchStates = await db.select(db.workWatchStates).get();
+    final remainingWatchStates = await db.userDb.select(db.userDb.userWatchStates).get();
     expect(remainingItems.single.id, item);
     expect((await db.select(db.libraryFiles).getSingle()).id, file);
     expect(remainingMounts, hasLength(1));

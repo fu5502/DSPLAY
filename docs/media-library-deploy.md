@@ -11,7 +11,7 @@
 - **服务器目录结构**：
   - `/opt/media-library/media-library`：Go 静态可执行文件
   - `/opt/media-library/web/dist/`：React Web 管理后台静态构建产物
-  - `/opt/media-library/data/`：持久化数据目录（`library.db`、`master.key`、`artwork_cache/`、`logs/`）
+  - `/opt/media-library/data/`：持久化数据目录（核心库 `library.db`、可重建公共缓存库 `cache.db`、客户端诊断日志库 `logs.db`、`master.key`、`artwork_cache/`、`logs/`）
 - **Systemd 服务**：`/etc/systemd/system/media-library.service`
   - 启动参数：`-addr 127.0.0.1:8090 -data-dir /opt/media-library/data -web-dir /opt/media-library/web/dist -trusted-proxies 127.0.0.1/32 -allow-insecure-credentials=true -log-level info`
 - **Nginx 反向代理**：`/etc/nginx/sites-available/play.ttai.net`

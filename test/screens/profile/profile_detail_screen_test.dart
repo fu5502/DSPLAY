@@ -58,7 +58,7 @@ void main() {
     final server = testJellyfinConnection(serverName: 'Synced server');
     final store = MemberSourceStore(db);
     try {
-      await db.customStatement('INSERT INTO member_sync_active VALUES (1,?)', [account.scopeKey]);
+      await db.setActiveScope(account.scopeKey);
       await store.putConnection(server);
       await tester.pumpWidget(
         MultiProvider(

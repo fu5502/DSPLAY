@@ -330,7 +330,7 @@ func (s *Service) CacheStats() CacheStats {
 	if s.store == nil {
 		return st
 	}
-	rdb := s.store.ReadDB()
+	rdb := s.store.CacheReadDB()
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM danmaku_search_cache`).Scan(&st.Searches)
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM danmaku_comment_cache`).Scan(&st.Comments)
 	return st
@@ -357,7 +357,7 @@ func (s *Service) ClearCache(scope string) (int64, CacheStats, error) {
 	}
 	var deleted int64
 	for _, tbl := range tables {
-		res, err := s.store.DB().Exec(`DELETE FROM ` + tbl)
+		res, err := s.store.CacheDB().Exec(`DELETE FROM ` + tbl)
 		if err != nil {
 			return deleted, CacheStats{}, err
 		}
@@ -373,10 +373,10 @@ func (s *Service) CleanupExpiredCache() error {
 		return nil
 	}
 	now := s.nowFn()
-	if _, err := s.store.DB().Exec(`DELETE FROM danmaku_search_cache WHERE expires_at <= ?`, now); err != nil {
+	if _, err := s.store.CacheDB().Exec(`DELETE FROM danmaku_search_cache WHERE expires_at <= ?`, now); err != nil {
 		return err
 	}
-	if _, err := s.store.DB().Exec(`DELETE FROM danmaku_comment_cache WHERE expires_at <= ?`, now); err != nil {
+	if _, err := s.store.CacheDB().Exec(`DELETE FROM danmaku_comment_cache WHERE expires_at <= ?`, now); err != nil {
 		return err
 	}
 	return nil
@@ -393,7 +393,7 @@ func (s *Service) loadSearchCache(key string, dst any) (any, bool) {
 	}
 	var payload string
 	var exp int64
-	err := s.store.ReadDB().QueryRow(
+	err := s.store.CacheReadDB().QueryRow(
 		`SELECT payload_json, expires_at FROM danmaku_search_cache WHERE cache_key = ?`,
 		key,
 	).Scan(&payload, &exp)
@@ -415,7 +415,7 @@ func (s *Service) saveSearchCache(key string, payload any, ttlMs int64) {
 		return
 	}
 	now := s.nowFn()
-	_, _ = s.store.DB().Exec(
+	_, _ = s.store.CacheDB().Exec(
 		`INSERT OR REPLACE INTO danmaku_search_cache(cache_key, payload_json, fetched_at, expires_at) VALUES (?, ?, ?, ?)`,
 		key, string(raw), now, now+ttlMs,
 	)
@@ -427,7 +427,7 @@ func (s *Service) loadCommentCache(key string) (CommentsResult, bool) {
 	}
 	var payload string
 	var exp int64
-	err := s.store.ReadDB().QueryRow(
+	err := s.store.CacheReadDB().QueryRow(
 		`SELECT payload_json, expires_at FROM danmaku_comment_cache WHERE cache_key = ?`,
 		key,
 	).Scan(&payload, &exp)
@@ -450,7 +450,7 @@ func (s *Service) saveCommentCache(key string, res CommentsResult, ttlMs int64) 
 		return
 	}
 	now := s.nowFn()
-	_, _ = s.store.DB().Exec(
+	_, _ = s.store.CacheDB().Exec(
 		`INSERT OR REPLACE INTO danmaku_comment_cache(cache_key, episode_id, source_url, video_duration, comment_count, payload_json, fetched_at, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		key, res.EpisodeID, res.SourceURL, res.VideoDuration, res.TotalCount, string(raw), now, now+ttlMs,

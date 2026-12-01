@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/library/library_repository.dart';
@@ -16,7 +15,7 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('plezy_work_state_');
     file = File('${directory.path}/library.db');
-    db = AppDatabase.forTesting(NativeDatabase(file));
+    db = AppDatabase.forTestingFile(file);
     repo = LibraryRepository(db);
   });
 
@@ -27,7 +26,7 @@ void main() {
 
   Future<void> reopen() async {
     await db.close();
-    db = AppDatabase.forTesting(NativeDatabase(file));
+    db = AppDatabase.forTestingFile(file);
     repo = LibraryRepository(db);
   }
 
@@ -145,12 +144,12 @@ void main() {
           ),
         );
     await reopen();
-    expect(await db.select(db.workWatchStates).get(), isEmpty);
+    expect(await db.userDb.select(db.userDb.userWatchStates).get(), isEmpty);
     expect((await repo.getItem(matched))!.state, isNull);
     await repo.setProgress(matched, positionMs: 222000, durationMs: 3600000);
     await reopen();
     expect((await repo.getItem(matched))!.state!.positionMs, 222000);
-    expect(await db.select(db.workWatchStates).get(), hasLength(1));
+    expect(await db.userDb.select(db.userDb.userWatchStates).get(), hasLength(1));
   });
 
   test('unmatched and missing external identity never create new state', () async {
@@ -159,7 +158,7 @@ void main() {
       await repo.markWatched(id, watched: true);
       await repo.setFavorite(id, favorite: true);
     }
-    expect(await db.select(db.workWatchStates).get(), isEmpty);
+    expect(await db.userDb.select(db.userDb.userWatchStates).get(), isEmpty);
     expect(await db.select(db.libraryUserStates).get(), isEmpty);
   });
 
@@ -187,10 +186,11 @@ void main() {
   test('local, Emby servers, Jellyfin and movie/show namespaces stay independent', () async {
     for (final source in ['emby/server-1', 'emby/server-2', 'jellyfin/server-1']) {
       final identity = WorkIdentity.resolve(source: source, kind: 'movie', tmdbId: '100')!;
-      await db
-          .into(db.workWatchStates)
+      await db.userDb
+          .into(db.userDb.userWatchStates)
           .insert(
-            WorkWatchStatesCompanion.insert(
+            UserWatchStatesCompanion.insert(
+              scope: const Value(UserDatabase.guestScope),
               stateKey: identity.stateKey(),
               source: source,
               kind: identity.kind,
@@ -210,7 +210,9 @@ void main() {
     await repo.deleteItem(local);
     final rebuilt = await movie();
     expect((await repo.getItem(rebuilt))!.state!.positionMs, 45000);
-    final remote = await (db.select(db.workWatchStates)..where((t) => t.source.isNotValue('local-library'))).get();
+    final remote = await (db.userDb.select(
+      db.userDb.userWatchStates,
+    )..where((t) => t.source.isNotValue('local-library'))).get();
     expect(remote, hasLength(3));
     expect(remote.every((s) => s.positionMs == 99000), isTrue);
   });
@@ -242,7 +244,7 @@ void main() {
     expect((await repo.getItem(second))!.state!.positionMs, 60000);
     await repo.setProgress(second, positionMs: 120000, durationMs: 3600000);
     expect((await repo.getItem(first))!.state!.positionMs, 120000);
-    expect(await db.select(db.workWatchStates).get(), hasLength(1));
+    expect(await db.userDb.select(db.userDb.userWatchStates).get(), hasLength(1));
   });
 
   test('batched restoreAll handles mixed matched, stale, unmatched, and clean rows across reopen', () async {

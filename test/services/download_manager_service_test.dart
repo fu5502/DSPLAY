@@ -508,8 +508,8 @@ void main() {
       JellyfinApiCache.initialize(db);
       addTearDown(db.close);
 
-      await db
-          .into(db.connections)
+      await db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: 'jf-machine/user-a',
@@ -573,8 +573,8 @@ void main() {
 
       for (final userId in ['user-a', 'user-b']) {
         final profileId = 'profile-${userId.substring(userId.length - 1)}';
-        await db
-            .into(db.connections)
+        await db.userDb
+            .into(db.userDb.connections)
             .insert(
               ConnectionsCompanion.insert(
                 id: 'jf-machine/$userId',
@@ -592,8 +592,8 @@ void main() {
                 createdAt: 0,
               ),
             );
-        await db
-            .into(db.profileConnections)
+        await db.userDb
+            .into(db.userDb.profileConnections)
             .insert(
               ProfileConnectionsCompanion.insert(
                 profileId: profileId,
@@ -645,8 +645,8 @@ void main() {
       addTearDown(db.close);
       final serverId = ServerId('plex-machine');
       final scope = buildPlexProfileScopeId(serverId: serverId, profileId: 'profile-b');
-      await db
-          .into(db.connections)
+      await db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: 'plex-account-uuid',
@@ -847,8 +847,8 @@ void main() {
       final transferScope = buildPlexTransferScopeId(serverId);
       final destinationScope = buildPlexProfileScopeId(serverId: serverId, profileId: 'profile-b');
       for (final profileId in const ['profile-a', 'profile-b']) {
-        await db
-            .into(db.profiles)
+        await db.userDb
+            .into(db.userDb.profiles)
             .insert(
               ProfilesCompanion.insert(
                 id: profileId,
@@ -993,8 +993,8 @@ void main() {
       JellyfinApiCache.initialize(db);
       addTearDown(db.close);
       final now = DateTime.now().millisecondsSinceEpoch;
-      await db
-          .into(db.profiles)
+      await db.userDb
+          .into(db.userDb.profiles)
           .insert(
             ProfilesCompanion.insert(
               id: 'profile-b',
@@ -1004,8 +1004,8 @@ void main() {
               createdAt: now,
             ),
           );
-      await db
-          .into(db.connections)
+      await db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: 'jf-machine/user-b',
@@ -1015,8 +1015,8 @@ void main() {
               createdAt: now,
             ),
           );
-      await db
-          .into(db.profileConnections)
+      await db.userDb
+          .into(db.userDb.profileConnections)
           .insert(
             ProfileConnectionsCompanion.insert(
               profileId: 'profile-b',
@@ -3707,7 +3707,7 @@ Future<_SupplementaryFixture> _createSupplementaryFixture({String? thumbPath, bo
     tempDir: tempDir,
     previousPathProvider: previousPathProvider,
     databaseFile: databaseFile,
-    db: AppDatabase.forTesting(NativeDatabase(databaseFile)),
+    db: AppDatabase.forTestingFile(databaseFile),
     storage: storage,
     metadata: testMediaItem(
       id: 'item-1',
@@ -3794,7 +3794,7 @@ class _SupplementaryFixture {
 
   Future<void> reopenDatabase() async {
     await db.close();
-    db = AppDatabase.forTesting(NativeDatabase(databaseFile));
+    db = AppDatabase.forTestingFile(databaseFile);
     initializeCaches();
   }
 

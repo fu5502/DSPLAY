@@ -18,21 +18,23 @@ class AppSessionStore {
   static const _legacyOnboardingKey = 'sync_onboarding_completed';
   static const _legacyCloudSessionKey = 'sync_session';
 
+  UserDatabase get _userDb => db.userDb;
+
   Future<String?> _getMeta(String key) async {
-    final row = await (db.select(db.syncMetadata)..where((t) => t.key.equals(key))).getSingleOrNull();
+    final row = await (_userDb.select(_userDb.syncMetadata)..where((t) => t.key.equals(key))).getSingleOrNull();
     return row?.value;
   }
 
   Future<void> _setMeta(String key, String value) async {
-    await db.into(db.syncMetadata).insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
+    await _userDb.into(_userDb.syncMetadata).insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
   }
 
   Future<void> _deleteMeta(String key) async {
-    await (db.delete(db.syncMetadata)..where((t) => t.key.equals(key))).go();
+    await (_userDb.delete(_userDb.syncMetadata)..where((t) => t.key.equals(key))).go();
   }
 
   Future<({AppLoginMode? mode, SelfHostedSession? selfHosted, bool explicitlyLoggedOut})> load() =>
-      db.transaction(() async {
+      _userDb.transaction(() async {
         final rawMode = await _getMeta(keyMode);
         var mode = AppLoginMode.fromStorage(rawMode);
         var explicitlyLoggedOut = rawMode == loggedOutModeValue;
@@ -83,7 +85,7 @@ class AppSessionStore {
         final expired = expiry != null && expiry > 0 && DateTime.now().millisecondsSinceEpoch >= expiry;
         final expiredName = expired ? session?.nickname ?? session?.username : null;
         if (mode != AppLoginMode.selfHosted || session == null || expired) {
-          final active = await db.customSelect('SELECT scope FROM member_sync_active').getSingleOrNull();
+          final active = await _userDb.activeMemberScope();
           if (active != null) {
             if (mode != AppLoginMode.offline || session != null) await saveOfflineMode(renewName: expiredName);
             return (mode: AppLoginMode.offline, selfHosted: null, explicitlyLoggedOut: true);

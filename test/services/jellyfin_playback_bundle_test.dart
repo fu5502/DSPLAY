@@ -87,8 +87,8 @@ void main() {
         ],
       };
       final connection = emby ? testEmbyConnection() : _conn();
-      await db
-          .into(db.connections)
+      await db.userDb
+          .into(db.userDb.connections)
           .insert(
             ConnectionsCompanion.insert(
               id: connection.id,

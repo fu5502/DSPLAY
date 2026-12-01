@@ -13,9 +13,9 @@ import 'profile_connection.dart';
 /// `watch*` streams changes, and a single [setDefault] enforces the
 /// "exactly one default per profile" invariant.
 class ProfileConnectionRegistry {
-  ProfileConnectionRegistry(this._db);
+  ProfileConnectionRegistry(AppDatabase db) : _db = db.userDb;
 
-  final AppDatabase _db;
+  final UserDatabase _db;
 
   Stream<List<ProfileConnection>> watchAll() {
     return _db.select(_db.profileConnections).watch().asyncMap((rows) async => Future.wait(rows.map(_rowToModel)));
