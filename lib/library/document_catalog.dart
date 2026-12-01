@@ -6,6 +6,7 @@ part of 'library_repository.dart';
 class LibraryDocumentCatalog {
   LibraryDocumentCatalog(this.db);
   final AppDatabase db;
+  late final _details = _SeasonEpisodeDetails(db);
   static const scopeSql = "COALESCE((SELECT scope FROM member_sync_active WHERE singleton=1),'guest')";
   static final _coordinates = RegExp(r'^(.*?)(?::s(\d+)(?::e(\d+))?)?$');
   static const _episodeBits = 20;
@@ -56,10 +57,13 @@ class LibraryDocumentCatalog {
           );
   }
 
-  Future<Map<String, LibraryItemRow>> _metadata(Iterable<String> keys) async {
+  Future<Map<String, LibraryItemRow>> _metadata(Iterable<String> keys, {bool withDetails = true}) async {
     if (keys.isEmpty) return {};
-    final rows = await (db.select(db.libraryItems)..where((t) => t.workKey.isIn(keys))).get();
-    return {for (final r in rows) r.workKey!: r};
+    final rows = <LibraryItemRow>[];
+    for (final chunk in keys.toSet().toList().slices(500)) {
+      rows.addAll(await (db.select(db.libraryItems)..where((t) => t.workKey.isIn(chunk))).get());
+    }
+    return {for (final r in withDetails ? await _details.expand(rows) : rows) r.workKey!: r};
   }
 
   static String _key(String wk, int? season, int? ep) => season == null
@@ -191,16 +195,24 @@ class LibraryDocumentCatalog {
           final updated = {...src, 'locked': true};
           if (before != after) {
             await db.customStatement(
-              'UPDATE library_items SET overlay=json_set(overlay,?,NULL) WHERE scope=$scopeSql AND media_id=?',
-              [path, before],
+              "UPDATE library_items SET overlay=json_set(overlay,?,NULL,'\$.changed_at',?) WHERE scope=$scopeSql AND media_id=?",
+              [path, DateTime.now().millisecondsSinceEpoch, before],
             );
           }
           await db.customStatement(
             '''INSERT INTO library_items(scope,media_id,pending,overlay,sync_mark)
-            VALUES($scopeSql,?,json_object(?,json(?)),json_set(json_object('media_id',?),?,json(?)),hex(randomblob(16)))
+            VALUES($scopeSql,?,json_object(?,json_object('edit',json(?))),json_set(json_object('media_id',?,'changed_at',?),?,json(?)),hex(randomblob(16)))
             ON CONFLICT(scope,media_id) DO UPDATE SET pending=json_patch(pending,excluded.pending),
             overlay=json_patch(overlay,excluded.overlay),sync_mark=excluded.sync_mark''',
-            [after, 'remote:$fid', jsonEncode(raw), after, path, jsonEncode(updated)],
+            [
+              after,
+              'remote:$fid',
+              jsonEncode(raw),
+              after,
+              DateTime.now().millisecondsSinceEpoch,
+              path,
+              jsonEncode(updated),
+            ],
           );
         }
       }
@@ -227,7 +239,12 @@ class LibraryDocumentCatalog {
     await LibraryWatchStateStore(db).restoreItemAndChildren(id);
   }
 
-  Future<List<LibraryItemView>?> children(int id, {required bool episodesOnly, required Set<String> hidden}) async {
+  Future<List<LibraryItemView>?> children(
+    int id, {
+    required bool episodesOnly,
+    required Set<String> hidden,
+    bool withDetails = true,
+  }) async {
     final found = await _lookup(id);
     if (found == null) return null;
     final row = found.row, body = _body(row), wk = row.read<String>('media_id');
@@ -261,7 +278,7 @@ class LibraryDocumentCatalog {
       wk,
       for (final c in coords) ...[_key(wk, c.season, null), _key(wk, c.season, c.episode)],
     };
-    final cache = await _metadata(keys);
+    final cache = await _metadata(keys, withDetails: withDetails);
     final nodes = [
       for (final c in coords)
         _node(
@@ -274,8 +291,13 @@ class LibraryDocumentCatalog {
           row.read<String>('library_type'),
         ),
     ];
-    final states = await (db.select(db.libraryUserStates)..where((s) => s.itemId.isIn(nodes.map((n) => n.id)))).get();
-    final stateById = {for (final s in states) s.itemId: s};
+    final stateById = <int, LibraryUserStateRow>{};
+    for (final chunk in nodes.slices(500)) {
+      final states = await (db.select(db.libraryUserStates)..where((s) => s.itemId.isIn(chunk.map((n) => n.id)))).get();
+      for (final s in states) {
+        stateById[s.itemId] = s;
+      }
+    }
     return [
       for (final n in nodes)
         LibraryItemView(
@@ -506,18 +528,33 @@ class LibraryDocumentCatalog {
     final existing = await (db.select(db.libraryItems)..where((t) => t.id.isIn(physical))).get();
     final state = await (db.select(db.libraryUserStates)..where((t) => t.itemId.isIn(physical))).get();
     final cache = {for (final r in existing) r.id: r}, states = {for (final r in state) r.itemId: r};
+    final countsByShow = <int, QueryRow>{};
+    final showIds = selected
+        .where(
+          (r) =>
+              r.read<String>('kind') == 'show' &&
+              (cache.containsKey(r.read<int>('node')) || r.read<int>('episodes') == 0),
+        )
+        .map((r) => r.read<int>('node'))
+        .toList();
+    for (final chunk in showIds.slices(500)) {
+      final rows = await _rows(
+        """SELECT i.show_id,COUNT(*) n,COUNT(CASE WHEN u.watched=1 THEN 1 END) w FROM library_catalog_entries i
+          LEFT JOIN library_user_states u ON u.item_id=i.id WHERE i.kind='episode'
+          AND i.show_id IN (${List.filled(chunk.length, '?').join(',')}) GROUP BY i.show_id""",
+        chunk,
+      );
+      for (final row in rows) {
+        countsByShow[row.read<int>('show_id')] = row;
+      }
+    }
     for (final r in selected) {
       final id = r.read<int>('node'), kind = r.read<String>('kind');
       final node =
           cache[id]?.copyWith(libraryType: r.read<String>('shelf')) ??
           _node(r.read<int>('rid'), r.read<String>('wk'), kind, null, null, {}, r.read<String>('shelf'));
       var count = r.read<int>('episodes'), watchedCount = 0;
-      if (kind == 'show' && (cache[id] != null || count == 0)) {
-        final counts = (await _rows(
-          """SELECT COUNT(*) n,COUNT(CASE WHEN u.watched=1 THEN 1 END) w FROM library_catalog_entries i
-          LEFT JOIN library_user_states u ON u.item_id=i.id WHERE i.show_id=? AND i.kind='episode'""",
-          [id],
-        )).single;
+      if (countsByShow[id] case final counts?) {
         if (count == 0) count = counts.read<int>('n');
         watchedCount = counts.read<int>('w');
       }

@@ -835,12 +835,17 @@ void main() {
     final records = (await c.api.getJson(MemberLibrarySync.endpoint))['items'] as List;
     expect(records.where((r) => r['kind'] == 'media'), hasLength(1));
     expect(records.where((r) => r['kind'] == 'work' || r['kind'] == 'file'), isEmpty);
+    final changeTimes = <int>{};
     for (final d in [a, b, c]) {
       final row = await d.db
-          .customSelect("SELECT document,sync_mark FROM library_items WHERE media_id='tmdb:show:9876'")
+          .customSelect("SELECT document,sync_mark,changed_at FROM library_items WHERE media_id='tmdb:show:9876'")
           .getSingle();
       final doc = jsonDecode(row.read<String>('document')) as Map;
-      expect(doc.keys, unorderedEquals(['media_id', 'library_type', 'seasons']));
+      expect(doc.keys, unorderedEquals(['media_id', 'library_type', 'seasons', 'changed_at']));
+      final changedAt = row.read<int>('changed_at');
+      expect(changedAt, greaterThan(0));
+      expect(doc['changed_at'], changedAt);
+      changeTimes.add(changedAt);
       expect(doc['library_type'], 'anime');
       final anime = await LibraryRepository(d.db).queryTitles(const LibraryQuery(libraryType: LibraryTypes.anime));
       expect(anime.items.single.item.libraryType, LibraryTypes.anime);
@@ -859,6 +864,7 @@ void main() {
       );
       d.traffic.uploads.clear();
     }
+    expect(changeTimes, hasLength(1));
     for (var i = 0; i < 2; i++) {
       await Future.wait([
         for (final d in [a, b, c]) d.sync.run(),

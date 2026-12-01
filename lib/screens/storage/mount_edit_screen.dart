@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -120,12 +121,10 @@ class _MountEditScreenState extends State<MountEditScreen> {
     final initialIncludes = [
       for (final p in mount?.configStringList(MountKeys.includePaths) ?? const <String>[]) StoragePath.normalize(p),
     ];
-    var migratedQuarkRoot = false;
     if (mount?.kind == StorageKind.quark) {
       final savedFolderId = mount?.configString(MountKeys.rootFolderId) ?? QuarkStorageDriver.defaultRootFolderId;
       final savedFolderPath = StoragePath.normalize(mount?.configString(MountKeys.rootFolderPath) ?? StoragePath.root);
       if (savedFolderId != QuarkStorageDriver.defaultRootFolderId) {
-        migratedQuarkRoot = true;
         if (initialIncludes.isEmpty && savedFolderPath != StoragePath.root) {
           initialIncludes.add(savedFolderPath);
         }
@@ -161,7 +160,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       text:
           '${mount?.configInt(MountKeys.requestIntervalMs) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds}',
     );
-    if (_kind == StorageKind.quark && !migratedQuarkRoot) {
+    if (_kind == StorageKind.quark) {
       _initialQuarkMount = _buildMount(StorageKind.quark);
     }
     if (_kind != null) _focusFormOnTv();
@@ -252,6 +251,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       StorageKind.quark => (
         {
           MountKeys.quarkMode: _quarkMode.name,
+          MountKeys.autoIncrementalScan: _autoIncrementalScan,
           MountKeys.rootFolderId: QuarkStorageDriver.defaultRootFolderId,
           MountKeys.rootFolderPath: StoragePath.root,
           MountKeys.quarkDownloadConnections: _downloadConnections,
@@ -328,12 +328,13 @@ class _MountEditScreenState extends State<MountEditScreen> {
       final duplicate = await manager.registry.findDuplicate(mount, ignoreId: widget.mount?.id);
       if (duplicate != null) {
         error = t.storage.duplicateMount(name: duplicate.displayName);
-      } else if (_onlyQuarkDownloadOptionsChanged(mount)) {
+      } else if (_onlyQuarkOptionsChanged(mount)) {
         await manager.saveQuarkDownloadOptions(
           mount.id,
           connections: _downloadConnections,
           chunkMiB: _downloadChunkMiB,
           playbackAcceleration: _playbackAcceleration,
+          autoIncrementalScan: _autoIncrementalScan,
         );
       } else {
         final resolved = await _probeOnSave(manager, mount);
@@ -436,16 +437,18 @@ class _MountEditScreenState extends State<MountEditScreen> {
     }
   }
 
-  bool _onlyQuarkDownloadOptionsChanged(StorageMount mount) {
+  bool _onlyQuarkOptionsChanged(StorageMount mount) {
     final initial = _initialQuarkMount;
     if (initial == null || mount.kind != StorageKind.quark) return false;
     return initial.displayName == mount.displayName &&
         mapEquals(initial.secrets, mount.secrets) &&
         (initial.configInt(MountKeys.quarkDownloadConnections) != _downloadConnections ||
+            initial.configBool(MountKeys.autoIncrementalScan) != _autoIncrementalScan ||
             initial.configInt(MountKeys.quarkDownloadChunkMiB) != _downloadChunkMiB ||
             initial.configBool(MountKeys.quarkPlaybackAcceleration, fallback: true) != _playbackAcceleration) &&
-        mapEquals(mount.config, {
+        const DeepCollectionEquality().equals(mount.config, {
           ...initial.config,
+          MountKeys.autoIncrementalScan: _autoIncrementalScan,
           MountKeys.quarkDownloadConnections: _downloadConnections,
           MountKeys.quarkDownloadChunkMiB: _downloadChunkMiB,
           MountKeys.quarkPlaybackAcceleration: _playbackAcceleration,
@@ -728,6 +731,15 @@ class _MountEditScreenState extends State<MountEditScreen> {
           ),
           const SizedBox(height: _fieldGap),
           _scanFoldersTile(StorageKind.quark),
+          const SizedBox(height: _fieldGap),
+          FocusableSwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: false,
+            title: const Text('自动增量扫描'),
+            subtitle: const Text('完成首次扫描后定时检查夸克文件变更。关闭后仍可从首页手动刷新。'),
+            value: _autoIncrementalScan,
+            onChanged: _saving ? null : (value) => setState(() => _autoIncrementalScan = value),
+          ),
           const SizedBox(height: _fieldGap),
           FocusableSwitchListTile(
             contentPadding: EdgeInsets.zero,

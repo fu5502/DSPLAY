@@ -19,11 +19,14 @@ T? _readOptional<T>(BuildContext context) {
   }
 }
 
-Future<void> triggerLocalToolbarIncrementalRefresh(BuildContext context) async {
+Future<void> triggerLocalToolbarIncrementalRefresh(BuildContext context, {required String source}) async {
   final scans = _readOptional<LibraryScanService>(context);
-  if (scans == null) return;
+  if (scans == null) {
+    appLogger.i('[夸克扫描] $source刷新跳过增量检查，本机媒体库扫描服务未启用');
+    return;
+  }
   try {
-    final result = await scans.triggerManualIncrementalRefresh(canRun: () => context.mounted);
+    final result = await scans.triggerManualIncrementalRefresh(canRun: () => context.mounted, source: source);
     if (!context.mounted) return;
     if (result.onCooldown && result.remaining != null && Scaffold.maybeOf(context) != null) {
       final seconds = result.remaining!.inSeconds.clamp(1, 3600);

@@ -213,6 +213,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final editScrollable = find.descendant(of: find.byType(MountEditScreen), matching: find.byType(Scrollable)).first;
+    final autoScan = find.widgetWithText(SwitchListTile, '自动增量扫描');
+    await tester.scrollUntilVisible(autoScan, 150, scrollable: editScrollable);
+    await Scrollable.ensureVisible(tester.element(autoScan), alignment: 0.4);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(autoScan).value, isFalse);
+    await tester.tap(autoScan);
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(autoScan).value, isTrue);
     await tester.scrollUntilVisible(find.text(t.storage.sectionAdvanced), 200, scrollable: editScrollable);
     await tester.tap(find.text(t.storage.sectionAdvanced));
     await tester.pumpAndSettle();
@@ -233,6 +241,7 @@ void main() {
     final savedMounts = await registry.list();
     expect(savedMounts, hasLength(1));
     final savedMount = savedMounts.single;
+    expect(savedMount.configBool(MountKeys.autoIncrementalScan), isTrue);
     expect(savedMount.configBool(MountKeys.quarkPlaybackAcceleration, fallback: false), isTrue);
     expect(scans.statusOf(savedMount.id).error, isNull);
     expect(find.textContaining('Client is closed'), findsNothing);

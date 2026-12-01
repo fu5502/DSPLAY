@@ -107,9 +107,11 @@ final class _FailingStringPreferencesPlatform extends SharedPreferencesAsyncPlat
 }
 
 Future<void> _deleteDatabase(File file) async {
-  for (final path in [file.path, '${file.path}-wal', '${file.path}-shm']) {
-    final candidate = File(path);
-    if (await candidate.exists()) await candidate.delete();
+  for (final path in [file.path, '${file.parent.path}/ttplay_scan.db']) {
+    for (final suffix in ['', '-journal', '-wal', '-shm']) {
+      final candidate = File('$path$suffix');
+      if (await candidate.exists()) await candidate.delete();
+    }
   }
 }
 
@@ -216,7 +218,7 @@ void main() {
   setUp(() async {
     resetSharedPreferencesForTest();
     tempDir = await Directory.systemTemp.createTemp('plezy_tvos_recovery_');
-    databaseFile = File('${tempDir.path}/ttplay_downloads.db');
+    databaseFile = File('${tempDir.path}/ttplay_library.db');
     prefs = await BaseSharedPreferencesService.sharedCache();
   });
 
@@ -746,7 +748,7 @@ void main() {
       await existing.database.close();
       database = null;
 
-      final probeFile = File('${tempDir.path}/stale-image-probe.db');
+      final probeFile = File('${tempDir.path}/stale-image-probe/ttplay_library.db');
       final staleRestore = await AppDatabase.open(isTvos: true, databaseFile: probeFile, preferences: prefs);
       expect(staleRestore.recoveryOutcome, TvosDatabaseRecoveryOutcome.restored);
       expect(await _hasProfile(staleRestore.database, 'stale-image'), isTrue);

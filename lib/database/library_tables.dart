@@ -1,7 +1,5 @@
 import 'package:drift/drift.dart';
 
-import 'tables.dart';
-
 // The local media library. WorkWatchStates survives index rebuilding;
 // LibraryUserStates projects it onto the current scanned item ids.
 
@@ -98,6 +96,9 @@ class LibraryItems extends Table {
 
   IntColumn get updatedAt => integer()();
   IntColumn get scrapedAt => integer().nullable()();
+
+  /// Page containing the losslessly packed public metadata for this episode.
+  IntColumn get seasonDetailsId => integer().nullable()();
 }
 
 /// Files found on mounts: videos, and the subtitles, artwork and NFO files
@@ -126,7 +127,9 @@ class LibraryFiles extends Table {
   IntColumn get syncSeasonNumber => integer().nullable()();
   IntColumn get syncEpisodeNumber => integer().nullable()();
 
-  TextColumn get mountId => text().references(Mounts, #id, onDelete: KeyAction.cascade)();
+  /// Parent is in the attached library database. The connection enforces
+  /// this relationship and its delete cascade.
+  TextColumn get mountId => text()();
 
   /// Mount-relative path, normalized (`/Movies/Film (2020)/film.mkv`).
   TextColumn get path => text()();
@@ -141,7 +144,7 @@ class LibraryFiles extends Table {
   TextColumn get role => text()();
 
   /// The movie or episode a video belongs to. Null until matched.
-  IntColumn get itemId => integer().nullable().references(LibraryItems, #id, onDelete: KeyAction.setNull)();
+  IntColumn get itemId => integer().nullable()();
 
   /// For subtitles: the video they accompany.
   IntColumn get ownerFileId => integer().nullable().references(LibraryFiles, #id, onDelete: KeyAction.cascade)();
@@ -312,7 +315,7 @@ class LibraryListItems extends Table {
 /// when a mount was last looked at.
 @DataClassName('LibraryScanStateRow')
 class LibraryScanStates extends Table {
-  TextColumn get mountId => text().references(Mounts, #id, onDelete: KeyAction.cascade)();
+  TextColumn get mountId => text()();
 
   /// Incremented each time a scan starts; stamped on the files it sees.
   IntColumn get scanId => integer().withDefault(const Constant(0))();

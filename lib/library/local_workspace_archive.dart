@@ -24,6 +24,7 @@ class LocalWorkspaceArchive {
     'mounts',
     'library_settings',
     'library_scan_states',
+    'library_season_details',
     'library_catalog_entries',
     'library_files',
     'library_user_states',
@@ -50,16 +51,19 @@ class LocalWorkspaceArchive {
     'library_user_states',
     'library_files',
     'library_catalog_entries',
+    'library_season_details',
     'library_scan_states',
     'library_settings',
     'mounts',
   ];
 
   Future<bool> hasArchive([String workspaceKey = localWorkspaceKey]) async {
-    final row = await db.customSelect(
-      'SELECT 1 AS hit FROM sync_workspace_archives WHERE workspace_key = ? LIMIT 1',
-      variables: [Variable.withString(workspaceKey)],
-    ).getSingleOrNull();
+    final row = await db
+        .customSelect(
+          'SELECT 1 AS hit FROM sync_workspace_archives WHERE workspace_key = ? LIMIT 1',
+          variables: [Variable.withString(workspaceKey)],
+        )
+        .getSingleOrNull();
     return row != null;
   }
 
@@ -71,23 +75,16 @@ class LocalWorkspaceArchive {
     return false;
   }
 
-  Future<void> captureSnapshot([String workspaceKey = localWorkspaceKey]) async {
+  Future<void> captureSnapshot([String workspaceKey = localWorkspaceKey]) => db.transaction(() async {
     final tables = <String, List<Map<String, dynamic>>>{};
     for (final table in _captureTables) {
       final rows = await db.customSelect('SELECT * FROM $table').get();
       tables[table] = [
-        for (final row in rows)
-          {
-            for (final entry in row.data.entries) entry.key: _encodeValue(entry.value),
-          },
+        for (final row in rows) {for (final entry in row.data.entries) entry.key: _encodeValue(entry.value)},
       ];
     }
 
-    final jsonStr = jsonEncode({
-      'version': 1,
-      'captured_at': clock.now().millisecondsSinceEpoch,
-      'tables': tables,
-    });
+    final jsonStr = jsonEncode({'version': 1, 'captured_at': clock.now().millisecondsSinceEpoch, 'tables': tables});
     final compressed = gzip.encode(utf8.encode(jsonStr));
     final encoded = '$_gzPrefix${base64Encode(compressed)}';
 
@@ -99,16 +96,15 @@ class LocalWorkspaceArchive {
         Variable.withInt(clock.now().millisecondsSinceEpoch),
       ],
     );
-  }
+  });
 
-  Future<bool> restoreSnapshot([
-    String workspaceKey = localWorkspaceKey,
-    bool deleteArchiveAfterRestore = true,
-  ]) async {
-    final archRow = await db.customSelect(
-      'SELECT snapshot_json FROM sync_workspace_archives WHERE workspace_key = ?',
-      variables: [Variable.withString(workspaceKey)],
-    ).getSingleOrNull();
+  Future<bool> restoreSnapshot([String workspaceKey = localWorkspaceKey, bool deleteArchiveAfterRestore = true]) async {
+    final archRow = await db
+        .customSelect(
+          'SELECT snapshot_json FROM sync_workspace_archives WHERE workspace_key = ?',
+          variables: [Variable.withString(workspaceKey)],
+        )
+        .getSingleOrNull();
     if (archRow == null) return false;
 
     final rawSnap = archRow.read<String>('snapshot_json');
@@ -153,10 +149,7 @@ class LocalWorkspaceArchive {
       }
 
       if (deleteArchiveAfterRestore) {
-        await db.customStatement(
-          'DELETE FROM sync_workspace_archives WHERE workspace_key = ?',
-          [workspaceKey],
-        );
+        await db.customStatement('DELETE FROM sync_workspace_archives WHERE workspace_key = ?', [workspaceKey]);
       }
     });
 
@@ -174,10 +167,7 @@ class LocalWorkspaceArchive {
   }
 
   Future<void> deleteArchive([String workspaceKey = localWorkspaceKey]) async {
-    await db.customStatement(
-      'DELETE FROM sync_workspace_archives WHERE workspace_key = ?',
-      [workspaceKey],
-    );
+    await db.customStatement('DELETE FROM sync_workspace_archives WHERE workspace_key = ?', [workspaceKey]);
   }
 
   Future<Set<String>> _tableColumns(String table) async {

@@ -21,6 +21,11 @@ import 'package:ttplay/storage/storage_mount.dart';
 
 import '../test_helpers/prefs.dart';
 
+const _episodesPerShow = 25;
+const _filesPerShow = _episodesPerShow * 2;
+
+int _showCount(int files) => (files + _filesPerShow - 1) ~/ _filesPerShow;
+
 class _Reads extends QueryInterceptor {
   int files = 0,
       documentReads = 0,
@@ -118,9 +123,6 @@ class _Device {
             return result;
           },
         );
-        sql.execute('PRAGMA journal_mode=WAL');
-        sql.execute('PRAGMA synchronous=NORMAL');
-        sql.execute('PRAGMA foreign_keys=ON');
       },
     );
     db = AppDatabase.forTesting(executor.interceptWith(reads));
@@ -185,7 +187,7 @@ class _Device {
         jsonDecode((await db.customSelect('SELECT benchmark_writes() AS counts').getSingle()).read<String>('counts'))
             as Map;
     if (phase == 'restore_B') {
-      expect(writes['library_items.insert'], (n + 99) ~/ 100);
+      expect(writes['library_items.insert'], _showCount(n));
       expect(
         writes.keys.where(
           (k) => [
@@ -210,8 +212,8 @@ class _Device {
 }
 
 Future<void> _seed(AppDatabase db, int n) async {
-  // Fifty episodes with two distinct Quark versions each per show.
-  final shows = (n + 99) ~/ 100, episodes = (n + 1) ~/ 2;
+  // Each episode has two distinct Quark versions.
+  final shows = _showCount(n), episodes = (n + 1) ~/ 2;
   const seq = 'WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < ?)';
   await db.transaction(() async {
     await db.customStatement(
@@ -226,14 +228,14 @@ Future<void> _seed(AppDatabase db, int n) async {
     );
     await db.customStatement(
       '''$seq INSERT INTO library_catalog_entries(id,kind,work_key,library_type,title,sort_title,parent_id,show_id,season_number,episode_number,added_at,updated_at)
-       SELECT i+?,'episode','tmdb:show:'||((i-1)/50+1)||':s1:e'||((i-1)%50+1),'show','Episode '||i,'episode '||i,
-       (i-1)/50+1+?,(i-1)/50+1,1,(i-1)%50+1,1,1 FROM seq''',
+       SELECT i+?,'episode','tmdb:show:'||((i-1)/$_episodesPerShow+1)||':s1:e'||((i-1)%$_episodesPerShow+1),'show','Episode '||i,'episode '||i,
+       (i-1)/$_episodesPerShow+1+?,(i-1)/$_episodesPerShow+1,1,(i-1)%$_episodesPerShow+1,1,1 FROM seq''',
       [episodes, 2 * shows, shows],
     );
     await db.customStatement(
       '''$seq INSERT INTO library_files(id,mount_id,path,remote_id,file_key,role,work_key,item_id,match_state,size,version_label,added_at)
-       SELECT i,'quark','/Shows/Series '||((i-1)/100+1)||'/Episode.'||i||'.mkv','fid-'||i,'local-'||i,'video',
-       'tmdb:show:'||((i-1)/100+1),(i+1)/2+?,'matched',4294967296+i,CASE WHEN i%2=0 THEN '2160p' ELSE '1080p' END,1 FROM seq''',
+       SELECT i,'quark','/Shows/Series '||((i-1)/$_filesPerShow+1)||'/Episode.'||i||'.mkv','fid-'||i,'local-'||i,'video',
+       'tmdb:show:'||((i-1)/$_filesPerShow+1),(i+1)/2+?,'matched',4294967296+i,CASE WHEN i%2=0 THEN '2160p' ELSE '1080p' END,1 FROM seq''',
       [n, 2 * shows],
     );
   });
@@ -282,14 +284,20 @@ Future<void> _verifyRestored(_Device device, int n) async {
         'SELECT COUNT(*) AS works,SUM(source_count) AS files,SUM(episode_count) AS episodes FROM library_items',
       )
       .getSingle();
-  expect(totals.read<int>('works'), (n + 99) ~/ 100);
+  expect(totals.read<int>('works'), _showCount(n));
   expect(totals.read<int>('files'), n);
   expect(totals.read<int>('episodes'), (n + 1) ~/ 2);
+  final filesInMain = await db.customSelect("SELECT name FROM main.sqlite_schema WHERE name='library_files'").get();
+  expect(filesInMain, isEmpty);
+  final storage = await db.customSelect('PRAGMA database_list').get();
+  final scan = storage.singleWhere((r) => r.read<String>('name') == 'scan');
+  expect(File(scan.read<String>('file')).existsSync(), isTrue);
+  expect((await db.customSelect('SELECT count(*) AS n FROM scan.library_files').getSingle()).read<int>('n'), 0);
   expect(await db.select(db.libraryFiles).get(), isEmpty);
   expect(await db.select(db.libraryItems).get(), isEmpty);
   final beforeBrowsing = device.reads.scanTableSelects;
   final page = await repo.queryTitles(const LibraryQuery(libraryType: 'show', limit: 5));
-  expect(page.total, (n + 99) ~/ 100);
+  expect(page.total, _showCount(n));
   final plan = await db
       .customSelect(
         'EXPLAIN QUERY PLAN ${device.reads.shelfSql!}',
@@ -363,8 +371,8 @@ void main() {
         final id = n ~/ 2;
         Future<void> change(int size) => a.db.customStatement('UPDATE library_files SET size=? WHERE id=?', [size, id]);
         Future<void> checkSize(int size) async {
-          final wk = 'tmdb:show:${(id - 1) ~/ 100 + 1}';
-          final repo = LibraryRepository(b.db), ep = ((id - 1) ~/ 2) % 50 + 1;
+          final wk = 'tmdb:show:${(id - 1) ~/ _filesPerShow + 1}';
+          final repo = LibraryRepository(b.db), ep = ((id - 1) ~/ 2) % _episodesPerShow + 1;
           final item = (await repo.documents.byKey('$wk:s1:e$ep')) ?? (await repo.documents.byKey('$wk:s1:e51'))!;
           final file = (await repo.versionsOf(item.item.id)).singleWhere((f) => f.remoteId == 'fid-$id');
           expect(file.size, size);
@@ -392,7 +400,7 @@ void main() {
         expect(a.reads.linkChecks, 2);
         expect(a.reads.mediaIds, hasLength(1));
         await b.measure(n, 'episode_B', expectedUploads: 0);
-        final repo = LibraryRepository(b.db), wk = 'tmdb:show:${(id - 1) ~/ 100 + 1}';
+        final repo = LibraryRepository(b.db), wk = 'tmdb:show:${(id - 1) ~/ _filesPerShow + 1}';
         final moved = (await repo.documents.byKey('$wk:s1:e51'))!;
         final incoming = await repo.versionsOf(moved.item.id);
         expect(incoming.map((f) => f.remoteId), unorderedEquals(['fid-${id - 1}', 'fid-$id']));

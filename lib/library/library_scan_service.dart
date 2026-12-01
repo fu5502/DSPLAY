@@ -10,6 +10,7 @@ import '../storage/storage_driver.dart';
 import '../storage/storage_mount.dart';
 import '../storage/storage_path.dart';
 import '../utils/app_logger.dart';
+import '../utils/quark_scan_log.dart';
 import 'library_repository.dart';
 import 'library_scanner.dart';
 
@@ -204,17 +205,25 @@ class LibraryScanService extends ChangeNotifier {
 
   Future<bool> hasIncrementalBaseline(StorageMount mount) => _libraryScanner.hasQuarkBaseline(mount);
 
+  String? _incrementalBlocker(bool Function() canRun) {
+    if (_disposed) return '扫描服务已关闭';
+    if (!_canWriteLocalLibrary) return '本机媒体库只读';
+    if (_checkingAutomatic) return '已有增量检查正在运行';
+    if (_update != null || _running.isNotEmpty) return '已有媒体库任务正在运行';
+    if (!canRun()) return '页面或调度条件已变化';
+    return null;
+  }
+
+  /// A forced (toolbar) check bypasses the automatic opt-in and interval.
+  /// Both modes still require a local baseline, credentials and an online mount.
   Future<Duration> checkIncrementalUpdates({
     required bool Function() canRun,
     bool force = false,
     Set<String>? allowedMountIds,
   }) async {
-    if (_disposed ||
-        !_canWriteLocalLibrary ||
-        _checkingAutomatic ||
-        _update != null ||
-        _running.isNotEmpty ||
-        !canRun()) {
+    final blocker = _incrementalBlocker(canRun);
+    if (blocker != null) {
+      if (QuarkScanLog.isManual) QuarkScanLog.event('跳过增量检查，$blocker');
       return automaticInterval;
     }
     final now = clock.now();
@@ -224,21 +233,41 @@ class LibraryScanService extends ChangeNotifier {
     try {
       var nextCheck = automaticInterval;
       final due = <StorageMount>[];
-      final mounts = (await _mountManager.registry.list())
-          .where((m) => m.canScanOnDevice && !CloudMountMirror.isCloudMountId(m.id))
-          .toList(growable: false);
-      _automaticFailures.removeWhere((id, _) => !mounts.any((mount) => mount.id == id));
+      final mounts = (await _mountManager.registry.list()).where((m) => m.kind == StorageKind.quark).toList();
+      bool local(StorageMount m) => m.canScanOnDevice && !CloudMountMirror.isCloudMountId(m.id);
+      _automaticFailures.removeWhere((id, _) => !mounts.any((m) => m.id == id && local(m)));
       for (final mount in mounts) {
-        if (allowedMountIds != null && !allowedMountIds.contains(mount.id)) continue;
-        if (!mount.configBool(MountKeys.autoIncrementalScan)) continue;
-        if (!_mountManager.isMountOnline(mount.id)) continue;
         final cookie = mount.secret(MountKeys.secretCookie);
-        if (!supportsIncremental(mount) || cookie == null) continue;
+        final skip = switch (mount) {
+          _ when !local(mount) => '此挂载不在本机扫描',
+          _ when allowedMountIds != null && !allowedMountIds.contains(mount.id) => '不在本次检查范围',
+          _ when !force && !mount.configBool(MountKeys.autoIncrementalScan) => '未开启自动增量扫描',
+          _ when !_mountManager.isMountOnline(mount.id) => '挂载离线',
+          _ when !supportsIncremental(mount) => '当前夸克模式不支持增量',
+          _ when cookie == null => '缺少登录凭据',
+          _ => null,
+        };
+        void skipped(String reason) =>
+            QuarkScanLog.event('${QuarkScanLog.source(mount.id)} ${force ? '手动' : '后台'}增量跳过，$reason');
+
+        if (skip != null) {
+          skipped(skip);
+          continue;
+        }
         final lastScan = await _libraryScanner.quarkLastSuccessfulScan(mount);
-        if (lastScan == null) continue;
+        if (lastScan == null) {
+          skipped('当前根目录没有可用的增量断点，需要先完成一次全量扫描');
+          continue;
+        }
         final failure = _automaticFailures[mount.id];
-        if (failure?.rejectedCookie == cookie) continue;
-        if (failure != null && now.isBefore(failure.retryAt) && failure.rejectedCookie == null) continue;
+        if (failure != null && failure.rejectedCookie == cookie) {
+          skipped('上次鉴权失败，等待更新登录凭据');
+          continue;
+        }
+        if (failure != null && now.isBefore(failure.retryAt) && failure.rejectedCookie == null) {
+          skipped('上次请求失败，${(failure.retryAt.difference(now).inMilliseconds / 1000).ceil()} 秒后重试');
+          continue;
+        }
         final elapsed = now.difference(lastScan);
         if (!force && !elapsed.isNegative && elapsed < automaticInterval) {
           final remaining = automaticInterval - elapsed;
@@ -246,8 +275,17 @@ class LibraryScanService extends ChangeNotifier {
           continue;
         }
         due.add(mount);
+        if (QuarkScanLog.isManual && !mount.configBool(MountKeys.autoIncrementalScan)) {
+          QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 后台自动增量已关闭，本次按手动刷新检查');
+        }
       }
-      if (canRun()) await _updateMounts(due, LibraryUpdateMode.incremental, canRun: canRun);
+      if (QuarkScanLog.isManual) QuarkScanLog.event('检查到 ${mounts.length} 个夸克挂载，选中 ${due.length} 个执行增量');
+      if (canRun()) {
+        final started = await _updateMounts(due, LibraryUpdateMode.incremental, canRun: canRun);
+        if (!started && due.isNotEmpty && QuarkScanLog.isManual) QuarkScanLog.event('扫描未启动，服务状态或运行中的任务已变化');
+      } else if (QuarkScanLog.isManual) {
+        QuarkScanLog.event('扫描未启动，页面或调度条件已变化');
+      }
       return nextCheck;
     } finally {
       _checkingAutomatic = false;
@@ -261,11 +299,12 @@ class LibraryScanService extends ChangeNotifier {
   Future<({bool triggered, bool onCooldown, Duration? remaining})> triggerManualIncrementalRefresh({
     required bool Function() canRun,
     Duration cooldown = manualIncrementalCooldown,
-  }) async {
-    if (_disposed || !_canWriteLocalLibrary || !canRun()) {
-      return (triggered: false, onCooldown: false, remaining: null);
-    }
-    if (_checkingAutomatic || _update != null || _running.isNotEmpty) {
+    String source = '工具栏',
+  }) => QuarkScanLog.manual(() async {
+    QuarkScanLog.event('$source刷新，检查夸克增量');
+    final blocker = _incrementalBlocker(canRun);
+    if (blocker != null) {
+      QuarkScanLog.event('跳过增量检查，$blocker');
       return (triggered: false, onCooldown: false, remaining: null);
     }
     final now = clock.now();
@@ -273,13 +312,19 @@ class LibraryScanService extends ChangeNotifier {
     if (last != null) {
       final elapsed = now.difference(last);
       if (!elapsed.isNegative && elapsed < cooldown) {
+        QuarkScanLog.event('跳过增量检查，手动刷新冷却剩余 ${((cooldown - elapsed).inMilliseconds / 1000).ceil()} 秒');
         return (triggered: false, onCooldown: true, remaining: cooldown - elapsed);
       }
     }
     _lastManualIncrementalAt = now;
-    unawaited(checkIncrementalUpdates(canRun: canRun, force: true));
+    unawaited(
+      checkIncrementalUpdates(canRun: canRun, force: true).onError((Object e, StackTrace stack) {
+        QuarkScanLog.warning('手动增量检查异常，类型=${e.runtimeType}');
+        return automaticInterval;
+      }),
+    );
     return (triggered: true, onCooldown: false, remaining: null);
-  }
+  });
 
   /// Restarts traversal across all sources while retaining previously indexed media.
   Future<bool> rebuildAllMounts() async {
@@ -389,12 +434,24 @@ class LibraryScanService extends ChangeNotifier {
       await _scrapeRun;
       final updateStartedAt = clock.now().millisecondsSinceEpoch;
       for (final mount in mounts) {
-        if (job.cancel.isCancelled || canRun?.call() == false) break;
+        if (job.cancel.isCancelled || canRun?.call() == false) {
+          if (QuarkScanLog.isManual) QuarkScanLog.event('后续挂载未扫描，任务已取消或页面已离开');
+          break;
+        }
         final current = await _mountManager.registry.get(mount.id);
-        if (job.cancel.isCancelled || canRun?.call() == false) break;
-        if (current == null || !current.canScanOnDevice || !_mountManager.isMountOnline(current.id)) continue;
-        if (mode == LibraryUpdateMode.incremental && !supportsIncremental(current)) continue;
-        if (canRun != null && current.secret(MountKeys.secretCookie) != mount.secret(MountKeys.secretCookie)) continue;
+        if (job.cancel.isCancelled || canRun?.call() == false) {
+          if (QuarkScanLog.isManual) QuarkScanLog.event('后续挂载未扫描，任务已取消或页面已离开');
+          break;
+        }
+        if (current == null || !current.canScanOnDevice || !_mountManager.isMountOnline(current.id)) {
+          if (QuarkScanLog.isManual) QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 启动前跳过，挂载被移除、离线或不可扫描');
+          continue;
+        }
+        if (mode == LibraryUpdateMode.incremental && !supportsIncremental(current) ||
+            canRun != null && current.secret(MountKeys.secretCookie) != mount.secret(MountKeys.secretCookie)) {
+          if (QuarkScanLog.isManual) QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 启动前跳过，模式或登录凭据已变化');
+          continue;
+        }
         activeMounts.add(current.id);
         final result = await _scan(
           current,
@@ -620,6 +677,7 @@ class LibraryScanService extends ChangeNotifier {
             );
       _running.remove(mount.id);
       if (result.cancelled) {
+        if (silent) QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 增量扫描已取消');
         if (!silent) _publish(mount.id, const MountScanStatus());
         return result;
       }
@@ -633,6 +691,7 @@ class LibraryScanService extends ChangeNotifier {
     } catch (e) {
       _running.remove(mount.id);
       if (token.isCancelled) {
+        if (silent) QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 增量扫描已取消');
         if (!silent) _publish(mount.id, const MountScanStatus());
         return null;
       }
@@ -646,6 +705,10 @@ class LibraryScanService extends ChangeNotifier {
               ? mount.secret(MountKeys.secretCookie)
               : null,
         );
+        if (silent) {
+          final kind = e is StorageException ? e.kind.name : e.runtimeType.toString();
+          QuarkScanLog.warning('${QuarkScanLog.source(mount.id)} 增量任务失败，错误=$kind');
+        }
       }
       final message = e is StorageException ? e.message : '$e';
       if (job != null) {

@@ -7,11 +7,13 @@ typedef _Json = Map<String, dynamic>;
 class _MediaDocument {
   _MediaDocument(this.id) : shelf = id.contains(':show:') ? 'show' : 'movie';
   String shelf;
+  int? changedAt;
   final String id;
   final sources = SplayTreeMap<String, _Json>();
 
   static _MediaDocument decode(_Json json) {
     final result = _MediaDocument(json['media_id'] as String);
+    result.changedAt = json['changed_at'] as int?;
     result.shelf = json['library_type'] as String? ?? result.shelf;
     void read(Map? entries, int? season, int? episode) {
       for (final entry in (entries ?? const {}).entries) {
@@ -45,6 +47,7 @@ class _MediaDocument {
     }
     return {
       'media_id': id,
+      'changed_at': ?changedAt,
       'library_type': shelf,
       if (seasons.isNotEmpty) 'seasons': seasons,
       if (movies.isNotEmpty) 'sources': movies,
@@ -60,6 +63,11 @@ class _DocumentEdit {
   final _MediaDocument document;
   final int revision;
   bool changed = false;
+
+  void markChanged(int at) {
+    changed = true;
+    if (at > (document.changedAt ?? 0)) document.changedAt = at;
+  }
 }
 
 extension _MediaSync on MemberLibrarySync {
@@ -157,7 +165,7 @@ extension _MediaSync on MemberLibrarySync {
       if (rows.isEmpty) {
         rows.addAll(
           await _rows(
-            "SELECT media_id,sync_mark,pending,json_extract(overlay,'\$.library_type') AS local_shelf FROM library_items WHERE scope=? AND sync_mark IS NOT NULL AND media_id>? ORDER BY media_id LIMIT 32",
+            "SELECT media_id,sync_mark,pending,overlay FROM library_items WHERE scope=? AND sync_mark IS NOT NULL AND media_id>? ORDER BY media_id LIMIT 32",
             [scope, after],
           ),
         );
@@ -169,14 +177,29 @@ extension _MediaSync on MemberLibrarySync {
       final batchTargets = <String, String>{};
       final completed = <QueryRow>[];
       var estimatedBytes = 0;
-      for (final row in rows) {
+      Future<int> stageWork(QueryRow row) async {
         final id = row.read<String>('media_id');
         final current = await load(id);
-        final pending = jsonDecode(row.read<String>('pending')) as _Json;
-        final shelf = row.readNullable<String>('local_shelf');
+        final overlay = jsonDecode(row.read<String>('overlay')) as _Json;
+        final editTime = overlay['changed_at'] as int? ?? DateTime.now().millisecondsSinceEpoch;
+        final pending = <String, _Json>{};
+        for (final entry in (jsonDecode(row.read<String>('pending')) as _Json).entries) {
+          // Scanned edits point at the same source the offline catalog displays.
+          // Restored-only moves carry additional conflict information of their own.
+          final raw = switch (entry.value) {
+            [final String fid] => overlay['sources']?[fid],
+            [final int season, final int episode, final String fid] =>
+              overlay['seasons']?['$season']?['$episode']?[fid],
+            {'edit': final Map<String, dynamic> edit} => edit,
+            _ => null,
+          };
+          if (raw is! _Json) throw const FormatException('Invalid pending media source');
+          pending[entry.key] = raw;
+        }
+        final shelf = overlay['library_type'] as String?;
         if (shelf != null && shelf != current.document.shelf) {
           current.document.shelf = shelf;
-          current.changed = true;
+          current.markChanged(editTime);
         }
         String sourceId(_Json raw) {
           final key = raw['file_key'] as String?;
@@ -193,7 +216,7 @@ extension _MediaSync on MemberLibrarySync {
           ]);
         }
 
-        final ids = {for (final e in pending.entries) e.key: sourceId(e.value as _Json)};
+        final ids = {for (final e in pending.entries) e.key: sourceId(e.value)};
         final knownFiles = {
           for (final r in await _rows(
             'SELECT fid,media_id,source,match_rev FROM member_media_links WHERE scope=? AND fid IN (SELECT value FROM json_each(?))',
@@ -210,7 +233,7 @@ extension _MediaSync on MemberLibrarySync {
         };
         final scanned = <List<Object?>>[];
         for (final entry in pending.entries) {
-          final localId = entry.key, raw = entry.value as _Json, fid = ids[localId]!;
+          final localId = entry.key, raw = entry.value, fid = ids[localId]!;
           final owner = owners[raw['mount']];
           final range = owner?.data['range_key'] ?? raw['range'], kind = owner?.data['kind'];
           final key = raw['file_key'] as String?;
@@ -231,18 +254,20 @@ extension _MediaSync on MemberLibrarySync {
           if (known == null) {
             final candidates = <String>[id, if (raw['previous_media'] case final String previous) previous];
             if (importedDocs && !current.document.sources.containsKey(fid)) {
-              if (remoteOwners == null) {
-                remoteOwners = {};
+              var ownerIndex = remoteOwners;
+              if (ownerIndex == null) {
+                ownerIndex = {};
                 for (final row in await _rows(
                   "SELECT media_id,source_ids FROM library_items WHERE scope=? AND source_ids<>'[]'",
                   [scope],
                 )) {
                   for (final prefix in jsonDecode(row.read<String>('source_ids')) as List) {
-                    (remoteOwners[prefix as String] ??= []).add(row.read<String>('media_id'));
+                    (ownerIndex[prefix as String] ??= []).add(row.read<String>('media_id'));
                   }
                 }
+                remoteOwners = ownerIndex;
               }
-              candidates.addAll(remoteOwners[fid.substring(0, 8)] ?? const []);
+              candidates.addAll(ownerIndex[fid.substring(0, 8)] ?? const []);
             }
             for (final candidate in candidates.toSet()) {
               final previous = await load(candidate), src = previous.document.sources[fid];
@@ -303,12 +328,12 @@ extension _MediaSync on MemberLibrarySync {
           if (!MemberLibrarySync._equality.equals(destination.document.sources[fid], result)) {
             destination.document.sources[fid] = result;
             destination.editedSources.add(fid);
-            destination.changed = true;
+            destination.markChanged(editTime);
           }
           if (previousId != null && previousId != target) {
             final previous = await load(previousId);
             previous.document.sources.remove(fid);
-            previous.changed = true;
+            previous.markChanged(editTime);
           }
           if (!raw['mount'].toString().startsWith('member:') || key?.startsWith('member:') != true) {
             if (known == null) {
@@ -339,10 +364,18 @@ extension _MediaSync on MemberLibrarySync {
             }
           });
         }
-        completed.add(row);
-        estimatedBytes += jsonEncode(current.document.encode()).length;
-        if (estimatedBytes > 512 * 1024 || edits.length >= 48) break;
+        return jsonEncode(current.document.encode()).length;
       }
+
+      // Stage one bounded upload batch per disk commit. Keep the network
+      // request outside so an offline device never holds the database lock.
+      await db.transaction(() async {
+        for (final row in rows) {
+          estimatedBytes += await stageWork(row);
+          completed.add(row);
+          if (estimatedBytes > 512 * 1024 || edits.length >= 48) break;
+        }
+      });
       final changed = edits.values
           .where((e) => e.changed && (e.revision > 0 || e.document.sources.isNotEmpty))
           .toList();

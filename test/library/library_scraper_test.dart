@@ -262,6 +262,9 @@ void main() {
           title: 'Good News About Hell',
           airDate: '2022-02-18',
           stillSource: 'https://img/1.jpg',
+          summary: 'Mark is promoted.',
+          runtimeMs: 3000000,
+          rating: 8.5,
         ),
         ScrapedEpisode(number: 2, title: 'Half Loop'),
       ],
@@ -278,6 +281,32 @@ void main() {
     expect(episodes.map((e) => e.item.title), ['Good News About Hell', 'Half Loop']);
     expect(episodes.first.item.posterSource, 'https://img/1.jpg');
     expect((await repo.versionsOf(episodes.first.item.id)).single.matchState, LibraryMatchStates.matched);
+    final firstId = episodes.first.item.id;
+    final anchor = (await items(LibraryKinds.episode)).singleWhere((row) => row.id == firstId);
+    expect(anchor.seasonDetailsId, season.id);
+    expect([
+      anchor.summary,
+      anchor.posterSource,
+      anchor.releaseDate,
+      anchor.runtimeMs,
+      anchor.rating,
+    ], everyElement(isNull));
+    final detail = (await repo.getItem(firstId))!.item;
+    expect(
+      [detail.summary, detail.posterSource, detail.releaseDate, detail.runtimeMs, detail.rating],
+      ['Mark is promoted.', 'https://img/1.jpg', '2022-02-18', 3000000, 8.5],
+    );
+    expect((await repo.getItemRowsByIds([firstId]))[firstId], detail);
+    await repo.updateItem(firstId, const LibraryItemsCompanion(locked: Value(true), summary: Value(null)));
+    expect(
+      await repo.updateSeasonEpisodes(season.id, {firstId: const LibraryItemsCompanion(summary: Value('Reset'))}),
+      0,
+    );
+    final edited = (await repo.getItem(firstId))!.item;
+    expect(
+      [edited.seasonDetailsId, edited.summary, edited.posterSource, edited.rating],
+      [null, null, 'https://img/1.jpg', 8.5],
+    );
   });
 
   test('an incremental scrape fills a new episode and a full scrape refreshes the matched show', () async {

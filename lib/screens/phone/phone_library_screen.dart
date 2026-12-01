@@ -44,6 +44,7 @@ import '../../widgets/app_menu.dart';
 import '../../widgets/companion_remote/remote_device_menu.dart';
 import '../../widgets/hub_section.dart';
 import '../../widgets/library_management_sheet.dart';
+import '../../widgets/library_scan_controls.dart';
 import '../../widgets/library_status_indicator.dart';
 import '../../widgets/optimized_media_image.dart';
 import '../../widgets/settings_builder.dart';
@@ -170,6 +171,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
   Future<void> manualRefresh() async {
     if (_isManualRefreshing) return;
     setState(() => _isManualRefreshing = true);
+    unawaited(triggerLocalToolbarIncrementalRefresh(context, source: '手机首页'));
     try {
       final librariesProvider = context.read<LibrariesProvider>();
       final discover = _discover;

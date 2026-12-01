@@ -9,6 +9,7 @@ import '../storage/storage_driver.dart';
 import '../storage/storage_mount.dart';
 import '../storage/storage_path.dart';
 import '../utils/app_logger.dart';
+import '../utils/quark_scan_log.dart';
 import 'library_repository.dart';
 import 'media_classifier.dart';
 import 'media_name_parser.dart';
@@ -118,6 +119,7 @@ class LibraryScanner {
       // Capture the server time before traversal so concurrent uploads are
       // still visible to the next incremental update. An empty drive starts at zero.
       try {
+        QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 开始目录扫描，读取最新记录以建立增量断点');
         final head = await quark.searchUpdatedPage(1, size: 1);
         watermark = head.where((row) => !row.entry.isDirectory).firstOrNull?.updatedAt ?? 0;
       } on StorageException catch (error) {
@@ -213,6 +215,9 @@ class LibraryScanner {
     final watermark = _watermark(state, driver.rootFolderId);
     if (watermark == null) throw const StorageException(StorageErrorKind.other, 'Quark: full scan required');
     final threshold = watermark - const Duration(minutes: 1).inMilliseconds;
+    final timer = Stopwatch()..start();
+    final source = QuarkScanLog.source(mount.id);
+    QuarkScanLog.event('$source 开始增量扫描，断点=$watermark 回看起点=$threshold');
     final knownByRemoteId = {
       for (final file
           in await (_db.select(_db.libraryFiles)..where(
@@ -224,10 +229,13 @@ class LibraryScanner {
     };
     final changed = <String, ({StorageEntry entry, String parentId, int updatedAt})>{};
     var latest = watermark;
+    var pages = 0, returned = 0;
     int? previousTimestamp;
     for (var page = 1; ; page++) {
       if (cancel.isCancelled) return _cancelled;
       final rows = await driver.searchUpdatedPage(page);
+      pages++;
+      returned += rows.length;
       int? lastFileTimestamp;
       for (final row in rows) {
         if (row.entry.isDirectory) continue;
@@ -287,7 +295,7 @@ class LibraryScanner {
     // Fetch all pages and resolve all folders before changing the library.
     // Rolling back this transaction also rolls back the checkpoint.
     try {
-      return await _db.transaction(() async {
+      final result = await _db.transaction(() async {
         _checkIncrementalCancellation(cancel);
         var videos = 0;
         for (final directory in listings.entries) {
@@ -312,6 +320,11 @@ class LibraryScanner {
           touchedDirectories: listings.keys.toSet(),
         );
       });
+      QuarkScanLog.event(
+        '$source 增量完成，搜索页数=$pages 返回条目=$returned 候选视频=${changed.length} '
+        '重读目录=${listings.length} 媒体库有变化=${result.hasChanges} 断点=$watermark→$latest 耗时=${timer.elapsedMilliseconds}ms',
+      );
+      return result;
     } on _IncrementalCancelled {
       return _cancelled;
     }
@@ -810,7 +823,7 @@ class LibraryScanner {
         );
 
     final episodeNumber = video.episode!;
-    return (await _repo.findChild(season, episodeNumber: episodeNumber))?.id ??
+    return (await _repo.findChild(season, episodeNumber: episodeNumber, withDetails: false))?.id ??
         await _insert(
           kind: LibraryKinds.episode,
           libraryType: libraryType,

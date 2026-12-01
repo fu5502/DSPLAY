@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show zlib;
 import 'package:crypto/crypto.dart';
 import '../library_cloud/member_sync_outbox.dart';
 import 'package:uuid/uuid.dart';
@@ -15,6 +16,7 @@ import 'library_watch_state_store.dart';
 import 'deterministic_keys.dart';
 
 part 'document_catalog.dart';
+part 'season_episode_details.dart';
 
 /// String ids persisted in the library tables.
 abstract final class LibraryKinds {
@@ -131,6 +133,15 @@ class LibraryItemView {
       isContainer ? episodeCount > 0 && watchedEpisodeCount >= episodeCount : (state?.watched ?? false);
 
   bool get isFavorite => state?.favorite ?? false;
+
+  bool get needsPublicEpisodeDetails =>
+      item.kind == LibraryKinds.episode &&
+      !item.locked &&
+      item.metadataSource != 'nfo' &&
+      (item.summary == null ||
+          item.summary!.isEmpty ||
+          item.metadataSource == null ||
+          item.title == 'Episode ${item.episodeNumber}');
 }
 
 class LibraryPage {
@@ -155,6 +166,7 @@ class LibraryRepository {
 
   final AppDatabase _db;
   late final documents = LibraryDocumentCatalog(_db);
+  late final _details = _SeasonEpisodeDetails(_db);
 
   AppDatabase get database => _db;
 
@@ -503,9 +515,8 @@ class LibraryRepository {
       final existing = await findByWorkKey(workKey);
       if (existing != null) {
         await documents.anchor(existing.id);
-        await (_db.update(
-          _db.libraryItems,
-        )..where((t) => t.id.equals(existing.id))).write(item.copyWith(workKey: Value(workKey)));
+        final changes = await _details.detach(existing, item.copyWith(workKey: Value(workKey)));
+        await (_db.update(_db.libraryItems)..where((t) => t.id.equals(existing.id))).write(changes);
         await _watchStates.restoreItemAndChildren(existing.id);
         return existing.id;
       }
@@ -523,7 +534,20 @@ class LibraryRepository {
       final effective = (preserveUpdatedAt && changes.updatedAt.present)
           ? changes
           : changes.copyWith(updatedAt: Value(_now()));
-      await (_db.update(_db.libraryItems)..where((t) => t.id.equals(id))).write(effective);
+      await (_db.update(_db.libraryItems)..where((t) => t.id.equals(id))).write(
+        previous == null ? effective : await _details.detach(previous, effective),
+      );
+      if (previous != null &&
+          (previous.kind == LibraryKinds.season || previous.kind == LibraryKinds.episode) &&
+          !changes.kind.present &&
+          !changes.parentId.present &&
+          !changes.showId.present &&
+          !changes.workKey.present &&
+          !changes.seasonNumber.present &&
+          !changes.episodeNumber.present &&
+          !changes.tmdbId.present) {
+        return;
+      }
       final effectiveId = await _refreshHierarchyWorkKeys(id);
       final current = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(effectiveId))).getSingleOrNull();
       if (previous != null && current != null) await _watchStates.addTmdbIdentity(previous, current);
@@ -536,6 +560,63 @@ class LibraryRepository {
   Future<void> mergeUserState(int fromId, int toId) async {
     if (fromId == toId) return;
     await _watchStates.restoreItemAndChildren(toId);
+  }
+
+  /// One provider response describes a whole season. The per-episode anchors
+  /// keep their ids, search titles, watch history and file relationships.
+  Future<int> updateSeasonEpisodes(int seasonId, Map<int, LibraryItemsCompanion> changes) async {
+    if (changes.isEmpty) return 0;
+    return _db.transaction(() async {
+      // A restored document can have virtual leaves until its first hydration.
+      for (final id in changes.keys.where((id) => id < 0)) {
+        await documents.anchor(id);
+      }
+      final rows = <LibraryItemRow>[];
+      for (final chunk in changes.keys.toList().slices(500)) {
+        rows.addAll(await (_db.select(_db.libraryItems)..where((t) => t.id.isIn(chunk))).get());
+      }
+      final data = await _details.pages({seasonId, ...rows.map((r) => r.seasonDetailsId).whereType<int>()});
+      final page = data[seasonId] ?? <String, dynamic>{};
+      final writes = <int, LibraryItemsCompanion>{};
+      var pageChanged = false;
+      for (final row in rows) {
+        if (row.kind != LibraryKinds.episode || row.parentId != seasonId || row.locked || row.metadataSource == 'nfo') {
+          continue;
+        }
+        final update = changes[row.id]!;
+        final value = _details._expand(row, data).copyWithCompanion(update);
+        final stamp = update.updatedAt.present ? update.updatedAt : Value(_now());
+        const providers = {'tmdb', 'bangumi', 'anilist', 'imdb', 'douban', 'tvdb'};
+        if (value.workKey == null || value.workKey!.isEmpty || !providers.contains(value.metadataSource)) {
+          writes[row.id] = (await _details.detach(row, update)).copyWith(updatedAt: stamp);
+          continue;
+        }
+        final fields = [value.summary, value.posterSource, value.releaseDate, value.runtimeMs, value.rating];
+        final hasDetails = fields.any((v) => v != null);
+        if (hasDetails) {
+          page['${row.id}'] = fields;
+          pageChanged = true;
+        } else if (page.remove('${row.id}') != null) {
+          pageChanged = true;
+        }
+        writes[row.id] = update.copyWith(
+          updatedAt: stamp,
+          seasonDetailsId: Value(hasDetails ? seasonId : null),
+          summary: const Value(null),
+          posterSource: const Value(null),
+          releaseDate: const Value(null),
+          runtimeMs: const Value(null),
+          rating: const Value(null),
+        );
+      }
+      if (pageChanged) await _details.put(seasonId, page);
+      await _db.batch((batch) {
+        for (final entry in writes.entries) {
+          batch.update(_db.libraryItems, entry.value, where: (t) => t.id.equals(entry.key));
+        }
+      });
+      return writes.length;
+    });
   }
 
   /// How many videos are filed under [itemId].
@@ -569,6 +650,7 @@ class LibraryRepository {
         'library_user_states',
         'library_files',
         'library_catalog_entries',
+        'library_season_details',
         'library_scan_states',
       ]) {
         await _db.customStatement('DELETE FROM $table');
@@ -580,7 +662,7 @@ class LibraryRepository {
     final document = await documents.view(id);
     if (document != null) return document;
     final row = await (_viewSelect()..where(_db.libraryItems.id.equals(id))).getSingleOrNull();
-    return row == null ? null : _toView(row);
+    return row == null ? null : (await _details.views([_toView(row)])).single;
   }
 
   Future<Map<int, LibraryItemRow>> getItemRowsByIds(Iterable<int> ids) async {
@@ -589,7 +671,7 @@ class LibraryRepository {
     final map = <int, LibraryItemRow>{};
     for (final batch in unique.slices(500)) {
       final rows = await (_db.select(_db.libraryItems)..where((t) => t.id.isIn(batch))).get();
-      for (final row in rows) {
+      for (final row in await _details.expand(rows)) {
         map[row.id] = row;
       }
     }
@@ -608,7 +690,7 @@ class LibraryRepository {
               ..where((t) => t.workKey.equals(canonical))
               ..limit(1))
             .getSingleOrNull();
-    return local ?? (await documents.byKey(canonical))?.item;
+    return local == null ? (await documents.byKey(canonical))?.item : (await _details.expand([local])).single;
   }
 
   /// Finds a title a scraper already created, so a second file for the same
@@ -637,7 +719,7 @@ class LibraryRepository {
       ..where((t) => t.kind.equals(kind) & idMatch)
       ..limit(1);
     final local = await query.getSingleOrNull();
-    if (local != null) return local;
+    if (local != null) return (await _details.expand([local])).single;
     final provider = tmdbId != null
         ? 'tmdb'
         : bangumiId != null
@@ -700,7 +782,12 @@ class LibraryRepository {
 
   /// The season of [showId] numbered [seasonNumber], or the episode of a
   /// season numbered [episodeNumber].
-  Future<LibraryItemRow?> findChild(int parentId, {int? seasonNumber, int? episodeNumber}) {
+  Future<LibraryItemRow?> findChild(
+    int parentId, {
+    int? seasonNumber,
+    int? episodeNumber,
+    bool withDetails = true,
+  }) async {
     final query = _db.select(_db.libraryItems)
       ..where((t) {
         Expression<bool> filter = t.parentId.equals(parentId);
@@ -712,7 +799,8 @@ class LibraryRepository {
         return filter;
       })
       ..limit(1);
-    return query.getSingleOrNull();
+    final row = await query.getSingleOrNull();
+    return row == null || !withDetails ? row : (await _details.expand([row])).single;
   }
 
   static String _leafVisibleSql(String alias, String quotedHidden) =>
@@ -757,7 +845,7 @@ class LibraryRepository {
     return scannedChildren(parentId);
   }
 
-  Future<List<LibraryItemView>> scannedChildren(int parentId) async {
+  Future<List<LibraryItemView>> scannedChildren(int parentId, {bool withDetails = true}) async {
     final items = _db.libraryItems;
     final rows =
         await (_viewSelect()
@@ -768,7 +856,8 @@ class LibraryRepository {
                 OrderingTerm.asc(items.id),
               ]))
             .get();
-    return rows.map(_toView).toList();
+    final views = rows.map(_toView);
+    return withDetails ? _details.views(views) : views.toList();
   }
 
   /// Every episode of a show in watch order: numbered seasons first, then
@@ -779,7 +868,7 @@ class LibraryRepository {
     return scannedEpisodes(showId);
   }
 
-  Future<List<LibraryItemView>> scannedEpisodes(int showId) async {
+  Future<List<LibraryItemView>> scannedEpisodes(int showId, {bool withDetails = true}) async {
     final items = _db.libraryItems;
     final rows =
         await (_leafViewSelect()
@@ -791,7 +880,8 @@ class LibraryRepository {
                 OrderingTerm.asc(items.id),
               ]))
             .get();
-    return rows.map(_toLeafView).toList();
+    final views = rows.map(_toLeafView);
+    return withDetails ? _details.views(views) : views.toList();
   }
 
   Future<Map<int, List<LibraryItemView>>> _episodesOfShows(List<int> showIds) async {
@@ -828,7 +918,14 @@ class LibraryRepository {
   /// 2. The first unwatched episode after the most recently watched/played episode.
   /// 3. The first unwatched episode from the beginning of the show.
   Future<LibraryItemView?> nextUnwatchedEpisode(int showId) async {
-    final episodes = await episodesOfShow(showId);
+    final episodes =
+        await documents.children(showId, episodesOnly: true, hidden: hiddenMountIds(), withDetails: false) ??
+        await scannedEpisodes(showId, withDetails: false);
+    final selected = _nextUnwatched(episodes);
+    return selected == null ? null : (await _details.views([selected])).single;
+  }
+
+  LibraryItemView? _nextUnwatched(List<LibraryItemView> episodes) {
     if (episodes.isEmpty) return null;
 
     // 1. Prefer an in-progress episode (most recently played wins).
@@ -893,7 +990,7 @@ class LibraryRepository {
               ..orderBy([OrderingTerm.asc(items.sortTitle)])
               ..limit(limit))
             .get();
-    return rows.map(_toView).toList();
+    return _details.views(rows.map(_toView));
   }
 
   /// Movies and shows off every shelf: [queued] not looked up yet, and
@@ -1140,7 +1237,7 @@ class LibraryRepository {
       if (byRecency != 0) return byRecency;
       return b.item.id.compareTo(a.item.id);
     });
-    return candidates.length > limit ? candidates.sublist(0, limit) : candidates;
+    return _details.views(candidates.length > limit ? candidates.sublist(0, limit) : candidates);
   }
 
   LibraryItemView? _pickContinueWatchingEpisode(List<LibraryItemView> episodes, Set<String> excludedLibraryTypes) {
@@ -1408,7 +1505,7 @@ class LibraryRepository {
               )
               ..orderBy([OrderingTerm.desc(items.year), OrderingTerm.asc(items.sortTitle)]))
             .get();
-    return rows.map(_toView).toList();
+    return _details.views(rows.map(_toView));
   }
 
   // ─── Files ─────────────────────────────────────────────────────────────
@@ -1653,6 +1750,10 @@ class LibraryRepository {
       updates: {_db.libraryPeople},
       updateKind: UpdateKind.delete,
     );
+    await _db.customStatement(
+      'DELETE FROM library_season_details WHERE id NOT IN (SELECT season_details_id '
+      'FROM library_catalog_entries WHERE season_details_id IS NOT NULL)',
+    );
   }
 
   // ─── Collections and playlists ─────────────────────────────────────────
@@ -1757,6 +1858,6 @@ class LibraryRepository {
           ..addColumns([_episodeCount, _watchedEpisodeCount])
           ..where(links.listId.equals(listId) & _visibilityFilter())
           ..orderBy([OrderingTerm.asc(links.sortOrder)]);
-    return (await query.get()).map(_toView).toList();
+    return _details.views((await query.get()).map(_toView));
   }
 }

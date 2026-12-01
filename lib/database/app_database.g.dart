@@ -8120,6 +8120,17 @@ class $LibraryItemsTable extends LibraryItems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _seasonDetailsIdMeta = const VerificationMeta(
+    'seasonDetailsId',
+  );
+  @override
+  late final GeneratedColumn<int> seasonDetailsId = GeneratedColumn<int>(
+    'season_details_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -8158,6 +8169,7 @@ class $LibraryItemsTable extends LibraryItems
     sourceAddedAt,
     updatedAt,
     scrapedAt,
+    seasonDetailsId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8432,6 +8444,15 @@ class $LibraryItemsTable extends LibraryItems
         scrapedAt.isAcceptableOrUnknown(data['scraped_at']!, _scrapedAtMeta),
       );
     }
+    if (data.containsKey('season_details_id')) {
+      context.handle(
+        _seasonDetailsIdMeta,
+        seasonDetailsId.isAcceptableOrUnknown(
+          data['season_details_id']!,
+          _seasonDetailsIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8585,6 +8606,10 @@ class $LibraryItemsTable extends LibraryItems
         DriftSqlType.int,
         data['${effectivePrefix}scraped_at'],
       ),
+      seasonDetailsId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}season_details_id'],
+      ),
     );
   }
 
@@ -8666,6 +8691,9 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
   final int? sourceAddedAt;
   final int updatedAt;
   final int? scrapedAt;
+
+  /// Page containing the losslessly packed public metadata for this episode.
+  final int? seasonDetailsId;
   const LibraryItemRow({
     required this.id,
     this.workKey,
@@ -8703,6 +8731,7 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
     this.sourceAddedAt,
     required this.updatedAt,
     this.scrapedAt,
+    this.seasonDetailsId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8799,6 +8828,9 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
     if (!nullToAbsent || scrapedAt != null) {
       map['scraped_at'] = Variable<int>(scrapedAt);
     }
+    if (!nullToAbsent || seasonDetailsId != null) {
+      map['season_details_id'] = Variable<int>(seasonDetailsId);
+    }
     return map;
   }
 
@@ -8894,6 +8926,9 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
       scrapedAt: scrapedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(scrapedAt),
+      seasonDetailsId: seasonDetailsId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(seasonDetailsId),
     );
   }
 
@@ -8939,6 +8974,7 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
       sourceAddedAt: serializer.fromJson<int?>(json['sourceAddedAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       scrapedAt: serializer.fromJson<int?>(json['scrapedAt']),
+      seasonDetailsId: serializer.fromJson<int?>(json['seasonDetailsId']),
     );
   }
   @override
@@ -8981,6 +9017,7 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
       'sourceAddedAt': serializer.toJson<int?>(sourceAddedAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'scrapedAt': serializer.toJson<int?>(scrapedAt),
+      'seasonDetailsId': serializer.toJson<int?>(seasonDetailsId),
     };
   }
 
@@ -9021,6 +9058,7 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
     Value<int?> sourceAddedAt = const Value.absent(),
     int? updatedAt,
     Value<int?> scrapedAt = const Value.absent(),
+    Value<int?> seasonDetailsId = const Value.absent(),
   }) => LibraryItemRow(
     id: id ?? this.id,
     workKey: workKey.present ? workKey.value : this.workKey,
@@ -9074,6 +9112,9 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
         : this.sourceAddedAt,
     updatedAt: updatedAt ?? this.updatedAt,
     scrapedAt: scrapedAt.present ? scrapedAt.value : this.scrapedAt,
+    seasonDetailsId: seasonDetailsId.present
+        ? seasonDetailsId.value
+        : this.seasonDetailsId,
   );
   LibraryItemRow copyWithCompanion(LibraryItemsCompanion data) {
     return LibraryItemRow(
@@ -9139,6 +9180,9 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
           : this.sourceAddedAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       scrapedAt: data.scrapedAt.present ? data.scrapedAt.value : this.scrapedAt,
+      seasonDetailsId: data.seasonDetailsId.present
+          ? data.seasonDetailsId.value
+          : this.seasonDetailsId,
     );
   }
 
@@ -9180,7 +9224,8 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
           ..write('addedAt: $addedAt, ')
           ..write('sourceAddedAt: $sourceAddedAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('scrapedAt: $scrapedAt')
+          ..write('scrapedAt: $scrapedAt, ')
+          ..write('seasonDetailsId: $seasonDetailsId')
           ..write(')'))
         .toString();
   }
@@ -9223,6 +9268,7 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
     sourceAddedAt,
     updatedAt,
     scrapedAt,
+    seasonDetailsId,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -9263,7 +9309,8 @@ class LibraryItemRow extends DataClass implements Insertable<LibraryItemRow> {
           other.addedAt == this.addedAt &&
           other.sourceAddedAt == this.sourceAddedAt &&
           other.updatedAt == this.updatedAt &&
-          other.scrapedAt == this.scrapedAt);
+          other.scrapedAt == this.scrapedAt &&
+          other.seasonDetailsId == this.seasonDetailsId);
 }
 
 class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
@@ -9303,6 +9350,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
   final Value<int?> sourceAddedAt;
   final Value<int> updatedAt;
   final Value<int?> scrapedAt;
+  final Value<int?> seasonDetailsId;
   const LibraryItemsCompanion({
     this.id = const Value.absent(),
     this.workKey = const Value.absent(),
@@ -9340,6 +9388,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
     this.sourceAddedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.scrapedAt = const Value.absent(),
+    this.seasonDetailsId = const Value.absent(),
   });
   LibraryItemsCompanion.insert({
     this.id = const Value.absent(),
@@ -9378,6 +9427,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
     this.sourceAddedAt = const Value.absent(),
     required int updatedAt,
     this.scrapedAt = const Value.absent(),
+    this.seasonDetailsId = const Value.absent(),
   }) : kind = Value(kind),
        libraryType = Value(libraryType),
        title = Value(title),
@@ -9421,6 +9471,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
     Expression<int>? sourceAddedAt,
     Expression<int>? updatedAt,
     Expression<int>? scrapedAt,
+    Expression<int>? seasonDetailsId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -9459,6 +9510,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
       if (sourceAddedAt != null) 'source_added_at': sourceAddedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (scrapedAt != null) 'scraped_at': scrapedAt,
+      if (seasonDetailsId != null) 'season_details_id': seasonDetailsId,
     });
   }
 
@@ -9499,6 +9551,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
     Value<int?>? sourceAddedAt,
     Value<int>? updatedAt,
     Value<int?>? scrapedAt,
+    Value<int?>? seasonDetailsId,
   }) {
     return LibraryItemsCompanion(
       id: id ?? this.id,
@@ -9537,6 +9590,7 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
       sourceAddedAt: sourceAddedAt ?? this.sourceAddedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       scrapedAt: scrapedAt ?? this.scrapedAt,
+      seasonDetailsId: seasonDetailsId ?? this.seasonDetailsId,
     );
   }
 
@@ -9651,6 +9705,9 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
     if (scrapedAt.present) {
       map['scraped_at'] = Variable<int>(scrapedAt.value);
     }
+    if (seasonDetailsId.present) {
+      map['season_details_id'] = Variable<int>(seasonDetailsId.value);
+    }
     return map;
   }
 
@@ -9692,7 +9749,8 @@ class LibraryItemsCompanion extends UpdateCompanion<LibraryItemRow> {
           ..write('addedAt: $addedAt, ')
           ..write('sourceAddedAt: $sourceAddedAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('scrapedAt: $scrapedAt')
+          ..write('scrapedAt: $scrapedAt, ')
+          ..write('seasonDetailsId: $seasonDetailsId')
           ..write(')'))
         .toString();
   }
@@ -9771,9 +9829,6 @@ class $LibraryFilesTable extends LibraryFiles
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES mounts (id) ON DELETE CASCADE',
-    ),
   );
   static const VerificationMeta _pathMeta = const VerificationMeta('path');
   @override
@@ -9843,9 +9898,6 @@ class $LibraryFilesTable extends LibraryFiles
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_catalog_entries (id) ON DELETE SET NULL',
-    ),
   );
   static const VerificationMeta _ownerFileIdMeta = const VerificationMeta(
     'ownerFileId',
@@ -10416,6 +10468,9 @@ class LibraryFileRow extends DataClass implements Insertable<LibraryFileRow> {
   /// Season and episode numbers synced with [workKey] for show video files.
   final int? syncSeasonNumber;
   final int? syncEpisodeNumber;
+
+  /// Parent is in the attached library database. The connection enforces
+  /// this relationship and its delete cascade.
   final String mountId;
 
   /// Mount-relative path, normalized (`/Movies/Film (2020)/film.mkv`).
@@ -14833,9 +14888,6 @@ class $LibraryScanStatesTable extends LibraryScanStates
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES mounts (id) ON DELETE CASCADE',
-    ),
   );
   static const VerificationMeta _scanIdMeta = const VerificationMeta('scanId');
   @override
@@ -17227,20 +17279,6 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'mounts',
-        limitUpdateKind: UpdateKind.delete,
-      ),
-      result: [TableUpdate('library_files', kind: UpdateKind.delete)],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName(
-        'library_catalog_entries',
-        limitUpdateKind: UpdateKind.delete,
-      ),
-      result: [TableUpdate('library_files', kind: UpdateKind.update)],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName(
         'library_files',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -17301,13 +17339,6 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_list_items', kind: UpdateKind.delete)],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName(
-        'mounts',
-        limitUpdateKind: UpdateKind.delete,
-      ),
-      result: [TableUpdate('library_scan_states', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -21398,50 +21429,6 @@ typedef $$MountsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-final class $$MountsTableReferences
-    extends BaseReferences<_$AppDatabase, $MountsTable, MountRow> {
-  $$MountsTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$LibraryFilesTable, List<LibraryFileRow>>
-  _libraryFilesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.libraryFiles,
-    aliasName: 'mounts__id__library_files__mount_id',
-  );
-
-  $$LibraryFilesTableProcessedTableManager get libraryFilesRefs {
-    final manager = $$LibraryFilesTableTableManager(
-      $_db,
-      $_db.libraryFiles,
-    ).filter((f) => f.mountId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_libraryFilesRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$LibraryScanStatesTable, List<LibraryScanStateRow>>
-  _libraryScanStatesRefsTable(_$AppDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.libraryScanStates,
-        aliasName: 'mounts__id__library_scan_states__mount_id',
-      );
-
-  $$LibraryScanStatesTableProcessedTableManager get libraryScanStatesRefs {
-    final manager = $$LibraryScanStatesTableTableManager(
-      $_db,
-      $_db.libraryScanStates,
-    ).filter((f) => f.mountId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _libraryScanStatesRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
-
 class $$MountsTableFilterComposer
     extends Composer<_$AppDatabase, $MountsTable> {
   $$MountsTableFilterComposer({
@@ -21485,56 +21472,6 @@ class $$MountsTableFilterComposer
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
-
-  Expression<bool> libraryFilesRefs(
-    Expression<bool> Function($$LibraryFilesTableFilterComposer f) f,
-  ) {
-    final $$LibraryFilesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.libraryFiles,
-      getReferencedColumn: (t) => t.mountId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryFilesTableFilterComposer(
-            $db: $db,
-            $table: $db.libraryFiles,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> libraryScanStatesRefs(
-    Expression<bool> Function($$LibraryScanStatesTableFilterComposer f) f,
-  ) {
-    final $$LibraryScanStatesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.libraryScanStates,
-      getReferencedColumn: (t) => t.mountId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryScanStatesTableFilterComposer(
-            $db: $db,
-            $table: $db.libraryScanStates,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$MountsTableOrderingComposer
@@ -21617,57 +21554,6 @@ class $$MountsTableAnnotationComposer
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
-
-  Expression<T> libraryFilesRefs<T extends Object>(
-    Expression<T> Function($$LibraryFilesTableAnnotationComposer a) f,
-  ) {
-    final $$LibraryFilesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.libraryFiles,
-      getReferencedColumn: (t) => t.mountId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryFilesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.libraryFiles,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<T> libraryScanStatesRefs<T extends Object>(
-    Expression<T> Function($$LibraryScanStatesTableAnnotationComposer a) f,
-  ) {
-    final $$LibraryScanStatesTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.libraryScanStates,
-          getReferencedColumn: (t) => t.mountId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$LibraryScanStatesTableAnnotationComposer(
-                $db: $db,
-                $table: $db.libraryScanStates,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
 }
 
 class $$MountsTableTableManager
@@ -21681,12 +21567,9 @@ class $$MountsTableTableManager
           $$MountsTableAnnotationComposer,
           $$MountsTableCreateCompanionBuilder,
           $$MountsTableUpdateCompanionBuilder,
-          (MountRow, $$MountsTableReferences),
+          (MountRow, BaseReferences<_$AppDatabase, $MountsTable, MountRow>),
           MountRow,
-          PrefetchHooks Function({
-            bool libraryFilesRefs,
-            bool libraryScanStatesRefs,
-          })
+          PrefetchHooks Function()
         > {
   $$MountsTableTableManager(_$AppDatabase db, $MountsTable table)
     : super(
@@ -21740,68 +21623,9 @@ class $$MountsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) =>
-                    (e.readTable(table), $$MountsTableReferences(db, table, e)),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback:
-              ({libraryFilesRefs = false, libraryScanStatesRefs = false}) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (libraryFilesRefs) db.libraryFiles,
-                    if (libraryScanStatesRefs) db.libraryScanStates,
-                  ],
-                  addJoins: null,
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (libraryFilesRefs)
-                        await $_getPrefetchedData<
-                          MountRow,
-                          $MountsTable,
-                          LibraryFileRow
-                        >(
-                          currentTable: table,
-                          referencedTable: $$MountsTableReferences
-                              ._libraryFilesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$MountsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).libraryFilesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.mountId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (libraryScanStatesRefs)
-                        await $_getPrefetchedData<
-                          MountRow,
-                          $MountsTable,
-                          LibraryScanStateRow
-                        >(
-                          currentTable: table,
-                          referencedTable: $$MountsTableReferences
-                              ._libraryScanStatesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$MountsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).libraryScanStatesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.mountId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -21816,12 +21640,9 @@ typedef $$MountsTableProcessedTableManager =
       $$MountsTableAnnotationComposer,
       $$MountsTableCreateCompanionBuilder,
       $$MountsTableUpdateCompanionBuilder,
-      (MountRow, $$MountsTableReferences),
+      (MountRow, BaseReferences<_$AppDatabase, $MountsTable, MountRow>),
       MountRow,
-      PrefetchHooks Function({
-        bool libraryFilesRefs,
-        bool libraryScanStatesRefs,
-      })
+      PrefetchHooks Function()
     >;
 typedef $$LibraryItemsTableCreateCompanionBuilder =
     LibraryItemsCompanion Function({
@@ -21861,6 +21682,7 @@ typedef $$LibraryItemsTableCreateCompanionBuilder =
       Value<int?> sourceAddedAt,
       required int updatedAt,
       Value<int?> scrapedAt,
+      Value<int?> seasonDetailsId,
     });
 typedef $$LibraryItemsTableUpdateCompanionBuilder =
     LibraryItemsCompanion Function({
@@ -21900,14 +21722,17 @@ typedef $$LibraryItemsTableUpdateCompanionBuilder =
       Value<int?> sourceAddedAt,
       Value<int> updatedAt,
       Value<int?> scrapedAt,
+      Value<int?> seasonDetailsId,
     });
 
 final class $$LibraryItemsTableReferences
     extends BaseReferences<_$AppDatabase, $LibraryItemsTable, LibraryItemRow> {
   $$LibraryItemsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $LibraryItemsTable _parentIdTable(_$AppDatabase db) => db.libraryItems
-      .createAlias('library_items__parent_id__library_items__id');
+  static $LibraryItemsTable _parentIdTable(_$AppDatabase db) =>
+      db.libraryItems.createAlias(
+        'library_catalog_entries__parent_id__library_catalog_entries__id',
+      );
 
   $$LibraryItemsTableProcessedTableManager? get parentId {
     final $_column = $_itemColumn<int>('parent_id');
@@ -21924,7 +21749,9 @@ final class $$LibraryItemsTableReferences
   }
 
   static $LibraryItemsTable _showIdTable(_$AppDatabase db) =>
-      db.libraryItems.createAlias('library_items__show_id__library_items__id');
+      db.libraryItems.createAlias(
+        'library_catalog_entries__show_id__library_catalog_entries__id',
+      );
 
   $$LibraryItemsTableProcessedTableManager? get showId {
     final $_column = $_itemColumn<int>('show_id');
@@ -21940,29 +21767,11 @@ final class $$LibraryItemsTableReferences
     );
   }
 
-  static MultiTypedResultKey<$LibraryFilesTable, List<LibraryFileRow>>
-  _libraryFilesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.libraryFiles,
-    aliasName: 'library_items__id__library_files__item_id',
-  );
-
-  $$LibraryFilesTableProcessedTableManager get libraryFilesRefs {
-    final manager = $$LibraryFilesTableTableManager(
-      $_db,
-      $_db.libraryFiles,
-    ).filter((f) => f.itemId.id.sqlEquals($_itemColumn<int>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_libraryFilesRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
   static MultiTypedResultKey<$LibraryUserStatesTable, List<LibraryUserStateRow>>
   _libraryUserStatesRefsTable(_$AppDatabase db) =>
       MultiTypedResultKey.fromTable(
         db.libraryUserStates,
-        aliasName: 'library_items__id__library_user_states__item_id',
+        aliasName: 'library_catalog_entries__id__library_user_states__item_id',
       );
 
   $$LibraryUserStatesTableProcessedTableManager get libraryUserStatesRefs {
@@ -21986,7 +21795,8 @@ final class $$LibraryItemsTableReferences
   _libraryWorkBindingsRefsTable(_$AppDatabase db) =>
       MultiTypedResultKey.fromTable(
         db.libraryWorkBindings,
-        aliasName: 'library_items__id__library_work_bindings__item_id',
+        aliasName:
+            'library_catalog_entries__id__library_work_bindings__item_id',
       );
 
   $$LibraryWorkBindingsTableProcessedTableManager get libraryWorkBindingsRefs {
@@ -22007,7 +21817,7 @@ final class $$LibraryItemsTableReferences
   _libraryItemGenresRefsTable(_$AppDatabase db) =>
       MultiTypedResultKey.fromTable(
         db.libraryItemGenres,
-        aliasName: 'library_items__id__library_item_genres__item_id',
+        aliasName: 'library_catalog_entries__id__library_item_genres__item_id',
       );
 
   $$LibraryItemGenresTableProcessedTableManager get libraryItemGenresRefs {
@@ -22027,7 +21837,7 @@ final class $$LibraryItemsTableReferences
   static MultiTypedResultKey<$LibraryCreditsTable, List<LibraryCreditRow>>
   _libraryCreditsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.libraryCredits,
-    aliasName: 'library_items__id__library_credits__item_id',
+    aliasName: 'library_catalog_entries__id__library_credits__item_id',
   );
 
   $$LibraryCreditsTableProcessedTableManager get libraryCreditsRefs {
@@ -22045,7 +21855,7 @@ final class $$LibraryItemsTableReferences
   static MultiTypedResultKey<$LibraryListItemsTable, List<LibraryListItemRow>>
   _libraryListItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.libraryListItems,
-    aliasName: 'library_items__id__library_list_items__item_id',
+    aliasName: 'library_catalog_entries__id__library_list_items__item_id',
   );
 
   $$LibraryListItemsTableProcessedTableManager get libraryListItemsRefs {
@@ -22242,6 +22052,11 @@ class $$LibraryItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get seasonDetailsId => $composableBuilder(
+    column: $table.seasonDetailsId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$LibraryItemsTableFilterComposer get parentId {
     final $$LibraryItemsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -22286,31 +22101,6 @@ class $$LibraryItemsTableFilterComposer
           ),
     );
     return composer;
-  }
-
-  Expression<bool> libraryFilesRefs(
-    Expression<bool> Function($$LibraryFilesTableFilterComposer f) f,
-  ) {
-    final $$LibraryFilesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.libraryFiles,
-      getReferencedColumn: (t) => t.itemId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryFilesTableFilterComposer(
-            $db: $db,
-            $table: $db.libraryFiles,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
   }
 
   Expression<bool> libraryUserStatesRefs(
@@ -22618,6 +22408,11 @@ class $$LibraryItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get seasonDetailsId => $composableBuilder(
+    column: $table.seasonDetailsId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$LibraryItemsTableOrderingComposer get parentId {
     final $$LibraryItemsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -22802,6 +22597,11 @@ class $$LibraryItemsTableAnnotationComposer
   GeneratedColumn<int> get scrapedAt =>
       $composableBuilder(column: $table.scrapedAt, builder: (column) => column);
 
+  GeneratedColumn<int> get seasonDetailsId => $composableBuilder(
+    column: $table.seasonDetailsId,
+    builder: (column) => column,
+  );
+
   $$LibraryItemsTableAnnotationComposer get parentId {
     final $$LibraryItemsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -22846,31 +22646,6 @@ class $$LibraryItemsTableAnnotationComposer
           ),
     );
     return composer;
-  }
-
-  Expression<T> libraryFilesRefs<T extends Object>(
-    Expression<T> Function($$LibraryFilesTableAnnotationComposer a) f,
-  ) {
-    final $$LibraryFilesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.libraryFiles,
-      getReferencedColumn: (t) => t.itemId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryFilesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.libraryFiles,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
   }
 
   Expression<T> libraryUserStatesRefs<T extends Object>(
@@ -23018,7 +22793,6 @@ class $$LibraryItemsTableTableManager
           PrefetchHooks Function({
             bool parentId,
             bool showId,
-            bool libraryFilesRefs,
             bool libraryUserStatesRefs,
             bool libraryWorkBindingsRefs,
             bool libraryItemGenresRefs,
@@ -23075,6 +22849,7 @@ class $$LibraryItemsTableTableManager
                 Value<int?> sourceAddedAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<int?> scrapedAt = const Value.absent(),
+                Value<int?> seasonDetailsId = const Value.absent(),
               }) => LibraryItemsCompanion(
                 id: id,
                 workKey: workKey,
@@ -23112,6 +22887,7 @@ class $$LibraryItemsTableTableManager
                 sourceAddedAt: sourceAddedAt,
                 updatedAt: updatedAt,
                 scrapedAt: scrapedAt,
+                seasonDetailsId: seasonDetailsId,
               ),
           createCompanionCallback:
               ({
@@ -23151,6 +22927,7 @@ class $$LibraryItemsTableTableManager
                 Value<int?> sourceAddedAt = const Value.absent(),
                 required int updatedAt,
                 Value<int?> scrapedAt = const Value.absent(),
+                Value<int?> seasonDetailsId = const Value.absent(),
               }) => LibraryItemsCompanion.insert(
                 id: id,
                 workKey: workKey,
@@ -23188,6 +22965,7 @@ class $$LibraryItemsTableTableManager
                 sourceAddedAt: sourceAddedAt,
                 updatedAt: updatedAt,
                 scrapedAt: scrapedAt,
+                seasonDetailsId: seasonDetailsId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -23201,7 +22979,6 @@ class $$LibraryItemsTableTableManager
               ({
                 parentId = false,
                 showId = false,
-                libraryFilesRefs = false,
                 libraryUserStatesRefs = false,
                 libraryWorkBindingsRefs = false,
                 libraryItemGenresRefs = false,
@@ -23211,7 +22988,6 @@ class $$LibraryItemsTableTableManager
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
-                    if (libraryFilesRefs) db.libraryFiles,
                     if (libraryUserStatesRefs) db.libraryUserStates,
                     if (libraryWorkBindingsRefs) db.libraryWorkBindings,
                     if (libraryItemGenresRefs) db.libraryItemGenres,
@@ -23269,27 +23045,6 @@ class $$LibraryItemsTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
-                      if (libraryFilesRefs)
-                        await $_getPrefetchedData<
-                          LibraryItemRow,
-                          $LibraryItemsTable,
-                          LibraryFileRow
-                        >(
-                          currentTable: table,
-                          referencedTable: $$LibraryItemsTableReferences
-                              ._libraryFilesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$LibraryItemsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).libraryFilesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.itemId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
                       if (libraryUserStatesRefs)
                         await $_getPrefetchedData<
                           LibraryItemRow,
@@ -23418,7 +23173,6 @@ typedef $$LibraryItemsTableProcessedTableManager =
       PrefetchHooks Function({
         bool parentId,
         bool showId,
-        bool libraryFilesRefs,
         bool libraryUserStatesRefs,
         bool libraryWorkBindingsRefs,
         bool libraryItemGenresRefs,
@@ -23495,40 +23249,6 @@ final class $$LibraryFilesTableReferences
     extends BaseReferences<_$AppDatabase, $LibraryFilesTable, LibraryFileRow> {
   $$LibraryFilesTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $MountsTable _mountIdTable(_$AppDatabase db) =>
-      db.mounts.createAlias('library_files__mount_id__mounts__id');
-
-  $$MountsTableProcessedTableManager get mountId {
-    final $_column = $_itemColumn<String>('mount_id')!;
-
-    final manager = $$MountsTableTableManager(
-      $_db,
-      $_db.mounts,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_mountIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $LibraryItemsTable _itemIdTable(_$AppDatabase db) =>
-      db.libraryItems.createAlias('library_files__item_id__library_items__id');
-
-  $$LibraryItemsTableProcessedTableManager? get itemId {
-    final $_column = $_itemColumn<int>('item_id');
-    if ($_column == null) return null;
-    final manager = $$LibraryItemsTableTableManager(
-      $_db,
-      $_db.libraryItems,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_itemIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
   static $LibraryFilesTable _ownerFileIdTable(_$AppDatabase db) => db
       .libraryFiles
       .createAlias('library_files__owner_file_id__library_files__id');
@@ -23582,6 +23302,11 @@ class $$LibraryFilesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get mountId => $composableBuilder(
+    column: $table.mountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get path => $composableBuilder(
     column: $table.path,
     builder: (column) => ColumnFilters(column),
@@ -23609,6 +23334,11 @@ class $$LibraryFilesTableFilterComposer
 
   ColumnFilters<String> get role => $composableBuilder(
     column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get itemId => $composableBuilder(
+    column: $table.itemId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -23687,52 +23417,6 @@ class $$LibraryFilesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  $$MountsTableFilterComposer get mountId {
-    final $$MountsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.mountId,
-      referencedTable: $db.mounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MountsTableFilterComposer(
-            $db: $db,
-            $table: $db.mounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$LibraryItemsTableFilterComposer get itemId {
-    final $$LibraryItemsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.itemId,
-      referencedTable: $db.libraryItems,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryItemsTableFilterComposer(
-            $db: $db,
-            $table: $db.libraryItems,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
   $$LibraryFilesTableFilterComposer get ownerFileId {
     final $$LibraryFilesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -23791,6 +23475,11 @@ class $$LibraryFilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get mountId => $composableBuilder(
+    column: $table.mountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get path => $composableBuilder(
     column: $table.path,
     builder: (column) => ColumnOrderings(column),
@@ -23818,6 +23507,11 @@ class $$LibraryFilesTableOrderingComposer
 
   ColumnOrderings<String> get role => $composableBuilder(
     column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get itemId => $composableBuilder(
+    column: $table.itemId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -23896,52 +23590,6 @@ class $$LibraryFilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  $$MountsTableOrderingComposer get mountId {
-    final $$MountsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.mountId,
-      referencedTable: $db.mounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MountsTableOrderingComposer(
-            $db: $db,
-            $table: $db.mounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$LibraryItemsTableOrderingComposer get itemId {
-    final $$LibraryItemsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.itemId,
-      referencedTable: $db.libraryItems,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryItemsTableOrderingComposer(
-            $db: $db,
-            $table: $db.libraryItems,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
   $$LibraryFilesTableOrderingComposer get ownerFileId {
     final $$LibraryFilesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -23994,6 +23642,9 @@ class $$LibraryFilesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get mountId =>
+      $composableBuilder(column: $table.mountId, builder: (column) => column);
+
   GeneratedColumn<String> get path =>
       $composableBuilder(column: $table.path, builder: (column) => column);
 
@@ -24015,6 +23666,9 @@ class $$LibraryFilesTableAnnotationComposer
 
   GeneratedColumn<String> get role =>
       $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<int> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
 
   GeneratedColumn<String> get matchState => $composableBuilder(
     column: $table.matchState,
@@ -24073,52 +23727,6 @@ class $$LibraryFilesTableAnnotationComposer
   GeneratedColumn<int> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
 
-  $$MountsTableAnnotationComposer get mountId {
-    final $$MountsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.mountId,
-      referencedTable: $db.mounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MountsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.mounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$LibraryItemsTableAnnotationComposer get itemId {
-    final $$LibraryItemsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.itemId,
-      referencedTable: $db.libraryItems,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LibraryItemsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.libraryItems,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
   $$LibraryFilesTableAnnotationComposer get ownerFileId {
     final $$LibraryFilesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -24156,7 +23764,7 @@ class $$LibraryFilesTableTableManager
           $$LibraryFilesTableUpdateCompanionBuilder,
           (LibraryFileRow, $$LibraryFilesTableReferences),
           LibraryFileRow,
-          PrefetchHooks Function({bool mountId, bool itemId, bool ownerFileId})
+          PrefetchHooks Function({bool ownerFileId})
         > {
   $$LibraryFilesTableTableManager(_$AppDatabase db, $LibraryFilesTable table)
     : super(
@@ -24301,80 +23909,47 @@ class $$LibraryFilesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback:
-              ({mountId = false, itemId = false, ownerFileId = false}) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [],
-                  addJoins:
-                      <
-                        T extends TableManagerState<
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic
-                        >
-                      >(state) {
-                        if (mountId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.mountId,
-                                    referencedTable:
-                                        $$LibraryFilesTableReferences
-                                            ._mountIdTable(db),
-                                    referencedColumn:
-                                        $$LibraryFilesTableReferences
-                                            ._mountIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
-                        if (itemId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.itemId,
-                                    referencedTable:
-                                        $$LibraryFilesTableReferences
-                                            ._itemIdTable(db),
-                                    referencedColumn:
-                                        $$LibraryFilesTableReferences
-                                            ._itemIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
-                        if (ownerFileId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.ownerFileId,
-                                    referencedTable:
-                                        $$LibraryFilesTableReferences
-                                            ._ownerFileIdTable(db),
-                                    referencedColumn:
-                                        $$LibraryFilesTableReferences
-                                            ._ownerFileIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
+          prefetchHooksCallback: ({ownerFileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (ownerFileId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.ownerFileId,
+                                referencedTable: $$LibraryFilesTableReferences
+                                    ._ownerFileIdTable(db),
+                                referencedColumn: $$LibraryFilesTableReferences
+                                    ._ownerFileIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
 
-                        return state;
-                      },
-                  getPrefetchedDataCallback: (items) async {
-                    return [];
+                    return state;
                   },
-                );
+              getPrefetchedDataCallback: (items) async {
+                return [];
               },
+            );
+          },
         ),
       );
 }
@@ -24391,7 +23966,7 @@ typedef $$LibraryFilesTableProcessedTableManager =
       $$LibraryFilesTableUpdateCompanionBuilder,
       (LibraryFileRow, $$LibraryFilesTableReferences),
       LibraryFileRow,
-      PrefetchHooks Function({bool mountId, bool itemId, bool ownerFileId})
+      PrefetchHooks Function({bool ownerFileId})
     >;
 typedef $$LibraryUserStatesTableCreateCompanionBuilder =
     LibraryUserStatesCompanion Function({
@@ -24432,7 +24007,7 @@ final class $$LibraryUserStatesTableReferences
   );
 
   static $LibraryItemsTable _itemIdTable(_$AppDatabase db) => db.libraryItems
-      .createAlias('library_user_states__item_id__library_items__id');
+      .createAlias('library_user_states__item_id__library_catalog_entries__id');
 
   $$LibraryItemsTableProcessedTableManager get itemId {
     final $_column = $_itemColumn<int>('item_id')!;
@@ -25238,8 +24813,10 @@ final class $$LibraryWorkBindingsTableReferences
     super.$_typedResult,
   );
 
-  static $LibraryItemsTable _itemIdTable(_$AppDatabase db) => db.libraryItems
-      .createAlias('library_work_bindings__item_id__library_items__id');
+  static $LibraryItemsTable _itemIdTable(_$AppDatabase db) =>
+      db.libraryItems.createAlias(
+        'library_work_bindings__item_id__library_catalog_entries__id',
+      );
 
   $$LibraryItemsTableProcessedTableManager get itemId {
     final $_column = $_itemColumn<int>('item_id')!;
@@ -25749,7 +25326,7 @@ final class $$LibraryItemGenresTableReferences
   );
 
   static $LibraryItemsTable _itemIdTable(_$AppDatabase db) => db.libraryItems
-      .createAlias('library_item_genres__item_id__library_items__id');
+      .createAlias('library_item_genres__item_id__library_catalog_entries__id');
 
   $$LibraryItemsTableProcessedTableManager get itemId {
     final $_column = $_itemColumn<int>('item_id')!;
@@ -26400,7 +25977,7 @@ final class $$LibraryCreditsTableReferences
   );
 
   static $LibraryItemsTable _itemIdTable(_$AppDatabase db) => db.libraryItems
-      .createAlias('library_credits__item_id__library_items__id');
+      .createAlias('library_credits__item_id__library_catalog_entries__id');
 
   $$LibraryItemsTableProcessedTableManager get itemId {
     final $_column = $_itemColumn<int>('item_id')!;
@@ -27188,7 +26765,7 @@ final class $$LibraryListItemsTableReferences
   }
 
   static $LibraryItemsTable _itemIdTable(_$AppDatabase db) => db.libraryItems
-      .createAlias('library_list_items__item_id__library_items__id');
+      .createAlias('library_list_items__item_id__library_catalog_entries__id');
 
   $$LibraryItemsTableProcessedTableManager get itemId {
     final $_column = $_itemColumn<int>('item_id')!;
@@ -27547,37 +27124,6 @@ typedef $$LibraryScanStatesTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-final class $$LibraryScanStatesTableReferences
-    extends
-        BaseReferences<
-          _$AppDatabase,
-          $LibraryScanStatesTable,
-          LibraryScanStateRow
-        > {
-  $$LibraryScanStatesTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $MountsTable _mountIdTable(_$AppDatabase db) =>
-      db.mounts.createAlias('library_scan_states__mount_id__mounts__id');
-
-  $$MountsTableProcessedTableManager get mountId {
-    final $_column = $_itemColumn<String>('mount_id')!;
-
-    final manager = $$MountsTableTableManager(
-      $_db,
-      $_db.mounts,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_mountIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
 class $$LibraryScanStatesTableFilterComposer
     extends Composer<_$AppDatabase, $LibraryScanStatesTable> {
   $$LibraryScanStatesTableFilterComposer({
@@ -27587,6 +27133,11 @@ class $$LibraryScanStatesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get mountId => $composableBuilder(
+    column: $table.mountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get scanId => $composableBuilder(
     column: $table.scanId,
     builder: (column) => ColumnFilters(column),
@@ -27621,29 +27172,6 @@ class $$LibraryScanStatesTableFilterComposer
     column: $table.quarkCheckpoint,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$MountsTableFilterComposer get mountId {
-    final $$MountsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.mountId,
-      referencedTable: $db.mounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MountsTableFilterComposer(
-            $db: $db,
-            $table: $db.mounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$LibraryScanStatesTableOrderingComposer
@@ -27655,6 +27183,11 @@ class $$LibraryScanStatesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get mountId => $composableBuilder(
+    column: $table.mountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get scanId => $composableBuilder(
     column: $table.scanId,
     builder: (column) => ColumnOrderings(column),
@@ -27689,29 +27222,6 @@ class $$LibraryScanStatesTableOrderingComposer
     column: $table.quarkCheckpoint,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$MountsTableOrderingComposer get mountId {
-    final $$MountsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.mountId,
-      referencedTable: $db.mounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MountsTableOrderingComposer(
-            $db: $db,
-            $table: $db.mounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$LibraryScanStatesTableAnnotationComposer
@@ -27723,6 +27233,9 @@ class $$LibraryScanStatesTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get mountId =>
+      $composableBuilder(column: $table.mountId, builder: (column) => column);
+
   GeneratedColumn<int> get scanId =>
       $composableBuilder(column: $table.scanId, builder: (column) => column);
 
@@ -27747,29 +27260,6 @@ class $$LibraryScanStatesTableAnnotationComposer
     column: $table.quarkCheckpoint,
     builder: (column) => column,
   );
-
-  $$MountsTableAnnotationComposer get mountId {
-    final $$MountsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.mountId,
-      referencedTable: $db.mounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MountsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.mounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$LibraryScanStatesTableTableManager
@@ -27783,9 +27273,16 @@ class $$LibraryScanStatesTableTableManager
           $$LibraryScanStatesTableAnnotationComposer,
           $$LibraryScanStatesTableCreateCompanionBuilder,
           $$LibraryScanStatesTableUpdateCompanionBuilder,
-          (LibraryScanStateRow, $$LibraryScanStatesTableReferences),
+          (
+            LibraryScanStateRow,
+            BaseReferences<
+              _$AppDatabase,
+              $LibraryScanStatesTable,
+              LibraryScanStateRow
+            >,
+          ),
           LibraryScanStateRow,
-          PrefetchHooks Function({bool mountId})
+          PrefetchHooks Function()
         > {
   $$LibraryScanStatesTableTableManager(
     _$AppDatabase db,
@@ -27848,56 +27345,9 @@ class $$LibraryScanStatesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$LibraryScanStatesTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({mountId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (mountId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.mountId,
-                                referencedTable:
-                                    $$LibraryScanStatesTableReferences
-                                        ._mountIdTable(db),
-                                referencedColumn:
-                                    $$LibraryScanStatesTableReferences
-                                        ._mountIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -27912,9 +27362,16 @@ typedef $$LibraryScanStatesTableProcessedTableManager =
       $$LibraryScanStatesTableAnnotationComposer,
       $$LibraryScanStatesTableCreateCompanionBuilder,
       $$LibraryScanStatesTableUpdateCompanionBuilder,
-      (LibraryScanStateRow, $$LibraryScanStatesTableReferences),
+      (
+        LibraryScanStateRow,
+        BaseReferences<
+          _$AppDatabase,
+          $LibraryScanStatesTable,
+          LibraryScanStateRow
+        >,
+      ),
       LibraryScanStateRow,
-      PrefetchHooks Function({bool mountId})
+      PrefetchHooks Function()
     >;
 typedef $$LibrarySettingsTableCreateCompanionBuilder =
     LibrarySettingsCompanion Function({

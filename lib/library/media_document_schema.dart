@@ -1,13 +1,68 @@
 import '../database/app_database.dart';
 
+const mediaChangeTimeSql = "CAST(ROUND((julianday('now')-2440587.5)*86400000) AS INTEGER)";
+
+/// SQLite enforces a declared foreign key inside a single file. Record only
+/// unresolved cross-file references in TEMP, whose actual FK gives them the
+/// same statement/COMMIT boundary as native constraints, including during
+/// a deferred archive restore. A valid reference never allocates a row.
+Future<void> _installScanForeignKeys(AppDatabase db) async {
+  // REPLACE may delete an existing parent before inserting its successor.
+  await db.customStatement('PRAGMA recursive_triggers=ON');
+  await db.customStatement('CREATE TEMP TABLE IF NOT EXISTS scan_missing_parent(id INTEGER PRIMARY KEY CHECK(0))');
+  await db.customStatement('''CREATE TEMP TABLE IF NOT EXISTS scan_invalid_references(
+    relation TEXT NOT NULL, child_key TEXT NOT NULL, parent_key TEXT NOT NULL,
+    missing INTEGER NOT NULL DEFAULT 1 REFERENCES scan_missing_parent(id),
+    PRIMARY KEY(relation,child_key)) WITHOUT ROWID''');
+  await db.customStatement(
+    'CREATE INDEX IF NOT EXISTS temp.idx_scan_invalid_parent ON scan_invalid_references(relation,parent_key)',
+  );
+  for (final (child, key, column, parent, onDelete) in const [
+    ('library_files', 'id', 'mount_id', 'mounts', 'DELETE FROM library_files'),
+    ('library_files', 'id', 'item_id', 'library_catalog_entries', 'UPDATE library_files SET item_id=NULL'),
+    ('library_scan_states', 'mount_id', 'mount_id', 'mounts', 'DELETE FROM library_scan_states'),
+  ]) {
+    final relation = '${child}_$column';
+    final changedColumns = {key, column}.join(',');
+    final missing = 'NEW.$column IS NOT NULL AND NOT EXISTS(SELECT 1 FROM main.$parent WHERE id=NEW.$column)';
+    final remember = "INSERT INTO scan_invalid_references(relation,child_key,parent_key)";
+    final forgetChild = "DELETE FROM scan_invalid_references WHERE relation='$relation' AND child_key=OLD.$key;";
+    final forgetParent = "DELETE FROM scan_invalid_references WHERE relation='$relation' AND parent_key=NEW.id;";
+    for (final (name, event, body) in [
+      (
+        'child_insert',
+        'AFTER INSERT ON scan.$child WHEN $missing',
+        "$remember VALUES('$relation',NEW.$key,NEW.$column);",
+      ),
+      (
+        'child_update',
+        'AFTER UPDATE OF $changedColumns ON scan.$child WHEN OLD.$key IS NOT NEW.$key OR OLD.$column IS NOT NEW.$column',
+        "$forgetChild $remember SELECT '$relation',NEW.$key,NEW.$column WHERE $missing;",
+      ),
+      ('child_delete', 'AFTER DELETE ON scan.$child', forgetChild),
+      ('parent_insert', 'AFTER INSERT ON main.$parent', forgetParent),
+      (
+        'parent_update',
+        'AFTER UPDATE OF id ON main.$parent WHEN OLD.id IS NOT NEW.id',
+        "$forgetParent $remember SELECT '$relation',$key,OLD.id FROM scan.$child WHERE $column=OLD.id;",
+      ),
+      ('parent_delete', 'AFTER DELETE ON main.$parent', '$onDelete WHERE $column=OLD.id;'),
+    ]) {
+      await db.customStatement('CREATE TEMP TRIGGER IF NOT EXISTS fk_${relation}_$name $event BEGIN $body END');
+    }
+  }
+}
+
 /// Editable movie/show documents and unacknowledged changes from the local scanner.
 Future<void> createMediaSchema(AppDatabase db) async {
   for (final sql in const [
+    'CREATE TABLE IF NOT EXISTS library_season_details (id INTEGER PRIMARY KEY, payload BLOB NOT NULL)',
     '''CREATE TABLE IF NOT EXISTS library_items (
         id INTEGER PRIMARY KEY, scope TEXT NOT NULL, media_id TEXT NOT NULL, media_type TEXT GENERATED ALWAYS AS (CASE WHEN media_id GLOB '*:show:*' THEN 'show' ELSE 'movie' END) VIRTUAL,
         snapshot TEXT NOT NULL DEFAULT '{}', overlay TEXT NOT NULL DEFAULT '{}', local_details TEXT NOT NULL DEFAULT '{}',
         document TEXT GENERATED ALWAYS AS (CASE WHEN overlay='{}' THEN snapshot ELSE json_patch(snapshot,overlay) END) VIRTUAL,
         library_type TEXT GENERATED ALWAYS AS (COALESCE(json_extract(overlay,'\$.library_type'),json_extract(snapshot,'\$.library_type'),media_type)) VIRTUAL,
+        changed_at INTEGER GENERATED ALWAYS AS (COALESCE(json_extract(overlay,'\$.changed_at'),json_extract(snapshot,'\$.changed_at'))) VIRTUAL,
         episode_count INTEGER NOT NULL DEFAULT 0, source_count INTEGER NOT NULL DEFAULT 0, source_ids TEXT NOT NULL DEFAULT '[]',
         server_revision INTEGER NOT NULL DEFAULT 0, pending TEXT NOT NULL DEFAULT '{}',
         sync_mark TEXT, UNIQUE(scope,media_id))''',
@@ -16,16 +71,34 @@ Future<void> createMediaSchema(AppDatabase db) async {
     'CREATE INDEX IF NOT EXISTS idx_media_shelf ON library_items(scope,library_type,media_id)',
     'CREATE INDEX IF NOT EXISTS idx_media_pending ON library_items(scope,media_id) WHERE sync_mark IS NOT NULL',
     'CREATE INDEX IF NOT EXISTS idx_member_apply ON member_sync_records(scope,kind,k) WHERE dirty=1',
-    '''CREATE TABLE IF NOT EXISTS member_media_links (
+    'CREATE TABLE IF NOT EXISTS member_media_projecting (singleton INTEGER PRIMARY KEY)',
+  ]) {
+    await db.customStatement(sql);
+  }
+  await createScanMatchSchema(db);
+}
+
+Future<void> createScanMatchSchema(AppDatabase db) async {
+  for (final sql in const [
+    '''CREATE TABLE IF NOT EXISTS scan.member_media_links (
         scope TEXT NOT NULL, fid TEXT NOT NULL, media_id TEXT NOT NULL, source TEXT NOT NULL,
         match_rev INTEGER NOT NULL, needs_apply INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(scope,fid))''',
-    '''CREATE TABLE IF NOT EXISTS member_media_observed (
+    '''CREATE TABLE IF NOT EXISTS scan.member_media_observed (
         scope TEXT NOT NULL, local_file INTEGER NOT NULL, fid TEXT NOT NULL,
         match_rev INTEGER NOT NULL, facts TEXT NOT NULL, origin TEXT, PRIMARY KEY(scope,local_file))''',
-    'CREATE INDEX IF NOT EXISTS idx_media_observed_fid ON member_media_observed(scope,fid)',
-    'CREATE INDEX IF NOT EXISTS idx_media_link_apply ON member_media_links(scope,media_id,fid) WHERE needs_apply=1',
-    'CREATE TABLE IF NOT EXISTS member_media_projecting (singleton INTEGER PRIMARY KEY)',
-    '''CREATE VIEW IF NOT EXISTS member_local_media_sources AS SELECT f.id AS local_file,i.id AS leaf,s.id AS show_id,
+    'CREATE INDEX IF NOT EXISTS scan.idx_media_observed_fid ON member_media_observed(scope,fid)',
+    'CREATE INDEX IF NOT EXISTS scan.idx_media_link_apply ON member_media_links(scope,media_id,fid) WHERE needs_apply=1',
+  ]) {
+    await db.customStatement(sql);
+  }
+}
+
+/// A TEMP object can refer to tables in both database files. Install the
+/// projection and referential actions on every writer, including after reopen.
+Future<void> installScanRelations(AppDatabase db) async {
+  await _installScanForeignKeys(db);
+  await db.customStatement(
+    '''CREATE TEMP VIEW IF NOT EXISTS member_local_media_sources AS SELECT f.id AS local_file,i.id AS leaf,s.id AS show_id,
       CASE i.kind WHEN 'episode' THEN s.work_key ELSE i.work_key END AS media_id,COALESCE(s.library_type,i.library_type) AS shelf,
       COALESCE(o.scope,(SELECT scope FROM member_sync_active),'guest') AS scope,
       COALESCE(obs.fid,'local:'||f.id) AS fid, i.kind AS leaf_kind,
@@ -44,9 +117,7 @@ Future<void> createMediaSchema(AppDatabase db) async {
       WHERE f.mount_id NOT GLOB 'cloud:*' AND f.role='video' AND f.match_state='matched' AND i.library_type<>'pending'
       AND ((i.kind='movie' AND i.work_key IS NOT NULL) OR
            (i.kind='episode' AND s.kind='show' AND s.work_key IS NOT NULL AND i.episode_number IS NOT NULL))''',
-  ]) {
-    await db.customStatement(sql);
-  }
+  );
   const subtitleList = """(SELECT json_group_array(json_object('id',s.id,'path',s.path,'remote',s.remote_id,
     'size',s.size,'language',s.language)) FROM library_files s WHERE s.owner_file_id=v.local_file AND s.role='subtitle')""";
   String cacheSubtitles(String owner) =>
@@ -65,16 +136,18 @@ Future<void> createMediaSchema(AppDatabase db) async {
     ),
   ]) {
     await db.customStatement(
-      'CREATE TRIGGER IF NOT EXISTS media_subtitle_$name AFTER $event ON library_files WHEN $condition BEGIN ${cacheSubtitles(owner)} END',
+      'CREATE TEMP TRIGGER IF NOT EXISTS media_subtitle_$name AFTER $event ON scan.library_files WHEN $condition BEGIN ${cacheSubtitles(owner)} END',
     );
   }
   String stage(String where) =>
       '''
     INSERT INTO library_items(scope,media_id,pending,overlay,sync_mark)
-    SELECT scope,media_id,json_object(CAST(local_file AS TEXT),json(edit)),
-        CASE WHEN leaf_kind='episode' THEN json_object('media_id',media_id,'library_type',shelf,'seasons',json_object(CAST(sn AS TEXT),
+    SELECT scope,media_id,json_object(CAST(local_file AS TEXT),json(
+        CASE WHEN fid <> 'local:'||local_file THEN json_object('edit',json(edit))
+             WHEN leaf_kind='episode' THEN json_array(sn,en,fid) ELSE json_array(fid) END)),
+        CASE WHEN leaf_kind='episode' THEN json_object('media_id',media_id,'library_type',shelf,'changed_at',$mediaChangeTimeSql,'seasons',json_object(CAST(sn AS TEXT),
           json_object(CAST(en AS TEXT),json_object(fid,json(edit)))))
-        ELSE json_object('media_id',media_id,'library_type',shelf,'sources',json_object(fid,json(edit))) END,hex(randomblob(16))
+        ELSE json_object('media_id',media_id,'library_type',shelf,'changed_at',$mediaChangeTimeSql,'sources',json_object(fid,json(edit))) END,hex(randomblob(16))
     FROM member_local_media_sources WHERE $where
     ON CONFLICT(scope,media_id) DO UPDATE SET overlay=json_patch(library_items.overlay,excluded.overlay),pending=json_patch(library_items.pending,excluded.pending),sync_mark=excluded.sync_mark;''';
   const columns = [
@@ -102,28 +175,28 @@ Future<void> createMediaSchema(AppDatabase db) async {
         WHERE $entry.kind='show' AND (season.parent_id=$entry.id OR season.show_id=$entry.id) AND ep.show_id IS NULL))''';
   // Removing a former placement here changes only the local overlay. This also
   // keeps a guest's document immediately correct when the scraper changes an episode number.
-  await db.customStatement("""CREATE VIEW IF NOT EXISTS member_scan_locations AS
+  await db.customStatement("""CREATE TEMP VIEW IF NOT EXISTS member_scan_locations AS
     SELECT *,CASE WHEN leaf_kind='episode' THEN '\$.seasons."'||sn||'"."'||en||'"."'||fid||'"'
       ELSE '\$.sources."'||fid||'"' END AS json_path FROM member_local_media_sources""");
   await db.customStatement(
-    """CREATE TRIGGER IF NOT EXISTS media_remove_location INSTEAD OF DELETE ON member_scan_locations
-    BEGIN UPDATE library_items SET overlay=json_set(overlay,OLD.json_path,NULL),
+    """CREATE TEMP TRIGGER IF NOT EXISTS media_remove_location INSTEAD OF DELETE ON temp.member_scan_locations
+    BEGIN UPDATE library_items SET overlay=json_set(overlay,OLD.json_path,NULL,'\$.changed_at',$mediaChangeTimeSql),
       pending=json_remove(pending,'\$."'||OLD.local_file||'"') WHERE scope=OLD.scope AND media_id=OLD.media_id; END""",
   );
   await db.customStatement(
-    """CREATE TRIGGER IF NOT EXISTS media_file_reassigned BEFORE UPDATE OF item_id ON library_files
+    """CREATE TEMP TRIGGER IF NOT EXISTS media_file_reassigned BEFORE UPDATE OF item_id ON scan.library_files
     WHEN $local AND OLD.item_id IS NOT NEW.item_id AND OLD.item_id IS NOT NULL BEGIN
       DELETE FROM member_scan_locations WHERE local_file=OLD.id; END""",
   );
-  await db.customStatement("""CREATE TRIGGER IF NOT EXISTS media_root_reidentified
-    BEFORE UPDATE OF work_key,season_number,episode_number ON library_catalog_entries
+  await db.customStatement("""CREATE TEMP TRIGGER IF NOT EXISTS media_root_reidentified
+    BEFORE UPDATE OF work_key,season_number,episode_number ON main.library_catalog_entries
     WHEN $local AND (OLD.work_key IS NOT NEW.work_key OR OLD.season_number IS NOT NEW.season_number
         OR OLD.episode_number IS NOT NEW.episode_number)
     BEGIN DELETE FROM member_scan_locations WHERE ${filesForEntry('OLD')}; END""");
   await db.customStatement(
-    """CREATE TRIGGER IF NOT EXISTS media_shelf_changed AFTER UPDATE OF library_type ON library_catalog_entries
+    """CREATE TEMP TRIGGER IF NOT EXISTS media_shelf_changed AFTER UPDATE OF library_type ON main.library_catalog_entries
     WHEN $local AND OLD.library_type IS NOT NEW.library_type AND NEW.kind IN ('movie','show') AND NEW.library_type<>'pending'
-    BEGIN UPDATE library_items SET overlay=json_set(overlay,'\$.library_type',NEW.library_type),sync_mark=hex(randomblob(16))
+    BEGIN UPDATE library_items SET overlay=json_set(overlay,'\$.library_type',NEW.library_type,'\$.changed_at',$mediaChangeTimeSql),sync_mark=hex(randomblob(16))
       WHERE scope=COALESCE((SELECT scope FROM member_sync_active),'guest') AND media_id=NEW.work_key; END""",
   );
   for (final (event, condition, name) in [
@@ -131,12 +204,12 @@ Future<void> createMediaSchema(AppDatabase db) async {
     ('UPDATE OF ${columns.join(',')}', '$local AND ($changed)', 'update'),
   ]) {
     await db.customStatement(
-      'CREATE TRIGGER IF NOT EXISTS media_file_$name AFTER $event ON library_files '
+      'CREATE TEMP TRIGGER IF NOT EXISTS media_file_$name AFTER $event ON scan.library_files '
       'WHEN $condition BEGIN ${stage('local_file=NEW.id')} END',
     );
   }
-  await db.customStatement('''CREATE TRIGGER IF NOT EXISTS media_work_identity
-    AFTER UPDATE OF work_key,locked,season_number,episode_number ON library_catalog_entries
+  await db.customStatement('''CREATE TEMP TRIGGER IF NOT EXISTS media_work_identity
+    AFTER UPDATE OF work_key,locked,season_number,episode_number ON main.library_catalog_entries
     WHEN $local AND (OLD.work_key IS NOT NEW.work_key OR OLD.locked IS NOT NEW.locked OR
       OLD.season_number IS NOT NEW.season_number OR OLD.episode_number IS NOT NEW.episode_number)
     BEGIN ${stage(filesForEntry('NEW'))} END''');

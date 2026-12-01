@@ -593,7 +593,7 @@ class LibraryScraper {
     final item = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(itemId))).getSingleOrNull();
     if (item == null) return false;
     if (item.kind == LibraryKinds.movie) return true;
-    return item.kind == LibraryKinds.show && (await _repo.scannedEpisodes(itemId)).length == 1;
+    return item.kind == LibraryKinds.show && (await _repo.scannedEpisodes(itemId, withDetails: false)).length == 1;
   }
 
   /// Turns a movie into a show whose first episode holds its files, or a
@@ -624,7 +624,7 @@ class LibraryScraper {
         await _repo.mergeUserState(item.id, episode);
         await _repo.updateItem(item.id, const LibraryItemsCompanion(kind: Value(LibraryKinds.show)));
       } else {
-        for (final episode in await _repo.scannedEpisodes(item.id)) {
+        for (final episode in await _repo.scannedEpisodes(item.id, withDetails: false)) {
           await _moveFiles(episode.item.id, item.id);
           await _repo.mergeUserState(episode.item.id, item.id);
         }
@@ -905,7 +905,7 @@ class LibraryScraper {
       final raw = await readText(epNfo.mountId, epNfo.path);
       final epDetails = raw == null ? null : NfoReader.readEpisode(raw);
       if (epDetails != null) {
-        await _applyEpisode(epView.item, epDetails, 'nfo');
+        await _repo.updateItem(epView.item.id, _episodeChanges(epView.item, epDetails, 'nfo'));
       }
     }
   }
@@ -1000,13 +1000,17 @@ class LibraryScraper {
     bool pendingOnly = false,
     bool missingSummaryOnly = false,
     bool preserveUpdatedAt = false,
+    int? onlySeasonId,
   }) async {
     var applied = 0;
-    for (final seasonView in await _repo.scannedChildren(show.id)) {
+    final seasons = onlySeasonId == null ? await _repo.scannedChildren(show.id) : [?await _repo.getItem(onlySeasonId)];
+    for (final seasonView in seasons) {
       final seasonRow = seasonView.item;
       final number = seasonRow.seasonNumber;
       if (number == null) continue;
-      final episodes = await _repo.scannedChildren(seasonRow.id);
+      final episodes = onlySeasonId == null
+          ? await _repo.scannedChildren(seasonRow.id, withDetails: missingSummaryOnly)
+          : await _repo.children(seasonRow.id);
       if (pendingOnly && episodes.every((episode) => episode.item.scrapedAt != null)) continue;
       if (missingSummaryOnly &&
           episodes.every(
@@ -1058,7 +1062,9 @@ class LibraryScraper {
         preserveUpdatedAt: preserveUpdatedAt,
       );
       final byNumber = {for (final episode in season.episodes) episode.number: episode};
+      final updates = <int, LibraryItemsCompanion>{};
       for (final episodeView in episodes) {
+        if (episodeView.item.locked || episodeView.item.metadataSource == 'nfo') continue;
         if (pendingOnly && episodeView.item.scrapedAt != null) continue;
         if (missingSummaryOnly &&
             episodeView.item.summary != null &&
@@ -1069,53 +1075,47 @@ class LibraryScraper {
         }
         final scraped = byNumber[episodeView.item.episodeNumber];
         if (scraped != null) {
-          await _applyEpisode(
+          updates[episodeView.item.id] = _episodeChanges(
             episodeView.item,
             scraped,
             appliedSource,
             missingSummaryOnly: missingSummaryOnly,
             preserveUpdatedAt: preserveUpdatedAt,
           );
-          applied++;
         }
       }
+      applied += await _repo.updateSeasonEpisodes(seasonRow.id, updates);
     }
     return applied;
   }
 
-  Future<void> _applyEpisode(
+  LibraryItemsCompanion _episodeChanges(
     LibraryItemRow episode,
     ScrapedEpisode scraped,
     String source, {
     bool missingSummaryOnly = false,
     bool preserveUpdatedAt = false,
-  }) async {
+  }) {
     final hasGenericTitle = episode.title.isEmpty || episode.title == 'Episode ${episode.episodeNumber}';
     final keepExistingTitle = missingSummaryOnly && !hasGenericTitle && episode.metadataSource != null;
-    await _repo.updateItem(
-      episode.id,
-      LibraryItemsCompanion(
-        title: (scraped.title == null || keepExistingTitle) ? const Value.absent() : Value(scraped.title!),
-        sortTitle: (scraped.title == null || keepExistingTitle)
-            ? const Value.absent()
-            : Value(LibraryRepository.sortTitleFor(scraped.title!)),
-        summary:
-            (scraped.summary == null || (missingSummaryOnly && episode.summary != null && episode.summary!.isNotEmpty))
-            ? const Value.absent()
-            : Value(scraped.summary),
-        releaseDate: (missingSummaryOnly && episode.releaseDate != null)
-            ? const Value.absent()
-            : Value(scraped.airDate),
-        runtimeMs: (missingSummaryOnly && episode.runtimeMs != null) ? const Value.absent() : Value(scraped.runtimeMs),
-        rating: (missingSummaryOnly && episode.rating != null) ? const Value.absent() : Value(scraped.rating),
-        posterSource: (missingSummaryOnly && episode.posterSource != null)
-            ? const Value.absent()
-            : Value(scraped.stillSource),
-        metadataSource: (missingSummaryOnly && episode.metadataSource != null) ? const Value.absent() : Value(source),
-        scrapedAt: missingSummaryOnly ? const Value.absent() : Value(_now()),
-        updatedAt: preserveUpdatedAt ? Value(episode.updatedAt) : const Value.absent(),
-      ),
-      preserveUpdatedAt: preserveUpdatedAt,
+    return LibraryItemsCompanion(
+      title: (scraped.title == null || keepExistingTitle) ? const Value.absent() : Value(scraped.title!),
+      sortTitle: (scraped.title == null || keepExistingTitle)
+          ? const Value.absent()
+          : Value(LibraryRepository.sortTitleFor(scraped.title!)),
+      summary:
+          (scraped.summary == null || (missingSummaryOnly && episode.summary != null && episode.summary!.isNotEmpty))
+          ? const Value.absent()
+          : Value(scraped.summary),
+      releaseDate: (missingSummaryOnly && episode.releaseDate != null) ? const Value.absent() : Value(scraped.airDate),
+      runtimeMs: (missingSummaryOnly && episode.runtimeMs != null) ? const Value.absent() : Value(scraped.runtimeMs),
+      rating: (missingSummaryOnly && episode.rating != null) ? const Value.absent() : Value(scraped.rating),
+      posterSource: (missingSummaryOnly && episode.posterSource != null)
+          ? const Value.absent()
+          : Value(scraped.stillSource),
+      metadataSource: (missingSummaryOnly && episode.metadataSource != null) ? const Value.absent() : Value(source),
+      scrapedAt: missingSummaryOnly ? const Value.absent() : Value(_now()),
+      updatedAt: preserveUpdatedAt ? Value(episode.updatedAt) : const Value.absent(),
     );
   }
 
@@ -1184,15 +1184,13 @@ class LibraryScraper {
         root.backdropSource!.isEmpty ||
         root.logoSource == null ||
         root.logoSource!.isEmpty;
-    final needsEpisodes =
-        root.kind == LibraryKinds.show &&
-        (await _repo.episodesOfShow(root.id)).any(
-          (e) =>
-              e.item.summary == null ||
-              e.item.summary!.isEmpty ||
-              e.item.metadataSource == null ||
-              e.item.title == 'Episode ${e.item.episodeNumber}',
-        );
+    final seasonId = initial.kind == LibraryKinds.season
+        ? initial.id
+        : initial.kind == LibraryKinds.episode
+        ? initial.parentId
+        : null;
+    final episodes = seasonId == null ? const <LibraryItemView>[] : await _repo.children(seasonId);
+    final needsEpisodes = episodes.any((episode) => episode.needsPublicEpisodeDetails);
     if (!needsWorkMeta && !needsEpisodes) return false;
 
     final target = _providerAndIdFor(root);
@@ -1202,24 +1200,15 @@ class LibraryScraper {
     final server = _serverProvider;
     if (server != null) {
       try {
-        final seasonViews = needsEpisodes ? await _repo.children(root.id) : const <LibraryItemView>[];
         final seasonsToFetch = <({String provider, String id, int season, String? lang})>[];
         final seasonRowsByNum = <int, (LibraryItemRow, List<LibraryItemView>)>{};
-        for (final sv in seasonViews) {
-          final num = sv.item.seasonNumber;
-          if (num == null) continue;
-          final eps = await _repo.children(sv.item.id);
-          final missingEp = eps.any(
-            (e) =>
-                e.item.summary == null ||
-                e.item.summary!.isEmpty ||
-                e.item.metadataSource == null ||
-                e.item.title == 'Episode ${e.item.episodeNumber}',
-          );
-          if (!missingEp) continue;
-          if (target.provider == 'bangumi' && num != 1) continue;
-          seasonRowsByNum[num] = (sv.item, eps);
-          seasonsToFetch.add((provider: target.provider, id: target.id, season: num, lang: null));
+        if (needsEpisodes && seasonId != null) {
+          final selected = initial.id == seasonId ? initial : (await _repo.getItem(seasonId))?.item;
+          final num = selected?.seasonNumber;
+          if (selected != null && num != null && (target.provider != 'bangumi' || num == 1)) {
+            seasonRowsByNum[num] = (selected, episodes);
+            seasonsToFetch.add((provider: target.provider, id: target.id, season: num, lang: null));
+          }
         }
 
         final batch = await server.fetchBatch(
@@ -1261,25 +1250,21 @@ class LibraryScraper {
             preserveUpdatedAt: true,
           );
           final byNumber = {for (final ep in season.episodes) ep.number: ep};
+          final updates = <int, LibraryItemsCompanion>{};
           for (final epView in eps) {
-            final epMissing =
-                epView.item.summary == null ||
-                epView.item.summary!.isEmpty ||
-                epView.item.metadataSource == null ||
-                epView.item.title == 'Episode ${epView.item.episodeNumber}';
-            if (!epMissing) continue;
+            if (!epView.needsPublicEpisodeDetails) continue;
             final scraped = byNumber[epView.item.episodeNumber];
             if (scraped != null) {
-              await _applyEpisode(
+              updates[epView.item.id] = _episodeChanges(
                 epView.item,
                 scraped,
                 target.provider,
                 missingSummaryOnly: true,
                 preserveUpdatedAt: true,
               );
-              hydrated = true;
             }
           }
+          if (await _repo.updateSeasonEpisodes(seasonRow.id, updates) > 0) hydrated = true;
         }
       } catch (e) {
         appLogger.d('Lazy batch hydration skipped for "${root.title}": $e');
@@ -1307,6 +1292,7 @@ class LibraryScraper {
           root.title,
           missingSummaryOnly: true,
           preserveUpdatedAt: true,
+          onlySeasonId: seasonId,
         );
         if (epApplied > 0) hydrated = true;
       }
@@ -1494,7 +1480,7 @@ class LibraryScraper {
   Future<List<int>> _leafIds(LibraryItemRow item, {bool withMetadataOnly = false}) async {
     if (item.kind != LibraryKinds.show) return [item.id];
     return [
-      for (final episode in await _repo.scannedEpisodes(item.id))
+      for (final episode in await _repo.scannedEpisodes(item.id, withDetails: false))
         if (!withMetadataOnly || episode.item.scrapedAt != null) episode.item.id,
     ];
   }

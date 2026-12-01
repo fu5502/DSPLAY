@@ -649,7 +649,14 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   @override
   Future<List<MediaItem>> fetchChildren(String parentId) async {
     final id = _id(parentId);
-    return id == null ? const [] : _toItems(await _repo.children(id));
+    if (id == null) return const [];
+    final children = await _repo.children(id);
+    if (scrapeRunner != null &&
+        children.any((episode) => episode.needsPublicEpisodeDetails) &&
+        await _hydrateDetailOnOpen(id)) {
+      return _toItems(await _repo.children(id));
+    }
+    return _toItems(children);
   }
 
   @override

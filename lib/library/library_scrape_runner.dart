@@ -75,26 +75,24 @@ class LibraryScrapeRunner {
 
   /// Lazily fills heavy details (`summary`, `tagline`, `credits`, episode
   /// overviews) for an item, deduplicating concurrent requests for the same
-  /// root ID.
+  /// work or season.
   Future<bool> hydrateItemDetailsIfNeeded(int itemId) async {
     final initial = (await _repo.getItem(itemId))?.item;
     if (initial == null) return false;
-    final rootId = (initial.kind == LibraryKinds.season || initial.kind == LibraryKinds.episode)
-        ? (initial.showId ?? initial.parentId ?? initial.id)
-        : initial.id;
-    final existing = _inFlightHydrations[rootId];
+    final detailId = initial.kind == LibraryKinds.episode ? (initial.parentId ?? initial.id) : initial.id;
+    final existing = _inFlightHydrations[detailId];
     if (existing != null) return existing;
 
     final future = withScraper((scraper, _) async {
-      await _repo.documents.anchor(rootId);
-      return scraper.hydrateWorkDetailsById(rootId);
+      await _repo.documents.anchor(initial.showId ?? detailId);
+      return scraper.hydrateWorkDetailsById(detailId);
     });
-    _inFlightHydrations[rootId] = future;
+    _inFlightHydrations[detailId] = future;
     try {
       return await future;
     } finally {
-      if (identical(_inFlightHydrations[rootId], future)) {
-        unawaited(_inFlightHydrations.remove(rootId));
+      if (identical(_inFlightHydrations[detailId], future)) {
+        unawaited(_inFlightHydrations.remove(detailId));
       }
     }
   }

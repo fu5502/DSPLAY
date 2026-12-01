@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 
 import '../../utils/app_logger.dart';
+import '../../utils/quark_scan_log.dart';
 import '../direct_url_source.dart';
 import '../http_range_reader.dart';
 import '../playback_prefetch_cache.dart';
@@ -710,9 +711,22 @@ class QuarkStorageDriver
     // as the request's Cookie header (the play-scoped `__kuus`).
     bool wsgBody = false,
     String? cookie,
-  }) {
+  }) async {
     final apiBase = base ?? _apiBase;
-    return _throttle.run(() async {
+    final fileRequest = path == '/file/search' || path == '/file/sort';
+    final firstSearch = QuarkScanLog.isManual && path == '/file/search' && query['_page'] == '1';
+    final trace = fileRequest && (debugLoggingEnabled || QuarkScanLog.isManual);
+    final timer = trace ? (Stopwatch()..start()) : null;
+    final label = trace
+        ? '$method $path mode=${_mode.name} page=${query['_page']} size=${query['_size']}'
+              '${query['_fetch_full_path'] == '1' ? ' 目录祖先查询' : ''}'
+        : '';
+    void logRequest(String message) => firstSearch ? QuarkScanLog.event(message) : QuarkScanLog.detail(message);
+    int? receivedStatus;
+    num? receivedCode;
+    var queuedMs = 0;
+    final pending = _throttle.run(() async {
+      queuedMs = timer?.elapsedMilliseconds ?? 0;
       final url = apiBase.replace(
         path: '${apiBase.path}$path',
         queryParameters: {...await _transport.baseQuery(), ...query},
@@ -726,8 +740,10 @@ class QuarkStorageDriver
           ..set(HttpHeaders.acceptHeader, 'application/json, text/plain, */*');
         await _transport.authorize(request, cookie: cookie);
         if (body != null) await _transport.writeBody(request, body, wsgBody: wsgBody);
+        if (trace) logRequest('发送 $label');
         final response = await request.close().timeout(const Duration(seconds: 30));
         status = response.statusCode;
+        receivedStatus = status;
         // Raw, because dart:io refuses to parse some of the values Quark sends.
         setCookies?.addAll(response.headers[HttpHeaders.setCookieHeader] ?? const []);
         _transport.absorbResponse(response);
@@ -750,6 +766,7 @@ class QuarkStorageDriver
       }
       final json = decoded is Map<String, dynamic> ? decoded : null;
       final code = json?['code'];
+      if (code is num) receivedCode = code;
       final apiStatus = json?['status'];
       final failed =
           status >= 400 || json == null || (code is num && code != 0) || (apiStatus is num && apiStatus >= 400);
@@ -765,6 +782,22 @@ class QuarkStorageDriver
       }
       throw StorageException(_errorKind(status, apiStatus, message), detail);
     });
+    if (!trace) return pending;
+    try {
+      final json = await pending;
+      final data = json['data'];
+      final rows = data is Map ? data['list'] : null;
+      logRequest(
+        '响应 $label HTTP=$receivedStatus 条目=${rows is List ? rows.length : '未知'} 排队=${queuedMs}ms 总耗时=${timer!.elapsedMilliseconds}ms',
+      );
+      return json;
+    } catch (error) {
+      final kind = error is StorageException ? error.kind.name : error.runtimeType.toString();
+      QuarkScanLog.warning(
+        '失败 $label HTTP=${receivedStatus ?? '无响应'} code=${receivedCode ?? '-'} 错误=$kind 排队=${queuedMs}ms 总耗时=${timer!.elapsedMilliseconds}ms',
+      );
+      rethrow;
+    }
   }
 
   static StorageErrorKind _errorKind(int httpStatus, Object? apiStatus, String message) {

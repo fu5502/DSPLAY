@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/library/library_repository.dart';
+import 'package:ttplay/library/local_workspace_archive.dart';
 
 void main() {
   late AppDatabase db;
@@ -564,56 +563,105 @@ void main() {
     });
   });
 
-  test('v27 migration adds the library tables and their indexes', () async {
-    await db.close();
-    final tempDir = await Directory.systemTemp.createTemp('plezy_db_v27_migration_test_');
-    final file = File('${tempDir.path}/plezy.db');
-    AppDatabase? reopened;
-    try {
-      // A v26-shaped database: the current schema minus what v27 adds.
-      final seeded = AppDatabase.forTesting(NativeDatabase(file));
-      await seeded.select(seeded.mounts).get();
-      for (final table in [
-        'library_scan_states',
-        'library_list_items',
-        'library_lists',
-        'library_credits',
-        'library_people',
-        'library_item_genres',
-        'library_genres',
-        'library_user_states',
-        'library_files',
-        'library_catalog_entries',
-      ]) {
-        await seeded.customStatement('DROP TABLE $table');
-      }
-      await seeded.customStatement('PRAGMA user_version = 26');
-      await seeded.close();
+  test('the catalog and scanner own their tables and indexes', () async {
+    Future<List<String>> names(String schema) =>
+        db.customSelect('SELECT name FROM $schema.sqlite_master').map((r) => r.read<String>('name')).get();
+    final main = await names('main'), scan = await names('scan'), temp = await names('temp');
+    const scanTables = ['library_files', 'library_scan_states', 'member_media_links', 'member_media_observed'];
+    expect(main, containsAll(['library_items', 'library_season_details', 'idx_library_items_kind_type']));
+    expect(main.where(scanTables.contains), isEmpty);
+    expect(scan, containsAll([...scanTables, 'idx_library_files_mount_path', 'idx_media_observed_fid']));
+    expect(temp, containsAll(['member_scan_locations', 'media_file_update', 'media_root_reidentified']));
+  });
 
-      reopened = AppDatabase.forTesting(NativeDatabase(file));
-      final migrated = LibraryRepository(reopened);
-      final id = await migrated.insertItem(
-        LibraryItemsCompanion.insert(
-          kind: LibraryKinds.movie,
-          libraryType: 'movie',
-          title: 'After',
-          sortTitle: 'after',
-          addedAt: 1,
-          updatedAt: 1,
-        ),
-      );
-      expect((await migrated.getItem(id))!.item.title, 'After');
+  test('scan assignments, mount cleanup and file ownership span one transaction', () async {
+    final item = await addTitle('Assigned');
+    final video = await addVideo('/assigned.mkv', itemId: item);
+    await db.customStatement(
+      "INSERT INTO library_files(mount_id,path,role,owner_file_id,added_at) VALUES('m1','/sub.srt','subtitle',?,1)",
+      [video],
+    );
+    await db.customStatement("INSERT INTO library_scan_states(mount_id,quark_checkpoint) VALUES('m1','checkpoint')");
+    final foreignKeyError = throwsA(predicate((e) => e.toString().contains('FOREIGN KEY constraint failed')));
+    await expectLater(
+      db.customStatement("UPDATE library_files SET item_id=999999 WHERE id=?", [video]),
+      foreignKeyError,
+    );
+    await expectLater(db.customStatement("UPDATE mounts SET id='renamed' WHERE id='m1'"), foreignKeyError);
+    await expectLater(
+      db.customStatement('UPDATE library_catalog_entries SET id=id+100 WHERE id=?', [item]),
+      foreignKeyError,
+    );
+    await expectLater(
+      db.transaction(() async {
+        await db.customStatement('DELETE FROM library_catalog_entries WHERE id=?', [item]);
+        expect((await (db.select(db.libraryFiles)..where((t) => t.id.equals(video))).getSingle()).itemId, isNull);
+        await db.customStatement("DELETE FROM mounts WHERE id='m1'");
+        expect(await db.select(db.libraryFiles).get(), isEmpty);
+        expect(await db.select(db.libraryScanStates).get(), isEmpty);
+        throw StateError('rollback');
+      }),
+      throwsStateError,
+    );
+    expect((await (db.select(db.libraryFiles)..where((t) => t.id.equals(video))).getSingle()).itemId, item);
+    expect((await db.select(db.libraryFiles).get()).length, 2);
+    expect((await db.select(db.libraryScanStates).getSingle()).quarkCheckpoint, 'checkpoint');
+    await db.customStatement('DELETE FROM library_files WHERE id=?', [video]);
+    expect(await db.select(db.libraryFiles).get(), isEmpty);
+    await db.customStatement("INSERT OR REPLACE INTO mounts SELECT * FROM mounts WHERE id='m1'");
+    expect(await db.select(db.libraryScanStates).get(), isEmpty);
+    expect((await db.select(db.mounts).getSingle()).id, 'm1');
+  });
 
-      final indexes = await reopened
-          .customSelect("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_library_%'")
-          .map((row) => row.read<String>('name'))
-          .get();
-      expect(indexes, containsAll(['idx_library_items_kind_type', 'idx_library_files_mount_path']));
-    } finally {
-      await reopened?.close();
-      db = AppDatabase.forTesting(NativeDatabase.memory());
-      await tempDir.delete(recursive: true);
-    }
+  test('deferred scan references can be repaired and invalid commits roll back both files', () async {
+    final foreignKeyError = throwsA(predicate((e) => e.toString().contains('FOREIGN KEY constraint failed')));
+    const checkpoint = "INSERT INTO library_scan_states(mount_id,quark_checkpoint) VALUES('late','checkpoint')";
+    await expectLater(db.customStatement(checkpoint), foreignKeyError);
+    await expectLater(
+      db.transaction(() async {
+        await db.customStatement('PRAGMA defer_foreign_keys=ON');
+        await db.customStatement("UPDATE mounts SET display_name='partial' WHERE id='m1'");
+        await db.customStatement(checkpoint);
+      }),
+      foreignKeyError,
+    );
+    expect((await db.select(db.mounts).getSingle()).displayName, 'Disk');
+    expect(await db.select(db.libraryScanStates).get(), isEmpty);
+    await db.transaction(() async {
+      await db.customStatement('PRAGMA defer_foreign_keys=ON');
+      await db.customStatement(checkpoint);
+      await db.customStatement("UPDATE mounts SET id='late' WHERE id='m1'");
+    });
+    expect((await db.select(db.libraryScanStates).getSingle()).mountId, 'late');
+    await db.transaction(() async {
+      await db.customStatement('PRAGMA defer_foreign_keys=ON');
+      await db.customStatement("UPDATE mounts SET id='m1' WHERE id='late'");
+      await db.customStatement("UPDATE library_scan_states SET mount_id='m1' WHERE mount_id='late'");
+    });
+    expect((await db.select(db.libraryScanStates).getSingle()).mountId, 'm1');
+  });
+
+  test('opening a v26 library requires offline conversion', () async {
+    final older = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) => raw.execute('PRAGMA user_version=26')));
+    addTearDown(older.close);
+    await expectLater(older.select(older.libraryItems).get(), throwsStateError);
+  });
+
+  test('an offline workspace restores matching file IDs and its scan checkpoint together', () async {
+    final title = await addTitle('Archive', locked: true);
+    final video = await addVideo('/archive.mkv', itemId: title);
+    await db.customStatement("UPDATE library_files SET match_locked=1 WHERE id=?", [video]);
+    await db.customStatement("INSERT INTO library_scan_states(mount_id,quark_checkpoint) VALUES('m1','folder:314')");
+    final archive = LocalWorkspaceArchive(db);
+    await archive.captureSnapshot();
+    await archive.clearLocalLibraryTables();
+    expect(await db.select(db.libraryFiles).get(), isEmpty);
+    expect(await db.select(db.mounts).get(), isEmpty);
+    expect(await archive.restoreSnapshot(), isTrue);
+    final file = await db.select(db.libraryFiles).getSingle();
+    expect((file.id, file.itemId, file.matchLocked), (video, title, true));
+    expect((await db.select(db.libraryScanStates).getSingle()).quarkCheckpoint, 'folder:314');
+    expect((await db.select(db.libraryItems).getSingle()).locked, isTrue);
   });
 
   test('merge uses the work state without adding duplicate play counts', () async {

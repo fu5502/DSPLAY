@@ -633,7 +633,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   @override
   void manualRefresh() {
     unawaited(_refreshFromToolbar());
-    unawaited(triggerLocalToolbarIncrementalRefresh(context));
+    unawaited(triggerLocalToolbarIncrementalRefresh(context, source: '首页'));
   }
 
   Future<void> _refreshFromToolbar() async {

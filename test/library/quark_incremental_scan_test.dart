@@ -19,6 +19,7 @@ import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_driver.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/storage/stream_variant.dart';
+import 'package:ttplay/utils/app_logger.dart';
 
 Map<String, Object> _file(String id, String name, int time, {String parent = 'season'}) => {
   'fid': id,
@@ -182,6 +183,65 @@ void main() {
     searchPages.clear();
   }
 
+  test('toolbar diagnostics distinguish skipped, unchanged and failed requests in release logs', () async {
+    final manualMount = mount.copyWith(secrets: {MountKeys.secretCookie: 'private-cookie'});
+    final service = LibraryScanService(
+      repository: LibraryRepository(db),
+      scanner: scanner,
+      mounts: _MountManager(_MountRegistry(db, manualMount), driver),
+    );
+    addTearDown(service.dispose);
+    final previousLevel = debugLoggingEnabled;
+    setLoggerLevel(false);
+    addTearDown(() => setLoggerLevel(previousLevel));
+    MemoryLogOutput.clearLogs();
+    addTearDown(MemoryLogOutput.clearLogs);
+    List<String> logs() => MemoryLogOutput.getLogs().map((e) => e.message).where((m) => m.contains('[夸克扫描')).toList();
+    Future<void> waitForLog(String text) async {
+      await (() async {
+        while (!logs().any((m) => m.contains(text)) || service.update != null) {
+          await Future<void>.delayed(const Duration(milliseconds: 2));
+        }
+      })().timeout(const Duration(seconds: 5));
+    }
+
+    Future<void> refresh({Duration cooldown = Duration.zero}) async {
+      await service.triggerManualIncrementalRefresh(canRun: () => true, cooldown: cooldown, source: '首页');
+    }
+
+    await refresh();
+    await waitForLog('没有可用的增量断点');
+    expect(searchPages, isEmpty);
+    await scanner.scan(manualMount, driver);
+    searchPages.clear();
+    await db.update(db.libraryScanStates).write(const LibraryScanStatesCompanion(finishedAt: Value(1)));
+    await service.checkIncrementalUpdates(canRun: () => true);
+    expect(searchPages, isEmpty, reason: 'an eligible mount still needs to opt into background checks');
+    MemoryLogOutput.clearLogs();
+    await refresh();
+    await waitForLog('增量完成');
+    expect(searchPages, [1]);
+    final completed = logs();
+    expect(completed.any((m) => m.contains('首页刷新')), isTrue);
+    expect(completed.any((m) => m.contains('后台自动增量已关闭，本次按手动刷新检查')), isTrue);
+    expect(completed.any((m) => m.contains('发送 GET /file/search')), isTrue);
+    expect(completed.any((m) => m.contains('page=1') && m.contains('HTTP=200')), isTrue);
+    expect(completed.any((m) => m.contains('媒体库有变化=false') && m.contains('断点=$baseline→$baseline')), isTrue);
+    expect(completed.map((m) => m.substring(0, m.indexOf(']'))).toSet(), hasLength(1));
+    await refresh(cooldown: const Duration(seconds: 45));
+    expect(logs().first, contains('手动刷新冷却'));
+    expect(searchPages, [1]);
+    searchError = HttpStatus.tooManyRequests;
+    await refresh();
+    await waitForLog('增量任务失败');
+    expect(searchPages, [1, 1]);
+    expect(logs().any((m) => m.contains('HTTP=429') && m.contains('rateLimited')), isTrue);
+    final text = logs().join('\n');
+    for (final secret in ['private-cookie', 'token=test', 'Old Movie', 'pdir_fid', 'uid=']) {
+      expect(text, isNot(contains(secret)));
+    }
+  });
+
   test('follows equal timestamps across pages, filters by mount, and preserves a renamed file', () async {
     expect(await scanner.hasQuarkBaseline(mount), isFalse);
     await scanner.scan(mount, driver);
@@ -190,9 +250,18 @@ void main() {
     expect(await checkpoint(), 'library:$baseline');
     arrangeChanges();
 
+    final previousLevel = debugLoggingEnabled;
+    setLoggerLevel(true);
+    addTearDown(() => setLoggerLevel(previousLevel));
+    MemoryLogOutput.clearLogs();
     await incremental();
     expect(searchPages, [1, 2]);
     expect(folderReads, ['season']);
+    final requests = MemoryLogOutput.getLogs().map((e) => e.message).where((m) => m.contains('[夸克扫描] 响应')).toList();
+    expect(requests.any((m) => m.contains('GET /file/search mode=pc page=2') && m.contains('HTTP=200')), isTrue);
+    expect(requests.any((m) => m.contains('GET /file/sort') && m.contains('目录祖先查询')), isTrue);
+    expect(requests.any((m) => m.contains('GET /file/sort') && !m.contains('目录祖先查询')), isTrue);
+    expect(requests.join('\n'), isNot(contains('Renamed (2022)')));
     final files = await db.select(db.libraryFiles).get();
     expect(files.map((row) => row.remoteId), unorderedEquals(['old', 'new']));
     final renamed = files.singleWhere((row) => row.remoteId == 'old');

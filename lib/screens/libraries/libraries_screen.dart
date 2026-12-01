@@ -624,7 +624,7 @@ class _LibrariesScreenState extends State<LibrariesScreen>
     } else {
       _refreshSelectedLibraryTabs();
     }
-    unawaited(triggerLocalToolbarIncrementalRefresh(context));
+    unawaited(triggerLocalToolbarIncrementalRefresh(context, source: '媒体库'));
   }
 
   void _refreshSelectedLibraryTabs() {

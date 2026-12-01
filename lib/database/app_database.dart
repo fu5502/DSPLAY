@@ -1,4 +1,5 @@
 import '../library/library_account_state.dart';
+import '../library/media_document_schema.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -13,9 +14,7 @@ import 'package:path/path.dart' as p;
 
 import 'library_tables.dart';
 import '../library/library_watch_state_store.dart';
-import '../library/deterministic_keys.dart';
 import 'tables.dart';
-import 'plex_metadata_recovery.dart';
 import 'tvos_database_recovery_store.dart';
 import '../models/download_models.dart';
 import '../services/base_shared_preferences_service.dart';
@@ -26,6 +25,7 @@ import '../utils/global_key_utils.dart';
 import '../utils/content_utils.dart';
 
 part 'app_database.g.dart';
+part 'app_database_storage.dart';
 
 /// Action queued in the offline watch-progress sync table. The serialized
 /// form ([id]) is what gets persisted in [OfflineWatchProgress.actionType];
@@ -120,7 +120,15 @@ class AppDatabase extends _$AppDatabase {
 
     final databaseExisted = await file.exists();
     if (!databaseExisted) {
+      if (await _scanFileFor(file).exists() && !await file.exists()) {
+        throw StateError('缺少作品数据库，请从同一次备份恢复作品库和扫描库。');
+      }
+      if (p.basename(file.path) == _libraryDatabaseName &&
+          await File(p.join(file.parent.path, 'ttplay_downloads.db')).exists()) {
+        throw StateError('此目录仍使用旧版单库。请先备份并离线转换为作品库和扫描库。');
+      }
       await _removeOrphanedDatabaseSidecars(file);
+      await _removeOrphanedDatabaseSidecars(_scanFileFor(file));
     }
 
     final prefs = preferences ?? await BaseSharedPreferencesService.sharedCache();
@@ -396,7 +404,25 @@ class AppDatabase extends _$AppDatabase {
   static const FormatException _invalidRecoveryImage = FormatException('Invalid tvOS database recovery image');
 
   @override
-  int get schemaVersion => 46;
+  int get schemaVersion => 48;
+
+  // SQLite enforces these three relationships with TEMP triggers across the
+  // two files. Drift still needs the corresponding invalidations for watches.
+  @override
+  late final streamUpdateRules = StreamQueryUpdateRules([
+    ...super.streamUpdateRules.rules,
+    const WritePropagation(
+      on: TableUpdateQuery.onTableName('mounts', limitUpdateKind: UpdateKind.delete),
+      result: [
+        TableUpdate('library_files', kind: UpdateKind.delete),
+        TableUpdate('library_scan_states', kind: UpdateKind.delete),
+      ],
+    ),
+    const WritePropagation(
+      on: TableUpdateQuery.onTableName('library_catalog_entries', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('library_files', kind: UpdateKind.update)],
+    ),
+  ]);
 
   @override
   MigrationStrategy get migration {
@@ -409,7 +435,12 @@ class AppDatabase extends _$AppDatabase {
       // through `_openConnection`.
       beforeOpen: (details) async {
         final watch = Stopwatch()..start();
+        if (!details.wasCreated) {
+          await _attachScanStore(create: false);
+          await _verifyStorePair();
+        }
         await customStatement('PRAGMA foreign_keys = ON');
+        await installScanRelations(this);
         final restoreWatch = Stopwatch()..start();
         final restoredItems = await LibraryWatchStateStore(this).restoreAll();
         appLogger.d(
@@ -420,746 +451,10 @@ class AppDatabase extends _$AppDatabase {
         );
       },
       onCreate: (Migrator m) async {
-        await m.createAll();
-        await LibraryAccountState.createSchema(this);
-        await _ensureSyncJournalSchema();
-        await _ensureWorkspaceArchiveSchema();
+        await _createStores(m);
       },
-      onUpgrade: (Migrator m, int from, int to) async {
-        if (from < 45) {
-          final old = await customSelect(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='library_items'",
-          ).get();
-          if (old.isNotEmpty) {
-            final cols = await customSelect('PRAGMA table_info(library_items)').get();
-            if (cols.any((c) => c.data['name'] == 'work_key')) {
-              await customStatement('ALTER TABLE library_items RENAME TO library_catalog_entries');
-            }
-          }
-        }
-        if (from < 7) {
-          appLogger.i('Adding OfflineWatchProgress table (v7 migration)');
-          await _ignoreAlreadyExists('OfflineWatchProgress table', () => m.createTable(offlineWatchProgress));
-        }
-        if (from < 8) {
-          appLogger.i('Adding bgTaskId column to DownloadedMedia (v8 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.bgTaskId column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.bgTaskId),
-          );
-        }
-        if (from < 9) {
-          appLogger.i('Adding mediaIndex column to DownloadedMedia (v9 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.mediaIndex column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.mediaIndex),
-          );
-        }
-        if (from < 10) {
-          appLogger.i('Adding SyncRules table (v10 migration)');
-          await _ignoreAlreadyExists('SyncRules table', () => m.createTable(syncRules));
-        }
-        if (from < 11) {
-          appLogger.i('Adding enabled column to SyncRules (v11 migration)');
-          await _ignoreAlreadyExists('SyncRules.enabled column', () => m.addColumn(syncRules, syncRules.enabled));
-        }
-        if (from < 12) {
-          appLogger.i('Adding downloadFilter column to SyncRules (v12 migration)');
-          await _ignoreAlreadyExists(
-            'SyncRules.downloadFilter column',
-            () => m.addColumn(syncRules, syncRules.downloadFilter),
-          );
-        }
-        if (from < 13) {
-          appLogger.i('Adding indexes on DownloadedMedia hot-queried columns (v13 migration)');
-          final indexes = {
-            'idx_downloaded_media_status': idxDownloadedMediaStatus,
-            'idx_downloaded_media_server': idxDownloadedMediaServer,
-            'idx_downloaded_media_parent': idxDownloadedMediaParent,
-            'idx_downloaded_media_grandparent': idxDownloadedMediaGrandparent,
-          };
-          for (final entry in indexes.entries) {
-            await _ignoreAlreadyExists('Index ${entry.key}', () => m.create(entry.value));
-          }
-        }
-        if (from < 14) {
-          appLogger.i(
-            'Adding Connections, Profiles, ProfileConnections, DownloadOwners + scope/profile columns (v14 migration)',
-          );
-
-          await _ignoreAlreadyExists('Connections table', () => m.createTable(connections));
-          await _ignoreAlreadyExists('Index idx_connections_kind', () => m.create(idxConnectionsKind));
-
-          await _ignoreAlreadyExists('Profiles table', () => m.createTable(profiles));
-          await _ignoreAlreadyExists('Index idx_profiles_kind', () => m.create(idxProfilesKind));
-
-          await _ignoreAlreadyExists('ProfileConnections table', () => m.createTable(profileConnections));
-          await _ignoreAlreadyExists(
-            'Index idx_profile_connections_connection_id',
-            () => m.create(idxProfileConnectionsConnectionId),
-          );
-          await _ignoreAlreadyExists(
-            'Index idx_profile_connections_profile_id',
-            () => m.create(idxProfileConnectionsProfileId),
-          );
-
-          await _ignoreAlreadyExists('DownloadOwners table', () => m.createTable(downloadOwners));
-          await _ignoreAlreadyExists('Index idx_download_owners_profile', () => m.create(idxDownloadOwnersProfile));
-          await _ignoreAlreadyExists(
-            'Index idx_download_owners_global_key',
-            () => m.create(idxDownloadOwnersGlobalKey),
-          );
-
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.clientScopeId column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.clientScopeId),
-          );
-          await _ignoreAlreadyExists(
-            'OfflineWatchProgress.clientScopeId column',
-            () => m.addColumn(offlineWatchProgress, offlineWatchProgress.clientScopeId),
-          );
-          await _ignoreAlreadyExists('SyncRules.profileId column', () => m.addColumn(syncRules, syncRules.profileId));
-          await _ignoreAlreadyExists(
-            'OfflineWatchProgress.profileId column',
-            () => m.addColumn(offlineWatchProgress, offlineWatchProgress.profileId),
-          );
-
-          await customStatement('''
-            UPDATE downloaded_media
-            SET client_scope_id = (
-              SELECT id FROM connections
-              WHERE kind = 'jellyfin'
-                AND substr(id, 1, length(downloaded_media.server_id) + 1) = downloaded_media.server_id || '/'
-              LIMIT 1
-            )
-            WHERE client_scope_id IS NULL
-              AND EXISTS (
-                SELECT 1 FROM connections
-                WHERE kind = 'jellyfin'
-                  AND substr(id, 1, length(downloaded_media.server_id) + 1) = downloaded_media.server_id || '/'
-              )
-          ''');
-          await customStatement('''
-            UPDATE offline_watch_progress
-            SET client_scope_id = (
-              SELECT id FROM connections
-              WHERE kind = 'jellyfin'
-                AND substr(id, 1, length(offline_watch_progress.server_id) + 1) = offline_watch_progress.server_id || '/'
-              LIMIT 1
-            )
-            WHERE client_scope_id IS NULL
-              AND EXISTS (
-                SELECT 1 FROM connections
-                WHERE kind = 'jellyfin'
-                  AND substr(id, 1, length(offline_watch_progress.server_id) + 1) = offline_watch_progress.server_id || '/'
-              )
-          ''');
-
-          await _ignoreAlreadyExists(
-            'Index idx_offline_watch_progress_server',
-            () => m.create(idxOfflineWatchProgressServer),
-          );
-          await _ignoreAlreadyExists('Index idx_sync_rules_profile', () => m.create(idxSyncRulesProfile));
-          await _ignoreAlreadyExists(
-            'Index idx_offline_watch_progress_profile',
-            () => m.create(idxOfflineWatchProgressProfile),
-          );
-        }
-        if (from < 15) {
-          appLogger.i('Adding mediaSourceId column to DownloadedMedia (v15 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.mediaSourceId column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.mediaSourceId),
-          );
-        }
-        if (from < 16) {
-          appLogger.i('Adding includeSpecials column to SyncRules (v16 migration)');
-          await _ignoreAlreadyExists(
-            'SyncRules.includeSpecials column',
-            () => m.addColumn(syncRules, syncRules.includeSpecials),
-          );
-        }
-        if (from < 17) {
-          appLogger.i('Scoping pinned legacy Plex metadata before removing bare cache rows (v17 migration)');
-          await customStatement(
-            _rescopePinnedPlexMetadataStatement(
-              namespaceExpression: "'/~plex-profile/' || owner.profile_id || ':'",
-              ownerJoin: '''JOIN download_owners AS owner
-                ON owner.global_key = metadata.global_key''',
-            ),
-          );
-          // A direct pre-v14 upgrade has no owners yet: profiles and owner
-          // adoption are bootstrapped only after the database opens. Preserve
-          // those downloads in the neutral Plex transfer namespace so the
-          // first profile can adopt them without inheriting legacy watch data.
-          await customStatement(
-            _rescopePinnedPlexMetadataStatement(
-              namespaceExpression: "'/~plex-transfer:'",
-              ownerFilter: '''AND NOT EXISTS (
-                  SELECT 1
-                  FROM download_owners AS owner
-                  WHERE owner.global_key = metadata.global_key
-                )''',
-            ),
-          );
-
-          final transferRows = await customSelect('''
-            SELECT cache_key, data
-            FROM api_cache
-            WHERE instr(
-              substr(cache_key, 1, instr(cache_key, ':') - 1),
-              '/~plex-transfer'
-            ) > 0
-              AND instr(cache_key, ':/library/metadata/') > 0
-          ''').get();
-          for (final row in transferRows) {
-            final cacheKey = row.read<String>('cache_key');
-            try {
-              final sanitized = sanitizePlexMetadataForOwnerlessTransfer(row.read<String>('data'));
-              await customStatement('UPDATE api_cache SET data = ? WHERE cache_key = ?', [sanitized, cacheKey]);
-            } on FormatException catch (error, stackTrace) {
-              appLogger.w(
-                'Discarding invalid legacy Plex transfer metadata for $cacheKey',
-                error: error,
-                stackTrace: stackTrace,
-              );
-              await customStatement('DELETE FROM api_cache WHERE cache_key = ?', [cacheKey]);
-            }
-          }
-
-          // Only mark a physical row as transferable when its sanitized leaf
-          // exists. Parent-only cache remnants cannot hydrate an offline item.
-          await customStatement('''
-            UPDATE downloaded_media
-            SET client_scope_id = server_id || '/~plex-transfer'
-            WHERE NOT EXISTS (
-                SELECT 1
-                FROM download_owners AS owner
-                WHERE owner.global_key = downloaded_media.global_key
-              )
-              AND EXISTS (
-                SELECT 1
-                FROM api_cache AS transfer
-                WHERE transfer.cache_key =
-                    downloaded_media.server_id
-                      || '/~plex-transfer:/library/metadata/'
-                      || downloaded_media.rating_key
-                  AND transfer.pinned = 1
-              )
-          ''');
-          await customStatement('''
-            WITH legacy_plex_metadata AS (
-              SELECT
-                cache_key,
-                substr(cache_key, instr(cache_key, ':') + 1) AS endpoint
-              FROM api_cache
-              WHERE instr(cache_key, ':/library/metadata/') > 0
-                AND instr(
-                  substr(cache_key, 1, instr(cache_key, ':') - 1),
-                  '/~plex-profile/'
-                ) = 0
-                AND instr(
-                  substr(cache_key, 1, instr(cache_key, ':') - 1),
-                  '/~plex-transfer'
-                ) = 0
-            )
-            DELETE FROM api_cache
-            WHERE cache_key IN (
-              SELECT cache_key
-              FROM legacy_plex_metadata
-              WHERE (
-                endpoint GLOB '/library/metadata/?*'
-                AND endpoint NOT GLOB '/library/metadata/*/*'
-              ) OR (
-                endpoint GLOB '/library/metadata/?*/children'
-                AND endpoint NOT GLOB '/library/metadata/*/*/*'
-              )
-            )
-          ''');
-        }
-        if (from < 18) {
-          appLogger.i('Adding safRootUri column to DownloadedMedia (v18 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.safRootUri column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.safRootUri),
-          );
-        }
-        if (from < 19) {
-          appLogger.i('Adding backend metadata scope columns to DownloadOwners (v19 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadOwners.backend column',
-            () => m.addColumn(downloadOwners, downloadOwners.backend),
-          );
-          await _ignoreAlreadyExists(
-            'DownloadOwners.clientScopeId column',
-            () => m.addColumn(downloadOwners, downloadOwners.clientScopeId),
-          );
-          await customStatement('''
-            UPDATE download_owners
-            SET client_scope_id = CASE
-              WHEN EXISTS (
-                SELECT 1
-                FROM downloaded_media
-                WHERE downloaded_media.global_key = download_owners.global_key
-                  AND downloaded_media.client_scope_id LIKE '%/~plex-profile/%'
-              ) THEN (
-                SELECT downloaded_media.server_id || '/~plex-profile/' || download_owners.profile_id
-                FROM downloaded_media
-                WHERE downloaded_media.global_key = download_owners.global_key
-              )
-              WHEN EXISTS (
-                SELECT 1
-                FROM downloaded_media
-                JOIN profile_connections
-                  ON profile_connections.profile_id = download_owners.profile_id
-                JOIN connections
-                  ON connections.id = profile_connections.connection_id
-                WHERE downloaded_media.global_key = download_owners.global_key
-                  AND connections.kind = 'jellyfin'
-                  AND profile_connections.user_identifier != ''
-                  AND (
-                    connections.id = downloaded_media.server_id
-                    OR substr(connections.id, 1, length(downloaded_media.server_id) + 1)
-                      = downloaded_media.server_id || '/'
-                  )
-              ) THEN (
-                SELECT CASE
-                  WHEN connections.id = downloaded_media.server_id
-                    THEN downloaded_media.server_id || '/' || profile_connections.user_identifier
-                  ELSE connections.id
-                END
-                FROM downloaded_media
-                JOIN profile_connections
-                  ON profile_connections.profile_id = download_owners.profile_id
-                JOIN connections
-                  ON connections.id = profile_connections.connection_id
-                WHERE downloaded_media.global_key = download_owners.global_key
-                  AND connections.kind = 'jellyfin'
-                  AND profile_connections.user_identifier != ''
-                  AND (
-                    connections.id = downloaded_media.server_id
-                    OR substr(connections.id, 1, length(downloaded_media.server_id) + 1)
-                      = downloaded_media.server_id || '/'
-                  )
-                ORDER BY profile_connections.is_default DESC,
-                  profile_connections.last_used_at DESC,
-                  connections.id
-                LIMIT 1
-              )
-              ELSE NULL
-            END
-            WHERE client_scope_id IS NULL
-          ''');
-          await customStatement('''
-            UPDATE download_owners
-            SET backend = CASE
-              WHEN client_scope_id LIKE '%/~plex-profile/%' THEN 'plex'
-              WHEN client_scope_id IS NOT NULL AND EXISTS (
-                SELECT 1
-                FROM downloaded_media
-                JOIN profile_connections
-                  ON profile_connections.profile_id = download_owners.profile_id
-                JOIN connections
-                  ON connections.id = profile_connections.connection_id
-                WHERE downloaded_media.global_key = download_owners.global_key
-                  AND connections.kind = 'jellyfin'
-                  AND (
-                    connections.id = downloaded_media.server_id
-                    OR substr(connections.id, 1, length(downloaded_media.server_id) + 1)
-                      = downloaded_media.server_id || '/'
-                  )
-              ) THEN 'jellyfin'
-            END
-            WHERE backend IS NULL
-          ''');
-        }
-        if (from < 20) {
-          appLogger.i('Adding sync rule download associations (v20 migration)');
-          await _ignoreAlreadyExists(
-            'SyncRules.downloadLinksInitialized column',
-            () => m.addColumn(syncRules, syncRules.downloadLinksInitialized),
-          );
-          await _ignoreAlreadyExists('SyncRuleDownloads table', () => m.createTable(syncRuleDownloads));
-          await _ignoreAlreadyExists(
-            'Index idx_sync_rule_downloads_profile_key',
-            () => m.create(idxSyncRuleDownloadsProfileKey),
-          );
-        }
-        if (from < 21) {
-          appLogger.i('Dropping unused Connections.isDefault column (v21 migration)');
-          await m.alterTable(TableMigration(connections));
-        }
-        if (from < 22) {
-          appLogger.i('Adding MusicSessions table (v22 migration)');
-          await _ignoreAlreadyExists('MusicSessions table', () => m.createTable(musicSessions));
-        }
-        if (from < 23) {
-          appLogger.i('Adding library identity columns to DownloadedMedia (v23 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.libraryId column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.libraryId),
-          );
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.libraryTitle column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.libraryTitle),
-          );
-        }
-        if (from < 24) {
-          appLogger.i('Adding additionalPartPaths column to DownloadedMedia (v24 migration)');
-          await _ignoreAlreadyExists(
-            'DownloadedMedia.additionalPartPaths column',
-            () => m.addColumn(downloadedMedia, downloadedMedia.additionalPartPaths),
-          );
-        }
-        if (from < 25) {
-          appLogger.i('Adding download collection membership tables (v25 migration)');
-          await _ignoreAlreadyExists('DownloadCollections table', () => m.createTable(downloadCollections));
-          await _ignoreAlreadyExists('DownloadCollectionSyncs table', () => m.createTable(downloadCollectionSyncs));
-        }
-        if (from < 26) {
-          appLogger.i('Adding Mounts table (v26 migration)');
-          await _ignoreAlreadyExists('Mounts table', () => m.createTable(mounts));
-        }
-        if (from < 27) {
-          appLogger.i('Adding local media library tables (v27 migration)');
-          for (final table in <TableInfo<Table, Object?>>[
-            libraryItems,
-            libraryFiles,
-            libraryUserStates,
-            libraryGenres,
-            libraryItemGenres,
-            libraryPeople,
-            libraryCredits,
-            libraryLists,
-            libraryListItems,
-            libraryScanStates,
-          ]) {
-            await _ignoreAlreadyExists('${table.actualTableName} table', () => m.createTable(table));
-          }
-          // createTable leaves a table's indexes out; createAll (fresh installs) does not.
-          for (final index in allSchemaEntities.whereType<Index>()) {
-            if (!index.entityName.startsWith('idx_library_')) continue;
-            await _ignoreAlreadyExists('${index.entityName} index', () => m.create(index));
-          }
-        }
-        if (from < 28) {
-          appLogger.i('Adding LibrarySettings table (v28 migration)');
-          await _ignoreAlreadyExists('LibrarySettings table', () => m.createTable(librarySettings));
-        }
-        if (from < 29) {
-          // Shelves used to come from the mount's type; now the scraper picks
-          // them. Titles the user did not match by hand go back in the queue
-          // to be looked up again and filed, without rescanning any mount.
-          appLogger.i('Re-queueing library titles for shelf classification (v29 migration)');
-          await customStatement(
-            "UPDATE library_catalog_entries SET library_type = 'pending', metadata_source = NULL, scraped_at = NULL "
-            'WHERE locked = 0 AND (show_id IS NULL OR show_id NOT IN '
-            '(SELECT id FROM library_catalog_entries WHERE locked = 1))',
-          );
-        }
-        if (from < 30) {
-          // Shelf rules changed: films in animation folders now ask TMDB
-          // before Bangumi, and folders name the shelf when the source does
-          // not. Re-queue what the old rules filed from Bangumi and what they
-          // could not match (a wrong TMDB address made every lookup miss).
-          appLogger.i('Re-queueing library titles for the new shelf rules (v30 migration)');
-          // Films Bangumi named get back the title and year their file name
-          // gave, so the new lookup searches for the right thing.
-          await customStatement(
-            "UPDATE library_catalog_entries SET "
-            "title = COALESCE((SELECT json_extract(f.parsed, '\$.title') FROM library_files f "
-            "WHERE f.item_id = library_catalog_entries.id AND f.role = 'video' AND f.parsed IS NOT NULL LIMIT 1), title), "
-            "year = COALESCE((SELECT json_extract(f.parsed, '\$.year') FROM library_files f "
-            "WHERE f.item_id = library_catalog_entries.id AND f.role = 'video' AND f.parsed IS NOT NULL LIMIT 1), year) "
-            "WHERE locked = 0 AND kind = 'movie' AND metadata_source = 'bangumi'",
-          );
-          await customStatement(
-            "UPDATE library_catalog_entries SET sort_title = LOWER(TRIM(title)) "
-            "WHERE locked = 0 AND kind = 'movie' AND metadata_source = 'bangumi'",
-          );
-          await customStatement(
-            "UPDATE library_catalog_entries SET library_type = 'pending', metadata_source = NULL, scraped_at = NULL "
-            "WHERE locked = 0 AND kind IN ('movie', 'show') AND "
-            "((kind = 'movie' AND metadata_source = 'bangumi') OR library_type = 'pending')",
-          );
-        }
-        if (from >= 27 && from < 33) {
-          await _ignoreAlreadyExists(
-            'LibraryScanStates.quarkCheckpoint',
-            () => m.addColumn(libraryScanStates, libraryScanStates.quarkCheckpoint),
-          );
-          final remoteIndex = allSchemaEntities.whereType<Index>().firstWhere(
-            (index) => index.entityName == 'idx_library_files_mount_remote',
-          );
-          await _ignoreAlreadyExists(remoteIndex.entityName, () => m.create(remoteIndex));
-        }
-        if (from < 32) {
-          await _ignoreAlreadyExists('WorkWatchStates table', () => m.createTable(workWatchStates));
-          await _ignoreAlreadyExists('LibraryWorkBindings table', () => m.createTable(libraryWorkBindings));
-        }
-        if (from < 31) {
-          // Pruning used to spare titles the user matched by hand, so removing
-          // a mount or a file left them behind with nothing to play. Clear
-          // what that left: titles without videos, then empty seasons and shows.
-          appLogger.i('Removing library titles left without files (v31 migration)');
-          await customStatement(
-            "DELETE FROM library_catalog_entries WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
-            "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video')",
-          );
-          for (final kind in const ['season', 'show']) {
-            await customStatement(
-              "DELETE FROM library_catalog_entries WHERE kind = '$kind' AND NOT EXISTS "
-              '(SELECT 1 FROM library_catalog_entries c WHERE c.parent_id = library_catalog_entries.id)',
-            );
-          }
-        }
-        if (from >= 27 && from < 34) {
-          await _ignoreAlreadyExists(
-            'LibraryItems.sourceAddedAt',
-            () => m.addColumn(libraryItems, libraryItems.sourceAddedAt),
-          );
-          await _ignoreAlreadyExists(
-            'LibraryFiles.sourceCreatedAt',
-            () => m.addColumn(libraryFiles, libraryFiles.sourceCreatedAt),
-          );
-        }
-        if (from < 35) {
-          appLogger.i('Adding SyncOutbox and SyncMetadata tables (v35 migration)');
-          await _ignoreAlreadyExists('SyncOutbox table', () => m.createTable(syncOutbox));
-          await _ignoreAlreadyExists('Index idx_sync_outbox_updated', () => m.create(idxSyncOutboxUpdated));
-          await _ignoreAlreadyExists('SyncMetadata table', () => m.createTable(syncMetadata));
-        }
-        if (from < 36) {
-          appLogger.i('Adding sync_journal table and indexes (v36 migration)');
-          await _ensureSyncJournalSchema();
-        }
-        if (from < 37) {
-          appLogger.i('Adding fixed sync key columns & indexes (v37 migration)');
-          await _ignoreAlreadyExists(
-            'LibraryItems.workKey column',
-            () => m.addColumn(libraryItems, libraryItems.workKey),
-          );
-          await _ignoreAlreadyExists(
-            'LibraryFiles.fileKey column',
-            () => m.addColumn(libraryFiles, libraryFiles.fileKey),
-          );
-          await _ignoreAlreadyExists(
-            'LibraryFiles.workKey column',
-            () => m.addColumn(libraryFiles, libraryFiles.workKey),
-          );
-          await _ignoreAlreadyExists(
-            'LibraryFiles.syncSeasonNumber column',
-            () => m.addColumn(libraryFiles, libraryFiles.syncSeasonNumber),
-          );
-          await _ignoreAlreadyExists(
-            'LibraryFiles.syncEpisodeNumber column',
-            () => m.addColumn(libraryFiles, libraryFiles.syncEpisodeNumber),
-          );
-          await _backfillFixedLibraryKeys();
-          for (final index in allSchemaEntities.whereType<Index>()) {
-            if (index.entityName != 'idx_library_items_work_key' &&
-                index.entityName != 'idx_library_files_file_key' &&
-                index.entityName != 'idx_library_files_work_key') {
-              continue;
-            }
-            await _ignoreAlreadyExists('${index.entityName} index', () => m.create(index));
-          }
-        }
-        if (from < 38) {
-          appLogger.i('Adding sync_workspace_archives table (v38 migration)');
-          await _ensureWorkspaceArchiveSchema();
-        }
-        if (from >= 27 && from < 39) {
-          appLogger.i('Adding LibraryItems.totalEpisodes column (v39 migration)');
-          await _ignoreAlreadyExists(
-            'LibraryItems.totalEpisodes column',
-            () => m.addColumn(libraryItems, libraryItems.totalEpisodes),
-          );
-        }
-        if (from < 43) {
-          await customStatement('DROP TRIGGER IF EXISTS member_file_update');
-          await customStatement('DROP TRIGGER IF EXISTS member_work_updated');
-          await LibraryAccountState.createSchema(this);
-        }
-        if (from < 44) {
-          final columns = await customSelect('PRAGMA table_info(member_sync_records)').get();
-          if (!columns.any((row) => row.data['name'] == 'applied_rev')) {
-            await customStatement('ALTER TABLE member_sync_records ADD COLUMN applied_rev INTEGER NOT NULL DEFAULT 0');
-            await customStatement(
-              "UPDATE member_sync_records SET applied_rev=rev WHERE dirty=0 AND kind IN ('file','work')",
-            );
-            await customStatement("UPDATE member_sync_records SET dirty=1 WHERE kind='range'");
-          }
-        }
-        if (from < 40) {
-          appLogger.i('Adding downloaded_online_subtitles table (v40 migration)');
-          await _ignoreAlreadyExists('DownloadedOnlineSubtitles table', () => m.createTable(downloadedOnlineSubtitles));
-        }
-        if (from == 45) {
-          for (final t in [
-            'media_file_reassigned',
-            'media_root_reidentified',
-            'media_file_insert',
-            'media_file_update',
-            'media_work_identity',
-          ]) {
-            await customStatement('DROP TRIGGER IF EXISTS $t');
-          }
-          await customStatement('DROP VIEW IF EXISTS member_local_media_sources');
-          await customStatement('DROP INDEX IF EXISTS idx_media_pending');
-          await customStatement('ALTER TABLE library_items RENAME TO released_media_documents');
-          await customStatement('ALTER TABLE member_media_observed ADD COLUMN origin TEXT');
-          await LibraryAccountState.createSchema(this);
-          await customStatement(
-            '''INSERT INTO library_items(scope,media_id,snapshot,server_revision,pending,sync_mark,source_count,episode_count)
-            SELECT scope,media_id,document,server_revision,pending,sync_mark,
-              (SELECT count(*) FROM json_tree(document) WHERE key='path'),
-              (SELECT count(*) FROM json_each(document,'\$.seasons') s,json_each(s.value)) FROM released_media_documents''',
-          );
-          await customStatement('DROP TABLE released_media_documents');
-        }
-        if (from < 46) await LibraryAccountState.createSchema(this);
-      },
+      onUpgrade: (_, from, to) async => throw StateError('此库为 v$from，客户端需要 v$to。请先备份并离线转换资料。'),
     );
-  }
-
-  Future<void> _backfillFixedLibraryKeys() async {
-    final files = await customSelect('SELECT id, mount_id, path, item_id, role FROM library_files').get();
-    final seenFileKeys = <String, int>{};
-    for (final row in files) {
-      final id = row.read<int>('id');
-      final mountId = row.read<String>('mount_id');
-      final path = row.read<String>('path');
-      final fileKey = DeterministicKeys.generateFileId(sourceId: mountId, mountRelativePath: path);
-      if (seenFileKeys.containsKey(fileKey)) {
-        await customStatement('DELETE FROM library_files WHERE id = ?', [id]);
-        continue;
-      }
-      seenFileKeys[fileKey] = id;
-      await customStatement('UPDATE library_files SET file_key = ? WHERE id = ?', [fileKey, id]);
-    }
-
-    final itemRows = await customSelect(
-      'SELECT id, kind, library_type, parent_id, show_id, sort_title, year, '
-      'tmdb_id, imdb_id, tvdb_id, bangumi_id, metadata_source, season_number, episode_number '
-      'FROM library_catalog_entries',
-    ).get();
-
-    final winnerByWorkKey = <String, int>{};
-    final rootWorkKeyById = <int, String>{};
-    final mergedRootIds = <int, int>{};
-
-    for (final row in itemRows) {
-      final id = row.read<int>('id');
-      final kind = row.read<String>('kind');
-      if (kind != 'movie' && kind != 'show') continue;
-      final workKey = DeterministicKeys.workKeyForMatchedItem(
-        kind: kind,
-        tmdbId: row.readNullable<String>('tmdb_id'),
-        bangumiId: row.readNullable<String>('bangumi_id'),
-        imdbId: row.readNullable<String>('imdb_id'),
-        tvdbId: row.readNullable<String>('tvdb_id'),
-        metadataSource: row.readNullable<String>('metadata_source'),
-        libraryType: row.read<String>('library_type'),
-        sortTitle: row.read<String>('sort_title'),
-        year: row.readNullable<int>('year'),
-      );
-      if (workKey == null) continue;
-      final existingWinner = winnerByWorkKey[workKey];
-      if (existingWinner != null && existingWinner != id) {
-        mergedRootIds[id] = existingWinner;
-        await customStatement('UPDATE library_files SET item_id = ? WHERE item_id = ?', [existingWinner, id]);
-        await customStatement('UPDATE library_catalog_entries SET parent_id = ? WHERE parent_id = ?', [
-          existingWinner,
-          id,
-        ]);
-        await customStatement('UPDATE library_catalog_entries SET show_id = ? WHERE show_id = ?', [existingWinner, id]);
-        await customStatement('DELETE FROM library_catalog_entries WHERE id = ?', [id]);
-      } else {
-        winnerByWorkKey[workKey] = id;
-        rootWorkKeyById[id] = workKey;
-        await customStatement('UPDATE library_catalog_entries SET work_key = ? WHERE id = ?', [workKey, id]);
-      }
-    }
-
-    for (final row in itemRows) {
-      final id = row.read<int>('id');
-      final kind = row.read<String>('kind');
-      if (kind != 'season') continue;
-      final rawShowId = row.readNullable<int>('show_id') ?? row.readNullable<int>('parent_id');
-      final showId = rawShowId == null ? null : (mergedRootIds[rawShowId] ?? rawShowId);
-      final rootKey = showId == null ? null : rootWorkKeyById[showId];
-      final seasonNum = row.readNullable<int>('season_number');
-      if (rootKey == null || seasonNum == null) continue;
-      final seasonKey = '$rootKey:s$seasonNum';
-      final existingWinner = winnerByWorkKey[seasonKey];
-      if (existingWinner != null && existingWinner != id) {
-        mergedRootIds[id] = existingWinner;
-        await customStatement('UPDATE library_catalog_entries SET parent_id = ? WHERE parent_id = ?', [
-          existingWinner,
-          id,
-        ]);
-        await customStatement('DELETE FROM library_catalog_entries WHERE id = ?', [id]);
-      } else {
-        winnerByWorkKey[seasonKey] = id;
-        await customStatement('UPDATE library_catalog_entries SET work_key = ? WHERE id = ?', [seasonKey, id]);
-      }
-    }
-
-    for (final row in itemRows) {
-      final id = row.read<int>('id');
-      final kind = row.read<String>('kind');
-      if (kind != 'episode') continue;
-      final rawShowId = row.readNullable<int>('show_id');
-      final showId = rawShowId == null ? null : (mergedRootIds[rawShowId] ?? rawShowId);
-      final rootKey = showId == null ? null : rootWorkKeyById[showId];
-      final seasonNum = row.readNullable<int>('season_number');
-      final epNum = row.readNullable<int>('episode_number');
-      if (rootKey == null || seasonNum == null || epNum == null) continue;
-      final epKey = '$rootKey:s$seasonNum:e$epNum';
-      final existingWinner = winnerByWorkKey[epKey];
-      if (existingWinner != null && existingWinner != id) {
-        await customStatement('UPDATE library_files SET item_id = ? WHERE item_id = ?', [existingWinner, id]);
-        await customStatement('DELETE FROM library_catalog_entries WHERE id = ?', [id]);
-      } else {
-        winnerByWorkKey[epKey] = id;
-        await customStatement('UPDATE library_catalog_entries SET work_key = ? WHERE id = ?', [epKey, id]);
-      }
-    }
-
-    await customStatement('''
-      UPDATE library_files
-      SET
-        work_key = (
-          SELECT CASE
-            WHEN item.kind = 'movie' THEN item.work_key
-            WHEN item.kind = 'episode' THEN show.work_key
-            ELSE NULL
-          END
-          FROM library_catalog_entries item
-          LEFT JOIN library_catalog_entries show ON show.id = item.show_id
-          WHERE item.id = library_files.item_id
-        ),
-        sync_season_number = (
-          SELECT CASE WHEN item.kind = 'episode' THEN item.season_number ELSE NULL END
-          FROM library_catalog_entries item WHERE item.id = library_files.item_id
-        ),
-        sync_episode_number = (
-          SELECT CASE WHEN item.kind = 'episode' THEN item.episode_number ELSE NULL END
-          FROM library_catalog_entries item WHERE item.id = library_files.item_id
-        )
-      WHERE item_id IS NOT NULL AND role = 'video'
-    ''');
-
-    final syncJournalExists = await customSelect(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_journal'",
-    ).getSingleOrNull();
-    if (syncJournalExists != null) {
-      await customStatement("DELETE FROM sync_journal WHERE entity_type = 'work' AND entity_key LIKE 'raw:%'");
-      await customStatement(
-        "UPDATE sync_journal SET work_key = NULL WHERE entity_type = 'file' AND work_key LIKE 'raw:%'",
-      );
-    }
   }
 
   Future<void> _ensureSyncJournalSchema() async {
@@ -1195,19 +490,6 @@ class AppDatabase extends _$AppDatabase {
         updated_at    INTEGER NOT NULL
       )
     ''');
-  }
-
-  Future<void> _ignoreAlreadyExists(String label, Future<void> Function() operation) async {
-    try {
-      await operation();
-    } catch (e) {
-      final message = e.toString().toLowerCase();
-      if (message.contains('already exists') || message.contains('duplicate column name')) {
-        appLogger.w('$label already exists during migration: $e');
-        return;
-      }
-      rethrow;
-    }
   }
 
   Expression<bool> _nullableTextPredicate(GeneratedColumn<String> column, String? value) {
@@ -1804,68 +1086,22 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
-/// Builds the v17 statement that re-keys pinned legacy Plex metadata rows into
-/// a scoped cache namespace.
-///
-/// The owned and the ownerless branch run the same operation over the same
-/// `download_metadata_ids` set and differ only in three spots: the expression
-/// spliced into the new `cache_key` ([namespaceExpression]), an optional join
-/// that exposes the owning profile ([ownerJoin]), and an optional extra
-/// predicate that keeps each branch to its own rows ([ownerFilter]).
-String _rescopePinnedPlexMetadataStatement({
-  required String namespaceExpression,
-  String ownerJoin = '',
-  String ownerFilter = '',
-}) =>
-    '''
-  WITH download_metadata_ids AS (
-    SELECT global_key, server_id, rating_key AS metadata_id
-    FROM downloaded_media
-    UNION
-    SELECT global_key, server_id, parent_rating_key AS metadata_id
-    FROM downloaded_media
-    WHERE parent_rating_key IS NOT NULL
-      AND parent_rating_key != ''
-    UNION
-    SELECT global_key, server_id, grandparent_rating_key AS metadata_id
-    FROM downloaded_media
-    WHERE grandparent_rating_key IS NOT NULL
-      AND grandparent_rating_key != ''
-  )
-  INSERT INTO api_cache (cache_key, data, pinned, cached_at)
-  SELECT DISTINCT
-    metadata.server_id
-      || $namespaceExpression
-      || substr(source.cache_key, length(metadata.server_id) + 2),
-    source.data,
-    source.pinned,
-    source.cached_at
-  FROM download_metadata_ids AS metadata
-  $ownerJoin
-  JOIN api_cache AS source
-    ON source.cache_key =
-        metadata.server_id || ':/library/metadata/' || metadata.metadata_id
-      OR source.cache_key =
-        metadata.server_id || ':/library/metadata/' || metadata.metadata_id || '/children'
-  WHERE source.pinned = 1
-    $ownerFilter
-  ON CONFLICT(cache_key) DO UPDATE SET
-    data = excluded.data,
-    pinned = excluded.pinned,
-    cached_at = excluded.cached_at
-''';
-
 Future<File> _resolveProductionDatabaseFile() async {
   final dbFolder = (Platform.isAndroid || Platform.isIOS)
       ? await getApplicationDocumentsDirectory()
       : await getApplicationSupportDirectory();
-  return File(p.join(dbFolder.path, 'ttplay_downloads.db'));
+  return File(p.join(dbFolder.path, _libraryDatabaseName));
 }
 
 /// Best-effort removal for sidecars left without a main database after an
 /// interrupted write. This runs on every platform but only when the caller has
 /// confirmed the main database is absent (#1732).
 Future<void> _removeOrphanedDatabaseSidecars(File databaseFile) async {
+  if (await databaseFile.exists()) return;
+  final journal = File('${databaseFile.path}-journal');
+  if (await journal.exists() && await journal.length() > 0) {
+    throw StateError('数据库文件缺失且仍有回滚日志，请先从备份恢复完整资料。');
+  }
   for (final suffix in const ['-wal', '-shm']) {
     final sidecar = File('${databaseFile.path}$suffix');
     try {
@@ -1877,14 +1113,6 @@ Future<void> _removeOrphanedDatabaseSidecars(File databaseFile) async {
 }
 
 QueryExecutor _createNativeDatabase(File file) {
-  return NativeDatabase.createInBackground(
-    file,
-    setup: (db) {
-      db.execute('PRAGMA journal_mode=WAL');
-      db.execute('PRAGMA synchronous=NORMAL');
-      // Enforce ProfileConnections → Connections cascades.
-      // SQLite requires this on every connection — it is not persisted.
-      db.execute('PRAGMA foreign_keys = ON');
-    },
-  );
+  // TEMP constraints and attached files belong to a single connection.
+  return NativeDatabase.createInBackground(file, readPool: 0, setup: (db) => db.execute('PRAGMA busy_timeout = 5000'));
 }

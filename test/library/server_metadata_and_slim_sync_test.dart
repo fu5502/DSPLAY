@@ -30,6 +30,7 @@ class _MockMetadataAndAuthServer {
   bool proxyImages = true;
   bool searchReturns502 = false;
   final List<String> requestedPaths = <String>[];
+  final List<int> requestedSeasons = [];
 
   String get baseUrl => 'http://127.0.0.1:${_server.port}';
 
@@ -147,6 +148,17 @@ class _MockMetadataAndAuthServer {
             {'name': 'Adam Scott', 'job': 'actor', 'character': 'Mark'},
           ],
         };
+        final seasons = <String, dynamic>{};
+        for (final entry in ((reqBody['seasons'] as List?) ?? const []).whereType<Map>()) {
+          final number = entry['season'] as int;
+          requestedSeasons.add(number);
+          seasons["${entry['provider']}:${entry['id']}:$number"] = {
+            'number': number,
+            'episodes': [
+              {'number': 1, 'title': 'Pilot', 'summary': 'Opening episode'},
+            ],
+          };
+        }
         final requestedWorks = (reqBody['works'] as List?) ?? const [];
         final works = <String, dynamic>{};
         for (final entry in requestedWorks.whereType<Map>()) {
@@ -162,7 +174,7 @@ class _MockMetadataAndAuthServer {
           'proxy_images': proxyImages,
           'artwork_proxy_path': '/api/v1/public/metadata/artwork',
           'works': works,
-          'seasons': const <String, dynamic>{},
+          'seasons': seasons,
           'errors': const <String, dynamic>{},
         };
       case '/api/v1/public/bootstrap':
@@ -590,12 +602,43 @@ void main() {
         ),
       );
 
+      final seasonTwoId = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.season,
+          libraryType: LibraryTypes.show,
+          title: 'Season 2',
+          sortTitle: '2',
+          parentId: Value(showId),
+          showId: Value(showId),
+          seasonNumber: const Value(2),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+      final secondEpisode = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.episode,
+          libraryType: LibraryTypes.show,
+          title: 'Episode 1',
+          sortTitle: '1',
+          parentId: Value(seasonTwoId),
+          showId: Value(showId),
+          seasonNumber: const Value(2),
+          episodeNumber: const Value(1),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
       final hydrated = await scraper.hydrateWorkDetailsById(showId);
       expect(hydrated, isTrue);
 
       final item = await client.fetchItem('$showId');
       expect(item, isNotNull);
-      expect(item!.leafCount, 1);
+      expect(item!.leafCount, 2);
+      expect(server.requestedSeasons, isEmpty);
+      expect(await scraper.hydrateWorkDetailsById(secondEpisode), isTrue);
+      expect(server.requestedSeasons, [2]);
+      expect((await repo.getItem(secondEpisode))?.item.summary, 'Opening episode');
       expect(item.totalEpisodes, 19);
       expect(item.displayTotalEpisodes, 19);
     },

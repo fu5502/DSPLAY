@@ -257,12 +257,14 @@ class MountManager {
     required int connections,
     required int chunkMiB,
     bool? playbackAcceleration,
+    bool? autoIncrementalScan,
   }) async {
     final updated = await registry.updateQuarkDownloadOptions(
       mountId,
       connections: connections,
       chunkMiB: chunkMiB,
       playbackAcceleration: playbackAcceleration,
+      autoIncrementalScan: autoIncrementalScan,
     );
     if (!updated) throw const StorageException(StorageErrorKind.notFound, 'Quark mount no longer exists');
     final driver = _drivers[mountId];

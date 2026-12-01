@@ -164,6 +164,7 @@ class MountRegistry {
     required int connections,
     required int chunkMiB,
     bool? playbackAcceleration,
+    bool? autoIncrementalScan,
   }) => _db.transaction(() async {
     final mount = await get(id);
     if (mount == null || mount.kind != StorageKind.quark) return false;
@@ -172,6 +173,7 @@ class MountRegistry {
       MountKeys.quarkDownloadConnections: connections,
       MountKeys.quarkDownloadChunkMiB: chunkMiB,
       MountKeys.quarkPlaybackAcceleration: ?playbackAcceleration,
+      MountKeys.autoIncrementalScan: ?autoIncrementalScan,
     });
     await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(configJson: Value(config)));
     return true;
