@@ -24,76 +24,92 @@ class AppSessionStore {
   }
 
   Future<void> _setMeta(String key, String value) async {
-    await db
-        .into(db.syncMetadata)
-        .insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
+    await db.into(db.syncMetadata).insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
   }
 
   Future<void> _deleteMeta(String key) async {
     await (db.delete(db.syncMetadata)..where((t) => t.key.equals(key))).go();
   }
 
-  Future<({AppLoginMode? mode, SelfHostedSession? selfHosted, bool explicitlyLoggedOut})> load() async {
-    final rawMode = await _getMeta(keyMode);
-    var mode = AppLoginMode.fromStorage(rawMode);
-    var explicitlyLoggedOut = rawMode == loggedOutModeValue;
+  Future<({AppLoginMode? mode, SelfHostedSession? selfHosted, bool explicitlyLoggedOut})> load() =>
+      db.transaction(() async {
+        final rawMode = await _getMeta(keyMode);
+        var mode = AppLoginMode.fromStorage(rawMode);
+        var explicitlyLoggedOut = rawMode == loggedOutModeValue;
 
-    // Migrate legacy Local/LAN installs without prompting again; retire any
-    // legacy cloud-sync session or explicit v1 logout to mode selection.
-    if (mode == null && !explicitlyLoggedOut) {
-      final legacyOnboarding = await _getMeta(_legacyOnboardingKey);
-      final legacyCloud = await _getMeta(_legacyCloudSessionKey);
-      if (legacyCloud != null && legacyCloud.isNotEmpty) {
-        explicitlyLoggedOut = true;
-        await _setMeta(keyMode, loggedOutModeValue);
-      } else if (legacyOnboarding == '0' || legacyOnboarding == 'false') {
-        explicitlyLoggedOut = true;
-        await _setMeta(keyMode, loggedOutModeValue);
-      } else if (legacyOnboarding == '1' || legacyOnboarding == 'true') {
-        mode = AppLoginMode.offline;
-        await _setMeta(keyMode, mode.storageValue);
-      }
-      if (legacyCloud != null) {
-        await _deleteMeta(_legacyCloudSessionKey);
-      }
-      if (legacyOnboarding != null) {
-        await _deleteMeta(_legacyOnboardingKey);
-      }
-    }
+        // Migrate legacy Local/LAN installs without prompting again; retire any
+        // legacy cloud-sync session or explicit v1 logout to mode selection.
+        if (mode == null && !explicitlyLoggedOut) {
+          final legacyOnboarding = await _getMeta(_legacyOnboardingKey);
+          final legacyCloud = await _getMeta(_legacyCloudSessionKey);
+          if (legacyCloud != null && legacyCloud.isNotEmpty) {
+            explicitlyLoggedOut = true;
+            await _setMeta(keyMode, loggedOutModeValue);
+          } else if (legacyOnboarding == '0' || legacyOnboarding == 'false') {
+            explicitlyLoggedOut = true;
+            await _setMeta(keyMode, loggedOutModeValue);
+          } else if (legacyOnboarding == '1' || legacyOnboarding == 'true') {
+            mode = AppLoginMode.offline;
+            await _setMeta(keyMode, mode.storageValue);
+          }
+          if (legacyCloud != null) {
+            await _deleteMeta(_legacyCloudSessionKey);
+          }
+          if (legacyOnboarding != null) {
+            await _deleteMeta(_legacyOnboardingKey);
+          }
+        }
 
-    SelfHostedSession? session;
-    final rawSession = await _getMeta(keySelfHostedSession);
-    if (rawSession != null && rawSession.isNotEmpty) {
-      final clear = await CredentialVault.reveal(rawSession);
-      if (clear != null && clear.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(clear);
-          if (decoded is Map) {
-            final parsed = SelfHostedSession.fromJson(Map<String, dynamic>.from(decoded));
-            if (parsed.serverUrl.isNotEmpty && parsed.accessToken.isNotEmpty && parsed.username.isNotEmpty) {
-              session = parsed;
+        SelfHostedSession? session;
+        final rawSession = await _getMeta(keySelfHostedSession);
+        if (rawSession != null && rawSession.isNotEmpty) {
+          final clear = await CredentialVault.reveal(rawSession);
+          if (clear != null && clear.isNotEmpty) {
+            try {
+              final decoded = jsonDecode(clear);
+              if (decoded is Map) {
+                final parsed = SelfHostedSession.fromJson(Map<String, dynamic>.from(decoded));
+                if (parsed.serverUrl.isNotEmpty && parsed.accessToken.isNotEmpty && parsed.username.isNotEmpty) {
+                  session = parsed;
+                }
+              }
+            } catch (e) {
+              appLogger.w('Corrupt self-hosted session in store, dropping', error: e);
             }
           }
-        } catch (e) {
-          appLogger.w('Corrupt self-hosted session in store, dropping', error: e);
         }
-      }
+
+        final expiry = session?.expiresAt;
+        final expired = expiry != null && expiry > 0 && DateTime.now().millisecondsSinceEpoch >= expiry;
+        final expiredName = expired ? session?.nickname ?? session?.username : null;
+        if (mode != AppLoginMode.selfHosted || session == null || expired) {
+          final active = await db.customSelect('SELECT scope FROM member_sync_active').getSingleOrNull();
+          if (active != null) {
+            if (mode != AppLoginMode.offline || session != null) await saveOfflineMode(renewName: expiredName);
+            return (mode: AppLoginMode.offline, selfHosted: null, explicitlyLoggedOut: true);
+          }
+          if (mode == AppLoginMode.selfHosted) {
+            await clearMode();
+            return (mode: null, selfHosted: null, explicitlyLoggedOut: true);
+          }
+        }
+
+        return (mode: mode, selfHosted: session, explicitlyLoggedOut: explicitlyLoggedOut);
+      });
+
+  Future<String?> renewalName() => _getMeta('renew_member_name');
+  Future<void> saveOfflineMode({String? renewName}) async {
+    if (renewName == null) {
+      await _deleteMeta('renew_member_name');
+    } else {
+      await _setMeta('renew_member_name', renewName);
     }
-
-    if (mode == AppLoginMode.selfHosted && session == null) {
-      await clearMode();
-      return (mode: null, selfHosted: null, explicitlyLoggedOut: true);
-    }
-
-    return (mode: mode, selfHosted: session, explicitlyLoggedOut: explicitlyLoggedOut);
-  }
-
-  Future<void> saveOfflineMode() async {
     await _setMeta(keyMode, AppLoginMode.offline.storageValue);
     await _deleteMeta(keySelfHostedSession);
   }
 
   Future<void> saveSelfHostedSession(SelfHostedSession session) async {
+    await _deleteMeta('renew_member_name');
     await _setMeta(keyMode, AppLoginMode.selfHosted.storageValue);
     await _setMeta(keySelfHostedSession, await CredentialVault.protect(jsonEncode(session.toJson())));
   }

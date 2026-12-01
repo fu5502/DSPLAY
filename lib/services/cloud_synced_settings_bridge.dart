@@ -74,7 +74,7 @@ class CloudSyncedSettingsBridge {
   Future<void> applyStoredPrefs() async {
     final store = _store;
     if (store == null) return;
-    final entries = await store.listRawByNamespace(SyncConfigScope.member, SyncConfigNamespaces.appPrefs);
+    final entries = await store.listRawByNamespace(SyncConfigScope.account, SyncConfigNamespaces.appPrefs);
     for (final entry in entries.entries) {
       await _applyRemoteValue(entry.key, entry.value['v'], deleted: false);
     }
@@ -85,13 +85,13 @@ class CloudSyncedSettingsBridge {
     if (store == null || !_prefsByKey.containsKey(pref.key)) return;
     if (isReset) {
       unawaited(
-        store.delete(scope: SyncConfigScope.member, namespace: SyncConfigNamespaces.appPrefs, itemKey: pref.key),
+        store.delete(scope: SyncConfigScope.account, namespace: SyncConfigNamespaces.appPrefs, itemKey: pref.key),
       );
       return;
     }
     unawaited(
       store.writeRaw(
-        scope: SyncConfigScope.member,
+        scope: SyncConfigScope.account,
         namespace: SyncConfigNamespaces.appPrefs,
         itemKey: pref.key,
         value: {'v': jsonValue},
@@ -101,7 +101,7 @@ class CloudSyncedSettingsBridge {
 
   void _handleStoreChange(SyncConfigChange change) {
     if (!change.fromRemote ||
-        change.scope != SyncConfigScope.member ||
+        change.scope != SyncConfigScope.account ||
         change.namespace != SyncConfigNamespaces.appPrefs) {
       return;
     }

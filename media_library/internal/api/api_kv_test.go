@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strconv"
+
 	"strings"
 	"testing"
 
@@ -14,22 +14,13 @@ import (
 func TestKVEndpointsChangesAndListsIncludeEntries(t *testing.T) {
 	srv, _, _ := newTestAPIServer(t, "")
 
-	tok1, _, _, _ := mustRegisterAndLoginDevice(t, srv, "kv_user1", db.DeviceClassDesktop, "10.10.0.1:1000", true)
-	tok2, _, _, _ := mustRegisterAndLoginDevice(t, srv, "kv_user2", db.DeviceClassDesktop, "10.10.0.2:1000", true)
+	tok1, _, _ := mustRegisterAndLoginDevice(t, srv, "kv_user1", db.DeviceClassDesktop, "10.10.0.1:1000", true)
+	tok2, _, _ := mustRegisterAndLoginDevice(t, srv, "kv_user2", db.DeviceClassDesktop, "10.10.0.2:1000", true)
 
-	snapRes := doJSONReq(srv, http.MethodGet, "/api/v1/library/snapshot?kind=movie", tok1, "", nil, nil)
-	if snapRes.Code != http.StatusOK {
-		t.Fatalf("snapshot: %d %s", snapRes.Code, snapRes.Body.String())
-	}
-	var snapBody struct {
-		SnapshotSeq int64 `json:"snapshot_seq"`
-	}
-	_ = json.Unmarshal(snapRes.Body.Bytes(), &snapBody)
-
-	// PUT household + member KV with URL-escaped colon keys
+	// PUT account KV with URL-escaped colon keys
 	showWK := "tmdb:show:999"
 	encKey := url.PathEscape(showWK)
-	putSkip := doJSONReq(srv, http.MethodPut, "/api/v1/kv/household/work.skip/"+encKey, tok1, "", nil, map[string]any{
+	putSkip := doJSONReq(srv, http.MethodPut, "/api/v1/kv/account/work.skip/"+encKey, tok1, "", nil, map[string]any{
 		"work_key": showWK,
 		"value": map[string]any{
 			"introEnabled": true,
@@ -38,15 +29,15 @@ func TestKVEndpointsChangesAndListsIncludeEntries(t *testing.T) {
 		},
 	})
 	if putSkip.Code != http.StatusOK {
-		t.Fatalf("put household kv: %d %s", putSkip.Code, putSkip.Body.String())
+		t.Fatalf("put account kv: %d %s", putSkip.Code, putSkip.Body.String())
 	}
 
-	putSpeed := doJSONReq(srv, http.MethodPut, "/api/v1/kv/member/work.speed/"+encKey, tok1, "", nil, map[string]any{
+	putSpeed := doJSONReq(srv, http.MethodPut, "/api/v1/kv/account/work.speed/"+encKey, tok1, "", nil, map[string]any{
 		"work_key": showWK,
 		"value":    map[string]any{"speed": 1.5},
 	})
 	if putSpeed.Code != http.StatusOK {
-		t.Fatalf("put member kv: %d %s", putSpeed.Code, putSpeed.Body.String())
+		t.Fatalf("put account kv: %d %s", putSpeed.Code, putSpeed.Body.String())
 	}
 
 	// GET /api/v1/kv with namespace filter and cross-tenant isolation
@@ -64,7 +55,7 @@ func TestKVEndpointsChangesAndListsIncludeEntries(t *testing.T) {
 	}
 
 	// DELETE /api/v1/kv creates tombstone and emits delete in /library/changes
-	delSpeed := doJSONReq(srv, http.MethodDelete, "/api/v1/kv/member/work.speed/"+encKey, tok1, "", nil, nil)
+	delSpeed := doJSONReq(srv, http.MethodDelete, "/api/v1/kv/account/work.speed/"+encKey, tok1, "", nil, nil)
 	if delSpeed.Code != http.StatusOK {
 		t.Fatalf("delete kv: %d %s", delSpeed.Code, delSpeed.Body.String())
 	}
@@ -73,7 +64,7 @@ func TestKVEndpointsChangesAndListsIncludeEntries(t *testing.T) {
 		t.Fatalf("include_deleted kv missing tombstone: %d %s", withDel.Code, withDel.Body.String())
 	}
 
-	chgRes := doJSONReq(srv, http.MethodGet, "/api/v1/library/changes?since_seq="+strconv.FormatInt(snapBody.SnapshotSeq, 10), tok1, "", nil, nil)
+	chgRes := doJSONReq(srv, http.MethodGet, "/api/v1/library/changes?since_seq=0", tok1, "", nil, nil)
 	if chgRes.Code != http.StatusOK {
 		t.Fatalf("changes: %d %s", chgRes.Code, chgRes.Body.String())
 	}
@@ -94,7 +85,7 @@ func TestKVEndpointsChangesAndListsIncludeEntries(t *testing.T) {
 		if c.Op == "upsert" && c.Data["namespace"] == "work.skip" && c.Data["work_key"] == showWK {
 			sawUpsert = true
 		}
-		if c.Op == "delete" && c.Data["scope"] == "member" && c.Data["namespace"] == "work.speed" && c.Data["item_key"] == showWK && c.Data["deleted"] == true {
+		if c.Op == "delete" && c.Data["scope"] == "account" && c.Data["namespace"] == "work.speed" && c.Data["item_key"] == showWK && c.Data["deleted"] == true {
 			sawDelete = true
 		}
 	}
@@ -104,7 +95,7 @@ func TestKVEndpointsChangesAndListsIncludeEntries(t *testing.T) {
 
 	// Lists CRUD + /api/v1/lists?include_entries=1
 	createList := doJSONReq(srv, http.MethodPost, "/api/v1/lists", tok1, "", nil, map[string]any{
-		"kind": "collection", "title": "Studio Classics", "shared": true,
+		"kind": "collection", "title": "Studio Classics",
 	})
 	if createList.Code != http.StatusOK {
 		t.Fatalf("create list: %d %s", createList.Code, createList.Body.String())

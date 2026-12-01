@@ -7787,7 +7787,7 @@ class $LibraryItemsTable extends LibraryItems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _showIdMeta = const VerificationMeta('showId');
@@ -7799,7 +7799,7 @@ class $LibraryItemsTable extends LibraryItems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
@@ -8163,7 +8163,7 @@ class $LibraryItemsTable extends LibraryItems
   String get aliasedName => _alias ?? actualTableName;
   @override
   String get actualTableName => $name;
-  static const String $name = 'library_items';
+  static const String $name = 'library_catalog_entries';
   @override
   VerificationContext validateIntegrity(
     Insertable<LibraryItemRow> instance, {
@@ -9844,7 +9844,7 @@ class $LibraryFilesTable extends LibraryFiles
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE SET NULL',
+      'REFERENCES library_catalog_entries (id) ON DELETE SET NULL',
     ),
   );
   static const VerificationMeta _ownerFileIdMeta = const VerificationMeta(
@@ -11317,7 +11317,7 @@ class $LibraryUserStatesTable extends LibraryUserStates
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _positionMsMeta = const VerificationMeta(
@@ -12760,7 +12760,7 @@ class $LibraryWorkBindingsTable extends LibraryWorkBindings
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _stateKeyMeta = const VerificationMeta(
@@ -13157,7 +13157,7 @@ class $LibraryItemGenresTable extends LibraryItemGenres
     type: DriftSqlType.int,
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _genreIdMeta = const VerificationMeta(
@@ -13684,7 +13684,7 @@ class $LibraryCreditsTable extends LibraryCredits
     type: DriftSqlType.int,
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _personIdMeta = const VerificationMeta(
@@ -14577,7 +14577,7 @@ class $LibraryListItemsTable extends LibraryListItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES library_items (id) ON DELETE CASCADE',
+      'REFERENCES library_catalog_entries (id) ON DELETE CASCADE',
     ),
   );
   static const VerificationMeta _sortOrderMeta = const VerificationMeta(
@@ -17052,27 +17052,27 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final Index idxLibraryItemsKindType = Index(
     'idx_library_items_kind_type',
-    'CREATE INDEX idx_library_items_kind_type ON library_items (kind, library_type)',
+    'CREATE INDEX idx_library_items_kind_type ON library_catalog_entries (kind, library_type)',
   );
   late final Index idxLibraryItemsParent = Index(
     'idx_library_items_parent',
-    'CREATE INDEX idx_library_items_parent ON library_items (parent_id)',
+    'CREATE INDEX idx_library_items_parent ON library_catalog_entries (parent_id)',
   );
   late final Index idxLibraryItemsShow = Index(
     'idx_library_items_show',
-    'CREATE INDEX idx_library_items_show ON library_items (show_id)',
+    'CREATE INDEX idx_library_items_show ON library_catalog_entries (show_id)',
   );
   late final Index idxLibraryItemsTmdb = Index(
     'idx_library_items_tmdb',
-    'CREATE INDEX idx_library_items_tmdb ON library_items (kind, tmdb_id)',
+    'CREATE INDEX idx_library_items_tmdb ON library_catalog_entries (kind, tmdb_id)',
   );
   late final Index idxLibraryItemsAdded = Index(
     'idx_library_items_added',
-    'CREATE INDEX idx_library_items_added ON library_items (added_at)',
+    'CREATE INDEX idx_library_items_added ON library_catalog_entries (added_at)',
   );
   late final Index idxLibraryItemsWorkKey = Index(
     'idx_library_items_work_key',
-    'CREATE UNIQUE INDEX idx_library_items_work_key ON library_items (work_key)',
+    'CREATE UNIQUE INDEX idx_library_items_work_key ON library_catalog_entries (work_key)',
   );
   late final Index idxLibraryFilesMountPath = Index(
     'idx_library_files_mount_path',
@@ -17213,17 +17213,17 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
-      result: [TableUpdate('library_items', kind: UpdateKind.delete)],
+      result: [TableUpdate('library_catalog_entries', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
-      result: [TableUpdate('library_items', kind: UpdateKind.delete)],
+      result: [TableUpdate('library_catalog_entries', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -17234,7 +17234,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_files', kind: UpdateKind.update)],
@@ -17248,21 +17248,21 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_user_states', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_work_bindings', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_item_genres', kind: UpdateKind.delete)],
@@ -17276,7 +17276,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_credits', kind: UpdateKind.delete)],
@@ -17297,7 +17297,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'library_items',
+        'library_catalog_entries',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('library_list_items', kind: UpdateKind.delete)],

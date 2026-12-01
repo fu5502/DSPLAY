@@ -1,0 +1,351 @@
+import 'document_test_views.dart';
+import 'dart:convert';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:ttplay/database/app_database.dart';
+import 'package:ttplay/library/library_account_state.dart';
+import 'package:ttplay/library/deterministic_keys.dart';
+import 'package:ttplay/library/library_repository.dart';
+import 'package:ttplay/library/local_library_client.dart';
+import 'package:ttplay/library_cloud/cloud_api_client.dart';
+import 'package:ttplay/library_cloud/member_library_sync.dart';
+import 'package:ttplay/library_cloud/member_sync_outbox.dart';
+import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/storage/mount_manager.dart';
+import 'package:ttplay/storage/mount_registry.dart';
+import 'package:ttplay/storage/storage_mount.dart';
+import '../test_helpers/prefs.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('SMB source identity includes share and login while fallback routes can change', () {
+    const smb = StorageMount(
+      id: 'a',
+      kind: StorageKind.smb,
+      displayName: 'NAS',
+      config: {
+        MountKeys.host: 'NAS',
+        MountKeys.share: 'Films',
+        MountKeys.username: 'alice',
+        MountKeys.domain: 'office',
+      },
+    );
+    String source(Map<String, Object?> changes) =>
+        DeterministicKeys.deterministicSourceId(smb.copyWith(config: {...smb.config, ...changes}));
+    expect(
+      source({
+        MountKeys.host: 'nas',
+        MountKeys.fallbackUrls: ['route-b', 'route-c'],
+        MountKeys.includePaths: ['/TV'],
+      }),
+      source({}),
+    );
+    for (final field in [MountKeys.host, MountKeys.share, MountKeys.username, MountKeys.domain]) {
+      expect(source({field: 'other'}), isNot(source({})));
+    }
+  });
+  test('Two devices restore encrypted sources, one movie with two files, and a single progress retry', () async {
+    resetSharedPreferencesForTest();
+    CredentialVault.resetKeyForTesting();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final server = <String, Map<String, dynamic>>{};
+    var revision = 0, uploads = 0, filePosts = 0, offline = false;
+    final methods = <String>[];
+    final posted = <Map<String, dynamic>>[];
+    final transport = MockClient((req) async {
+      methods.add(req.method);
+      Object result;
+      if (req.url.path == '/api/v1/progress') {
+        if (offline) return http.Response('{"code":1}', 503);
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        posted.add(body);
+        result = {
+          'progress': {...body, 'updated_at': 50000, 'last_played_at': 40000},
+        };
+      } else if (req.method == 'GET') {
+        final after = int.parse(req.url.queryParameters['after']!);
+        result = {
+          'items': server.values.where((r) => (r['revision'] as int) > after).toList()
+            ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int)),
+        };
+      } else {
+        expect(req.body, isNot(contains('private-password')));
+        expect(req.body, isNot(contains('personal-folder')));
+        final acks = <Map<String, dynamic>>[];
+        for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+          final id = '${record['kind']}:${record['key']}';
+          final old = server[id];
+          if (record['kind'] == 'media') filePosts++;
+          if (record['kind'] == 'media') {
+            expect(record['deleted'], isNot(true));
+          }
+          if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+            server[id] = {...record, 'revision': ++revision};
+            uploads++;
+          }
+          acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+        }
+        result = {'acks': acks};
+      }
+      return http.Response(jsonEncode({'code': 0, ...result as Map}), 200);
+    });
+    final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+    final key = Uint8List.fromList(List.filled(32, 12));
+    Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final mounts = MountManager(MountRegistry(db));
+      await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
+      final sync = MemberLibrarySync(db, mounts, api, 'alice', id, key);
+      addTearDown(() async {
+        await sync.close();
+        await mounts.dispose();
+        await db.close();
+      });
+      return (db: db, mounts: mounts, sync: sync);
+    }
+
+    final a = await device('a'), b = await device('b');
+    await a.mounts.registry.upsert(
+      const StorageMount(
+        id: 'dav',
+        kind: StorageKind.webdav,
+        displayName: 'NAS',
+        config: {
+          MountKeys.baseUrl: 'https://example.invalid/library',
+          MountKeys.includePaths: ['/Films'],
+        },
+        secrets: {MountKeys.secretPassword: 'private-password'},
+      ),
+    );
+    await a.mounts.registry.upsert(
+      const StorageMount(
+        id: 'disk',
+        kind: StorageKind.local,
+        displayName: 'Disk',
+        config: {MountKeys.rootPath: 'C:/personal-folder'},
+      ),
+    );
+    final repo = LibraryRepository(a.db);
+    final movie = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('tmdb:movie:7'),
+        kind: 'movie',
+        libraryType: 'movie',
+        tmdbId: const Value('7'),
+        scrapedAt: const Value(1),
+        locked: const Value(true),
+        title: 'Test movie',
+        sortTitle: 'test movie',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    for (final mount in ['dav', 'disk']) {
+      final file = await repo.upsertFile(mountId: mount, path: '/Films/test.mkv', role: 'video', scanId: 1);
+      await repo.assignFile(file, movie, locked: true);
+    }
+    final pendingFile = await repo.upsertFile(mountId: 'dav', path: '/Unmatched.mkv', role: 'video', scanId: 1);
+    await repo.linkFile(pendingFile, movie);
+    await a.sync.run();
+    expect(methods.first, 'GET');
+    expect(server.values.where((r) => r['kind'] == 'media'), hasLength(1));
+    final initial = uploads;
+    await a.sync.run();
+    expect(uploads, initial);
+    await b.sync.run();
+    expect(uploads, initial);
+    final remote = await b.mounts.registry.list();
+    expect(remote, hasLength(2));
+    expect(remote.firstWhere((m) => m.kind == StorageKind.webdav).secret(MountKeys.secretPassword), 'private-password');
+    expect(remote.firstWhere((m) => m.kind == StorageKind.local).configString(MountKeys.rootPath), isNull);
+    expect((await LibraryRepository(b.db).findByWorkKey('tmdb:movie:7'))!.locked, isTrue);
+    expect(await documentFiles(b.db), hasLength(2));
+    expect(await b.db.select(b.db.libraryFiles).get(), isEmpty);
+    expect((await documentFiles(b.db)).every((f) => f.matchLocked), isTrue);
+    final clientB = LocalLibraryClient(repository: LibraryRepository(b.db), mounts: b.mounts);
+    final detail = await clientB.fetchItem('${(await LibraryRepository(b.db).findByWorkKey('tmdb:movie:7'))!.id}');
+    expect(detail!.mediaVersions!.first.name, contains('NAS'));
+    expect(detail.mediaVersions!.last.name, contains('其他设备'));
+    clientB.close();
+    final repoB = LibraryRepository(b.db);
+    for (final shelf in [LibraryTypes.documentary, LibraryTypes.variety]) {
+      await repo.setLibraryType(movie, shelf);
+      final before = uploads;
+      await a.sync.run();
+      await b.sync.run();
+      expect(uploads, before + 1);
+      final page = await repoB.queryTitles(LibraryQuery(libraryType: shelf));
+      expect(page.items.single.item.libraryType, shelf);
+      expect(page.items.single.item.kind, LibraryKinds.movie);
+      expect(await b.db.select(b.db.libraryFiles).get(), isEmpty);
+    }
+    final outbox = MemberSyncOutbox(a.db, api, 'alice');
+    offline = true;
+    await repo.setProgress(movie, positionMs: 20000);
+    await repo.setProgress(movie, positionMs: 35000);
+    await expectLater(outbox.drain(), throwsA(isA<CloudApiException>()));
+    expect(await a.db.customSelect('SELECT * FROM member_sync_outbox').get(), hasLength(1));
+    offline = false;
+    await outbox.drain();
+    await outbox.drain();
+    expect(posted.single['position_ms'], 35000);
+    expect(posted.single['mutation_id'], isNotEmpty);
+    await b.db.transaction(() => LibraryAccountState(b.db).removeCloudCatalog());
+    expect(await b.mounts.registry.list(), isEmpty);
+    expect(await b.db.select(b.db.libraryItems).get(), isEmpty);
+    await b.sync.run();
+    expect(await documentFiles(b.db), hasLength(2));
+    await repo.assignFile(pendingFile, movie);
+    await a.sync.run();
+    await b.sync.run();
+    expect(await documentFiles(b.db), hasLength(3));
+    await repo.setFileMatchState(pendingFile, 'unmatched');
+    await a.sync.run();
+    await b.sync.run();
+    expect(await documentFiles(b.db), hasLength(3));
+    final priorMounts = server.values.where((r) => r['kind'] == 'mount').length;
+    for (final (client, localId, dirs) in [
+      (a, 'qa', ['/Movies']),
+      (b, 'qb', ['/Movies', '/TV']),
+    ]) {
+      await client.mounts.registry.upsert(
+        StorageMount(
+          id: localId,
+          kind: StorageKind.quark,
+          displayName: '夸克',
+          config: {MountKeys.includePaths: dirs},
+          secrets: {'verifiedAccountUid': 'verified-by-provider', MountKeys.secretCookie: 'device-bound-$localId'},
+        ),
+      );
+      final library = LibraryRepository(client.db);
+      final video = await library.upsertFile(
+        mountId: localId,
+        path: '/Movies/same.mkv',
+        remoteId: 'one-fid',
+        role: 'video',
+        scanId: 1,
+      );
+      await library.assignFile(video, (await LibraryRepository(client.db).findByWorkKey('tmdb:movie:7'))!.id);
+      await client.sync.run();
+    }
+    final c = await device('c');
+    await c.sync.run();
+    expect(server.values.where((r) => r['kind'] == 'mount'), hasLength(priorMounts + 1));
+    final drive = (await c.mounts.registry.list()).singleWhere((m) => m.kind == StorageKind.quark);
+    expect(drive.configStringList(MountKeys.includePaths), ['/Movies', '/TV']);
+    expect(drive.secrets, isEmpty);
+    expect(drive.configString('linkedQuarkUid'), 'verified-by-provider');
+    expect((await documentFiles(c.db)).where((f) => f.remoteId == 'one-fid'), hasLength(1));
+    // Even an unexpected media deletion in an incoming page cannot erase a previously seen file.
+    final quarkFile = (await documentFiles(c.db)).singleWhere((f) => f.remoteId == 'one-fid');
+    final serverKey = server.keys.singleWhere((k) => k.startsWith('media:'));
+    final live = server[serverKey]!;
+    server[serverKey] = {...live, 'revision': ++revision, 'deleted': true, 'ciphertext': null};
+    await c.sync.run();
+    expect((await documentFiles(c.db)).where((f) => f.remoteId == 'one-fid'), hasLength(1));
+    expect((await c.db.customSelect('SELECT rev FROM member_sync_cursor').getSingle()).read<int>('rev'), revision);
+    server[serverKey] = {...live, 'revision': ++revision};
+
+    // Identical local mount IDs and file names on different devices remain separate copies.
+    await b.mounts.registry.upsert(
+      const StorageMount(
+        id: 'disk',
+        kind: StorageKind.local,
+        displayName: 'Disk',
+        config: {MountKeys.rootPath: 'C:/personal-folder'},
+      ),
+    );
+    final bRepo = LibraryRepository(b.db);
+    final secondDiskFile = await bRepo.upsertFile(mountId: 'disk', path: '/Films/test.mkv', role: 'video', scanId: 1);
+    await bRepo.assignFile(secondDiskFile, (await LibraryRepository(b.db).findByWorkKey('tmdb:movie:7'))!.id);
+    await b.sync.run();
+    await c.sync.run();
+    final copies = (await c.mounts.registry.list()).where((m) => m.kind == StorageKind.local);
+    expect(copies.map((m) => m.configString('originDevice')).toSet(), {'a', 'b'});
+    final ids = copies.map((m) => m.id).toSet();
+    final aliases = (await documentFiles(c.db)).where((f) => ids.contains(f.mountId)).map((f) => f.path).toSet();
+    expect(aliases, hasLength(2));
+    expect(aliases.every((p) => RegExp(r'^/device-file-[0-9a-f]{64}$').hasMatch(p)), isTrue);
+
+    // An independently added mount finds the same file after its account copy was already visible.
+    await c.mounts.registry.upsert(
+      StorageMount(
+        id: 'qc',
+        kind: StorageKind.quark,
+        displayName: '夸克',
+        config: {
+          MountKeys.includePaths: ['/Movies'],
+        },
+        secrets: {'verifiedAccountUid': 'verified-by-provider'},
+      ),
+    );
+    final cRepo = LibraryRepository(c.db);
+    final observed = await cRepo.upsertFile(
+      mountId: 'qc',
+      path: quarkFile.path,
+      remoteId: 'one-fid',
+      role: 'video',
+      scanId: 1,
+    );
+    await cRepo.assignFile(observed, quarkFile.itemId!);
+    final beforeObservation = filePosts;
+    await c.sync.run();
+    expect(filePosts, beforeObservation);
+    final onlyCopy = (await documentFiles(c.db)).singleWhere((f) => f.remoteId == 'one-fid');
+    expect((onlyCopy.mountId, onlyCopy.id), ('qc', observed));
+    // Two overlapping local mounts discover the same fid before either has synced.
+    final automatic = await cRepo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: 'movie',
+        libraryType: 'movie',
+        workKey: const Value('tmdb:movie:77'),
+        tmdbId: const Value('77'),
+        title: 'Automatic',
+        sortTitle: 'automatic',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final alternate = await cRepo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: 'movie',
+        libraryType: 'movie',
+        workKey: const Value('tmdb:movie:88'),
+        tmdbId: const Value('88'),
+        title: 'Other',
+        sortTitle: 'other',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final secondMount = (await c.mounts.registry.get('qc'))!;
+    await c.mounts.registry.upsert(
+      StorageMount(
+        id: 'qc2',
+        kind: StorageKind.quark,
+        displayName: 'Other root',
+        config: {MountKeys.rootFolderId: 'nested'},
+        secrets: secondMount.secrets,
+      ),
+    );
+    for (final (mount, target, manual) in [('qc', automatic, false), ('qc2', alternate, true)]) {
+      final f = await cRepo.upsertFile(
+        mountId: mount,
+        path: '/two-roots.mkv',
+        remoteId: 'two-roots',
+        role: 'video',
+        scanId: 2,
+      );
+      await cRepo.assignFile(f, target, locked: manual);
+    }
+    await c.sync.run();
+    await a.sync.run();
+    final copy = (await documentFiles(a.db)).singleWhere((f) => f.remoteId == 'two-roots');
+    expect((copy.workKey, copy.matchLocked), ('tmdb:movie:88', true));
+    final docs = await a.db.customSelect("SELECT document FROM library_items WHERE server_revision>0").get();
+    expect(docs.where((r) => r.read<String>('document').contains('two-roots')), hasLength(1));
+  });
+}

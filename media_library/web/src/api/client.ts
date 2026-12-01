@@ -8,7 +8,6 @@ import type {
   ClientLogListResponse,
   DanmakuCacheStats,
   DanmakuProvider,
-  IdentifyQueueStats,
   ImageCacheSummary,
   InspectTableInfo,
   InviteCode,
@@ -106,7 +105,7 @@ export const api = {
     }),
 
   overview: () =>
-    request<{ overview: PlatformOverview; cache_stats?: CacheStats; identify_queue?: IdentifyQueueStats }>(
+    request<{ overview: PlatformOverview; cache_stats?: CacheStats }>(
       '/api/admin/overview'
     ),
 
@@ -120,7 +119,7 @@ export const api = {
     return request<{ accounts: AccountSummary[]; total: number }>(`/api/admin/accounts${qs ? `?${qs}` : ''}`);
   },
 
-  createAccount: (payload: { username: string; password: string; email?: string; household_name?: string }) =>
+  createAccount: (payload: { username: string; password: string; email?: string }) =>
     request<{ account: AccountSummary }>('/api/admin/accounts', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -228,15 +227,6 @@ export const api = {
     request<{ deleted: number }>(`/api/admin/metadata/tables/${encodeURIComponent(table)}/row`, {
       method: 'DELETE',
       body: JSON.stringify({ pk }),
-    }),
-
-  identifyStatus: () => request<{ status: IdentifyQueueStats }>('/api/admin/identify/status'),
-  identifyPause: () => request<{ paused: boolean }>('/api/admin/identify/pause', { method: 'POST' }),
-  identifyResume: () => request<{ paused: boolean }>('/api/admin/identify/resume', { method: 'POST' }),
-  identifyRetryFailed: (household_id?: string) =>
-    request<{ retried: number }>('/api/admin/identify/retry-failed', {
-      method: 'POST',
-      body: JSON.stringify({ household_id: household_id || undefined }),
     }),
 
   getLogs: (params: { after_seq?: number; limit?: number; level?: string; component?: string; q?: string } = {}) => {

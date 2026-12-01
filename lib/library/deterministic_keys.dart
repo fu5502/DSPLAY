@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unorm;
@@ -36,14 +36,14 @@ abstract final class DeterministicKeys {
     return '/${segments.join('/')}';
   }
 
-  /// Creates a persistent UUID v4 mount/source identifier. Changing a mount's
-  /// IP, port, or fallback URL must preserve this ID so file IDs stay stable.
+  /// Creates a persistent UUID v4 local mount row identifier.
   static String newSourceId() => const Uuid().v4();
 
   /// Computes a canonical fingerprint for deduplicating mounts added
   /// independently on multiple devices before synchronization.
   ///
-  /// One account/origin maps to one mount (directories belong in `includePaths`).
+  /// The primary endpoint and login define a remote source. Fallback endpoints
+  /// are routes to the same source and do not change its identity.
   static String canonicalSourceKey(StorageMount mount) {
     switch (mount.kind) {
       case StorageKind.local:
@@ -55,7 +55,9 @@ abstract final class DeterministicKeys {
       case StorageKind.smb:
         final host = (mount.configString(MountKeys.host) ?? '').trim().toLowerCase();
         final share = (mount.configString(MountKeys.share) ?? '').trim().toLowerCase();
-        return 'smb://$host/$share';
+        final domain = mount.configString(MountKeys.domain)?.trim().toLowerCase() ?? '';
+        final user = mount.configString(MountKeys.username)?.trim() ?? '';
+        return 'smb:${jsonEncode([host, share, domain, user])}';
       case StorageKind.webdav:
         final rawUrl = (mount.configString(MountKeys.baseUrl) ?? '').trim();
         final uri = Uri.tryParse(rawUrl);
@@ -65,11 +67,10 @@ abstract final class DeterministicKeys {
         final scheme = uri.scheme.toLowerCase();
         final host = uri.host.toLowerCase();
         final isDefaultPort = (scheme == 'http' && uri.port == 80) || (scheme == 'https' && uri.port == 443);
-        final portPart = uri.hasPort && !isDefaultPort ? ':${uri.port}' : '';
+        final port = uri.hasPort && !isDefaultPort ? uri.port : null;
         final normPath = normalizeMountPath(uri.path);
-        final user = mount.configString(MountKeys.username)?.trim().toLowerCase() ?? '';
-        final userPart = user.isNotEmpty ? '${Uri.encodeComponent(user)}@' : '';
-        return 'webdav://$scheme://$userPart$host$portPart$normPath';
+        final user = mount.configString(MountKeys.username)?.trim() ?? '';
+        return 'webdav:${jsonEncode([scheme, host, port, normPath, if (uri.hasQuery) sha256.convert(utf8.encode(uri.query)).toString(), user])}';
     }
   }
 

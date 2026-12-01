@@ -13,13 +13,11 @@ import (
 	"ttplay/media_library/internal/account"
 	"ttplay/media_library/internal/db"
 	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/ingest"
 	"ttplay/media_library/internal/keyring"
 	"ttplay/media_library/internal/library"
 	"ttplay/media_library/internal/metadata"
 	"ttplay/media_library/internal/platform"
 	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/source"
 	"ttplay/media_library/internal/vault"
 )
 
@@ -53,11 +51,7 @@ func newTestAPIServer(t *testing.T, adminCIDRs string) (*Server, *db.Store, func
 	metaSvc := metadata.NewService(store)
 	scraper := library.NewScraper(store, metaSvc)
 	hub := events.NewHub()
-	srcSvc := source.NewService(store, hub)
-	srcSvc.SetClock(func() time.Time { return now })
-	ingSvc := ingest.NewService(store, hub, limiter)
-	ingSvc.SetClock(func() time.Time { return now })
-	srv := NewServer(store, metaSvc, scraper, hub, platSvc, accSvc, srcSvc, ingSvc)
+	srv := NewServer(store, metaSvc, scraper, hub, platSvc, accSvc)
 
 	return srv, store, func(d time.Duration) { now = now.Add(d) }
 }
@@ -126,8 +120,8 @@ func TestS1AdminDefaultPasswordForceChangeAndTokenIsolation(t *testing.T) {
 	if r := doJSONReq(srv, http.MethodGet, "/api/v1/auth/me", admLogin.AccessToken, "", nil, nil); r.Code != http.StatusUnauthorized {
 		t.Fatalf("expected admin token on /api/v1/auth/me -> 401, got %d", r.Code)
 	}
-	if r := doJSONReq(srv, http.MethodGet, "/api/v1/household", admLogin.AccessToken, "", nil, nil); r.Code != http.StatusUnauthorized {
-		t.Fatalf("expected admin token on /api/v1/household -> 401, got %d", r.Code)
+	if r := doJSONReq(srv, http.MethodGet, "/api/v1/account/library", admLogin.AccessToken, "", nil, nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("expected admin token on /api/v1/account/library -> 401, got %d", r.Code)
 	}
 
 	// Change admin password -> unlocks /api/admin/accounts
@@ -194,82 +188,6 @@ func TestS1AdminCIDRAndUntrustedXFFBypassPrevention(t *testing.T) {
 	)
 	if proxied.Code != http.StatusForbidden || !strings.Contains(proxied.Body.String(), "forbidden_ip") {
 		t.Fatalf("expected trusted proxy's external XFF rejected by admin CIDR, got %d", proxied.Code)
-	}
-}
-
-func TestS1CrossHousehold404AndRBAC403(t *testing.T) {
-	srv, _, _ := newTestAPIServer(t, "")
-
-	regA := doJSONReq(srv, http.MethodPost, "/api/v1/auth/register", "", "10.1.0.1:1000", nil, map[string]any{
-		"username": "household_a",
-		"password": "Password123!",
-		"device":   map[string]string{"class": "phone"},
-	})
-	var authA struct {
-		AccessToken string `json:"access_token"`
-		Member      struct {
-			ID string `json:"id"`
-		} `json:"member"`
-		Principal struct {
-			DeviceID string `json:"device_id"`
-		} `json:"principal"`
-	}
-	_ = json.Unmarshal(regA.Body.Bytes(), &authA)
-
-	regB := doJSONReq(srv, http.MethodPost, "/api/v1/auth/register", "", "10.1.0.2:1000", nil, map[string]any{
-		"username": "household_b",
-		"password": "Password123!",
-		"device":   map[string]string{"class": "phone"},
-	})
-	var authB struct {
-		AccessToken string `json:"access_token"`
-	}
-	_ = json.Unmarshal(regB.Body.Bytes(), &authB)
-
-	// Cross-household access must return 404
-	if r := doJSONReq(srv, http.MethodPatch, "/api/v1/household/members/"+authA.Member.ID, authB.AccessToken, "", nil, map[string]string{
-		"nickname": "pwned",
-	}); r.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 cross-household member update, got %d body=%s", r.Code, r.Body.String())
-	}
-	if r := doJSONReq(srv, http.MethodDelete, "/api/v1/household/devices/"+authA.Principal.DeviceID, authB.AccessToken, "", nil, nil); r.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 cross-household device delete, got %d body=%s", r.Code, r.Body.String())
-	}
-
-	// Plain member in household A lacks PermManageMembers / PermManageSettings / PermDeleteHousehold -> 403
-	createMem := doJSONReq(srv, http.MethodPost, "/api/v1/household/members", authA.AccessToken, "", nil, map[string]any{
-		"nickname":       "Viewer",
-		"role":           account.RoleMember,
-		"login_username": "viewer_a",
-		"login_password": "Password123!",
-	})
-	if createMem.Code != http.StatusOK {
-		t.Fatalf("create member failed: %d %s", createMem.Code, createMem.Body.String())
-	}
-	loginMem := doJSONReq(srv, http.MethodPost, "/api/v1/auth/login", "", "10.1.0.3:1000", nil, map[string]any{
-		"username": "viewer_a",
-		"password": "Password123!",
-		"device":   map[string]string{"class": "phone"},
-	})
-	var memAuth struct {
-		AccessToken string `json:"access_token"`
-	}
-	_ = json.Unmarshal(loginMem.Body.Bytes(), &memAuth)
-
-	for _, tc := range []struct {
-		method string
-		path   string
-		body   any
-	}{
-		{http.MethodPatch, "/api/v1/household", map[string]string{"name": "X"}},
-		{http.MethodPost, "/api/v1/household/members", map[string]string{"nickname": "X", "role": "member"}},
-		{http.MethodDelete, "/api/v1/household/members/" + authA.Member.ID, nil},
-		{http.MethodPost, "/api/v1/auth/delete-account", map[string]string{"password": "Password123!"}},
-	} {
-		r := doJSONReq(srv, tc.method, tc.path, memAuth.AccessToken, "", nil, tc.body)
-		if r.Code != http.StatusForbidden {
-			t.Fatalf("%s %s expected 403 for plain member, got %d body=%s", tc.method, tc.path, r.Code, r.Body.String())
-		}
 	}
 }
 
@@ -384,9 +302,8 @@ func TestS1QrE2EEHandshakeAndAdminPrivacyLifecycle(t *testing.T) {
 	var ownerAuth struct {
 		AccessToken string `json:"access_token"`
 		Principal   struct {
-			HouseholdID string `json:"household_id"`
-			MemberID    string `json:"member_id"`
-			DeviceID    string `json:"device_id"`
+			AccountID string `json:"account_id"`
+			DeviceID  string `json:"device_id"`
 		} `json:"principal"`
 	}
 	_ = json.Unmarshal(reg.Body.Bytes(), &ownerAuth)
@@ -449,18 +366,9 @@ func TestS1QrE2EEHandshakeAndAdminPrivacyLifecycle(t *testing.T) {
 		t.Fatalf("TV token /auth/me failed: %d %s", meTV.Code, meTV.Body.String())
 	}
 
-	// Seed a private source & file to verify D8 privacy isolation on GET /api/admin/accounts
-	if _, err := store.DB().Exec(`
-		INSERT INTO sources(id, household_id, kind, name, identity_key, created_by_member, created_by_device, created_at, updated_at)
-		VALUES ('s1', ?, 'quark', 'SecretQuarkName', 'idk_s1', ?, ?, 1, 1);
-		INSERT INTO media_items(household_id, kind, library_type, title, sort_title, added_at, updated_at)
-		VALUES (?, 'movie', 'movie', 'TopSecretMovieTitle', 'TopSecretMovieTitle', 1, 1);`,
-		ownerAuth.Principal.HouseholdID, ownerAuth.Principal.MemberID, ownerAuth.Principal.DeviceID,
-		ownerAuth.Principal.HouseholdID,
-	); err != nil {
+	if _, err := store.DB().Exec("INSERT INTO account_library_records(account_id,kind,entity_key,digest,ciphertext,deleted) VALUES (?, 'media','key','digest','TopSecretMovieTitle',0),(?,'mount','key','digest','SecretQuarkName',0)", ownerAuth.Principal.AccountID, ownerAuth.Principal.AccountID); err != nil {
 		t.Fatal(err)
 	}
-
 	listAcc := doJSONReq(srv, http.MethodGet, "/api/admin/accounts", adm.AccessToken, "", nil, nil)
 	if listAcc.Code != http.StatusOK {
 		t.Fatalf("admin list accounts failed: %d %s", listAcc.Code, listAcc.Body.String())
@@ -477,7 +385,7 @@ func TestS1QrE2EEHandshakeAndAdminPrivacyLifecycle(t *testing.T) {
 		} `json:"accounts"`
 	}
 	_ = json.Unmarshal(listAcc.Body.Bytes(), &listParsed)
-	if len(listParsed.Accounts) != 1 || listParsed.Accounts[0].ItemCount != 1 || listParsed.Accounts[0].SourceCnt["quark"] != 1 {
+	if len(listParsed.Accounts) != 1 || listParsed.Accounts[0].ItemCount != 1 || listParsed.Accounts[0].SourceCnt["mount"] != 1 {
 		t.Fatalf("unexpected aggregate counts: %+v", listParsed.Accounts)
 	}
 	accID := listParsed.Accounts[0].AccountID
@@ -496,7 +404,7 @@ func TestS1QrE2EEHandshakeAndAdminPrivacyLifecycle(t *testing.T) {
 		t.Fatalf("temp login unexpected: %d %s", tempLogin.Code, tempLogin.Body.String())
 	}
 	var wrapCnt int
-	if err := store.ReadDB().QueryRow(`SELECT COUNT(*) FROM household_key_wraps WHERE household_id = ?`, ownerAuth.Principal.HouseholdID).Scan(&wrapCnt); err != nil || wrapCnt != 0 {
+	if err := store.ReadDB().QueryRow(`SELECT COUNT(*) FROM account_key_wraps WHERE account_id = ?`, ownerAuth.Principal.AccountID).Scan(&wrapCnt); err != nil || wrapCnt != 0 {
 		t.Fatalf("expected wraps wiped on G7 reset, cnt=%d err=%v", wrapCnt, err)
 	}
 

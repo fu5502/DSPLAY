@@ -32,7 +32,7 @@ func doTextReq(srv *Server, method, path, remoteAddr string, headers map[string]
 func TestClientLogsUploadAndAdminEndpoints(t *testing.T) {
 	srv, _, _ := newTestAPIServer(t, "")
 	adminTok := mustLoginReadyAdmin(t, srv)
-	userTok, _, _, _ := mustRegisterAndLoginDevice(t, srv, "clientlog_user", db.DeviceClassDesktop, "10.10.0.2:1000", true)
+	userTok, _, _ := mustRegisterAndLoginDevice(t, srv, "clientlog_user", db.DeviceClassDesktop, "10.10.0.2:1000", true)
 
 	// Explicitly disable public metadata to verify client log uploads remain allowed without auth.
 	if res := doJSONReq(srv, http.MethodPatch, "/api/admin/settings", adminTok, "127.0.0.1:2000", nil, map[string]any{

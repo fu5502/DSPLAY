@@ -21,7 +21,6 @@ import { UserDevicesPage } from './pages/user/UserDevicesPage';
 import { UserLoginPage } from './pages/user/UserLoginPage';
 import { UserOverviewPage } from './pages/user/UserOverviewPage';
 import { UserSecurityPage } from './pages/user/UserSecurityPage';
-import { UserSourcesPage } from './pages/user/UserSourcesPage';
 
 const FullscreenLoader: React.FC<{ label: string }> = ({ label }) => (
   <div className="auth-screen">
@@ -92,7 +91,6 @@ const UserRoutes: React.FC = () => {
     <UserShell>
       <Routes>
         <Route index element={<UserOverviewPage />} />
-        <Route path="sources" element={<UserSourcesPage />} />
         <Route path="devices" element={<UserDevicesPage />} />
         <Route path="security" element={<UserSecurityPage />} />
         <Route path="*" element={<Navigate to="/app" replace />} />

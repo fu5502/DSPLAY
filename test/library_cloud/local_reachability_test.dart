@@ -68,8 +68,10 @@ class _TestMountManager extends MountManager {
   Completer<void>? checkGate;
 
   @override
-  StorageDriver createDriver(StorageMount mount, {bool? useFallback}) {
-    final effectiveFallback = useFallback ?? (statusOf(mount.id) == MountOnlineStatus.onlineFallback);
+  StorageDriver createDriver(StorageMount mount, {bool? useFallback, int? endpointIndex}) {
+    final effectiveFallback =
+        useFallback ??
+        (endpointIndex == null ? statusOf(mount.id) == MountOnlineStatus.onlineFallback : endpointIndex > 0);
     createdDrivers.add((mountId: mount.id, useFallback: effectiveFallback));
     return _TestMountDriver(
       kind: mount.kind,

@@ -39,6 +39,8 @@ import 'package:ttplay/providers/libraries_provider.dart';
 import 'package:ttplay/providers/multi_server_provider.dart';
 import 'package:ttplay/screens/discover_screen.dart';
 import 'package:ttplay/screens/main_screen.dart';
+import 'package:ttplay/screens/storage/mount_edit_screen.dart';
+import 'package:ttplay/screens/storage/mounts_screen.dart';
 import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
 import 'package:ttplay/services/data_aggregation_service.dart';
 import 'package:ttplay/services/multi_server_manager.dart';
@@ -49,6 +51,7 @@ import 'package:ttplay/session/app_session_controller.dart';
 import 'package:ttplay/session/app_session_models.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
+import 'package:ttplay/storage/drivers/local_storage_driver.dart';
 import 'package:ttplay/theme/mono_theme.dart';
 import 'package:ttplay/utils/external_ids.dart';
 import 'package:ttplay/utils/layout_constants.dart';
@@ -81,7 +84,60 @@ void main() {
     TvDetectionService.debugSetAppleTVOverride(null);
   });
 
-  testWidgets('self-hosted toolbar refresh reloads page data directly without triggering local scans', (tester) async {
+  testWidgets('empty desktop home shows a message above the button that opens the mount picker', (tester) async {
+    await _pumpDiscoverShell(tester, isTv: false);
+    final message = find.text(t.discover.noContentAvailable);
+    expect(message, findsOneWidget);
+    expect(find.text(t.discover.addMediaToLibraries), findsNothing);
+    final addMount = find.widgetWithText(FilledButton, t.storage.addMount);
+    expect(addMount, findsOneWidget);
+    expect(tester.getBottomLeft(message).dy, lessThan(tester.getTopLeft(addMount).dy));
+    await tester.tap(addMount);
+    await tester.pumpAndSettle();
+    expect(find.byType(MountEditScreen), findsOneWidget);
+    expect(find.text(t.storage.kind.webdav), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(addMount, findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('saving from desktop home opens the mount list and its per-mount scan action', (tester) async {
+    await _pumpDiscoverShell(tester, isTv: false, mountDriver: (_, {useFallback = false}) => _AvailableLocalFolder());
+    await tester.tap(find.widgetWithText(FilledButton, t.storage.addMount));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.kind.local));
+    await tester.pumpAndSettle();
+    final path = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == t.storage.folderPath);
+    await tester.enterText(path, '/movies');
+    await tester.tap(find.text(t.storage.testAndSave));
+    await tester.pumpAndSettle();
+    expect(find.byType(MountEditScreen), findsNothing);
+    expect(find.byType(MountsScreen), findsOneWidget);
+    expect(find.text('/movies'), findsOneWidget);
+    await tester.tap(find.byTooltip(t.common.options));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.fullUpdate));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.fullUpdateMessage), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DiscoverScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  for (final isTv in [false, true]) {
+    testWidgets('empty ${isTv ? 'TV' : 'mobile'} home keeps its own empty state', (tester) async {
+      await _pumpDiscoverShell(tester, isTv: isTv);
+      expect(find.text(t.discover.noContentAvailable), findsOneWidget);
+      expect(find.text(t.discover.addMediaToLibraries), findsOneWidget);
+      expect(find.text(t.storage.addMount), findsNothing);
+    }, variant: TargetPlatformVariant.only(isTv ? TargetPlatform.windows : TargetPlatform.android));
+  }
+
+  testWidgets('signed-in toolbar refresh reloads the page and checks local mounts incrementally', (tester) async {
     late _LibraryUpdates scans;
     final client = await _pumpDiscoverShell(
       tester,
@@ -99,8 +155,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(client.libraryRequests, greaterThan(libraryRequests));
-    expect(scans.forcedChecks, 0);
+    expect(scans.forcedChecks, 1);
     expect(scans.fullScans, 0);
+    scans.incrementalCheck.complete(LibraryScanService.automaticInterval);
+    await tester.pump();
     expect(find.byType(SimpleDialog), findsNothing);
     expect(find.byType(AlertDialog), findsNothing);
   });
@@ -1297,6 +1355,13 @@ Future<_GatedDiscover> _pumpGatedDiscover(WidgetTester tester, {bool underRootCo
 
 /// Mounts [DiscoverScreen] in the smallest graph both layout branches need, so
 /// one test can compare the TV and non-TV chrome without rebuilding it twice.
+class _AvailableLocalFolder extends LocalStorageDriver {
+  _AvailableLocalFolder() : super(rootPath: '/movies');
+
+  @override
+  Future<void> check() async {}
+}
+
 Future<_FakeMediaServerClient> _pumpDiscoverShell(
   WidgetTester tester, {
   required bool isTv,
@@ -1305,6 +1370,7 @@ Future<_FakeMediaServerClient> _pumpDiscoverShell(
   MediaBackend backend = MediaBackend.plex,
   AppLoginMode? loginMode,
   LibraryScanService Function(AppDatabase db)? createScans,
+  MountDriverFactory? mountDriver,
 }) async {
   TvDetectionService.debugSetAppleTVOverride(isTv);
   await SettingsService.getInstance();
@@ -1323,7 +1389,10 @@ Future<_FakeMediaServerClient> _pumpDiscoverShell(
   final companionRemoteProvider = CompanionRemoteProvider();
 
   final db = AppDatabase.forTesting(NativeDatabase.memory());
-  final scans = createScans?.call(db);
+  final mounts = mountDriver == null ? null : MountManager(MountRegistry(db), driverFactory: mountDriver);
+  final repo = LibraryRepository(db);
+  final scans = createScans?.call(db) ??
+      (mounts == null ? null : LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts));
   final sessionController = loginMode == null
       ? null
       : (AppSessionController(db: db, identityStore: LanIdentityStore(db))..debugSetStateForTesting(
@@ -1359,6 +1428,7 @@ Future<_FakeMediaServerClient> _pumpDiscoverShell(
 
   addTearDown(() async {
     scans?.dispose();
+    await mounts?.dispose();
     sessionController?.dispose();
     offlineWatch.dispose();
     discoverProvider.dispose();
@@ -1376,6 +1446,7 @@ Future<_FakeMediaServerClient> _pumpDiscoverShell(
       child: MultiProvider(
         providers: [
           if (downloads != null) ChangeNotifierProvider<DownloadProvider>.value(value: downloads),
+          if (mounts != null) Provider<MountManager>.value(value: mounts),
           if (scans != null) ChangeNotifierProvider<LibraryScanService>.value(value: scans),
           if (sessionController != null) ChangeNotifierProvider<AppSessionController>.value(value: sessionController),
           ChangeNotifierProvider<OfflineWatchSyncService>.value(value: offlineWatch),

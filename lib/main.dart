@@ -87,15 +87,14 @@ import 'library/library_settings.dart';
 import 'library/local_library_client.dart';
 import 'library/library_scan_service.dart';
 import 'library/library_scanner.dart';
-import 'library/scrapers/tmdb_provider.dart';
-import 'library/local_workspace_archive.dart';
+import 'library/scrapers/server_metadata_provider.dart';
 import 'services/companion_remote/lan_identity_store.dart';
 import 'services/companion_remote/lan_pairing_service.dart';
 import 'session/app_session_controller.dart';
 import 'session/app_session_models.dart';
 import 'session/app_session_store.dart';
 import 'iptv/iptv_provider.dart';
-import 'library_cloud/cloud_external_mirror_store.dart';
+import 'library/member_source_store.dart';
 import 'services/cloud_synced_settings_bridge.dart';
 import 'services/sync_config_store.dart';
 import 'ttplay/ttplay_session_binder.dart';
@@ -929,7 +928,6 @@ final class StartupSessionBootstrap {
     required this.mode,
     this.loginMode,
     this.selfHostedSession,
-    this.initialCloudExternalMirror,
     this.initialMounts = const [],
     this.initialConnections = const [],
     this.connections,
@@ -954,7 +952,6 @@ final class StartupSessionBootstrap {
   StartupSessionBootstrap.readyForHome({
     AppLoginMode? loginMode,
     SelfHostedSession? selfHostedSession,
-    CloudExternalMirrorSnapshot? initialCloudExternalMirror,
     required List<StorageMount> initialMounts,
     required List<Connection> initialConnections,
     required ConnectionRegistry connections,
@@ -967,7 +964,6 @@ final class StartupSessionBootstrap {
          mode: StartupSessionMode.readyForHome,
          loginMode: loginMode,
          selfHostedSession: selfHostedSession,
-         initialCloudExternalMirror: initialCloudExternalMirror,
          initialMounts: initialMounts,
          initialConnections: initialConnections,
          connections: connections,
@@ -981,7 +977,6 @@ final class StartupSessionBootstrap {
   final StartupSessionMode mode;
   final AppLoginMode? loginMode;
   final SelfHostedSession? selfHostedSession;
-  final CloudExternalMirrorSnapshot? initialCloudExternalMirror;
   final List<StorageMount> initialMounts;
   final List<Connection> initialConnections;
   final ConnectionRegistry? connections;
@@ -1027,36 +1022,12 @@ Future<StartupSessionBootstrap> resolveStartupSessionBootstrap({
   final connRegistry = ConnectionRegistry(appDatabase, includePlex: plexSupportEnabled);
   final mountRegistry = MountRegistry(appDatabase);
   final sessionStore = AppSessionStore(appDatabase);
-  final identityStore = LanIdentityStore(appDatabase);
-
   final queriesWatch = Stopwatch()..start();
-  final (initialMounts, initialConnections, sessionState, trustedPeers, existingLibraryRow) = await (
-    mountRegistry.list(),
-    connRegistry.list(),
-    sessionStore.load(),
-    identityStore.loadTrustedLanPeers(),
-    appDatabase.customSelect('SELECT 1 FROM library_items LIMIT 1').getSingleOrNull(),
-  ).wait;
+  final sessionState = await sessionStore.load();
+  final (initialMounts, initialConnections) = await (mountRegistry.list(), connRegistry.list()).wait;
   final queriesMs = queriesWatch.elapsedMilliseconds;
-
-  var effectiveMode = sessionState.mode;
-  if (effectiveMode == null &&
-      !sessionState.explicitlyLoggedOut &&
-      (initialMounts.isNotEmpty || initialConnections.isNotEmpty)) {
-    await sessionStore.saveOfflineMode();
-    effectiveMode = AppLoginMode.offline;
-  }
-
-  if (effectiveMode == null) {
-    appLogger.i(
-      'Startup timing (session): total=${sessionWatch.elapsedMilliseconds}ms '
-      'queries=${queriesMs}ms mode=onboarding mounts=${initialMounts.length} conns=${initialConnections.length}',
-    );
-    return StartupSessionBootstrap.onboardingRequired(
-      initialMounts: initialMounts,
-      initialConnections: initialConnections,
-    );
-  }
+  final effectiveMode = sessionState.mode ?? AppLoginMode.offline;
+  if (sessionState.mode == null) await sessionStore.saveOfflineMode();
 
   final profileRegistry = ProfileRegistry(appDatabase);
   final profileConnections = ProfileConnectionRegistry(appDatabase);
@@ -1095,35 +1066,17 @@ Future<StartupSessionBootstrap> resolveStartupSessionBootstrap({
   final requiresProfilePrompt =
       (activeProfileProvider.active == null && activeProfileProvider.profiles.isNotEmpty) ||
       activeProfileProvider.requiresSelectionOnOpen(settings);
-  final shouldGuideToMounts =
-      effectiveMode == AppLoginMode.offline &&
-      initialMounts.isEmpty &&
-      initialConnections.isEmpty &&
-      trustedPeers.isEmpty &&
-      existingLibraryRow == null;
-
-  CloudExternalMirrorSnapshot? initialCloudExternalMirror;
-  var mirrorMs = 0;
-  if (effectiveMode == AppLoginMode.selfHosted && sessionState.selfHosted != null) {
-    final mirrorWatch = Stopwatch()..start();
-    initialCloudExternalMirror = await CloudExternalMirrorStore(
-      appDatabase,
-    ).load(TtplaySessionBinder.accountScopeKeyFor(sessionState.selfHosted!));
-    mirrorMs = mirrorWatch.elapsedMilliseconds;
-  }
-
   AndroidExitDiagnostics.markStartupPhase(AndroidStartupPhase.credentialsLoaded);
   appLogger.i(
     'Startup timing (session): total=${sessionWatch.elapsedMilliseconds}ms '
     'queries=${queriesMs}ms plexHome=${plexHomeMs}ms profiles=${profilesMs}ms '
-    'mirror=${mirrorMs}ms mode=${effectiveMode.name} mounts=${initialMounts.length} '
+    'mode=${effectiveMode.name} mounts=${initialMounts.length} '
     'conns=${initialConnections.length}',
   );
 
   return StartupSessionBootstrap.readyForHome(
     loginMode: effectiveMode,
     selfHostedSession: effectiveMode == AppLoginMode.selfHosted ? sessionState.selfHosted : null,
-    initialCloudExternalMirror: initialCloudExternalMirror,
     initialMounts: initialMounts,
     initialConnections: initialConnections,
     connections: connRegistry,
@@ -1131,7 +1084,7 @@ Future<StartupSessionBootstrap> resolveStartupSessionBootstrap({
     plexHomeService: plexHomeService,
     activeProfileProvider: activeProfileProvider,
     requiresProfilePrompt: requiresProfilePrompt,
-    shouldGuideToMounts: shouldGuideToMounts,
+    shouldGuideToMounts: false,
   );
 }
 
@@ -1720,13 +1673,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       repository: _libraryRepository,
       settings: _librarySettingsStore,
       mounts: _mountManager,
-      resolveMetadataEndpoint: () async {
-        final session = _appSessionController.selfHostedSession;
-        if (_appSessionController.isSelfHosted && session != null && session.serverUrl.trim().isNotEmpty) {
-          return (serverUrl: session.serverUrl, accessToken: session.accessToken, isOfficial: false);
-        }
-        return null;
-      },
+      resolveMetadataEndpoint: () async =>
+          ServerMetadataProvider.officialEndpoint(_appSessionController.selfHostedSession),
       onImageBaseUpdated: (imageBase) {
         final trimmed = imageBase.trim();
         if (trimmed.isNotEmpty) {
@@ -1738,20 +1686,13 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       repository: _libraryRepository,
       mounts: _mountManager,
       scrapeRunner: _libraryScrapeRunner,
-    );
-    unawaited(
-      _librarySettingsStore.loadScraper().then((s) {
-        if (s.tmdbImageBase.trim().isNotEmpty && _localLibraryClient.tmdbImageBase == TmdbProvider.defaultImageBase) {
-          _localLibraryClient.tmdbImageBase = s.tmdbImageBase.trim();
-        }
-      }),
+      onPostersRestored: () => _libraryScanService.notifyLibraryChanged(),
     );
     _libraryScanService = LibraryScanService(
       repository: _libraryRepository,
       scanner: LibraryScanner(_appDatabase, _libraryRepository),
       mounts: _mountManager,
       scrape: _libraryScrapeRunner.scrapePending,
-      isLocalLibraryWritable: () => !_appSessionController.isSelfHosted,
     );
     _mountManager.onReachabilityChanged = _libraryScanService.notifyLibraryChanged;
 
@@ -1762,14 +1703,13 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     );
     _appSessionController = AppSessionController(
       db: _appDatabase,
-      archive: LocalWorkspaceArchive(_appDatabase),
       mountManager: _mountManager,
       scanService: _libraryScanService,
       identityStore: _lanIdentityStore,
       initialMode: bootstrap?.loginMode,
       initialSelfHostedSession: bootstrap?.selfHostedSession,
     );
-    _iptvProvider = IptvProvider();
+    _iptvProvider = IptvProvider(sourceStore: MemberSourceStore(_appDatabase));
     unawaited(_iptvProvider.loadLocalSources());
     _syncConfigStore = SyncConfigStore(_appDatabase);
     _cloudSyncedSettingsBridge = CloudSyncedSettingsBridge(widget.settings);
@@ -1791,10 +1731,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         bootstrap.loginMode == AppLoginMode.selfHosted &&
         bootstrap.selfHostedSession != null) {
       _localLibraryClient.seedMounts(bootstrap.initialMounts);
-      _ttplaySessionBinder.seedSelfHostedSynchronously(
-        bootstrap.selfHostedSession!,
-        cachedMirror: bootstrap.initialCloudExternalMirror,
-      );
+      _ttplaySessionBinder.seedSelfHostedSynchronously(bootstrap.selfHostedSession!);
       AndroidExitDiagnostics.markStartupPhase(AndroidStartupPhase.mainScreen);
     } else if (bootstrap != null && bootstrap.isReadyForHome && bootstrap.loginMode != AppLoginMode.selfHosted) {
       configureLocalLibraryClientLabels(_localLibraryClient);
@@ -2300,7 +2237,6 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
               profileConnections: context.read<ProfileConnectionRegistry>(),
               serverManager: _serverManager,
               multiServerProvider: context.read<MultiServerProvider>(),
-              suppressProfileConnections: () => _appSessionController.isSelfHosted,
               shouldDeferInitialBind: (profile) async {
                 // A launch link that names another profile replaces this bind.
                 final linkProfileId = DeepLinkService.instance.startupProfileId;
@@ -2816,7 +2752,6 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
     // lint, and reading early is safe because the registry is a singleton.
     final connectionRegistry = context.read<ConnectionRegistry>();
     final appSession = context.read<AppSessionController>();
-    final mountRegistry = context.read<MountManager>().registry;
     final List<Connection> allConnections;
     try {
       allConnections = await connectionRegistry.list();
@@ -2837,16 +2772,8 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
     await appSession.initialize();
     if (!mounted) return;
 
-    final hasInitialMounts = (await mountRegistry.list()).isNotEmpty;
     if (!mounted) return;
-    if (!appSession.hasSelectedMode) {
-      if (!appSession.explicitlyLoggedOut && (hasInitialMounts || allConnections.isNotEmpty)) {
-        await appSession.selectOfflineMode();
-      } else {
-        unawaited(Navigator.pushReplacement(context, fadeRoute(const AuthScreen())));
-        return;
-      }
-    }
+    if (!appSession.hasSelectedMode) await appSession.selectOfflineMode();
     if (!mounted) return;
 
     if (appSession.isOffline) {

@@ -2835,7 +2835,7 @@
     "metadataServerTestNoKey": "Connected to server, but TMDB API key is not configured yet in the Web admin console.",
     "metadataPreferencesHeading": "Client preferences",
     "fallbackUrl": "Fallback URL (optional)",
-    "fallbackUrlHelp": "Used automatically when the primary address is unreachable (e.g. DDNS outside your home network).",
+    "fallbackUrlHelp": "Tried in order when the primary address is unreachable. Enter one address per line; fallbacks do not change source identity.",
     "smbFallbackHost": "Fallback server (optional)",
     "includePaths": "Included folders (optional)",
     "includePathsHelp": "One path per line or comma-separated (e.g. /Movies). Leave empty to scan the whole mount.",
@@ -3053,7 +3053,6 @@
     "errServer": "Server error: ${error}"
   },
   "serverAdmin": {
-    "sectionTitle": "Cloud Mounts",
     "mountsTitle": "Server Mounts",
     "mountsSubtitle": "Add, edit, scan and remove server storage mounts",
     "scraperTitle": "Server Scraper & Metadata",

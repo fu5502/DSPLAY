@@ -151,7 +151,7 @@ class WorkTrackPrefsStore {
   final SyncConfigStore _syncConfigStore;
 
   static final SyncConfigSpec<WorkTrackPrefs> spec = SyncConfigSpec<WorkTrackPrefs>(
-    scope: SyncConfigScope.member,
+    scope: SyncConfigScope.account,
     namespace: SyncConfigNamespaces.workTracks,
     encode: (value) => value.toJson(),
     decode: WorkTrackPrefs.fromJson,

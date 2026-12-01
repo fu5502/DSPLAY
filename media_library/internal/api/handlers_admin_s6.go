@@ -24,14 +24,12 @@ type PlatformOverview struct {
 	AccountsTotal   int64            `json:"accounts_total"`
 	AccountsActive  int64            `json:"accounts_active"`
 	AccountsToday   int64            `json:"accounts_today"`
-	HouseholdsTotal int64            `json:"households_total"`
 	DevicesTotal    int64            `json:"devices_total"`
 	DevicesActive7d int64            `json:"devices_active_7d"`
 	SourcesTotal    int64            `json:"sources_total"`
 	SourcesByKind   map[string]int64 `json:"sources_by_kind"`
 	ItemsTotal      int64            `json:"items_total"`
 	FilesTotal      int64            `json:"files_total"`
-	SidecarBytes    int64            `json:"sidecar_bytes"`
 	DBBytes         int64            `json:"db_bytes"`
 }
 
@@ -47,11 +45,10 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM accounts`).Scan(&ov.AccountsTotal)
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM accounts WHERE status = 'active'`).Scan(&ov.AccountsActive)
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM accounts WHERE created_at >= ?`, todayStart).Scan(&ov.AccountsToday)
-	_ = rdb.QueryRow(`SELECT COUNT(*) FROM households`).Scan(&ov.HouseholdsTotal)
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM devices`).Scan(&ov.DevicesTotal)
 	_ = rdb.QueryRow(`SELECT COUNT(*) FROM devices WHERE last_seen_at >= ?`, sevenDaysAgo).Scan(&ov.DevicesActive7d)
-	_ = rdb.QueryRow(`SELECT COUNT(*) FROM sources WHERE deleted_at IS NULL`).Scan(&ov.SourcesTotal)
-	if rows, err := rdb.Query(`SELECT kind, COUNT(*) FROM sources WHERE deleted_at IS NULL GROUP BY kind`); err == nil {
+	_ = rdb.QueryRow(`SELECT COUNT(*) FROM account_library_records WHERE kind='mount' AND deleted=0`).Scan(&ov.SourcesTotal)
+	if rows, err := rdb.Query(`SELECT kind, COUNT(*) FROM account_library_records WHERE kind='mount' AND deleted=0 GROUP BY kind`); err == nil {
 		for rows.Next() {
 			var kind string
 			var cnt int64
@@ -61,9 +58,8 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = rows.Close()
 	}
-	_ = rdb.QueryRow(`SELECT COUNT(*) FROM media_items`).Scan(&ov.ItemsTotal)
-	_ = rdb.QueryRow(`SELECT COUNT(*) FROM media_files WHERE state = 'active'`).Scan(&ov.FilesTotal)
-	_ = rdb.QueryRow(`SELECT COALESCE(SUM(size_bytes), 0) FROM sidecars`).Scan(&ov.SidecarBytes)
+	_ = rdb.QueryRow(`SELECT COUNT(*) FROM account_library_records WHERE kind='media' AND deleted=0`).Scan(&ov.ItemsTotal)
+	_ = rdb.QueryRow(`SELECT COALESCE(SUM(source_count),0) FROM account_library_records WHERE kind='media' AND deleted=0`).Scan(&ov.FilesTotal)
 	_ = rdb.QueryRow(`SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`).Scan(&ov.DBBytes)
 
 	resp := map[string]any{
@@ -72,11 +68,6 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Meta != nil {
 		resp["cache_stats"] = s.Meta.CacheStats()
-	}
-	if s.Idf != nil {
-		if qStats, err := s.Idf.Stats(); err == nil {
-			resp["identify_queue"] = qStats
-		}
 	}
 	writeJSON(w, r, http.StatusOK, resp)
 }
@@ -303,87 +294,9 @@ func (s *Server) handleAdminDeleteMetadataCacheRow(w http.ResponseWriter, r *htt
 	})
 }
 
-func (s *Server) handleAdminIdentifyStatus(w http.ResponseWriter, r *http.Request) {
-	if s.Idf == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "identify queue unavailable")
-		return
-	}
-	stats, err := s.Idf.Stats()
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":   0,
-		"status": stats,
-	})
-}
 
-func (s *Server) handleAdminIdentifyPause(w http.ResponseWriter, r *http.Request) {
-	if s.Idf == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "identify queue unavailable")
-		return
-	}
-	p := AdminPrincipalFromContext(r.Context())
-	s.Idf.Pause()
-	_ = security.WriteAudit(s.Store, security.AuditEntry{
-		ActorType:  "admin",
-		ActorID:    p.AdminID,
-		Action:     "admin.identify_paused",
-		TargetType: "identify_queue",
-		TargetID:   "global",
-		IP:         s.clientIP(r),
-	})
-	writeJSON(w, r, http.StatusOK, map[string]any{"code": 0, "paused": true})
-}
 
-func (s *Server) handleAdminIdentifyResume(w http.ResponseWriter, r *http.Request) {
-	if s.Idf == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "identify queue unavailable")
-		return
-	}
-	p := AdminPrincipalFromContext(r.Context())
-	s.Idf.Resume()
-	_ = security.WriteAudit(s.Store, security.AuditEntry{
-		ActorType:  "admin",
-		ActorID:    p.AdminID,
-		Action:     "admin.identify_resumed",
-		TargetType: "identify_queue",
-		TargetID:   "global",
-		IP:         s.clientIP(r),
-	})
-	writeJSON(w, r, http.StatusOK, map[string]any{"code": 0, "paused": false})
-}
 
-func (s *Server) handleAdminIdentifyRetryFailed(w http.ResponseWriter, r *http.Request) {
-	if s.Idf == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "identify queue unavailable")
-		return
-	}
-	p := AdminPrincipalFromContext(r.Context())
-	var req struct {
-		HouseholdID string `json:"household_id"`
-	}
-	_ = decodeOptionalJSON(w, r, &req)
-	retried, err := s.Idf.RetryFailed(strings.TrimSpace(req.HouseholdID))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	_ = security.WriteAudit(s.Store, security.AuditEntry{
-		ActorType:  "admin",
-		ActorID:    p.AdminID,
-		Action:     "admin.identify_retry_failed",
-		TargetType: "identify_queue",
-		TargetID:   firstNonEmpty(strings.TrimSpace(req.HouseholdID), "all"),
-		Detail:     map[string]any{"retried": retried},
-		IP:         s.clientIP(r),
-	})
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":    0,
-		"retried": retried,
-	})
-}
 
 func (s *Server) handleAdminGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()

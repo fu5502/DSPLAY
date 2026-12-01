@@ -44,7 +44,7 @@ type QrSessionInfo struct {
 }
 
 type ConfirmQrRequest struct {
-	TargetMemberID string `json:"target_member_id,omitempty"`
+
 	EncryptedHK    string `json:"encrypted_hk"`
 }
 
@@ -53,13 +53,13 @@ type QrPollResult struct {
 	ExpiresAt   int64          `json:"expires_at"`
 	AccessToken string         `json:"access_token,omitempty"`
 	TokenID     string         `json:"token_id,omitempty"`
-	HouseholdID string         `json:"household_id,omitempty"`
-	MemberID    string         `json:"member_id,omitempty"`
+	AccountID string `json:"account_id,omitempty"`
 	DeviceID    string         `json:"device_id,omitempty"`
 	EncryptedHK string         `json:"encrypted_hk,omitempty"`
-	Household   *HouseholdInfo `json:"household,omitempty"`
-	Member      *MemberView    `json:"member,omitempty"`
-	Principal   *Principal     `json:"principal,omitempty"`
+
+
+	Account *Profile `json:"account,omitempty"`
+ Principal   *Principal     `json:"principal,omitempty"`
 }
 
 // CreateQrSession starts an unauthenticated QR login handshake with a one-time poll_secret.
@@ -136,9 +136,6 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 	if p == nil {
 		return ErrUnauthorized
 	}
-	if p.LoginMode != LoginModeHousehold {
-		return fmt.Errorf("%w: independent member session cannot approve household QR login", ErrForbidden)
-	}
 	id := strings.TrimSpace(qrID)
 	if id == "" {
 		return ErrNotFound
@@ -146,32 +143,6 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 	encHK := strings.TrimSpace(req.EncryptedHK)
 	if encHK == "" || len(encHK) > maxQrPayloadLen {
 		return fmt.Errorf("%w: encrypted_hk is required", ErrInvalidInput)
-	}
-
-	targetMemberID := strings.TrimSpace(req.TargetMemberID)
-	if targetMemberID == "" {
-		targetMemberID = p.MemberID
-	}
-	if targetMemberID != p.MemberID && !p.HasPerm(PermManageMembers) {
-		return ErrForbidden
-	}
-
-	var targetRole, targetStatus string
-	err := s.store.ReadDB().QueryRow(`
-		SELECT role, status FROM members WHERE id = ? AND household_id = ?`,
-		targetMemberID, p.HouseholdID,
-	).Scan(&targetRole, &targetStatus)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if targetStatus != "active" {
-		return ErrAccountDisabled
-	}
-	if targetRole == RoleOwner && p.Role != RoleOwner {
-		return ErrForbidden
 	}
 
 	nowMs := s.nowFn().UnixMilli()
@@ -183,9 +154,9 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 
 	res, err := tx.Exec(`
 		UPDATE qr_login_sessions
-		SET status = 'confirmed', household_id = ?, member_id = ?, encrypted_hk = ?
+		SET status = 'confirmed', account_id = ?, encrypted_hk = ?
 		WHERE qr_id = ? AND status = 'pending' AND expires_at > ?`,
-		p.HouseholdID, targetMemberID, encHK, id, nowMs,
+		p.AccountID, encHK, id, nowMs,
 	)
 	if err != nil {
 		return err
@@ -201,13 +172,13 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 
 	if err := security.WriteAuditTx(tx, nowMs, security.AuditEntry{
 		ActorType:   "account",
-		ActorID:     p.MemberID,
-		HouseholdID: p.HouseholdID,
+		ActorID:     p.AccountID,
+		AccountID: p.AccountID,
 		Action:      "qr.confirmed",
 		TargetType:  "qr_session",
 		TargetID:    id,
 		IP:          strings.TrimSpace(ip),
-		Detail:      map[string]any{"target_member_id": targetMemberID},
+
 	}); err != nil {
 		return err
 	}
@@ -223,13 +194,13 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 
 	var (
 		devClass, platform, devName, status, secretHash string
-		hhID, memID, encHK                              sql.NullString
+		idAccount, encHK                              sql.NullString
 		expiresAt                                       int64
 	)
 	err := s.store.ReadDB().QueryRow(`
-		SELECT device_class, platform, device_name, status, household_id, member_id, encrypted_hk, expires_at, poll_secret_hash
+		SELECT device_class, platform, device_name, status, account_id, encrypted_hk, expires_at, poll_secret_hash
 		FROM qr_login_sessions WHERE qr_id = ?`, id,
-	).Scan(&devClass, &platform, &devName, &status, &hhID, &memID, &encHK, &expiresAt, &secretHash)
+	).Scan(&devClass, &platform, &devName, &status, &idAccount, &encHK, &expiresAt, &secretHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -254,7 +225,7 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 	if status == "expired" {
 		return &QrPollResult{Status: "expired", ExpiresAt: expiresAt}, nil
 	}
-	if status != "confirmed" || !hhID.Valid || !memID.Valid || !encHK.Valid {
+	if status != "confirmed" || !idAccount.Valid || !encHK.Valid {
 		return nil, fmt.Errorf("%w: qr session already consumed", ErrConflict)
 	}
 
@@ -285,15 +256,9 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 		return nil, fmt.Errorf("%w: qr session already consumed or expired", ErrConflict)
 	}
 
-	var accID, accStatus, memStatus string
-	if err := tx.QueryRow(`
-		SELECT a.id, a.status, m.status
-		FROM households h
-		JOIN accounts a ON a.id = h.owner_account_id
-		JOIN members m ON m.id = ? AND m.household_id = h.id
-		WHERE h.id = ?`,
-		memID.String, hhID.String,
-	).Scan(&accID, &accStatus, &memStatus); err != nil {
+	var accStatus string
+	accID:=idAccount.String
+	if err:=tx.QueryRow("SELECT status FROM accounts WHERE id=?",accID).Scan(&accStatus); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -305,22 +270,22 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 	if accStatus == "pending_delete" {
 		return nil, ErrAccountPendingDelete
 	}
-	if accStatus != "active" || memStatus != "active" {
+	if accStatus != "active" {
 		return nil, ErrAccountDisabled
 	}
 
 	if _, err := tx.Exec(`
-		INSERT INTO devices(id, household_id, device_class, platform, name, app_version, last_seen_at, created_at)
+		INSERT INTO devices(id, account_id, device_class, platform, name, app_version, last_seen_at, created_at)
 		VALUES (?, ?, ?, ?, ?, '', ?, ?)`,
-		devID, hhID.String, devClass, platform, devName, nowMs, nowMs,
+		devID, accID, devClass, platform, devName, nowMs, nowMs,
 	); err != nil {
 		return nil, err
 	}
 
 	if _, err := tx.Exec(`
-		INSERT INTO sessions(token_id, household_id, member_id, device_id, token_hash, ip, created_at, last_used_at, expires_at, login_mode)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		tokenID, hhID.String, memID.String, devID, tokenHash, clientIP, nowMs, nowMs, sessExp, LoginModeHousehold,
+		INSERT INTO sessions(token_id, account_id, device_id, token_hash, ip, created_at, last_used_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		tokenID, accID, devID, tokenHash, clientIP, nowMs, nowMs, sessExp,
 	); err != nil {
 		return nil, err
 	}
@@ -331,8 +296,8 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 
 	if err := security.WriteAuditTx(tx, nowMs, security.AuditEntry{
 		ActorType:   "account",
-		ActorID:     memID.String,
-		HouseholdID: hhID.String,
+		ActorID:     accID,
+		AccountID: accID,
 		Action:      "qr.consumed",
 		TargetType:  "device",
 		TargetID:    devID,
@@ -344,7 +309,7 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 		return nil, err
 	}
 
-	authRes, err := s.buildAuthResult(rawToken, tokenID, sessExp, hhID.String, memID.String, devID, LoginModeHousehold, false)
+	authRes, err := s.buildAuthResult(rawToken, tokenID, sessExp, accID, devID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -354,12 +319,10 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 		ExpiresAt:   sessExp,
 		AccessToken: rawToken,
 		TokenID:     tokenID,
-		HouseholdID: hhID.String,
-		MemberID:    memID.String,
+		AccountID: accID,
 		DeviceID:    devID,
 		EncryptedHK: encHK.String,
-		Household:   authRes.Household,
-		Member:      authRes.Member,
+		Account: &authRes.Account,
 		Principal:   authRes.Principal,
 	}, nil
 }
@@ -368,9 +331,6 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 func (s *Service) CleanupExpired() error {
 	nowMs := s.nowFn().UnixMilli()
 	if _, err := s.store.DB().Exec(`DELETE FROM sessions WHERE expires_at <= ?`, nowMs); err != nil {
-		return err
-	}
-	if _, err := s.store.DB().Exec(`DELETE FROM account_login_tickets WHERE expires_at <= ?`, nowMs); err != nil {
 		return err
 	}
 	if _, err := s.store.DB().Exec(`DELETE FROM qr_login_sessions WHERE expires_at <= ?`, nowMs); err != nil {

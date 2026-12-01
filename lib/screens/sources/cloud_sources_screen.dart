@@ -239,7 +239,6 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
       setState(() => _autoIncrementalBySource[source.id] = enabled);
       showSuccessSnackBar(context, enabled ? '已为「${source.name}」开启自动增量扫描' : '已关闭自动增量扫描');
       unawaited(_syncProjection(quiet: true));
-      maybeReadTtplayBinder(context)?.rescheduleCloudIncrementalTimer();
     } catch (e) {
       if (mounted) showErrorSnackBar(context, e is CloudApiException ? e.message : '$e');
     } finally {
@@ -264,7 +263,6 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
       setState(() => _autoIntervalBySource[source.id] = minutes);
       showSuccessSnackBar(context, '已将「${source.name}」增量检查间隔设为 ${MountKeys.formatAutoIncrementalInterval(minutes)}');
       unawaited(_syncProjection(quiet: true));
-      maybeReadTtplayBinder(context)?.rescheduleCloudIncrementalTimer();
     } catch (e) {
       if (mounted) showErrorSnackBar(context, e is CloudApiException ? e.message : '$e');
     } finally {
@@ -329,7 +327,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     final ok = await showScopedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('移除云端媒体源'),
+        title: const Text('移除家庭共享媒体源'),
         content: Text('确定删除「${source.name}」吗？相关云端文件索引和凭据将被移除。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
@@ -615,7 +613,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     final binder = maybeWatchTtplayBinder(context);
     final hasCloud = session?.isSelfHosted == true && binder?.cloudSourceRepository != null;
     if (!hasCloud) {
-      return buildTvAdminBlockedScaffold(context, '云端媒体源');
+      return buildTvAdminBlockedScaffold(context, '家庭共享媒体源');
     }
 
     final isTv = PlatformDetector.isTV();
@@ -624,7 +622,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('云端媒体源'),
+        title: const Text('家庭共享媒体源'),
         actions: [
           OutlinedButton.icon(
             onPressed: _syncingProjection ? null : () => _syncProjection(),
@@ -671,10 +669,10 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                 children: [
                   const AppIcon(Symbols.cloud_off_rounded, size: 48),
                   const SizedBox(height: 12),
-                  Text('尚未添加云端媒体源', style: theme.textTheme.titleMedium),
+                  Text('尚未添加家庭共享媒体源', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   Text(
-                    '添加夸克网盘、WebDAV、SMB 或 Emby / Jellyfin，端到端加密同步到全部设备',
+                    '在这里添加的媒体源将用于家庭片库。自己的网盘或文件夹可在设置中的媒体源管理里添加。',
                     style: theme.textTheme.bodySmall,
                     textAlign: TextAlign.center,
                   ),
@@ -683,7 +681,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                     FilledButton.icon(
                       onPressed: _openAddSource,
                       icon: const AppIcon(Symbols.add_rounded, size: 18),
-                      label: const Text('添加云端媒体源'),
+                      label: const Text('添加家庭共享媒体源'),
                     ),
                   ],
                 ],

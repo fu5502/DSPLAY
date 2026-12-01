@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
+import '../library_cloud/member_sync_outbox.dart';
 import '../library/local_library_client.dart';
 import '../models/sync_config_entry.dart';
 import '../utils/app_logger.dart';
@@ -74,6 +75,15 @@ class SyncConfigStore {
     return out;
   }
 
+  Future<void> _stage(SyncConfigScope scope, String key, String namespace, Map<String, dynamic> data) async {
+    await MemberSyncOutbox.put(db, 'kv', storageKey(scope, namespace, key), {
+      'scope': scope.wireName,
+      'namespace': namespace,
+      'key': key,
+      ...data,
+    });
+  }
+
   Future<void> writeRaw({
     required SyncConfigScope scope,
     required String namespace,
@@ -89,11 +99,14 @@ class SyncConfigStore {
       't': nowMs,
       if (cleanWorkKey != null && cleanWorkKey.isNotEmpty) 'wk': cleanWorkKey,
     };
-    await db
-        .into(db.librarySettings)
-        .insertOnConflictUpdate(
-          LibrarySettingsCompanion.insert(key: storageKey(scope, namespace, itemKey), value: jsonEncode(payload)),
-        );
+    await db.transaction(() async {
+      await db
+          .into(db.librarySettings)
+          .insertOnConflictUpdate(
+            LibrarySettingsCompanion.insert(key: storageKey(scope, namespace, itemKey), value: jsonEncode(payload)),
+          );
+      if (syncToCloud) await _stage(scope, itemKey, namespace, {'value': value, 'work_key': ?cleanWorkKey});
+    });
     _emit(
       SyncConfigChange(
         scope: scope,
@@ -110,6 +123,10 @@ class SyncConfigStore {
     final bridge = cloudBridge;
     if (syncToCloud && bridge != null) {
       try {
+        if (bridge.usesDurableOutbox) {
+          await bridge.flushOutbox();
+          return;
+        }
         await bridge
             .putCloudKv(scope: scope.wireName, namespace: namespace, key: itemKey, value: value, workKey: cleanWorkKey)
             .timeout(const Duration(seconds: 6));
@@ -140,7 +157,10 @@ class SyncConfigStore {
     bool syncToCloud = true,
   }) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    await (db.delete(db.librarySettings)..where((t) => t.key.equals(storageKey(scope, namespace, itemKey)))).go();
+    await db.transaction(() async {
+      await (db.delete(db.librarySettings)..where((t) => t.key.equals(storageKey(scope, namespace, itemKey)))).go();
+      if (syncToCloud) await _stage(scope, itemKey, namespace, {'remove': true});
+    });
     _emit(
       SyncConfigChange(
         scope: scope,
@@ -155,6 +175,10 @@ class SyncConfigStore {
     final bridge = cloudBridge;
     if (syncToCloud && bridge != null) {
       try {
+        if (bridge.usesDurableOutbox) {
+          await bridge.flushOutbox();
+          return;
+        }
         await bridge
             .deleteCloudKv(scope: scope.wireName, namespace: namespace, key: itemKey)
             .timeout(const Duration(seconds: 6));
@@ -185,11 +209,15 @@ class SyncConfigStore {
       't': updatedAt,
       if (workKey != null && workKey.isNotEmpty) 'wk': workKey,
     };
-    await db
-        .into(db.librarySettings)
-        .insertOnConflictUpdate(
-          LibrarySettingsCompanion.insert(key: storageKey(scope, namespace, itemKey), value: jsonEncode(payload)),
-        );
+    final key = storageKey(scope, namespace, itemKey);
+    final applied = await db.transaction(() async {
+      if (await MemberSyncOutbox.hasPending(db, 'kv', key)) return false;
+      await db
+          .into(db.librarySettings)
+          .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: key, value: jsonEncode(payload)));
+      return true;
+    });
+    if (!applied) return false;
     _emit(
       SyncConfigChange(
         scope: scope,
@@ -210,9 +238,12 @@ class SyncConfigStore {
     required String namespace,
     required String itemKey,
   }) async {
-    final deletedCount = await (db.delete(
-      db.librarySettings,
-    )..where((t) => t.key.equals(storageKey(scope, namespace, itemKey)))).go();
+    final key = storageKey(scope, namespace, itemKey);
+    final deletedCount = await db.transaction(() async {
+      if (await MemberSyncOutbox.hasPending(db, 'kv', key)) return null;
+      return (db.delete(db.librarySettings)..where((t) => t.key.equals(key))).go();
+    });
+    if (deletedCount == null) return false;
     _emit(
       SyncConfigChange(
         scope: scope,

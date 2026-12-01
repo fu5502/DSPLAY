@@ -3,6 +3,8 @@
 #include <propkey.h>
 #include <propvarutil.h>
 #include <shobjidl.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.System.Profile.h>
 
 #include <optional>
 #include <string>
@@ -209,6 +211,7 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->GetRegistrarForPlugin("MpvAudioPlayerPlugin"));
 
   RegisterWindowChannel();
+  RegisterDeviceChannel();
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -243,6 +246,7 @@ void FlutterWindow::OnDestroy() {
   }
 
   window_channel_ = nullptr;
+  device_channel_ = nullptr;
 
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -330,6 +334,31 @@ void FlutterWindow::RegisterWindowChannel() {
       result->Success();
     } else {
       result->NotImplemented();
+    }
+  });
+}
+
+void FlutterWindow::RegisterDeviceChannel() {
+  device_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "com.ttai.ttplay/device", &flutter::StandardMethodCodec::GetInstance());
+  device_channel_->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "getPublisherSystemId") {
+      result->NotImplemented();
+      return;
+    }
+    try {
+      using namespace winrt::Windows::System::Profile;
+      const auto info = SystemIdentification::GetSystemIdForPublisher();
+      if (info.Source() == SystemIdentificationSource::None) {
+        result->Success();
+        return;
+      }
+      const auto buffer = info.Id();
+      std::vector<uint8_t> bytes(buffer.Length());
+      winrt::Windows::Storage::Streams::DataReader::FromBuffer(buffer).ReadBytes(bytes);
+      result->Success(flutter::EncodableValue(std::move(bytes)));
+    } catch (const winrt::hresult_error&) {
+      result->Error("system_id_unavailable", "Windows could not read the publisher system ID");
     }
   });
 }

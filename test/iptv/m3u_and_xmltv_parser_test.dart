@@ -111,80 +111,79 @@ CCTV1,https://a.example.com/1.m3u8
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('persists local sources, isolates cloud sources by session scope, toggles favorites, and loads playlist/EPG', () async {
-      const sampleM3u = '''
+    test(
+      'persists local sources, isolates cloud sources by session scope, toggles favorites, and loads playlist/EPG',
+      () async {
+        const sampleM3u = '''
 #EXTM3U x-tvg-url="https://epg.example.com/e.xml"
 #EXTINF:-1 tvg-id="c1" group-title="央视",CCTV-1
 https://live.example.com/cctv1.m3u8
 ''';
-      final provider = IptvProvider(
-        httpClientFactory: () => MockClient((request) async {
-          if (request.url.toString().endsWith('all.m3u')) {
-            return http.Response.bytes(utf8.encode(sampleM3u), 200);
-          }
-          return http.Response('not found', 404);
-        }),
-      );
-      addTearDown(provider.dispose);
+        final provider = IptvProvider(
+          httpClientFactory: () => MockClient((request) async {
+            if (request.url.toString().endsWith('all.m3u')) {
+              return http.Response.bytes(utf8.encode(sampleM3u), 200);
+            }
+            return http.Response('not found', 404);
+          }),
+        );
+        addTearDown(provider.dispose);
 
-      await provider.loadLocalSources();
-      expect(provider.hasSources, isFalse);
+        await provider.loadLocalSources();
+        expect(provider.hasSources, isFalse);
 
-      const local = IptvSource(
-        id: 'local:1',
-        name: 'Home IPTV',
-        m3uUrl: 'http://192.168.1.2:1905/all.m3u',
-      );
-      await provider.addLocalSource(local);
-      expect(provider.hasSources, isTrue);
-      expect(provider.localSources.length, 1);
+        const local = IptvSource(id: 'local:1', name: 'Home IPTV', m3uUrl: 'http://192.168.1.2:1905/all.m3u');
+        await provider.addLocalSource(local);
+        expect(provider.hasSources, isTrue);
+        expect(provider.localSources.length, 1);
 
-      const cloud = IptvSource(
-        id: 'cloud:abc',
-        name: 'Cloud IPTV',
-        m3uUrl: 'http://cloud.example.com/all.m3u',
-        isCloud: true,
-        cloudSourceId: 'abc',
-      );
-      provider.setCloudSources([cloud]);
-      // Offline/local scope keeps cloud sources strictly isolated.
-      expect(provider.sources.map((s) => s.id).toList(), ['local:1']);
-      expect(provider.activeSource?.id, 'local:1');
+        const cloud = IptvSource(
+          id: 'cloud:abc',
+          name: 'Cloud IPTV',
+          m3uUrl: 'http://cloud.example.com/all.m3u',
+          isCloud: true,
+          cloudSourceId: 'abc',
+        );
+        provider.setCloudSources([cloud]);
+        // Offline/local scope keeps cloud sources strictly isolated.
+        expect(provider.sources.map((s) => s.id).toList(), ['local:1']);
+        expect(provider.activeSource?.id, 'local:1');
 
-      await provider.ensureLoaded(local);
-      final channels = provider.channelsFor(local.id);
-      expect(channels.length, 1);
-      expect(channels.first.name, 'CCTV-1');
+        await provider.ensureLoaded(local);
+        final channels = provider.channelsFor(local.id);
+        expect(channels.length, 1);
+        expect(channels.first.name, 'CCTV-1');
 
-      await provider.toggleFavorite(channels.first);
-      expect(provider.isFavorite(channels.first), isTrue);
+        await provider.toggleFavorite(channels.first);
+        expect(provider.isFavorite(channels.first), isTrue);
 
-      // Verify persistence survives reload
-      final reloaded = IptvProvider();
-      addTearDown(reloaded.dispose);
-      await reloaded.loadLocalSources();
-      expect(reloaded.localSources.single.m3uUrl, local.m3uUrl);
-      expect(reloaded.isFavorite(channels.first), isTrue);
+        // Verify persistence survives reload
+        final reloaded = IptvProvider();
+        addTearDown(reloaded.dispose);
+        await reloaded.loadLocalSources();
+        expect(reloaded.localSources.single.m3uUrl, local.m3uUrl);
+        expect(reloaded.isFavorite(channels.first), isTrue);
 
-      // Switching to Self-Hosted scope shows only cloud sources with isolated favorites.
-      await provider.setSessionScope(isSelfHosted: true, accountScopeKey: 'acct_test');
-      expect(provider.sources.map((s) => s.id).toList(), ['cloud:abc']);
-      expect(provider.activeSource?.id, 'cloud:abc');
-      expect(provider.isFavorite(channels.first), isFalse);
+        // Switching to Self-Hosted scope shows only cloud sources with isolated favorites.
+        await provider.setSessionScope(isSelfHosted: true, accountScopeKey: 'acct_test');
+        expect(provider.sources.map((s) => s.id).toList(), ['local:1', 'cloud:abc']);
+        expect(provider.activeSource?.id, 'local:1');
+        expect(provider.isFavorite(channels.first), isFalse);
 
-      provider.setCloudSources(const []);
-      expect(provider.activeSource, isNull);
-      expect(provider.hasSources, isFalse);
+        provider.setCloudSources(const []);
+        expect(provider.activeSource?.id, 'local:1');
+        expect(provider.hasSources, isTrue);
 
-      // Switching back to Offline scope restores local sources & offline favorites.
-      await provider.setSessionScope(isSelfHosted: false);
-      expect(provider.sources.map((s) => s.id).toList(), ['local:1']);
-      expect(provider.isFavorite(channels.first), isTrue);
+        // Switching back to Offline scope restores local sources & offline favorites.
+        await provider.setSessionScope(isSelfHosted: false);
+        expect(provider.sources.map((s) => s.id).toList(), ['local:1']);
+        expect(provider.isFavorite(channels.first), isTrue);
 
-      await provider.removeLocalSource(local.id);
-      expect(provider.selectedSourceId, isNull);
-      expect(provider.activeSource, isNull);
-      expect(provider.hasSources, isFalse);
-    });
+        await provider.removeLocalSource(local.id);
+        expect(provider.selectedSourceId, isNull);
+        expect(provider.activeSource, isNull);
+        expect(provider.hasSources, isFalse);
+      },
+    );
   });
 }

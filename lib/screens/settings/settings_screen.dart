@@ -1,3 +1,4 @@
+import '../auth/account_qr_screen.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -51,23 +52,17 @@ import '../../widgets/settings_section.dart';
 import '../../widgets/system_bottom_inset.dart';
 import 'about_screen.dart';
 import 'account_preferences_screen.dart';
-import 'add_connection_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'general_settings_screen.dart';
 import 'keyboard_shortcuts_screen.dart';
 import '../../connection/connection_registry.dart';
 import '../../connection/connection.dart';
-import '../../profiles/active_profile_provider.dart';
-import '../../profiles/profile.dart';
-import '../../services/companion_remote/lan_pairing_service.dart';
-import '../../session/app_session_controller.dart';
-import '../../theme/mono_tokens.dart';
+import '../auth/self_hosted_login_screen.dart';
+
 import '../downloads/downloads_screen.dart';
 import '../iptv/iptv_sources_screen.dart';
-import '../library_admin/cloud_unmatched_screen.dart';
 import '../profile/profile_detail_screen.dart';
-import '../profile/profile_teardown.dart';
-import '../sources/cloud_sources_screen.dart';
+
 import '../storage/lan_devices_screen.dart';
 import '../storage/mounts_screen.dart';
 import '../storage/scraper_settings_screen.dart';
@@ -188,13 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     }
   }
 
-  /// Focus key of the first tile: Supporter in purchasable builds, the
-  /// Liberapay link in donation builds (never both), else General.
-  static String get _topTileKey => supporterBuildMode == SupporterMode.iap
-      ? _kSupporter
-      : DonationService.isEnabled
-      ? _kDonate
-      : _kGeneral;
+  static const _topTileKey = 'ttplay-account';
 
   void _navigateToSidebar() {
     MainScreenFocusScope.focusSidebarOf(context);
@@ -232,10 +221,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     if (PlatformDetector.isPhone(sheetContext)) {
       return _buildPhoneContent(sheetContext, hasLibraries: hasLibraries);
     }
-    final appSession = maybeWatchAppSession(sheetContext);
-    final ttplayBinder = maybeWatchTtplayBinder(sheetContext);
-    final isSelfHosted = appSession?.isSelfHosted == true;
-    final showSelfHostedAdmin = canUseTtplayAdmin(session: appSession, binder: ttplayBinder);
 
     return Scaffold(
       body: Focus(
@@ -252,6 +237,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
               SliverList(
                 delegate: SliverChildListDelegate([
                   const SizedBox(height: 8),
+                  _buildAccountCard(sheetContext),
                   SettingsGroup(
                     children: [
                       if (supporterBuildMode == SupporterMode.iap)
@@ -262,11 +248,11 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                       _buildAppearanceTile(),
                       _buildPlaybackTile(),
                       if (hasLibraries) _buildManageLibrariesTile(sheetContext),
-                      if (!isSelfHosted && _hasServerConnections) _buildServicesTile(),
+                      if (_hasServerConnections) _buildServicesTile(),
                     ],
                   ),
 
-                  if (!isSelfHosted) ...[
+                  ...[
                     _buildMediaSourcesSection(sheetContext),
                     const SizedBox(height: 16),
                     SettingsGroup(
@@ -280,13 +266,12 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                         ),
                       ],
                     ),
-                  ] else if (showSelfHostedAdmin)
-                    _buildSelfHostedAdminSection(),
+                  ],
 
                   SettingsGroup(title: t.companionRemote.title, children: [_buildLanDevicesTile()]),
 
                   // Server connections only matter to installs that still have some.
-                  if (!isSelfHosted && _hasServerConnections) _buildConnectionsSection(sheetContext),
+                  if (_hasServerConnections) _buildConnectionsSection(sheetContext),
 
                   if (!PlatformDetector.isAppleTV()) _buildDownloadsSection(),
 
@@ -324,10 +309,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   }
 
   Widget _buildPhoneContent(BuildContext sheetContext, {required bool hasLibraries}) {
-    final appSession = maybeWatchAppSession(sheetContext);
-    final ttplayBinder = maybeWatchTtplayBinder(sheetContext);
-    final isSelfHosted = appSession?.isSelfHosted == true;
-    final showSelfHostedAdmin = canUseTtplayAdmin(session: appSession, binder: ttplayBinder);
     final hasAccounts = _safeHasAccountPreferences(sheetContext);
     final storageService = DownloadStorageService.instance;
     final isCustomDownloadPath = storageService.isUsingCustomPath();
@@ -348,7 +329,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
             SliverList(
               delegate: SliverChildListDelegate([
                 const SizedBox(height: 8),
-                _buildPhoneModeCard(sheetContext),
+                _buildAccountCard(sheetContext),
                 SettingsGroup(
                   title: '常规与外观',
                   children: [
@@ -370,46 +351,16 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                     ),
                   ],
                 ),
+                _buildMediaSourcesSection(sheetContext),
                 SettingsGroup(
                   title: '媒体与播放',
                   children: [
-                    if (!isSelfHosted) ...[
-                      SettingNavigationTile(
-                        focusNode: _focusTracker.get(_kStorageMounts),
-                        icon: Symbols.folder_rounded,
-                        title: '媒体源管理',
-                        destinationBuilder: (_) => const MountsScreen(),
-                      ),
-                      SettingNavigationTile(
-                        focusNode: _focusTracker.get(_kIptvSources),
-                        icon: Symbols.live_tv_rounded,
-                        title: 'IPTV 直播源',
-                        destinationBuilder: (_) => const IptvSourcesScreen(),
-                      ),
-                      SettingNavigationTile(
-                        focusNode: _focusTracker.get(_kScraperSettings),
-                        icon: Symbols.travel_explore_rounded,
-                        title: t.storage.scraperSettings,
-                        destinationBuilder: (_) => const ScraperSettingsScreen(),
-                      ),
-                    ] else if (showSelfHostedAdmin) ...[
-                      SettingNavigationTile(
-                        icon: Symbols.cloud_sync_rounded,
-                        title: '云端媒体源',
-                        destinationBuilder: (_) => const CloudSourcesScreen(),
-                      ),
-                      SettingNavigationTile(
-                        focusNode: _focusTracker.get(_kIptvSources),
-                        icon: Symbols.live_tv_rounded,
-                        title: 'IPTV 直播源',
-                        destinationBuilder: (_) => const IptvSourcesScreen(),
-                      ),
-                      SettingNavigationTile(
-                        icon: Symbols.help_center_rounded,
-                        title: '云端待匹配中心',
-                        destinationBuilder: (_) => const CloudUnmatchedScreen(),
-                      ),
-                    ],
+                    SettingNavigationTile(
+                      focusNode: _focusTracker.get(_kScraperSettings),
+                      icon: Symbols.travel_explore_rounded,
+                      title: t.storage.scraperSettings,
+                      destinationBuilder: (_) => const ScraperSettingsScreen(),
+                    ),
                     if (hasLibraries)
                       SettingNavigationTile(
                         focusNode: _focusTracker.get(_kManageLibraries),
@@ -417,24 +368,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                         title: t.libraries.manageLibraries,
                         onTap: () => showLibraryManagementSheet(sheetContext),
                       ),
-                    if (!isSelfHosted && _hasServerConnections) ...[
-                      SettingNavigationTile(
-                        focusNode: _focusTracker.get(_kMediaBrowserSources),
-                        icon: Symbols.dns_rounded,
-                        title: 'Emby / Jellyfin',
-                        destinationBuilder: (ctx) {
-                          Profile? activeProfile;
-                          try {
-                            activeProfile = Provider.of<ActiveProfileProvider?>(ctx, listen: false)?.active;
-                          } on ProviderNotFoundException {
-                            activeProfile = null;
-                          }
-                          if (activeProfile != null) {
-                            return ProfileDetailScreen(profile: activeProfile, mediaSourcesOnly: true);
-                          }
-                          return const AddConnectionScreen(mediaBrowserOnly: true);
-                        },
-                      ),
+                    if (_hasServerConnections) ...[
                       SettingNavigationTile(
                         focusNode: _focusTracker.get(_kServices),
                         icon: Symbols.sync_rounded,
@@ -628,106 +562,98 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     }
   }
 
-  Widget _buildPhoneModeCard(BuildContext context) {
-    AppSessionController? appSession;
-    LanPairingService? lan;
-    try {
-      appSession = context.watch<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    try {
-      lan = context.watch<LanPairingService?>();
-    } on ProviderNotFoundException {
-      lan = null;
-    }
-
-    final selfHosted = appSession?.selfHostedSession;
-    final isSelfHosted = selfHosted != null;
-    final tTokens = tokens(context);
-    final theme = Theme.of(context);
-    final serverLabel = selfHosted == null
-        ? (lan?.deviceName ?? 'TTPlay')
-        : (selfHosted.serverName?.isNotEmpty == true
-              ? selfHosted.serverName!
-              : (Uri.tryParse(selfHosted.serverUrl)?.host ?? selfHosted.serverUrl));
-    final subtitleText = isSelfHosted
-        ? t.session.menuModeSelfHostedSubtitle(user: selfHosted.username, server: serverLabel)
-        : t.session.menuModeOfflineSubtitle(device: serverLabel);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Material(
-        color: tTokens.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tTokens.radiusLg),
-          side: BorderSide(color: tTokens.outline, width: 0.6),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: AppIcon(
-                    isSelfHosted ? Symbols.cloud_sync_rounded : Symbols.devices_rounded,
-                    size: 20,
-                    color: theme.colorScheme.onSecondaryContainer,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isSelfHosted ? t.session.menuModeSelfHostedTitle : t.session.menuModeOfflineTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitleText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: tTokens.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                onPressed: () => unawaited(_handlePhoneSwitchMode(context, isSelfHosted: isSelfHosted)),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  minimumSize: const Size(0, 34),
-                ),
-                child: Text(t.session.switchMode),
-              ),
-            ],
+  Widget _buildAccountCard(BuildContext context) {
+    final controller = maybeWatchAppSession(context);
+    final session = controller?.selfHostedSession;
+    final binder = maybeWatchTtplayBinder(context);
+    final conflict = binder?.lastMatchConflict;
+    final name = session?.nickname?.trim();
+    final ref = session?.avatar?.trim();
+    final imageRef = ref == null || ref.isEmpty ? null : Uri.tryParse(ref);
+    final avatar = imageRef == null ? null : Uri.tryParse(session!.serverUrl)?.resolveUri(imageRef);
+    return SettingsGroup(
+      children: [
+        FocusableListTile(
+          focusNode: _focusTracker.get(_topTileKey),
+          leading: CircleAvatar(
+            foregroundImage: avatar?.scheme == 'https' ? NetworkImage(avatar.toString()) : null,
+            child: const AppIcon(Symbols.person_outline_rounded),
           ),
+          title: Text(
+            session == null ? controller?.renewalName ?? '未登录' : (name?.isNotEmpty == true ? name! : session.username),
+          ),
+          subtitle: session == null
+              ? (controller?.renewalName == null ? null : const Text('需要重新登录'))
+              : Text(conflict != null ? '有人工匹配冲突，点击查看' : binder?.syncStatus ?? '账号与同步'),
+          trailing: const AppIcon(Symbols.chevron_right_rounded),
+          onTap: controller == null || controller.isBusy
+              ? null
+              : () async {
+                  if (session == null) {
+                    final ok = await Navigator.of(
+                      context,
+                    ).push<bool>(MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()));
+                    if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
+                    return;
+                  }
+                  final summary = await binder?.pendingSummary();
+                  final pending = (summary?.records ?? 0) + (summary?.mounts ?? 0);
+                  if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
+                  final action = await showDialog<String>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('账号与同步'),
+                      content: Text(
+                        '${session.username}\n${binder?.syncStatus ?? ''}\n${conflict == null ? '' : '$conflict\n'}待传个人记录 ${summary?.records ?? 0} 条，待同步媒体源 ${summary?.mounts ?? 0} 个。${(summary?.rejected ?? 0) > 0 ? '\n其中 ${summary!.rejected} 条被服务端拒绝，请检查账号权限或修改对应项目。' : ''}',
+                      ),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
+                        if (PlatformDetector.isMobile(context) && session.masterKeyB64 != null)
+                          TextButton(onPressed: () => Navigator.pop(context, 'scanTv'), child: const Text('扫码登录电视')),
+                        if (binder?.needsReauthentication == true || binder?.needsLibraryKey == true)
+                          TextButton(onPressed: () => Navigator.pop(context, 'renew'), child: const Text('重新登录')),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, 'logout'),
+                          child: Text(pending > 0 ? '立即退出' : '退出账号'),
+                        ),
+                        if (pending > 0)
+                          TextButton(onPressed: () => Navigator.pop(context, 'syncLogout'), child: const Text('同步后退出')),
+                        FilledButton(onPressed: () => Navigator.pop(context, 'sync'), child: const Text('立即同步')),
+                      ],
+                    ),
+                  );
+                  if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
+                  if (conflict != null) binder?.dismissMatchConflict(conflict);
+                  try {
+                    if (action == 'scanTv') {
+                      final approved = await Navigator.of(
+                        context,
+                      ).push<bool>(MaterialPageRoute(builder: (_) => const PhoneAccountQrScreen()));
+                      if (approved == true && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已授权电视登录')));
+                      }
+                    } else if (action == 'renew') {
+                      final ok = await Navigator.of(
+                        context,
+                      ).push<bool>(MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()));
+                      if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
+                    } else if (action == 'logout' || action == 'syncLogout') {
+                      if (action == 'syncLogout') {
+                        await binder?.syncCloudProjection();
+                        if ((await binder?.pendingMutationCount() ?? 0) > 0) throw StateError('仍有记录待同步');
+                      }
+                      await controller.selectOfflineMode();
+                      await binder?.syncFromSession();
+                    } else if (action == 'sync') {
+                      await binder?.syncCloudProjection();
+                    }
+                  } catch (error) {
+                    if (context.mounted) showErrorSnackBar(context, error.toString());
+                  }
+                },
         ),
-      ),
+      ],
     );
-  }
-
-  Future<void> _handlePhoneSwitchMode(BuildContext context, {required bool isSelfHosted}) async {
-    final confirm = await showConfirmDialog(
-      context,
-      title: t.session.switchMode,
-      message: isSelfHosted ? t.session.switchModeFromSelfHostedConfirm : t.session.switchModeFromOfflineConfirm,
-      confirmText: t.session.switchMode,
-    );
-    if (confirm && mounted) {
-      await logoutAllProfiles(this.context);
-    }
   }
 
   Widget _buildGeneralTile() {
@@ -824,33 +750,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     );
   }
 
-  Widget _buildSelfHostedAdminSection() {
-    return SettingsGroup(
-      title: t.serverAdmin.sectionTitle,
-      children: [
-        SettingNavigationTile(
-          icon: Symbols.cloud_sync_rounded,
-          title: '云端媒体源',
-          subtitle: '管理跨端加密同步的夸克网盘 / WebDAV / SMB / Emby / Jellyfin / IPTV',
-          destinationBuilder: (_) => const CloudSourcesScreen(),
-        ),
-        SettingNavigationTile(
-          focusNode: _focusTracker.get(_kIptvSources),
-          icon: Symbols.live_tv_rounded,
-          title: 'IPTV 直播源',
-          subtitle: '查看与管理云端同步的 IPTV 直播源和 EPG 节目单',
-          destinationBuilder: (_) => const IptvSourcesScreen(),
-        ),
-        SettingNavigationTile(
-          icon: Symbols.help_center_rounded,
-          title: '云端待匹配中心',
-          subtitle: '查看未识别云端文件、手工匹配并管理自动目录规则',
-          destinationBuilder: (_) => const CloudUnmatchedScreen(),
-        ),
-      ],
-    );
-  }
-
   Widget _buildMediaSourcesSection(BuildContext context) {
     return SettingsGroup(
       title: t.storage.mediaSources,
@@ -865,20 +764,9 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         SettingNavigationTile(
           focusNode: _focusTracker.get(_kMediaBrowserSources),
           icon: Symbols.dns_rounded,
-          title: 'Emby / Jellyfin',
-          subtitle: '管理本地连接的 Emby / Jellyfin 媒体服务器',
-          destinationBuilder: (ctx) {
-            Profile? activeProfile;
-            try {
-              activeProfile = Provider.of<ActiveProfileProvider?>(ctx, listen: false)?.active;
-            } on ProviderNotFoundException {
-              activeProfile = null;
-            }
-            if (activeProfile != null) {
-              return ProfileDetailScreen(profile: activeProfile, mediaSourcesOnly: true);
-            }
-            return const AddConnectionScreen(mediaBrowserOnly: true);
-          },
+          title: '服务器连接',
+          subtitle: '管理 Emby / Jellyfin 媒体服务器',
+          destinationBuilder: (_) => const ServerConnectionsScreen(),
         ),
         SettingNavigationTile(
           focusNode: _focusTracker.get(_kIptvSources),

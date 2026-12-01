@@ -13,7 +13,6 @@ import '../../library_cloud/source_repository.dart';
 import '../../media/media_browser_dialect.dart';
 import '../../services/jellyfin_auth_service.dart';
 import '../../services/settings_service.dart';
-import '../../storage/drivers/quark_pc_device_store.dart';
 import '../../storage/drivers/quark_pc_session.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/drivers/smb_storage_driver.dart';
@@ -270,17 +269,7 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
   }
 
   Future<void> _scanQuarkQr() async {
-    QuarkPcDevice? device;
-    if (_quarkMode == QuarkMode.pc) {
-      final existing = QuarkPcSession.tryParseDevice(_cookieCtrl.text.trim());
-      if (existing != null) {
-        unawaited(QuarkPcDeviceStore.adoptIfAbsent(existing));
-        device = existing;
-      } else {
-        device = await QuarkPcDeviceStore.getOrCreate();
-      }
-    }
-    if (!mounted) return;
+    final device = _quarkMode == QuarkMode.pc ? QuarkPcSession.tryParseDevice(_cookieCtrl.text.trim()) : null;
     final secret = await showQuarkQrLoginDialog(context, mode: _quarkMode, device: device);
     if (!mounted || secret == null) return;
     setState(() {
@@ -709,7 +698,7 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
             _editing
                 ? '编辑 ${widget.existingSource!.name}'
                 : kind == null
-                ? '添加云端媒体源'
+                ? '添加家庭共享媒体源'
                 : '添加${_kindTitle(kind)}',
           ),
           leading: showTypePickerOnBack

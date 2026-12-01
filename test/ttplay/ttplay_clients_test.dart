@@ -8,7 +8,6 @@ import 'package:ttplay/connection/connection_registry.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/library/library_repository.dart' hide LibraryPage, LibraryQuery;
 import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library/local_workspace_archive.dart';
 import 'package:ttplay/media/library_change_event.dart';
 import 'package:ttplay/media/library_query.dart';
 import 'package:ttplay/media/media_backend.dart';
@@ -102,12 +101,7 @@ class _FakeTtplayServer {
       return;
     }
     if (path == '/api/v1/auth/login') {
-      await _writeJson(req, 200, {
-        'code': 0,
-        'access_token': validToken,
-        'token_id': 'tok-1',
-        'username': 'alice',
-      });
+      await _writeJson(req, 200, {'code': 0, 'access_token': validToken, 'token_id': 'tok-1', 'username': 'alice'});
       return;
     }
     if (path == '/api/v1/auth/logout') {
@@ -156,13 +150,7 @@ class _FakeTtplayServer {
             },
           ],
           'recent_all': [
-            {
-              'id': 101,
-              'kind': 'movie',
-              'library_type': 'movie',
-              'title': 'Inception',
-              'year': 2010,
-            },
+            {'id': 101, 'kind': 'movie', 'library_type': 'movie', 'title': 'Inception', 'year': 2010},
           ],
           'shelves': [
             {
@@ -316,7 +304,13 @@ class _FakeTtplayServer {
               'bitrate_kbps': 8000,
             },
             'variants': [
-              {'id': '1080p', 'width': 1920, 'height': 1080, 'stream_url': '/api/v1/hls/501/index.m3u8', 'is_hls': true},
+              {
+                'id': '1080p',
+                'width': 1920,
+                'height': 1080,
+                'stream_url': '/api/v1/hls/501/index.m3u8',
+                'is_hls': true,
+              },
             ],
           },
         ],
@@ -597,10 +591,7 @@ void main() {
       duration: const Duration(minutes: 2),
     );
     expect(server.requests.any((r) => r.path == '/api/v1/items/101/watched' && r.body['watched'] == true), isTrue);
-    expect(
-      server.requests.any((r) => r.path == '/api/v1/playback/progress' && r.body['position_ms'] == 30000),
-      isTrue,
-    );
+    expect(server.requests.any((r) => r.path == '/api/v1/playback/progress' && r.body['position_ms'] == 30000), isTrue);
 
     final playback = await withPending.getPlaybackInitialization(
       PlaybackInitializationOptions(metadata: item, selectedMediaIndex: 0),
@@ -763,12 +754,7 @@ void main() {
         serverManager: serverManager,
         multiServerProvider: multiServer,
       );
-      final sessionController = AppSessionController(
-        db: db,
-        store: AppSessionStore(db),
-        archive: LocalWorkspaceArchive(db),
-        mountManager: mounts,
-      );
+      final sessionController = AppSessionController(db: db, store: AppSessionStore(db), mountManager: mounts);
       final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
       final ttplayBinder = TtplaySessionBinder(
         sessionController: sessionController,
@@ -872,8 +858,8 @@ void main() {
       await sessionController.logoutToModeSelection();
       await ttplayBinder.syncFromSession();
       expect(serverManager.selfHostedServerIds, isEmpty);
-      expect(serverManager.onlineServerIds, isEmpty);
-      expect(multiServer.onlineServerIds, isEmpty);
+      expect(serverManager.onlineServerIds, contains(LocalLibraryClient.localServerId));
+      expect(multiServer.onlineServerIds, contains(LocalLibraryClient.localServerId));
     },
   );
 }

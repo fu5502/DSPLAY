@@ -34,8 +34,9 @@ enum QuarkMode {
 }
 
 class QuarkAccountInfo {
-  const QuarkAccountInfo({this.memberType, this.usedBytes, this.totalBytes});
+  const QuarkAccountInfo({this.uid, this.memberType, this.usedBytes, this.totalBytes});
 
+  final String? uid;
   final String? memberType;
   final int? usedBytes;
   final int? totalBytes;
@@ -237,6 +238,7 @@ class QuarkStorageDriver
       final total = data['total_capacity'];
       _accountInfoExpiresAt = clock.now().add(const Duration(minutes: 2));
       return QuarkAccountInfo(
+        uid: (data['uid'] ?? data['user_id'])?.toString(),
         memberType: memberType,
         usedBytes: used is int && used >= 0 ? used : null,
         totalBytes: total is int && total > 0 ? total : null,
@@ -604,11 +606,7 @@ class QuarkStorageDriver
     );
   }
 
-  Future<StorageLink> _linkFor(
-    StorageEntry entry, {
-    required bool forceRefresh,
-    bool preferRawPlay = false,
-  }) async {
+  Future<StorageLink> _linkFor(StorageEntry entry, {required bool forceRefresh, bool preferRawPlay = false}) async {
     final fid = entry.id ?? (await stat(entry.path)).id!;
     if (forceRefresh) {
       _links.remove(fid);
@@ -641,7 +639,11 @@ class QuarkStorageDriver
         if (_transport.prefersRawPlayInfo) {
           final raw = _rawLinks[fid];
           if (raw != null && raw.expiresAt!.isAfter(clock.now())) {
-            return StorageLink(raw.url, headers: await _transport.refreshHeaders(raw.headers), expiresAt: raw.expiresAt);
+            return StorageLink(
+              raw.url,
+              headers: await _transport.refreshHeaders(raw.headers),
+              expiresAt: raw.expiresAt,
+            );
           }
         }
       }

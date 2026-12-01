@@ -8,12 +8,12 @@ const INFO_DOCS: Record<InfoDocKey, { title: string; content: string }> = {
   tv: {
     title: 'TV 版安装教程',
     content:
-      '1. Android TV / 智能电视：下载 APK 安装包拷贝至 U 盘，插入电视后通过文件管理器安装，或在应用商店搜索安装。\n2. Apple TV（tvOS）：在 App Store 搜索 TTPlay 直接获取安装。\n3. 登录后输入服务器地址 https://play.ttai.net 即可同步媒体库与观影进度。',
+      '1. Android TV / 智能电视：下载 APK 安装包拷贝至 U 盘，插入电视后通过文件管理器安装，或在应用商店搜索安装。\n2. Apple TV（tvOS）：在 App Store 搜索 TTPlay 直接获取安装。\n3. 打开客户端即可使用，在设置顶部登录 TTPlay 账号后即可同步媒体库与观看记录。',
   },
   import: {
     title: '影片导入管理',
     content:
-      '1. 登录 TTPlay Web 控制台（play.ttai.net/login）或客户端设置。\n2. 在“片源挂载”中支持接入 Plex、Jellyfin、Emby、夸克网盘（扫码）、WebDAV 与 SMB 共享目录。\n3. 挂载完成后系统将自动识别影视名称并刮削高清海报、评分与分季信息。',
+      '1. 打开客户端设置，在「存储挂载」中添加本地文件夹、夸克网盘、WebDAV 或 SMB。\n2. 在挂载页启动扫描。客户端使用官方元数据接口识别影片，并将结果写入本机片库。登录账号后可跨设备同步。\n3. Emby 和 Jellyfin 在「服务器连接」中添加，直播订阅在「IPTV 直播源」中配置。',
   },
   player: {
     title: '播放器相关问题',
@@ -125,7 +125,7 @@ export const HomePage: React.FC = () => {
               夸克网盘<small>扫码挂载直放</small>
             </div>
             <div className="hp-source-chip">
-              WebDAV<small>通用云端挂载</small>
+              WebDAV<small>网络存储</small>
             </div>
             <div className="hp-source-chip">
               SMB / NAS<small>极空间 / 群晖等</small>

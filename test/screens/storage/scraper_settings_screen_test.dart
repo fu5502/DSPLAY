@@ -9,7 +9,7 @@ import 'package:ttplay/i18n/strings.g.dart';
 import 'package:ttplay/library/library_repository.dart';
 import 'package:ttplay/library/library_scrape_runner.dart';
 import 'package:ttplay/library/library_settings.dart';
-import 'package:ttplay/library/local_library_client.dart';
+import 'package:ttplay/library/scrapers/server_metadata_provider.dart';
 import 'package:ttplay/screens/storage/scraper_settings_screen.dart';
 import 'package:ttplay/services/credential_vault.dart';
 import 'package:ttplay/session/app_session_controller.dart';
@@ -40,9 +40,7 @@ void main() {
     TvDetectionService.setForceTVSync(false);
   });
 
-  testWidgets('Offline mode ScraperSettingsScreen edits and persists TMDB key, mirrors, proxy, and Bangumi toggle', (
-    tester,
-  ) async {
+  testWidgets('Guest uses the official metadata service and can save a preferred language', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -50,7 +48,6 @@ void main() {
     final store = LibrarySettingsStore(db);
     final mounts = MountManager(MountRegistry(db));
     final repo = LibraryRepository(db);
-    final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
     final runner = LibraryScrapeRunner(database: db, repository: repo, settings: store, mounts: mounts);
     final sessionController = AppSessionController(db: db, mountManager: mounts);
     sessionController.debugSetStateForTesting(mode: AppLoginMode.offline);
@@ -70,7 +67,6 @@ void main() {
             providers: [
               Provider<LibrarySettingsStore>.value(value: store),
               Provider<LibraryScrapeRunner>.value(value: runner),
-              Provider<LocalLibraryClient>.value(value: localClient),
               ChangeNotifierProvider<AppSessionController>.value(value: sessionController),
             ],
             child: MaterialApp(
@@ -78,9 +74,9 @@ void main() {
                 builder: (context) => Scaffold(
                   body: Center(
                     child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen()),
-                      ),
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen())),
                       child: const Text('Open scraper'),
                     ),
                   ),
@@ -97,43 +93,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ScraperSettingsScreen), findsOneWidget);
-    expect(find.text(t.storage.metadataServiceSelfHosted), findsNothing);
-
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == t.storage.tmdbKey),
-      'my-tmdb-v3-key',
-    );
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == t.storage.metadataProxy),
-      '127.0.0.1:7897',
-    );
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == t.storage.tmdbApiBase),
-      'https://tmdb-api.example.com/3',
-    );
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == t.storage.tmdbImageBase),
-      'https://tmdb-img.example.com/t/p',
-    );
-    await tester.tap(find.text(t.storage.bangumiForAnime));
-    await tester.pump();
-
-    await tester.tap(find.widgetWithText(FilledButton, t.common.save));
+    expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
+    expect(find.text('https://play.ttai.net'), findsOneWidget);
+    expect(find.text(t.storage.tmdbKey), findsNothing);
+    await tester.tap(find.text(t.storage.metadataLanguage));
     await tester.pumpAndSettle();
-
-    expect(find.byType(ScraperSettingsScreen), findsNothing);
-    final saved = await store.loadScraper();
-    expect(saved.tmdbApiKey, 'my-tmdb-v3-key');
-    expect(saved.proxy, '127.0.0.1:7897');
-    expect(saved.tmdbApiBase, 'https://tmdb-api.example.com/3');
-    expect(saved.tmdbImageBase, 'https://tmdb-img.example.com/t/p');
-    expect(saved.bangumiEnabled, isFalse);
-    expect(localClient.tmdbImageBase, 'https://tmdb-img.example.com/t/p');
+    await tester.tap(find.text('ja-JP'));
+    await tester.pumpAndSettle();
+    expect((await store.loadScraper()).language, 'ja-JP');
   });
 
-  testWidgets('Sync mode ScraperSettingsScreen shows read-only sync metadata service view without local TMDB key', (
-    tester,
-  ) async {
+  testWidgets('Signed-in account with a legacy server still shows the official metadata endpoint', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -141,17 +111,6 @@ void main() {
     final store = LibrarySettingsStore(db);
     final mounts = MountManager(MountRegistry(db));
     final repo = LibraryRepository(db);
-    final runner = LibraryScrapeRunner(
-      database: db,
-      repository: repo,
-      settings: store,
-      mounts: mounts,
-      resolveMetadataEndpoint: () async => (
-        serverUrl: 'http://123.57.195.60:20001',
-        accessToken: 'tok',
-        isOfficial: false,
-      ),
-    );
     final sessionController = AppSessionController(db: db, mountManager: mounts);
     sessionController.debugSetStateForTesting(
       mode: AppLoginMode.selfHosted,
@@ -159,9 +118,16 @@ void main() {
         serverUrl: 'http://123.57.195.60:20001',
         username: 'alice',
         accessToken: 'tok',
-        householdId: 'hh1',
-        memberId: 'm1',
+
+        accountId: 'm1',
       ),
+    );
+
+    final runner = LibraryScrapeRunner(
+      database: db,
+      repository: repo,
+      settings: store,
+      resolveMetadataEndpoint: () async => ServerMetadataProvider.officialEndpoint(sessionController.selfHostedSession),
     );
 
     addTearDown(() async {
@@ -188,8 +154,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(t.storage.metadataServiceSelfHosted), findsOneWidget);
-    expect(find.text('http://123.57.195.60:20001'), findsOneWidget);
+    expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
+    expect(find.text('https://play.ttai.net'), findsOneWidget);
+    expect(find.text('http://123.57.195.60:20001'), findsNothing);
     expect(find.text(t.storage.metadataServerTest), findsOneWidget);
     expect(find.text(t.storage.tmdbKey), findsNothing);
     expect(find.widgetWithText(FilledButton, t.common.save), findsNothing);

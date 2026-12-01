@@ -64,7 +64,7 @@ void main() {
     CredentialVault.resetKeyForTesting();
   });
 
-  testWidgets('MountsScreen omits the manual scrape status card and keeps scraper settings action', (tester) async {
+  testWidgets('MountsScreen shows only add in the toolbar when populated and no actions when empty', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final registry = MountRegistry(db);
     await registry.upsert(
@@ -74,6 +74,9 @@ void main() {
         displayName: 'Local Movies',
         config: {MountKeys.rootPath: '/movies'},
       ),
+    );
+    await registry.upsert(
+      const StorageMount(id: 'member:remote-disk', kind: StorageKind.local, displayName: 'Other computer'),
     );
     final mounts = MountManager(registry, driverFactory: (mount, {bool useFallback = false}) => _ClosingRaceDriver());
     final repo = LibraryRepository(db);
@@ -98,11 +101,82 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Local Movies'), findsOneWidget);
+    expect(find.text('Other computer'), findsNothing);
     expect(find.text(t.storage.scrapeStart), findsNothing);
     expect(find.text(t.storage.scrapeTitle), findsNothing);
-    expect(find.byTooltip(t.storage.scraperSettings), findsOneWidget);
+    final toolbarButtons = find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton));
+    expect(toolbarButtons, findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip(t.storage.addMount)), findsOneWidget);
+    expect(find.text(t.storage.addMount), findsNothing);
+    await registry.remove('m1');
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.emptyTitle), findsOneWidget);
+    expect(find.text(t.storage.addMount), findsOneWidget);
+    expect(find.byTooltip(t.storage.addMount), findsNothing);
+    expect(toolbarButtons, findsNothing);
 
     // Unmount MountsScreen and drain Drift's StreamQueryStore close timer before closing db.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('changing WebDAV fallback routes keeps the source and changing its primary creates a new one', (
+    tester,
+  ) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    await registry.upsert(
+      const StorageMount(
+        id: 'original',
+        kind: StorageKind.webdav,
+        displayName: 'Test DAV',
+        config: {MountKeys.baseUrl: 'https://nas.test/dav', MountKeys.username: 'alice'},
+      ),
+    );
+    final manager = MountManager(registry, driverFactory: (_, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: manager);
+    addTearDown(() async {
+      scans.dispose();
+      await manager.dispose();
+      await db.close();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: manager),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> edit(String label, String text) async {
+      await tester.tap(find.text('Test DAV'));
+      await tester.pumpAndSettle();
+      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == label);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, text);
+      final save = find.text(t.storage.testAndSave);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.byType(MountEditScreen), findsNothing);
+    }
+
+    await edit(t.storage.fallbackUrl, 'https://one.test/dav\nhttps://two.test/dav');
+    final same = (await registry.list()).single;
+    expect(same.id, 'original');
+    expect(same.fallbackAddresses, ['https://one.test/dav', 'https://two.test/dav']);
+    await edit(t.storage.url, 'https://other.test/dav');
+    final sources = await registry.list();
+    expect(sources, hasLength(2));
+    expect(
+      sources.map((m) => m.configString(MountKeys.baseUrl)),
+      unorderedEquals(['https://nas.test/dav', 'https://other.test/dav']),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -233,7 +307,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('MountsScreen full rebuild clears scanned items while preserving mounts and watch states', (
+  testWidgets('A full scan from the mount menu preserves files, titles and watch states after an empty listing', (
     tester,
   ) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -246,7 +320,7 @@ void main() {
         config: {MountKeys.rootPath: '/nonexistent-rebuild-test'},
       ),
     );
-    await db
+    final item = await db
         .into(db.libraryItems)
         .insert(
           LibraryItemsCompanion.insert(
@@ -258,6 +332,9 @@ void main() {
             updatedAt: 1,
           ),
         );
+    final library = LibraryRepository(db);
+    final file = await library.upsertFile(mountId: 'm1', path: '/Old Movie.mkv', role: 'video', scanId: 1);
+    await library.assignFile(file, item);
     await db
         .into(db.workWatchStates)
         .insert(
@@ -294,19 +371,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip(t.storage.fullUpdate));
+    await tester.tap(find.byTooltip(t.common.options));
     await tester.pumpAndSettle();
-    expect(find.text(t.storage.rebuildFullScanMessage), findsOneWidget);
+    await tester.tap(find.text(t.storage.fullUpdate));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.fullUpdateMessage), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, t.storage.fullUpdate));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Scanned items were cleared, while mounts & work_watch_states remain intact.
     final remainingItems = await db.select(db.libraryItems).get();
     final remainingMounts = await registry.list();
     final remainingWatchStates = await db.select(db.workWatchStates).get();
-    expect(remainingItems, isEmpty);
+    expect(remainingItems.single.id, item);
+    expect((await db.select(db.libraryFiles).getSingle()).id, file);
     expect(remainingMounts, hasLength(1));
     expect(remainingWatchStates, hasLength(1));
 

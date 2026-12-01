@@ -1128,6 +1128,11 @@ void main() {
 
       server.listen((req) async {
         final path = req.uri.path;
+        if (req.method == 'GET' && (path == '/api/v1/progress' || path == '/api/v1/favorites')) {
+          req.response.write(jsonEncode({'code': 0, 'items': [], 'next_key': ''}));
+          await req.response.close();
+          return;
+        }
         if (req.method == 'GET' && path == '/api/v1/sources') {
           req.response.statusCode = 200;
           req.response.write(
@@ -1357,7 +1362,7 @@ void main() {
   );
 
   test(
-    'CloudProjectionEngine syncs household work_prefs via full snapshot, incremental changes, and detail hydration',
+    'CloudProjectionEngine syncs account work_prefs via full snapshot, incremental changes, and detail hydration',
     () async {
       resetSharedPreferencesForTest();
       final prevOverrides = HttpOverrides.current;
@@ -1379,6 +1384,11 @@ void main() {
 
       server.listen((req) async {
         final path = req.uri.path;
+        if (req.method == 'GET' && (path == '/api/v1/progress' || path == '/api/v1/favorites')) {
+          req.response.write(jsonEncode({'code': 0, 'items': [], 'next_key': ''}));
+          await req.response.close();
+          return;
+        }
         if (req.method == 'GET' && path == '/api/v1/sources') {
           req.response.write(
             jsonEncode({
@@ -1452,7 +1462,7 @@ void main() {
               'code': 0,
               'items': [
                 {
-                  'scope': 'household',
+                  'scope': 'account',
                   'namespace': 'work.skip',
                   'item_key': 'tmdb:movie:27205',
                   'work_key': 'tmdb:movie:27205',
@@ -1467,7 +1477,7 @@ void main() {
                   'updated_at': 1700000000100,
                 },
                 {
-                  'scope': 'member',
+                  'scope': 'account',
                   'namespace': 'work.speed',
                   'item_key': 'tmdb:show:999',
                   'work_key': 'tmdb:show:999',
@@ -1509,10 +1519,10 @@ void main() {
                   {
                     'seq': 11,
                     'entity': 'kv',
-                    'entity_id': 'household|work.skip|tmdb%3Ashow%3A999',
+                    'entity_id': 'account|work.skip|tmdb%3Ashow%3A999',
                     'op': 'upsert',
                     'data': {
-                      'scope': 'household',
+                      'scope': 'account',
                       'namespace': 'work.skip',
                       'item_key': 'tmdb:show:999',
                       'work_key': 'tmdb:show:999',
@@ -1543,10 +1553,10 @@ void main() {
                   {
                     'seq': 12,
                     'entity': 'kv',
-                    'entity_id': 'household|work.skip|tmdb%3Ashow%3A999',
+                    'entity_id': 'account|work.skip|tmdb%3Ashow%3A999',
                     'op': 'delete',
                     'data': {
-                      'scope': 'household',
+                      'scope': 'account',
                       'namespace': 'work.skip',
                       'item_key': 'tmdb:show:999',
                       'deleted': true,
@@ -1555,10 +1565,10 @@ void main() {
                   {
                     'seq': 13,
                     'entity': 'kv',
-                    'entity_id': 'household|work.skip|tmdb%3Ashow%3A999',
+                    'entity_id': 'account|work.skip|tmdb%3Ashow%3A999',
                     'op': 'upsert',
                     'data': {
-                      'scope': 'household',
+                      'scope': 'account',
                       'namespace': 'work.skip',
                       'item_key': 'tmdb:show:999',
                       'work_key': 'tmdb:show:999',
@@ -1618,7 +1628,7 @@ void main() {
       expect((await skipStore.read(showWork)).introEnabled, isFalse);
 
       final speedRaw = await syncConfigStore.readRaw(
-        SyncConfigScope.member,
+        SyncConfigScope.account,
         SyncConfigNamespaces.workSpeed,
         'tmdb:show:999',
       );
@@ -2413,7 +2423,7 @@ void main() {
     expect(changesQueries, [42]);
     expect(snapshotCalls, 4);
 
-    // If local library_items is emptied, a fresh engine automatically falls back to full snapshot.
+    // If local library_catalog_entries is emptied, a fresh engine automatically falls back to full snapshot.
     await db.delete(db.libraryItems).go();
     final third = makeEngine();
     final res3 = await third.syncIncremental();
@@ -2461,6 +2471,7 @@ void main() {
               updatedAt: nowMs,
             ),
           );
+      await db.customStatement('INSERT INTO cloud_catalog_items VALUES (?)', [existingMovieId]);
       final legacyFileId = await db
           .into(db.libraryFiles)
           .insert(

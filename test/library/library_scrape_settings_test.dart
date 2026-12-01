@@ -14,23 +14,38 @@ import 'package:ttplay/library/library_settings.dart';
 import 'package:ttplay/library/scrapers/server_metadata_provider.dart';
 import 'package:ttplay/library/scrapers/tmdb_provider.dart';
 import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/session/app_session_models.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 
 import '../test_helpers/prefs.dart';
 
+// Keep the URI selected by production code observable while serving its requests on loopback.
+class _CaptureMetadataRequests extends Fake implements HttpClient {
+  _CaptureMetadataRequests(this.inner, this.localPort, this.requested);
+  final HttpClient inner;
+  final int localPort;
+  final List<Uri> requested;
+
+  @override
+  set connectionTimeout(Duration? value) => inner.connectionTimeout = value;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri uri) {
+    requested.add(uri);
+    return inner.openUrl(method, uri.replace(scheme: 'http', host: '127.0.0.1', port: localPort));
+  }
+
+  @override
+  void close({bool force = false}) => inner.close(force: force);
+}
+
 /// Stand-in for `ttplay-server`'s `/api/v1/public/metadata/*` endpoints that knows one film.
-Future<HttpServer> _fakePublicMetadataServer() async {
+Future<HttpServer> _fakePublicMetadataServer(List<String?> authorization) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((request) async {
+    authorization.add(request.headers.value(HttpHeaders.authorizationHeader));
     final path = request.uri.path;
-    final bodyText = await utf8.decoder.bind(request).join();
-    Map<String, dynamic> reqBody = const {};
-    if (bodyText.trim().isNotEmpty) {
-      final decoded = jsonDecode(bodyText);
-      if (decoded is Map) reqBody = Map<String, dynamic>.from(decoded);
-    }
-
     const duneWork = <String, dynamic>{
       'source': 'tmdb',
       'external_id': '438631',
@@ -53,41 +68,22 @@ Future<HttpServer> _fakePublicMetadataServer() async {
           'providers': ['tmdb'],
           'tmdb_configured': true,
         };
-      case '/api/v1/public/metadata/identify':
-        final title = '${reqBody['title'] ?? ''}'.toLowerCase();
-        body = title.contains('dune')
-            ? const {
-                'matched': true,
-                'kind': 'movie',
-                'source': 'tmdb',
-                'work': duneWork,
-              }
-            : const {'matched': false, 'kind': 'movie', 'source': ''};
+      case '/api/v1/metadata/search':
       case '/api/v1/public/metadata/search':
-        final title = '${reqBody['title'] ?? ''}'.toLowerCase();
+        final title = (request.uri.queryParameters['q'] ?? '').toLowerCase();
         body = {
           'image_base': 'https://image.tmdb.org/t/p',
           'proxy_images': false,
           'results': title.contains('dune')
               ? const [
-                  {
-                    'source': 'tmdb',
-                    'id': '438631',
-                    'title': '沙丘',
-                    'original_title': 'Dune',
-                    'year': 2021,
-                  },
+                  {'source': 'tmdb', 'id': '841', 'title': '沙丘', 'original_title': 'Dune', 'year': 1984},
+                  {'source': 'tmdb', 'id': '438631', 'title': '沙丘', 'original_title': 'Dune', 'year': 2021},
                 ]
               : const <Object>[],
         };
-      case '/api/v1/public/metadata/work':
-        if (reqBody['id'] == '438631') {
-          body = const {
-            'image_base': 'https://image.tmdb.org/t/p',
-            'proxy_images': false,
-            'work': duneWork,
-          };
-        }
+      case '/api/v1/public/metadata/work/tmdb/movie/438631':
+      case '/api/v1/metadata/works/tmdb/movie/438631':
+        body = const {'image_base': 'https://image.tmdb.org/t/p', 'proxy_images': false, 'work': duneWork};
       default:
         body = null;
     }
@@ -110,6 +106,7 @@ void main() {
   late MountManager mounts;
   late LibraryScanService service;
   late HttpServer metadataServer;
+  final authorization = <String?>[];
   late String endpointUrl;
   HttpOverrides? previousHttpOverrides;
 
@@ -120,7 +117,8 @@ void main() {
     HttpOverrides.global = null;
     CredentialVault.resetKeyForTesting();
 
-    metadataServer = await _fakePublicMetadataServer();
+    authorization.clear();
+    metadataServer = await _fakePublicMetadataServer(authorization);
     endpointUrl = 'http://127.0.0.1:${metadataServer.port}';
 
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -282,115 +280,35 @@ void main() {
     expect(catalogChanges, 1);
   });
 
-  group('offline standalone TMDB + Bangumi fallback', () {
-    Future<HttpServer> startFakeTmdbServer() async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      server.listen((request) async {
-        final path = request.uri.path;
-        Object? body;
-        if (path == '/3/configuration') {
-          body = const {
-            'images': {'secure_base_url': 'https://image.tmdb.org/t/p/'},
-          };
-        } else if (path == '/3/search/movie') {
-          final query = (request.uri.queryParameters['query'] ?? '').toLowerCase();
-          body = {
-            'results': query.contains('dune')
-                ? const [
-                    {
-                      'id': 438631,
-                      'title': '沙丘',
-                      'original_title': 'Dune',
-                      'release_date': '2021-09-15',
-                    },
-                  ]
-                : const <Object>[],
-          };
-        } else if (path == '/3/movie/438631') {
-          body = const {
-            'id': 438631,
-            'title': '沙丘',
-            'original_title': 'Dune',
-            'release_date': '2021-09-15',
-            'overview': 'Offline standalone TMDB overview.',
-            'tagline': 'Beyond fear.',
-            'vote_average': 8.0,
-            'runtime': 155,
-            'genres': [
-              {'id': 878, 'name': '科幻'},
-            ],
-            'production_companies': [
-              {'id': 1, 'name': 'Legendary Pictures'},
-            ],
-          };
-        }
-        request.response
-          ..statusCode = body == null ? HttpStatus.notFound : HttpStatus.ok
-          ..headers.contentType = ContentType.json
-          ..write(body == null ? '{}' : jsonEncode(body));
-        await request.response.close();
-      });
-      return server;
-    }
-
-    test('returns noTmdbKey when endpoint is null and no local TMDB key is set', () async {
-      final offlineRunner = LibraryScrapeRunner(
+  for (final origin in [null, 'http://123.57.195.60:20001', 'https://play.ttai.net']) {
+    test('scan requests go to the official host for account origin $origin', () async {
+      final session = origin == null
+          ? null
+          : SelfHostedSession(serverUrl: origin, username: 'viewer', accessToken: 'test-session');
+      final runner = LibraryScrapeRunner(
         database: db,
         repository: repo,
         settings: store,
         mounts: mounts,
-        resolveMetadataEndpoint: () async => null,
+        resolveMetadataEndpoint: session == null ? null : () async => ServerMetadataProvider.officialEndpoint(session),
       );
-      final offlineService = LibraryScanService(
-        repository: repo,
-        scanner: LibraryScanner(db, repo),
-        mounts: mounts,
-        scrape: offlineRunner.scrapePending,
+      final requests = <Uri>[];
+      final inner = HttpClient();
+      await HttpOverrides.runZoned(
+        () => runner.scrapePending(),
+        createHttpClient: (_) => _CaptureMetadataRequests(inner, metadataServer.port, requests),
       );
-      addTearDown(offlineService.dispose);
-
-      await store.saveScraper(const ScraperSettings(tmdbApiKey: '', bangumiEnabled: false));
-      await offlineService.scrapeLibrary();
-
-      expect(offlineService.scrapeStatus.note, LibraryScrapeRunner.noTmdbKey);
-      expect((await dune()).libraryType, LibraryTypes.pending);
+      final signedInOnOfficial = origin == 'https://play.ttai.net';
+      expect(requests, isNotEmpty);
+      expect(requests.map((u) => u.origin), everyElement('https://play.ttai.net'));
+      expect(
+        requests.map((u) => u.path),
+        contains(signedInOnOfficial ? '/api/v1/metadata/search' : '/api/v1/public/metadata/search'),
+      );
+      expect(requests.any((uri) => uri.path.endsWith('/identify')),isFalse);
+      expect(authorization, isNotEmpty);
+      expect(authorization, everyElement(signedInOnOfficial ? 'Bearer test-session' : isNull));
+      expect((await dune()).tmdbId, '438631');
     });
-
-    test('scrapes queued movie using standalone local TmdbProvider when endpoint is null', () async {
-      final tmdbServer = await startFakeTmdbServer();
-      addTearDown(() => tmdbServer.close(force: true));
-
-      String? discoveredImageBase;
-      final offlineRunner = LibraryScrapeRunner(
-        database: db,
-        repository: repo,
-        settings: store,
-        mounts: mounts,
-        resolveMetadataEndpoint: () async => null,
-        onImageBaseUpdated: (base) => discoveredImageBase = base,
-      );
-      final offlineService = LibraryScanService(
-        repository: repo,
-        scanner: LibraryScanner(db, repo),
-        mounts: mounts,
-        scrape: offlineRunner.scrapePending,
-      );
-      addTearDown(offlineService.dispose);
-
-      await store.saveScraper(
-        ScraperSettings(
-          tmdbApiKey: 'local-v3-key',
-          tmdbApiBase: 'http://127.0.0.1:${tmdbServer.port}/3',
-          tmdbImageBase: 'https://mirror.example.com/t/p',
-          bangumiEnabled: false,
-        ),
-      );
-      await offlineService.scrapeLibrary();
-
-      expect(offlineService.scrapeStatus.note, isNull);
-      expect(discoveredImageBase, 'https://mirror.example.com/t/p');
-      final movie = await dune();
-      expect((movie.title, movie.libraryType, movie.tmdbId), ('沙丘', LibraryTypes.movie, '438631'));
-    });
-  });
+  }
 }

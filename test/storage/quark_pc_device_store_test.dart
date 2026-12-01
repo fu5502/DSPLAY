@@ -1,14 +1,24 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/storage/drivers/quark_pc_device_store.dart';
 import 'package:ttplay/storage/drivers/quark_pc_session.dart';
+import 'package:ttplay/storage/storage_driver.dart';
+import 'package:ttplay/utils/device_channel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late SharedPreferencesAsyncPlatform? previousAsyncPlatform;
   late InMemorySharedPreferencesAsync asyncStore;
   late SharedPreferencesWithCache prefs;
+  late Uint8List systemId;
+  late int systemIdReads;
 
   setUp(() async {
     previousAsyncPlatform = SharedPreferencesAsyncPlatform.instance;
@@ -16,14 +26,58 @@ void main() {
     SharedPreferencesAsyncPlatform.instance = asyncStore;
     prefs = await SharedPreferencesWithCache.create(cacheOptions: const SharedPreferencesWithCacheOptions());
     QuarkPcDeviceStore.resetForTest();
+    systemId = Uint8List.fromList(List.generate(32, (i) => i));
+    systemIdReads = 0;
+    messenger.setMockMethodCallHandler(deviceChannel, (call) async {
+      expect(call.method, 'getPublisherSystemId');
+      systemIdReads++;
+      return systemId;
+    });
   });
 
   tearDown(() {
+    messenger.setMockMethodCallHandler(deviceChannel, null);
     QuarkPcDeviceStore.resetForTest();
     SharedPreferencesAsyncPlatform.instance = previousAsyncPlatform;
   });
 
   group('QuarkPcDeviceStore', () {
+    Future<QuarkPcDevice> freshInstall() async {
+      QuarkPcDeviceStore.resetForTest();
+      SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+      final empty = await SharedPreferencesWithCache.create(cacheOptions: const SharedPreferencesWithCacheOptions());
+      return QuarkPcDeviceStore.getOrCreate(prefs: empty);
+    }
+
+    test('fresh Windows stores derive the same identity on one system and distinct identities on two', () async {
+      final original = await freshInstall();
+      expect(original.utdid, 'IJVgFAIO/yEDAM5UOOrr5vJj');
+      expect(original.machine, 'DESKTOP-0A8F50');
+      expect((await freshInstall()).toJson(), original.toJson());
+      systemId = Uint8List.fromList(List.generate(32, (i) => i + 1));
+      final other = await freshInstall();
+      expect(other.utdid, isNot(original.utdid));
+      expect(other.machine, isNot(original.machine));
+    }, skip: !Platform.isWindows);
+
+    test('a stored identity wins without reading the system ID or rewriting the setting', () async {
+      const old = QuarkPcDevice(utdid: 'existing-identity', machine: 'DESKTOP-123ABC');
+      final value = jsonEncode(old.toJson());
+      await prefs.setString(QuarkPcDeviceStore.prefsKey, value);
+      expect((await QuarkPcDeviceStore.getOrCreate(prefs: prefs)).toJson(), old.toJson());
+      expect(prefs.getString(QuarkPcDeviceStore.prefsKey), value);
+      expect(systemIdReads, 0);
+    });
+
+    test('a failed Windows ID read leaves the store empty so login can retry', () async {
+      final original = systemId;
+      systemId = Uint8List(0);
+      await expectLater(QuarkPcDeviceStore.getOrCreate(prefs: prefs), throwsA(isA<StorageException>()));
+      expect(prefs.getString(QuarkPcDeviceStore.prefsKey), isNull);
+      systemId = original;
+      expect((await QuarkPcDeviceStore.getOrCreate(prefs: prefs)).machine, 'DESKTOP-0A8F50');
+    }, skip: !Platform.isWindows);
+
     test('loadIfPresent does not generate a device when storage is empty', () async {
       expect(await QuarkPcDeviceStore.loadIfPresent(prefs: prefs), isNull);
       expect(QuarkPcDeviceStore.cached, isNull);
@@ -62,6 +116,7 @@ void main() {
       final adopted = await QuarkPcDeviceStore.adoptIfAbsent(firstMountDevice, prefs: prefs);
       expect(adopted.utdid, 'utdid-1');
       expect(adopted.machine, 'DESKTOP-AAAAAA');
+      expect(systemIdReads, 0);
 
       final ignored = await QuarkPcDeviceStore.adoptIfAbsent(otherMountDevice, prefs: prefs);
       expect(ignored.utdid, 'utdid-1');

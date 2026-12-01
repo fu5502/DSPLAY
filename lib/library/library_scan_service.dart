@@ -118,13 +118,13 @@ class LibraryScanService extends ChangeNotifier {
   /// Called with touched mount ids after scans, JIT refreshes, or scrapes finish.
   void Function(Set<String>? mountIds)? onCatalogChanged;
 
-  /// Optional scoped catalog change callback passing directory prefixes and tombstone scope.
-  void Function(Set<String>? mountIds, {Set<String>? directoryPrefixes, bool allowTombstones})? onScopedCatalogChanged;
+  /// Optional scoped catalog change callback passing the updated directory prefixes.
+  void Function(Set<String>? mountIds, {Set<String>? directoryPrefixes})? onScopedCatalogChanged;
 
-  void _emitCatalogChanged(Set<String>? mountIds, {Set<String>? directoryPrefixes, bool allowTombstones = true}) {
+  void _emitCatalogChanged(Set<String>? mountIds, {Set<String>? directoryPrefixes}) {
     final scoped = onScopedCatalogChanged;
     if (scoped != null) {
-      scoped(mountIds, directoryPrefixes: directoryPrefixes, allowTombstones: allowTombstones);
+      scoped(mountIds, directoryPrefixes: directoryPrefixes);
     } else {
       onCatalogChanged?.call(mountIds);
     }
@@ -151,9 +151,9 @@ class LibraryScanService extends ChangeNotifier {
 
   /// Notifies UI listeners AND triggers catalog sync reconciliation for out-of-band
   /// mutations (e.g. manual match).
-  void notifyCatalogMutated({Set<String>? mountIds, bool allowTombstones = false}) {
+  void notifyCatalogMutated({Set<String>? mountIds}) {
     _libraryChanged();
-    _emitCatalogChanged(mountIds, allowTombstones: allowTombstones);
+    _emitCatalogChanged(mountIds);
   }
 
   void _libraryChanged() {
@@ -225,7 +225,7 @@ class LibraryScanService extends ChangeNotifier {
       var nextCheck = automaticInterval;
       final due = <StorageMount>[];
       final mounts = (await _mountManager.registry.list())
-          .where((m) => !CloudMountMirror.isCloudMountId(m.id))
+          .where((m) => m.canScanOnDevice && !CloudMountMirror.isCloudMountId(m.id))
           .toList(growable: false);
       _automaticFailures.removeWhere((id, _) => !mounts.any((mount) => mount.id == id));
       for (final mount in mounts) {
@@ -281,12 +281,9 @@ class LibraryScanService extends ChangeNotifier {
     return (triggered: true, onCooldown: false, remaining: null);
   }
 
-  /// Clears scanned local library entries/metadata (preserving mounts and watch
-  /// history) and starts a full rescan across all mounted sources.
+  /// Restarts traversal across all sources while retaining previously indexed media.
   Future<bool> rebuildAllMounts() async {
     if (_disposed || !_canWriteLocalLibrary || _update != null || _running.isNotEmpty) return false;
-    await repository.clearScannedCatalog();
-    if (_disposed) return false;
     _lastManualIncrementalAt = null;
     _libraryChanged();
     return scanAllMounts();
@@ -295,7 +292,7 @@ class LibraryScanService extends ChangeNotifier {
   Future<bool> scanAllMounts() async {
     if (_disposed || !_canWriteLocalLibrary) return false;
     final mounts = (await _mountManager.registry.list())
-        .where((m) => !CloudMountMirror.isCloudMountId(m.id))
+        .where((m) => m.canScanOnDevice && !CloudMountMirror.isCloudMountId(m.id))
         .toList(growable: false);
     if (_disposed) return false;
     if (mounts.isEmpty) {
@@ -395,7 +392,7 @@ class LibraryScanService extends ChangeNotifier {
         if (job.cancel.isCancelled || canRun?.call() == false) break;
         final current = await _mountManager.registry.get(mount.id);
         if (job.cancel.isCancelled || canRun?.call() == false) break;
-        if (current == null || !_mountManager.isMountOnline(current.id)) continue;
+        if (current == null || !current.canScanOnDevice || !_mountManager.isMountOnline(current.id)) continue;
         if (mode == LibraryUpdateMode.incremental && !supportsIncremental(current)) continue;
         if (canRun != null && current.secret(MountKeys.secretCookie) != mount.secret(MountKeys.secretCookie)) continue;
         activeMounts.add(current.id);
@@ -431,7 +428,7 @@ class LibraryScanService extends ChangeNotifier {
       job.scanning = false;
       await streamingScrape;
       if (job._hasScrapeChanges && activeMounts.isNotEmpty) {
-        _emitCatalogChanged(activeMounts, allowTombstones: false);
+        _emitCatalogChanged(activeMounts);
       }
       job.scraping = false;
       _update = null;
@@ -476,10 +473,10 @@ class LibraryScanService extends ChangeNotifier {
       await running._finished.future;
     }
     if (_disposed || !_canWriteLocalLibrary) return null;
-    if (!canScan(mount.id)) return null;
+    if (!mount.canScanOnDevice || !canScan(mount.id)) return null;
     if (!_mountManager.isMountOnline(mount.id)) {
       final probed = await _mountManager.probeMount(mount);
-      _mountManager.setStatus(mount.id, probed);
+      await _mountManager.applyProbeStatus(mount.id, probed, kind: mount.kind);
       if (probed == MountOnlineStatus.offline) {
         const message = 'Storage source is offline';
         _publish(mount.id, const MountScanStatus(error: message));
@@ -540,9 +537,10 @@ class LibraryScanService extends ChangeNotifier {
     for (final (mountId, dir) in seenTargets) {
       if (_disposed) break;
       final mount = await _mountManager.registry.get(mountId);
-      if (mount == null || !_mountManager.isMountOnline(mount.id)) continue;
-      final driver = _mountManager.driverFor(mount);
+      if (mount == null || !mount.canScanOnDevice || !_mountManager.isMountOnline(mount.id)) continue;
       try {
+        await _mountManager.registry.registerScan(mount);
+        final driver = _mountManager.driverFor(mount);
         final changed = await _libraryScanner
             .refreshSingleDirectory(mount, driver, dir)
             .timeout(const Duration(seconds: 5));
@@ -566,7 +564,7 @@ class LibraryScanService extends ChangeNotifier {
     }
     if (!_disposed) {
       _libraryChanged();
-      _emitCatalogChanged(changedMounts, directoryPrefixes: changedDirectories, allowTombstones: true);
+      _emitCatalogChanged(changedMounts, directoryPrefixes: changedDirectories);
     }
     return true;
   }
@@ -593,6 +591,7 @@ class LibraryScanService extends ChangeNotifier {
     }
 
     try {
+      await _mountManager.registry.registerScan(mount);
       final driver = _mountManager.driverFor(mount);
       void onProgress(ScanProgress progress) {
         final previous = job?.filesSeen;
@@ -628,11 +627,7 @@ class LibraryScanService extends ChangeNotifier {
       if (!silent || result.hasChanges) _publish(mount.id, MountScanStatus(lastResult: result));
       if (job?._refreshWhenFinished != true && (!silent || result.hasChanges)) _libraryChanged();
       if (result.hasChanges) {
-        _emitCatalogChanged(
-          {mount.id},
-          directoryPrefixes: result.touchedDirectories,
-          allowTombstones: result.isFullScan || result.removed > 0 || result.touchedDirectories != null,
-        );
+        _emitCatalogChanged({mount.id}, directoryPrefixes: result.touchedDirectories);
       }
       return result;
     } catch (e) {
@@ -676,7 +671,7 @@ class LibraryScanService extends ChangeNotifier {
     if (_disposed || !_canWriteLocalLibrary) return 0;
     var moved = 0;
     for (final mount in await _mountManager.registry.list()) {
-      if (CloudMountMirror.isCloudMountId(mount.id)) continue;
+      if (mount.id.startsWith('member:') || CloudMountMirror.isCloudMountId(mount.id)) continue;
       if (_running.containsKey(mount.id)) continue;
       moved += await _libraryScanner.refileFromNames(mount.id);
     }
@@ -849,7 +844,7 @@ class LibraryScanService extends ChangeNotifier {
     if (job != null) {
       if (hasChanges) job._hasScrapeChanges = true;
     } else if (hasChanges) {
-      _emitCatalogChanged(mountIds, allowTombstones: false);
+      _emitCatalogChanged(mountIds);
     }
     return note;
   }

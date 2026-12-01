@@ -31,7 +31,7 @@ class MountRegistry {
 
   Future<StorageMount?> get(String id) async {
     final row = await (_db.select(_db.mounts)..where((t) => t.id.equals(id))).getSingleOrNull();
-    return row == null ? null : _decode(row);
+    return row == null ? null : (await _decodeAll([row])).firstOrNull;
   }
 
   /// Returns an existing mount with the same [DeterministicKeys.canonicalSourceKey]
@@ -39,7 +39,9 @@ class MountRegistry {
   Future<StorageMount?> findDuplicate(StorageMount candidate, {String? ignoreId}) async {
     final targetKey = DeterministicKeys.canonicalSourceKey(candidate);
     for (final existing in await list()) {
-      if (ignoreId != null && existing.id == ignoreId) continue;
+      if (ignoreId != null && (existing.id == ignoreId || existing.configString('originalMountId') == ignoreId)) {
+        continue;
+      }
       if (DeterministicKeys.sameCanonicalSourceKey(DeterministicKeys.canonicalSourceKey(existing), targetKey)) {
         return existing;
       }
@@ -64,6 +66,88 @@ class MountRegistry {
             createdAt: existing?.createdAt ?? (mount.createdAt ?? clock.now()).millisecondsSinceEpoch,
           ),
         );
+  }
+
+  /// Records an explicit change on a restored connection even if this device
+  /// goes offline or signs out immediately afterwards.
+  Future<void> saveUserEdit(StorageMount mount) => _db.transaction(() async {
+    final prior = await get(mount.id);
+    if (prior != null) {
+      if (mount.hasPortableCredentials &&
+          DeterministicKeys.canonicalSourceKey(mount) != DeterministicKeys.canonicalSourceKey(prior)) {
+        throw StateError('主地址或用户名已更改，请保存为新来源。');
+      }
+      final changedFolders = jsonEncode(prior.folderSelection) != jsonEncode(mount.folderSelection);
+      mount = mount.copyWith(
+        config: {
+          ...mount.config,
+          if (prior.config.containsKey('reportedDisplayName'))
+            'reportedDisplayName': mount.displayName == prior.displayName
+                ? prior.config['reportedDisplayName']
+                : mount.displayName,
+          if (changedFolders)
+            'reportedFolderSelection': mount.folderSelection
+          else
+            'reportedFolderSelection': ?prior.config['reportedFolderSelection'],
+          if (mount.id.startsWith('member:') && mount.displayName != prior.displayName)
+            'editedName': mount.displayName
+          else
+            'editedName': ?prior.config['editedName'],
+        },
+      );
+      if (changedFolders || mount.config.containsKey('editedName')) await registerScan(mount);
+    }
+    await upsert(mount);
+    if (!mount.hasPortableCredentials ||
+        prior == null ||
+        jsonEncode(prior.portableCredentials()) == jsonEncode(mount.portableCredentials())) {
+      return;
+    }
+    final row = await _db
+        .customSelect(
+          """SELECT a.scope,r.k,r.rev FROM member_sync_active a JOIN member_sync_records r ON r.scope=a.scope AND r.kind='credential'
+         WHERE ('member:' || r.k)=? OR r.k IN (SELECT range_key FROM member_mount_owners WHERE scope=a.scope AND local_id=?)""",
+          variables: [Variable.withString(mount.id), Variable.withString(mount.id)],
+        )
+        .getSingleOrNull();
+    if (row == null) return;
+    final body = await CredentialVault.protect(jsonEncode(mount.portableCredentials()));
+    await _db.customStatement(
+      'INSERT INTO member_portable_credentials(scope,range_key,body,op,base_rev) VALUES(?,?,?,?,?) ON CONFLICT(scope,range_key) DO UPDATE SET body=excluded.body,op=excluded.op,base_rev=excluded.base_rev',
+      [row.read<String>('scope'), row.read<String>('k'), body, newId(), row.read<int>('rev')],
+    );
+  });
+
+  Future<void> updateScanFolders(String id, StorageMount merged) async {
+    final table = _db.mounts;
+    final row = await (_db.select(table)..where((m) => m.id.equals(id))).getSingle();
+    final config = jsonDecode(row.configJson) as Map<String, dynamic>;
+    for (final key in [
+      MountKeys.includePaths,
+      MountKeys.excludePaths,
+      'reportedFolderSelection',
+      'reportedDisplayName',
+    ]) {
+      if (merged.config.containsKey(key)) {
+        config[key] = merged.config[key];
+      } else {
+        config.remove(key);
+      }
+    }
+    await (_db.update(table)..where((m) => m.id.equals(id))).write(
+      MountsCompanion(displayName: Value(merged.displayName), configJson: Value(jsonEncode(config))),
+    );
+  }
+
+  /// Enroll a restored mount so newly scanned media can sync from this device.
+  Future<void> registerScan(StorageMount mount) async {
+    if (!mount.id.startsWith('member:') || !mount.canScanOnDevice) return;
+    final source = mount.configString('accountSourceKey');
+    if (source == null) return;
+    await _db.customStatement(
+      'INSERT OR IGNORE INTO member_mount_owners(local_id,scope,source_key,range_key) SELECT ?,scope,?,? FROM member_sync_active',
+      [mount.id, source, mount.id.substring('member:'.length)],
+    );
   }
 
   /// Replaces one secret without touching the rest of the row — used when a
@@ -98,7 +182,37 @@ class MountRegistry {
   }
 
   Future<List<StorageMount>> _decodeAll(List<MountRow> rows) async {
-    return (await Future.wait(rows.map(_decode))).whereType<StorageMount>().toList();
+    final mounts = (await Future.wait(rows.map(_decode))).whereType<StorageMount>().toList();
+    final ids = [
+      for (final m in mounts)
+        if (m.hasPortableCredentials && !m.id.startsWith('member:')) m.id,
+    ];
+    if (ids.isEmpty) return mounts;
+    // A restored password is visible only while its member is active. The
+    // independently saved guest credential stays in the original mount row.
+    final cached = await _db.customSelect(
+      '''SELECT o.local_id,c.body FROM member_mount_owners o JOIN member_portable_credentials c
+         ON c.scope=o.scope AND c.range_key=o.range_key JOIN member_sync_active a ON a.scope=c.scope
+         WHERE o.local_id IN (${List.filled(ids.length, '?').join(',')})''',
+      variables: ids.map(Variable.withString).toList(),
+    ).get();
+    final overlay = {for (final r in cached) r.read<String>('local_id'): r.read<String>('body')};
+    for (var i = 0; i < mounts.length; i++) {
+      final m = mounts[i], body = overlay[m.id];
+      if (body == null) continue;
+      final clear = await CredentialVault.reveal(body);
+      if (clear == null) continue;
+      final value = jsonDecode(clear) as Map;
+      mounts[i] = m.copyWith(
+        config: {
+          for (final e in m.config.entries)
+            if (!StorageMount.connectionKeys.contains(e.key)) e.key: e.value,
+          ...Map<String, dynamic>.from(value['config'] as Map),
+        },
+        secrets: Map<String, String>.from(value['secrets'] as Map),
+      );
+    }
+    return mounts;
   }
 
   /// Returns null for rows written by a newer build with a driver this one

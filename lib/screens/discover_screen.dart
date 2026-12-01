@@ -35,8 +35,8 @@ import '../widgets/app_menu.dart';
 import '../widgets/clickable_cursor.dart';
 import '../widgets/loading_indicator_box.dart';
 import 'auth/self_hosted_login_screen.dart';
-import 'profile/profile_teardown.dart';
 import 'storage/lan_devices_screen.dart';
+import 'storage/mount_edit_screen.dart';
 import '../services/companion_remote/lan_pairing_service.dart';
 import '../session/app_session_controller.dart';
 import '../library_cloud/cloud_projection_engine.dart' show CloudSyncResult;
@@ -633,7 +633,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   @override
   void manualRefresh() {
     unawaited(_refreshFromToolbar());
-    unawaited(triggerOfflineToolbarIncrementalRefresh(context));
+    unawaited(triggerLocalToolbarIncrementalRefresh(context));
   }
 
   Future<void> _refreshFromToolbar() async {
@@ -642,7 +642,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     OptimizedMediaImage.retryFailedImages();
     final totalWatch = Stopwatch()..start();
     var cloudSyncMs = -1;
-    var incScanMs = -1;
     var discoverMs = -1;
 
     TtplaySessionBinder? binder;
@@ -655,7 +654,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final isCloudV1 = binder != null && binder.isMediaLibraryV1Active;
     CloudSyncResult? cloudRes;
     var cloudSyncFailed = false;
-    var incrementalTriggered = false;
     DiscoverRefreshOutcome? outcome;
 
     try {
@@ -670,14 +668,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           cloudSyncMs = cloudSw.elapsedMilliseconds;
         }
         if (!mounted) return;
-        final incSw = Stopwatch()..start();
-        try {
-          final incRes = await binder.triggerManualCloudIncrementalScan();
-          incrementalTriggered = incRes.triggered;
-        } catch (_) {
-        } finally {
-          incScanMs = incSw.elapsedMilliseconds;
-        }
       }
       final discoverSw = Stopwatch()..start();
       try {
@@ -691,7 +681,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         'cloudSync=${cloudSyncMs}ms(fullReset=${cloudRes?.fullReset ?? false},'
         'changes=${cloudRes?.hasChanges ?? false},items=${cloudRes?.itemsProjected ?? 0},'
         'files=${cloudRes?.filesProjected ?? 0},failed=$cloudSyncFailed) '
-        'incScan=${incScanMs}ms(triggered=$incrementalTriggered) '
         'discover=${discoverMs}ms(outcome=${outcome?.name ?? 'none'})',
       );
       if (mounted) {
@@ -717,8 +706,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   cloudRes.filesProjected > 0 ||
                   cloudRes.hasChanges)) {
             showAppSnackBar(context, '已同步最新片库');
-          } else if (incrementalTriggered) {
-            showAppSnackBar(context, '片库已是最新，正在后台检查云端新增文件');
           } else {
             showAppSnackBar(context, '片库已是最新');
           }
@@ -771,7 +758,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
 
     if (confirm && mounted) {
-      await logoutAllProfiles(context);
+      final session = context.read<AppSessionController?>();
+      final binder = context.read<TtplaySessionBinder?>();
+      await session?.selectOfflineMode();
+      await binder?.syncFromSession();
     }
   }
 
@@ -783,25 +773,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     }
 
     Navigator.push(context, buildSettingsRoute());
-  }
-
-  Future<void> _handleSwitchMode(BuildContext context) async {
-    AppSessionController? appSession;
-    try {
-      appSession = context.read<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    final isSelfHosted = appSession?.isSelfHosted == true;
-    final confirm = await showConfirmDialog(
-      context,
-      title: t.session.switchMode,
-      message: isSelfHosted ? t.session.switchModeFromSelfHostedConfirm : t.session.switchModeFromOfflineConfirm,
-      confirmText: t.session.switchMode,
-    );
-    if (confirm && mounted && context.mounted) {
-      await logoutAllProfiles(context);
-    }
   }
 
   Future<void> _handleUpdateAction(BuildContext context, UpdateProvider updateProvider) async {
@@ -1053,7 +1024,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       return [
         AppMenuHeader<String>(
           icon: Symbols.dns_rounded,
-          label: t.session.menuModeSelfHostedTitle,
+          label: selfHosted.nickname ?? selfHosted.username,
           subtitle: t.session.menuModeSelfHostedSubtitle(user: selfHosted.username, server: serverLabel),
         ),
         const AppMenuDivider<String>(),
@@ -1065,7 +1036,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           subtitle: requestCount > 0 ? t.sync.lanPairRequestBadge(count: requestCount) : null,
         ),
         AppMenuItem<String>(value: 'settings', icon: Symbols.settings_rounded, label: t.common.settings),
-        AppMenuItem<String>(value: 'switch_mode', icon: Symbols.swap_horiz_rounded, label: t.session.switchMode),
         AppMenuItem<String>(value: 'logout', icon: Symbols.logout_rounded, label: t.common.logout),
       ];
     }
@@ -1076,11 +1046,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     return [
       AppMenuHeader<String>(
         icon: Symbols.devices_rounded,
-        label: t.session.menuModeOfflineTitle,
+        label: '未登录',
         subtitle: t.session.menuModeOfflineSubtitle(device: deviceName),
       ),
       const AppMenuDivider<String>(),
       ?updateItem,
+      AppMenuItem<String>(value: 'self_hosted_login', icon: Symbols.account_circle_rounded, label: '登录并同步'),
       AppMenuItem<String>(
         value: 'lan_devices',
         icon: Symbols.devices_rounded,
@@ -1102,7 +1073,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         ),
       ),
       AppMenuItem<String>(value: 'settings', icon: Symbols.settings_rounded, label: t.common.settings),
-      AppMenuItem<String>(value: 'switch_mode', icon: Symbols.swap_horiz_rounded, label: t.session.switchMode),
     ];
   }
 
@@ -1143,8 +1113,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         }
       case 'settings':
         _handleOpenSettings(context);
-      case 'switch_mode':
-        await _handleSwitchMode(context);
       case 'logout':
         unawaited(_handleLogout());
     }
@@ -1389,11 +1357,37 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     ),
 
                 if (_onDeck.isEmpty && _hubs.isEmpty && !_areHubsLoading)
-                  SliverEmptyState(
-                    message: t.discover.noContentAvailable,
-                    subtitle: t.discover.addMediaToLibraries,
-                    icon: Symbols.movie_rounded,
-                  ),
+                  if (PlatformDetector.isDesktop(context))
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              t.discover.noContentAvailable,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(builder: (_) => const MountEditScreen.fromHome()),
+                              ),
+                              style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
+                              icon: const AppIcon(Symbols.add_rounded),
+                              label: Text(t.storage.addMount),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    SliverEmptyState(
+                      message: t.discover.noContentAvailable,
+                      subtitle: t.discover.addMediaToLibraries,
+                      icon: Symbols.movie_rounded,
+                    ),
 
                 SliverToBoxAdapter(child: SizedBox(height: 24 + bottomPadding)),
               ],

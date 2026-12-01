@@ -5,6 +5,7 @@ import 'cloud_api_client.dart';
 
 class CloudSnapshotPage {
   const CloudSnapshotPage({
+    this.nextId,
     required this.snapshotSeq,
     required this.items,
     required this.total,
@@ -13,6 +14,7 @@ class CloudSnapshotPage {
     required this.hasMore,
   });
 
+  final int? nextId;
   final int snapshotSeq;
   final List<Map<String, dynamic>> items;
   final int total;
@@ -21,6 +23,7 @@ class CloudSnapshotPage {
   final bool hasMore;
 
   factory CloudSnapshotPage.fromJson(Map<String, dynamic> json) => CloudSnapshotPage(
+    nextId: (json['next_id'] as num?)?.toInt(),
     snapshotSeq: (json['snapshot_seq'] as num?)?.toInt() ?? 0,
     items: [
       for (final i in (json['items'] as List? ?? const []))
@@ -74,7 +77,9 @@ class CloudSseEvent {
 /// Downstream projection sync, SSE listener, and user-data client for
 /// `media_library` S4/S5 endpoints.
 class CloudProjectionSyncClient {
-  CloudProjectionSyncClient(this.api);
+  CloudProjectionSyncClient(this.api, {this.memberOnly = false});
+
+  final bool memberOnly;
 
   final CloudApiClient api;
 
@@ -88,6 +93,7 @@ class CloudProjectionSyncClient {
     String? query,
     String? sort,
     int page = 1,
+    int? afterId,
     int pageSize = 100,
     bool includeFiles = false,
   }) async {
@@ -101,7 +107,9 @@ class CloudProjectionSyncClient {
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
         if (sort != null && sort.isNotEmpty) 'sort': sort,
         'page': '$page',
+        if (afterId != null) 'after_id': '$afterId',
         'page_size': '$pageSize',
+        if (includeFiles) 'compact': '1',
         if (includeFiles) 'include_files': '1',
       },
     );
@@ -111,7 +119,12 @@ class CloudProjectionSyncClient {
   Future<CloudChangesPage> fetchChanges({required int sinceSeq, int limit = 200, bool includeFiles = false}) async {
     final resp = await api.getJson(
       '/api/v1/library/changes',
-      query: {'since_seq': '$sinceSeq', 'limit': '$limit', if (includeFiles) 'include_files': '1'},
+      query: {
+        'since_seq': '$sinceSeq',
+        'limit': '$limit',
+        if (memberOnly) 'view': 'member',
+        if (includeFiles && !memberOnly) 'include_files': '1',
+      },
     );
     return CloudChangesPage.fromJson(resp);
   }
@@ -181,6 +194,32 @@ class CloudProjectionSyncClient {
       for (final i in (resp['items'] as List? ?? const []))
         if (i is Map) Map<String, dynamic>.from(i),
     ];
+  }
+
+  Future<List<Map<String, dynamic>>> listAllProgress() async {
+    final result = <Map<String, dynamic>>[];
+    var after = '';
+    do {
+      final page = await api.getJson('/api/v1/progress', query: {'after_key': after, 'limit': '500'});
+      final items = page['items'] as List;
+      result.addAll(items.map((e) => Map<String, dynamic>.from(e as Map)));
+      final next = page['next_key'] as String? ?? '';
+      if (next.isNotEmpty && next.compareTo(after) <= 0) {
+        throw const FormatException('Progress pagination did not advance');
+      }
+      // A server predating keyset pagination can still restore a full library.
+      if (!page.containsKey('next_key') && items.length == 500) {
+        var offset = items.length;
+        while (true) {
+          final chunk = await listProgress(limit: 500, offset: offset);
+          result.addAll(chunk);
+          if (chunk.length < 500) break;
+          offset += chunk.length;
+        }
+      }
+      after = next;
+    } while (after.isNotEmpty);
+    return result;
   }
 
   Future<Map<String, dynamic>> upsertProgress({

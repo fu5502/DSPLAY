@@ -1,11 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/database/download_collection_operations.dart';
 import 'package:ttplay/database/download_operations.dart';
@@ -19,7 +17,6 @@ import 'package:ttplay/services/download_storage_service.dart';
 import 'package:ttplay/services/plex_api_cache.dart';
 import 'package:ttplay/utils/active_client_scope.dart';
 import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import '../test_helpers/download_fixtures.dart';
 import '../test_helpers/prefs.dart';
@@ -135,7 +132,7 @@ class _AppDatabaseTestSuite {
         await db.close();
         resetSharedPreferencesForTest();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_orphaned_sidecars_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         final wal = File('${file.path}-wal');
         final shm = File('${file.path}-shm');
         AppDatabase? opened;
@@ -168,7 +165,7 @@ class _AppDatabaseTestSuite {
         await db.close();
         resetSharedPreferencesForTest();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_live_sidecars_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         final wal = File('${file.path}-wal');
         final shm = File('${file.path}-shm');
         AppDatabase? opened;
@@ -201,7 +198,7 @@ class _AppDatabaseTestSuite {
       test('retried v14 migration tolerates an existing connections table', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_existing_connections_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -230,10 +227,36 @@ class _AppDatabaseTestSuite {
         }
       });
 
+      test('v44 bases media edits only on an applied library revision', () async {
+        final dir = await Directory.systemTemp.createTemp('ttplay_media_revision_');
+        final path = File('${dir.path}/library.db');
+        final old = AppDatabase.forTesting(NativeDatabase(path));
+        try {
+          await old.customStatement('ALTER TABLE member_sync_records DROP COLUMN applied_rev');
+          await old.customStatement(
+            "INSERT INTO member_sync_records(scope,kind,k,rev,dirty) VALUES('a','file','seen',7,0),('a','file','pending',9,1)",
+          );
+          await old.customStatement('PRAGMA user_version=43');
+        } finally {
+          await old.close();
+        }
+        final migrated = AppDatabase.forTesting(NativeDatabase(path));
+        try {
+          final rows = await migrated.customSelect('SELECT k,applied_rev FROM member_sync_records').get();
+          expect(
+            {for (final row in rows) row.read<String>('k'): row.read<int>('applied_rev')},
+            {'seen': 7, 'pending': 0},
+          );
+        } finally {
+          await migrated.close();
+          await dir.delete(recursive: true);
+        }
+      });
+
       test('retried v14 migration tolerates existing indices', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -260,7 +283,7 @@ class _AppDatabaseTestSuite {
       test('v17 migration scopes pinned Plex metadata for every owner and removes bare rows', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v17_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
         AppDatabase? reopenedAgain;
@@ -336,7 +359,7 @@ class _AppDatabaseTestSuite {
         () async {
           await db.close();
           final tempDir = await Directory.systemTemp.createTemp('plezy_db_v13_plex_transfer_test_');
-          final file = File('${tempDir.path}/plezy_downloads.db');
+          final file = File('${tempDir.path}/ttplay_downloads.db');
           AppDatabase? seeded;
           AppDatabase? reopened;
           AppDatabase? reopenedAgain;
@@ -541,7 +564,7 @@ class _AppDatabaseTestSuite {
         resetSharedPreferencesForTest();
         CredentialVault.resetKeyForTesting();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_credential_recovery_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         final prefs = await BaseSharedPreferencesService.sharedCache();
         AppDatabase? seeded;
         AppDatabase? opened;
@@ -637,7 +660,7 @@ class _AppDatabaseTestSuite {
       test('v18 migration preserves v17 downloads and adds nullable SAF roots', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v18_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -709,7 +732,7 @@ class _AppDatabaseTestSuite {
       test('v19 migration derives cache scope independently for every download owner', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v19_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -881,7 +904,7 @@ class _AppDatabaseTestSuite {
       test('v20 migration creates sync download associations without claiming legacy rules', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v20_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -930,7 +953,7 @@ class _AppDatabaseTestSuite {
       test('v21 migration drops connections.is_default without touching api_cache.cached_at', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v21_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -992,7 +1015,7 @@ class _AppDatabaseTestSuite {
       test('v22 migration adds the music_sessions table', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v22_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -1035,7 +1058,7 @@ class _AppDatabaseTestSuite {
       test('v23 migration adds library identity columns and leaves existing rows unstamped', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v23_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -1089,7 +1112,7 @@ class _AppDatabaseTestSuite {
       test('v24 migration adds stacked file paths and leaves existing rows single-file', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v24_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -1142,7 +1165,7 @@ class _AppDatabaseTestSuite {
       test('v25 migration adds profile-scoped download collection membership', () async {
         await db.close();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_v25_migration_test_');
-        final file = File('${tempDir.path}/plezy_downloads.db');
+        final file = File('${tempDir.path}/ttplay_downloads.db');
         AppDatabase? seeded;
         AppDatabase? reopened;
 
@@ -1194,198 +1217,6 @@ class _AppDatabaseTestSuite {
           await tempDir.delete(recursive: true);
           db = AppDatabase.forTesting(NativeDatabase.memory());
         }
-      });
-    });
-
-    _registerLegacyDesktopMigrationTests();
-  }
-
-  void _registerLegacyDesktopMigrationTests() {
-    group('legacy desktop DB migration', () {
-      late Directory tempDir;
-
-      setUp(() async {
-        tempDir = await Directory.systemTemp.createTemp('plezy_legacy_migration_test_');
-      });
-
-      tearDown(() async {
-        if (await tempDir.exists()) {
-          await tempDir.delete(recursive: true);
-        }
-      });
-
-      test('no-op when source does not exist', () async {
-        final source = File('${tempDir.path}/Documents/plezy_downloads.db');
-        final target = File('${tempDir.path}/AppData/plezy_downloads.db');
-        await target.parent.create(recursive: true);
-
-        await migrateLegacyDesktopDatabase(sourceOverride: source, target: target);
-
-        expect(await source.exists(), isFalse);
-        expect(await target.exists(), isFalse);
-      });
-
-      test('rename happy path moves the file and preserves content', () async {
-        final source = File('${tempDir.path}/Documents/plezy_downloads.db');
-        final target = File('${tempDir.path}/AppData/plezy_downloads.db');
-        await source.parent.create(recursive: true);
-        await target.parent.create(recursive: true);
-        await source.writeAsBytes([1, 2, 3, 4, 5]);
-
-        await migrateLegacyDesktopDatabase(sourceOverride: source, target: target);
-
-        expect(await source.exists(), isFalse);
-        expect(await target.exists(), isTrue);
-        expect(await target.readAsBytes(), [1, 2, 3, 4, 5]);
-      });
-
-      test('cross-drive rename failure falls back to copy + delete', () async {
-        // Simulate Windows ERROR_NOT_SAME_DEVICE by throwing the same
-        // exception shape `File.rename` would emit when source and target
-        // live on different volumes.
-        final source = File('${tempDir.path}/Documents/plezy_downloads.db');
-        final target = File('${tempDir.path}/AppData/plezy_downloads.db');
-        await source.parent.create(recursive: true);
-        await target.parent.create(recursive: true);
-        await source.writeAsBytes([9, 8, 7]);
-
-        await migrateLegacyDesktopDatabase(
-          sourceOverride: source,
-          target: target,
-          renameOverride: (_, _) => throw const FileSystemException(
-            'Cannot rename file across drives',
-            '',
-            OSError('The system cannot move the file to a different disk drive', 17),
-          ),
-        );
-
-        expect(await source.exists(), isFalse, reason: 'source should be deleted after successful copy');
-        expect(await target.exists(), isTrue);
-        expect(await target.readAsBytes(), [9, 8, 7]);
-      });
-
-      test('interrupted fallback copy leaves no canonical partial file and retry succeeds', () async {
-        final source = File('${tempDir.path}/Documents/plezy_downloads.db');
-        final target = File('${tempDir.path}/AppData/plezy_downloads.db');
-        const sourceBytes = [0xAA, 0xBB, 0xCC, 0xDD];
-        await source.parent.create(recursive: true);
-        await target.parent.create(recursive: true);
-        await source.writeAsBytes(sourceBytes);
-
-        File? partialTemporary;
-        await expectLater(
-          migrateLegacyDesktopDatabase(
-            sourceOverride: source,
-            target: target,
-            renameOverride: (_, _) => throw const FileSystemException('cross-drive', ''),
-            copyOverride: (_, temporary) async {
-              partialTemporary = temporary;
-              final output = await temporary.open(mode: FileMode.writeOnly);
-              try {
-                await output.writeFrom(sourceBytes, 0, 2);
-                await output.flush();
-              } finally {
-                await output.close();
-              }
-              throw const FileSystemException('interrupted copy', '');
-            },
-          ),
-          completes,
-        );
-
-        expect(await source.exists(), isTrue, reason: 'the intact legacy database must remain retryable');
-        expect(await source.readAsBytes(), sourceBytes);
-        expect(await target.exists(), isFalse, reason: 'a partial copy must never become canonical');
-        expect(partialTemporary, isNotNull);
-        expect(await partialTemporary!.exists(), isFalse, reason: 'failed temporary copies must be cleaned');
-
-        await migrateLegacyDesktopDatabase(
-          sourceOverride: source,
-          target: target,
-          renameOverride: (_, _) => throw const FileSystemException('cross-drive', ''),
-        );
-
-        expect(await source.exists(), isFalse, reason: 'successful retry removes the legacy database');
-        expect(await target.readAsBytes(), sourceBytes);
-      });
-
-      test('overlapping fallback publisher cannot replace canonical updates with its stale copy', () async {
-        final staleSource = File('${tempDir.path}/Documents/stale.db');
-        final winnerSource = File('${tempDir.path}/Documents/winner.db');
-        final target = File('${tempDir.path}/AppData/plezy_downloads.db');
-        const staleBytes = [0x10, 0x20, 0x30];
-        const winnerBytes = [0x40, 0x50, 0x60];
-        const updatedCanonicalBytes = [0x70, 0x80, 0x90];
-        await staleSource.parent.create(recursive: true);
-        await target.parent.create(recursive: true);
-        await staleSource.writeAsBytes(staleBytes);
-        await winnerSource.writeAsBytes(winnerBytes);
-
-        final staleCopyReady = Completer<void>();
-        final releaseStaleCopy = Completer<void>();
-        final staleCopyReleased = Completer<void>();
-        final winnerPublished = Completer<void>();
-        var stalePublishAttempted = false;
-
-        Future<void> failCrossDriveRename(File _, String _) async {
-          throw const FileSystemException('cross-drive', '');
-        }
-
-        final staleMigration = migrateLegacyDesktopDatabase(
-          sourceOverride: staleSource,
-          target: target,
-          renameOverride: failCrossDriveRename,
-          copyOverride: (source, temporary) async {
-            await temporary.writeAsBytes(await source.readAsBytes(), flush: true);
-            staleCopyReady.complete();
-            await releaseStaleCopy.future;
-            staleCopyReleased.complete();
-          },
-          publishOverride: (temporary, canonical) async {
-            stalePublishAttempted = true;
-            await temporary.rename(canonical.path);
-          },
-        );
-        await staleCopyReady.future;
-
-        final winnerMigration = migrateLegacyDesktopDatabase(
-          sourceOverride: winnerSource,
-          target: target,
-          renameOverride: failCrossDriveRename,
-          publishOverride: (temporary, canonical) async {
-            await temporary.rename(canonical.path);
-            winnerPublished.complete();
-            await staleCopyReleased.future;
-            await canonical.writeAsBytes(updatedCanonicalBytes, flush: true);
-          },
-        );
-        await winnerPublished.future;
-
-        releaseStaleCopy.complete();
-        await Future.wait([winnerMigration, staleMigration]);
-
-        expect(stalePublishAttempted, isFalse);
-        expect(await target.readAsBytes(), updatedCanonicalBytes);
-        expect(await winnerSource.exists(), isFalse, reason: 'the winning source is removed after publication');
-        expect(await staleSource.readAsBytes(), staleBytes, reason: 'the skipped stale source remains retryable');
-        final leakedTemporaries = target.parent.listSync().whereType<File>().where(
-          (file) => file.path.endsWith('.tmp'),
-        );
-        expect(leakedTemporaries, isEmpty, reason: 'both publishers clean their sibling temporary copies');
-      });
-
-      test('documents directory lookup failure is a silent no-op', () async {
-        final previousPathProvider = PathProviderPlatform.instance;
-        final target = File('${tempDir.path}/AppData/plezy_downloads.db');
-        PathProviderPlatform.instance = _ThrowingDocumentsPathProvider();
-
-        try {
-          await expectLater(migrateLegacyDesktopDatabase(target: target), completes);
-        } finally {
-          PathProviderPlatform.instance = previousPathProvider;
-        }
-
-        expect(await target.exists(), isFalse);
       });
     });
   }
@@ -2568,9 +2399,4 @@ Set<String> _recursiveJsonKeys(Object? value) {
     return {for (final nested in value) ..._recursiveJsonKeys(nested)};
   }
   return const {};
-}
-
-class _ThrowingDocumentsPathProvider extends PathProviderPlatform with MockPlatformInterfaceMixin {
-  @override
-  Future<String?> getApplicationDocumentsPath() async => throw Exception('documents unavailable');
 }

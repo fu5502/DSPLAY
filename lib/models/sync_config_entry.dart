@@ -1,6 +1,5 @@
 enum SyncConfigScope {
-  household('household'),
-  member('member');
+  account('account');
 
   const SyncConfigScope(this.wireName);
 

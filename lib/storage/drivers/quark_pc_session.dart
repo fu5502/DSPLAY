@@ -15,6 +15,22 @@ import 'quark_wsg.dart';
 class QuarkPcDevice {
   const QuarkPcDevice({required this.utdid, required this.machine});
 
+  /// Stable for a Windows publisher/system pair. The raw Windows ID is only
+  /// used as hash input; only the derived Quark identity is stored or sent.
+  factory QuarkPcDevice.fromWindowsSystemId(Uint8List systemId) {
+    if (systemId.isEmpty) throw ArgumentError('Empty Windows system ID');
+    final digest = crypto.sha256.convert([
+      ...utf8.encode('ttplay/quark-pc/utdid/v1\x00'),
+      ...systemId,
+      ...utf8.encode('_vidhub'),
+    ]).bytes;
+    final bytes = Uint8List.fromList(digest.sublist(0, 18))
+      ..[8] = 0x03
+      ..[9] = 0x00;
+    final machine = digest.sublist(18, 21).map((b) => b.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
+    return QuarkPcDevice(utdid: base64.encode(bytes), machine: 'DESKTOP-$machine');
+  }
+
   /// A fresh identity: an 18-byte `utdid` (a 4-byte big-endian time prefix,
   /// random filler and the client's two marker bytes, Base64-encoded) and a
   /// `DESKTOP-xxxxxx` machine name.

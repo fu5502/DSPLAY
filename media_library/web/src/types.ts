@@ -26,7 +26,6 @@ export interface PlatformOverview {
   accounts_total: number;
   accounts_active: number;
   accounts_today: number;
-  households_total: number;
   devices_total: number;
   devices_active_7d: number;
   sources_total: number;
@@ -52,27 +51,7 @@ export interface CacheStats {
   image_bytes?: number;
 }
 
-export interface HouseholdQueueStats {
-  household_id: string;
-  queued: number;
-  processing: number;
-  done: number;
-  failed: number;
-  last_error_code?: string;
-}
-
-export interface IdentifyQueueStats {
-  paused: boolean;
-  workers: number;
-  queued: number;
-  processing: number;
-  done: number;
-  failed: number;
-  by_household: HouseholdQueueStats[];
-}
-
 export interface AccountSummary {
-  account_id: string;
   username: string;
   email?: string;
   status: string;
@@ -82,9 +61,7 @@ export interface AccountSummary {
   registered_ip?: string;
   last_active_at?: number;
   delete_after?: number;
-  household_id: string;
-  household_name?: string;
-  member_count: number;
+  account_id: string;
   device_count: number;
   source_counts?: Record<string, number>;
   item_count: number;
@@ -109,7 +86,7 @@ export interface AuditLogRecord {
   id: number;
   actor_type: string;
   actor_id: string;
-  household_id?: string;
+  account_id?: string;
   action: string;
   target_type?: string;
   target_id?: string;
@@ -229,57 +206,16 @@ export interface ClientLogListResponse {
 
 export interface UserPrincipal {
   token_id: string;
-  household_id: string;
-  owner_account_id: string;
-  member_id: string;
+  account_id: string;
   nickname: string;
   device_id: string;
   device_class: string;
-  role: string;
-  permissions: number;
-  restrict_sources: boolean;
-  max_content_rating?: string;
-  login_mode: string;
   expires_at: number;
-}
-
-export interface HouseholdInfo {
-  id: string;
-  owner_account_id: string;
-  name: string;
-  display_lang: string;
-  quota_max_sources: number;
-  quota_max_files: number;
-  quota_max_sidecar_bytes: number;
-  next_change_seq: number;
-  min_retained_seq: number;
-  member_count: number;
-  device_count: number;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface MemberView {
-  id: string;
-  household_id: string;
-  nickname: string;
-  avatar?: string;
-  role: string;
-  permissions: number;
-  restrict_sources: boolean;
-  has_pin: boolean;
-  has_independent_login: boolean;
-  login_username?: string;
-  max_content_rating?: string;
-  status: string;
-  allowed_source_ids?: string[];
-  created_at: number;
-  updated_at: number;
 }
 
 export interface DeviceView {
   id: string;
-  household_id: string;
+  account_id: string;
   device_class: string;
   platform: string;
   name: string;
@@ -291,13 +227,10 @@ export interface DeviceView {
 
 export interface SessionView {
   token_id: string;
-  household_id: string;
-  member_id: string;
-  member_nickname?: string;
+  account_id: string;
   device_id: string;
   device_name?: string;
   device_class?: string;
-  login_mode: string;
   ip?: string;
   created_at: number;
   last_used_at: number;
@@ -305,81 +238,11 @@ export interface SessionView {
   is_current_session: boolean;
 }
 
-export interface SourceCredentialMeta {
-  version: number;
-  key_epoch: number;
-  status: string;
-  updated_by_device: string;
-  updated_at: number;
-}
-
-export interface SourceScanState {
-  incremental_watermark: number;
-  last_full_scan_at?: number;
-  last_scan_result: string;
-  updated_at: number;
-}
-
-export interface FolderView {
-  id: string;
-  household_id: string;
-  source_id: string;
-  path: string;
-  exclude_paths: string[];
-  library_hint: string;
-  baseline_at?: number;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface SourceView {
-  id: string;
-  household_id: string;
-  kind: string;
-  name: string;
-  identity_key: string;
-  identity_unique: boolean;
-  created_by_member: string;
-  created_by_device: string;
-  status: string;
-  created_at: number;
-  updated_at: number;
-  credential_meta?: SourceCredentialMeta;
-  scan_state?: SourceScanState;
-  folders?: FolderView[];
-}
-
-export interface ScanSessionView {
-  id: string;
-  household_id: string;
-  source_id: string;
-  folder_id?: string;
-  type: string;
-  device_id: string;
-  member_id: string;
-  status: string;
-  started_at: number;
-  last_activity_at: number;
-  finished_at?: number;
-  files_reported: number;
-  files_added: number;
-  files_changed: number;
-  files_missing: number;
-  progress_pct: number;
-  incremental_watermark: number;
-}
-
 export interface UserAuthResult {
-  requires_member_select?: boolean;
-  login_ticket?: string;
   ticket_expires_at?: number;
   access_token?: string;
   token_id?: string;
   expires_at?: number;
-  login_mode?: string;
   must_change_password?: boolean;
-  household?: HouseholdInfo;
-  member?: MemberView;
-  members?: MemberView[];
   principal?: UserPrincipal;
 }

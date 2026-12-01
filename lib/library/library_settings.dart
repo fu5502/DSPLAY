@@ -80,6 +80,12 @@ class LibrarySettingsStore {
         .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: _namingVersion, value: '$version'));
   }
 
+  Future<void> setScraperLanguage(String language) async {
+    await _db
+        .into(_db.librarySettings)
+        .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: _language, value: language));
+  }
+
   Future<void> saveScraper(ScraperSettings settings) async {
     final key = settings.tmdbApiKey.trim();
     final values = {

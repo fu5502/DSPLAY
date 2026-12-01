@@ -11,7 +11,6 @@ import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/i18n/strings.g.dart';
 import 'package:ttplay/library/library_repository.dart';
 import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library/local_workspace_archive.dart';
 import 'package:ttplay/media/ids.dart';
 import 'package:ttplay/media/media_item.dart';
 import 'package:ttplay/media/media_kind.dart';
@@ -243,12 +242,7 @@ Future<_EnvBundle> _createSelfHostedEnv(_AdminMockServer server, {bool isTv = fa
   );
   final mounts = MountManager(MountRegistry(db));
   final repo = LibraryRepository(db);
-  final sessionController = AppSessionController(
-    db: db,
-    store: AppSessionStore(db),
-    archive: LocalWorkspaceArchive(db),
-    mountManager: mounts,
-  );
+  final sessionController = AppSessionController(db: db, store: AppSessionStore(db), mountManager: mounts);
   final session = SelfHostedSession(
     serverUrl: server.baseUrl,
     username: 'alice',
@@ -395,7 +389,7 @@ void main() {
     }
   });
 
-  testWidgets('SettingsScreen shows server-admin tiles in self-hosted mode on PC/Mobile', (tester) async {
+  testWidgets('SettingsScreen shows the same personal source entries when signed in on PC/Mobile', (tester) async {
     tester.view.physicalSize = const Size(1800, 3200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -408,45 +402,46 @@ void main() {
 
     await _pumpSelfHostedSettings(tester, env);
 
-    expect(find.text(t.serverAdmin.sectionTitle), findsOneWidget);
-    expect(find.text('云端媒体源'), findsOneWidget);
+    expect(find.text('Cloud Mounts'), findsNothing);
+    expect(find.text('家庭共享媒体源'), findsNothing);
     expect(find.text('IPTV 直播源'), findsOneWidget);
-    expect(find.text('云端待匹配中心'), findsOneWidget);
+    expect(find.text('云端待匹配中心'), findsNothing);
     // Deprecated legacy ttplay-server admin tiles and local-only settings are hidden in Sync mode.
     expect(find.text(t.serverAdmin.mountsTitle), findsNothing);
     expect(find.text(t.serverAdmin.scraperTitle), findsNothing);
     expect(find.text(t.serverAdmin.externalServersTitle), findsNothing);
-    expect(find.text(t.storage.mediaSources), findsNothing);
-    expect(find.text(t.storage.title), findsNothing);
-    expect(find.text(t.storage.scraperSettings), findsNothing);
+    expect(find.text(t.storage.mediaSources), findsOneWidget);
+    expect(find.text(t.storage.title), findsOneWidget);
+    expect(find.text(t.storage.scraperSettings), findsOneWidget);
     expect(find.text(t.sync.lanDevicesTitle), findsOneWidget);
   });
 
-  testWidgets('SettingsScreen hides cloud-admin, local mounts, and IPTV tiles on TV in self-hosted mode while keeping LAN devices', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1800, 3200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+  testWidgets(
+    'SettingsScreen shows local mounts and IPTV and hides cloud-admin tiles on TV in self-hosted mode while keeping LAN devices',
+    (tester) async {
+      tester.view.physicalSize = const Size(1800, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
-    TvDetectionService.debugSetAppleTVOverride(true);
-    final env = await _createSelfHostedEnv(server, isTv: true);
-    addTearDown(() => env.dispose(tester));
+      TvDetectionService.debugSetAppleTVOverride(true);
+      final env = await _createSelfHostedEnv(server, isTv: true);
+      addTearDown(() => env.dispose(tester));
 
-    await _pumpSelfHostedSettings(tester, env);
+      await _pumpSelfHostedSettings(tester, env);
 
-    expect(find.text(t.serverAdmin.sectionTitle), findsNothing);
-    expect(find.text('云端媒体源'), findsNothing);
-    expect(find.text('云端待匹配中心'), findsNothing);
-    expect(find.text(t.storage.title), findsNothing);
-    expect(find.text(t.storage.scraperSettings), findsNothing);
-    expect(find.text(t.storage.mediaSources), findsNothing);
-    expect(find.text('IPTV 直播源'), findsNothing);
-    expect(find.text(t.sync.lanDevicesTitle), findsOneWidget);
-  });
+      expect(find.text('Cloud Mounts'), findsNothing);
+      expect(find.text('家庭共享媒体源'), findsNothing);
+      expect(find.text('云端待匹配中心'), findsNothing);
+      expect(find.text(t.storage.title), findsOneWidget);
+      expect(find.text(t.storage.scraperSettings), findsOneWidget);
+      expect(find.text(t.storage.mediaSources), findsOneWidget);
+      expect(find.text('IPTV 直播源'), findsOneWidget);
+      expect(find.text(t.sync.lanDevicesTitle), findsOneWidget);
+    },
+  );
 
   testWidgets('TtplayExternalServersScreen toggle triggers PUT and refreshes binder external clients', (tester) async {
     final env = await _createSelfHostedEnv(server, isTv: false);
@@ -462,10 +457,7 @@ void main() {
             ChangeNotifierProvider<AppSessionController>.value(value: env.sessionController),
             ChangeNotifierProvider<TtplaySessionBinder>.value(value: env.binder),
           ],
-          child: MaterialApp(
-            theme: monoTheme(MonoPalette.dark),
-            home: const TtplayExternalServersScreen(),
-          ),
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const TtplayExternalServersScreen()),
         ),
       ),
     );
@@ -563,10 +555,7 @@ void main() {
     expect(editResult, isTrue);
     expect(
       server.requests.any(
-        (r) =>
-            r.method == 'PUT' &&
-            r.path == '/api/v1/items/101/metadata' &&
-            r.body['title'] == 'Inception Renamed',
+        (r) => r.method == 'PUT' && r.path == '/api/v1/items/101/metadata' && r.body['title'] == 'Inception Renamed',
       ),
       isTrue,
     );

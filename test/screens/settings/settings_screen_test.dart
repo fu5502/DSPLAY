@@ -30,6 +30,7 @@ import 'package:ttplay/providers/download_provider.dart';
 import 'package:ttplay/providers/seerr_account_provider.dart';
 import 'package:ttplay/providers/theme_provider.dart';
 import 'package:ttplay/providers/trackers_provider.dart';
+import 'package:ttplay/screens/auth/self_hosted_login_screen.dart';
 import 'package:ttplay/screens/settings/settings_screen.dart';
 import 'package:ttplay/services/background_work_diagnostics_service.dart';
 import 'package:ttplay/services/credential_vault.dart';
@@ -618,12 +619,21 @@ void main() {
       );
 
       expect(find.text(t.storage.title), findsOneWidget);
-      expect(find.text('Emby / Jellyfin'), findsOneWidget);
+      expect(find.text('服务器连接'), findsOneWidget);
       expect(find.text('IPTV 直播源'), findsOneWidget);
       expect(find.text(t.storage.scraperSettings), findsOneWidget);
       expect(find.text(t.settings.services), findsOneWidget);
-      expect(find.text('云端媒体源'), findsNothing);
+      expect(find.text('家庭共享媒体源'), findsNothing);
       expect(find.text('云端待匹配中心'), findsNothing);
+      final account = find.text('未登录');
+      expect(account, findsOneWidget);
+      expect(tester.getCenter(account).dy, lessThan(tester.getCenter(find.text(t.storage.title)).dy));
+      await tester.tap(account);
+      await _pumpUi(tester);
+      expect(find.byType(SelfHostedLoginScreen), findsOneWidget);
+      await tester.pageBack();
+      await _pumpUi(tester);
+      expect(find.text('未登录'), findsOneWidget);
     } finally {
       if (harness != null) {
         await harness.dispose(tester);
@@ -636,7 +646,7 @@ void main() {
     }
   });
 
-  testWidgets('Sync mode SettingsScreen hides local mounts, local scraper, and local server settings', (tester) async {
+  testWidgets('Signed-in settings keep the device sources and scraper in the unified source settings', (tester) async {
     final sessionDb = AppDatabase.forTesting(NativeDatabase.memory());
     final mounts = MountManager(MountRegistry(sessionDb));
     final repo = LibraryRepository(sessionDb);
@@ -646,9 +656,10 @@ void main() {
     final session = SelfHostedSession(
       serverUrl: 'http://123.57.195.60:20001',
       username: 'alice',
+      nickname: '客厅成员',
       accessToken: 'tok',
-      householdId: 'hh1',
-      memberId: 'm1',
+
+      accountId: 'm1',
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
     final binder = TtplaySessionBinder(
@@ -672,13 +683,14 @@ void main() {
         seedConnection: testJellyfinConnection(machineId: 'jf-hidden', userId: 'u1'),
       );
 
-      expect(find.text('云端媒体源'), findsOneWidget);
+      expect(find.text('客厅成员'), findsOneWidget);
+      expect(find.text('家庭共享媒体源'), findsNothing);
       expect(find.text('IPTV 直播源'), findsOneWidget);
-      expect(find.text('云端待匹配中心'), findsOneWidget);
-      expect(find.text(t.storage.title), findsNothing);
-      expect(find.text('Emby / Jellyfin'), findsNothing);
-      expect(find.text(t.storage.scraperSettings), findsNothing);
-      expect(find.text(t.settings.services), findsNothing);
+      expect(find.text('云端待匹配中心'), findsNothing);
+      expect(find.text(t.storage.title), findsOneWidget);
+      expect(find.text('服务器连接'), findsOneWidget);
+      expect(find.text(t.storage.scraperSettings), findsOneWidget);
+      expect(find.text(t.settings.services), findsOneWidget);
     } finally {
       if (harness != null) {
         await harness.dispose(tester);
@@ -693,9 +705,7 @@ void main() {
     }
   });
 
-  testWidgets('Sync mode SettingsScreen on TV hides local mounts, IPTV, and admin tiles', (
-    tester,
-  ) async {
+  testWidgets('Signed-in TV settings retain device sources, IPTV and scraper without admin tiles', (tester) async {
     TvDetectionService.debugSetAppleTVOverride(true);
 
     final sessionDb = AppDatabase.forTesting(NativeDatabase.memory());
@@ -708,8 +718,8 @@ void main() {
       serverUrl: 'http://123.57.195.60:20001',
       username: 'alice',
       accessToken: 'tok',
-      householdId: 'hh1',
-      memberId: 'm1',
+
+      accountId: 'm1',
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
     final binder = TtplaySessionBinder(
@@ -725,20 +735,15 @@ void main() {
       binder.seedSelfHostedSynchronously(session);
       binder.cloudProjectionEngine?.stopListeningEvents();
 
-      harness = await _pumpSettingsScreen(
-        tester,
-        database: sessionDb,
-        appSession: appSession,
-        ttplayBinder: binder,
-      );
+      harness = await _pumpSettingsScreen(tester, database: sessionDb, appSession: appSession, ttplayBinder: binder);
 
-      expect(find.text(t.storage.mediaSources), findsNothing);
-      expect(find.text('IPTV 直播源'), findsNothing);
-      expect(find.text('云端媒体源'), findsNothing);
+      expect(find.text(t.storage.mediaSources), findsOneWidget);
+      expect(find.text('IPTV 直播源'), findsOneWidget);
+      expect(find.text('家庭共享媒体源'), findsNothing);
       expect(find.text('云端待匹配中心'), findsNothing);
-      expect(find.text(t.storage.title), findsNothing);
-      expect(find.text('Emby / Jellyfin'), findsNothing);
-      expect(find.text(t.storage.scraperSettings), findsNothing);
+      expect(find.text(t.storage.title), findsOneWidget);
+      expect(find.text('服务器连接'), findsOneWidget);
+      expect(find.text(t.storage.scraperSettings), findsOneWidget);
     } finally {
       if (harness != null) {
         await harness.dispose(tester);

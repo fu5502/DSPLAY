@@ -624,7 +624,7 @@ class _LibrariesScreenState extends State<LibrariesScreen>
     } else {
       _refreshSelectedLibraryTabs();
     }
-    unawaited(triggerOfflineToolbarIncrementalRefresh(context));
+    unawaited(triggerLocalToolbarIncrementalRefresh(context));
   }
 
   void _refreshSelectedLibraryTabs() {

@@ -2823,7 +2823,7 @@
     "metadataServerTestNoKey": "已连上服务器，但管理员尚未在 Web 控制台配置 TMDB API Key。",
     "metadataPreferencesHeading": "客户端偏好",
     "fallbackUrl": "备用地址（可选）",
-    "fallbackUrlHelp": "主地址不可达时自动切换（例如外出时使用的外网 DDNS 地址）。",
+    "fallbackUrlHelp": "主地址不可达时按顺序尝试，每行填写一个备用地址；备用地址不会改变来源身份。",
     "smbFallbackHost": "备用服务器（可选）",
     "includePaths": "仅扫描目录（可选）",
     "includePathsHelp": "每行或逗号分隔一个目录（如 /Movies），留空则扫描整个挂载。",
@@ -3041,7 +3041,6 @@
     "errServer": "服务器返回异常：${error}"
   },
   "serverAdmin": {
-    "sectionTitle": "云端挂载",
     "mountsTitle": "服务端挂载源",
     "mountsSubtitle": "添加、编辑、扫描与移除服务器存储挂载",
     "scraperTitle": "服务端刮削与元数据",

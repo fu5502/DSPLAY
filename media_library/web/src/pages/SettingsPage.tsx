@@ -1018,7 +1018,7 @@ export const SettingsPage: React.FC = () => {
                   onChange={(e) => setCustomWords(e.target.value)}
                 />
                 <span className="muted-sm">
-                  修改后将在下一次识别任务中自动生效；如需重新识别旧文件，可在客户端「待匹配中心」触发重刮。
+                  词表用于服务端元数据识别请求。个人媒体库的文件匹配由各设备在本地完成。
                 </span>
               </div>
             </div>

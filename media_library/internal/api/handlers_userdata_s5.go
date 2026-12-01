@@ -17,6 +17,15 @@ func (s *Server) handleListProgress(w http.ResponseWriter, r *http.Request) {
 	p := UserPrincipalFromContext(r.Context())
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
+	if q.Has("after_key") {
+		items, next, err := s.UserData.ProgressPage(p, q.Get("after_key"), limit)
+		if err != nil {
+			writeMappedError(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, map[string]any{"code": 0, "items": items, "next_key": next})
+		return
+	}
 	offset, _ := strconv.Atoi(q.Get("offset"))
 
 	items, err := s.UserData.ListProgress(p, q.Get("work_key"), limit, offset)
@@ -150,87 +159,6 @@ func (s *Server) handleRemoveFavorite(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code": 0,
-	})
-}
-
-func (s *Server) handleListWorkPrefs(w http.ResponseWriter, r *http.Request) {
-	if s.UserData == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "userdata service unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	items, err := s.UserData.ListWorkPrefs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":  0,
-		"items": items,
-	})
-}
-
-func (s *Server) handleGetWorkPrefs(w http.ResponseWriter, r *http.Request) {
-	if s.UserData == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "userdata service unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	wk, _ := url.PathUnescape(r.PathValue("work_key"))
-	prefs, err := s.UserData.GetWorkPrefs(p, wk)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":  0,
-		"prefs": prefs,
-	})
-}
-
-func (s *Server) handleUpsertHouseholdWorkPrefs(w http.ResponseWriter, r *http.Request) {
-	if s.UserData == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "userdata service unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	wk, _ := url.PathUnescape(r.PathValue("work_key"))
-	var req userdata.HouseholdWorkPrefsInput
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	prefs, err := s.UserData.UpsertHouseholdWorkPrefs(p, wk, req)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":  0,
-		"prefs": prefs,
-	})
-}
-
-func (s *Server) handleUpsertMemberWorkPrefs(w http.ResponseWriter, r *http.Request) {
-	if s.UserData == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "userdata service unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	wk, _ := url.PathUnescape(r.PathValue("work_key"))
-	var req userdata.MemberWorkPrefsInput
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	prefs, err := s.UserData.UpsertMemberWorkPrefs(p, wk, req)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":  0,
-		"prefs": prefs,
 	})
 }
 
@@ -371,29 +299,6 @@ func (s *Server) handleRemoveListEntry(w http.ResponseWriter, r *http.Request) {
 	p := UserPrincipalFromContext(r.Context())
 	ek, _ := url.PathUnescape(r.PathValue("entry_key"))
 	if err := s.UserData.RemoveListEntry(p, r.PathValue("id"), ek); err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code": 0,
-	})
-}
-
-func (s *Server) handleMigrateWorkData(w http.ResponseWriter, r *http.Request) {
-	if s.UserData == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "userdata service unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	var req struct {
-		FromWorkKey string `json:"from_work_key"`
-		ToWorkKey   string `json:"to_work_key"`
-	}
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	if err := s.UserData.MigrateWorkData(p, strings.TrimSpace(req.FromWorkKey), strings.TrimSpace(req.ToWorkKey)); err != nil {
 		writeMappedError(w, r, err)
 		return
 	}

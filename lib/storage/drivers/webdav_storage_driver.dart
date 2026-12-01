@@ -164,6 +164,9 @@ class WebDavStorageDriver implements StorageDriver {
       throw StorageException(StorageErrorKind.other, 'WebDAV server sent malformed XML', cause: e);
     }
 
+    if (document.rootElement.name.local != 'multistatus') {
+      throw const StorageException(StorageErrorKind.other, 'WebDAV response is not a directory listing');
+    }
     final entries = <StorageEntry>[];
     for (final response in document.descendantElements.where((e) => e.name.local == 'response')) {
       final href = _firstText(response, 'href');
@@ -181,6 +184,12 @@ class WebDavStorageDriver implements StorageDriver {
         }
       }
 
+      if (prop == null &&
+          response.descendantElements
+              .where((e) => e.name.local == 'status')
+              .any((e) => !e.innerText.contains(' 200'))) {
+        throw const StorageException(StorageErrorKind.other, 'WebDAV returned an incomplete directory listing');
+      }
       final resourceType = prop?.childElements.where((e) => e.name.local == 'resourcetype').firstOrNull;
       final isDirectory =
           (resourceType?.childElements.any((e) => e.name.local == 'collection') ?? false) ||

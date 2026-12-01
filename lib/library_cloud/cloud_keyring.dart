@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io' show zlib;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -17,6 +18,7 @@ class CloudKeyring {
   static const int macLengthBytes = 16;
   static const int defaultPbkdf2Iterations = 600000;
   static const String wrapTypeAccountPassword = 'account_password';
+  static const String wrapTypeMemberPassword = 'member_password';
   static const String wrapTypeRecoveryCode = 'recovery_code';
   static const String kdfAlgPbkdf2Sha256 = 'pbkdf2-sha256';
 
@@ -55,15 +57,8 @@ class CloudKeyring {
     required List<int> salt,
     required int iterations,
   }) async {
-    final pbkdf2 = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
-      iterations: iterations,
-      bits: 256,
-    );
-    return pbkdf2.deriveKey(
-      secretKey: SecretKey(utf8.encode(secret)),
-      nonce: salt,
-    );
+    final pbkdf2 = Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: iterations, bits: 256);
+    return pbkdf2.deriveKey(secretKey: SecretKey(utf8.encode(secret)), nonce: salt);
   }
 
   /// Wraps [masterKey] with [password] into the JSON payload expected by
@@ -78,12 +73,7 @@ class CloudKeyring {
     final salt = randomBytes(16);
     final kek = await _deriveKek(secret: password, salt: salt, iterations: iterations);
     final nonce = randomBytes(nonceLengthBytes);
-    final box = await _aesGcm.encrypt(
-      masterKey,
-      secretKey: kek,
-      nonce: nonce,
-      aad: utf8.encode('$wrapType:$keyEpoch'),
-    );
+    final box = await _aesGcm.encrypt(masterKey, secretKey: kek, nonce: nonce, aad: utf8.encode('$wrapType:$keyEpoch'));
     final packed = Uint8List(nonce.length + box.cipherText.length + box.mac.bytes.length)
       ..setAll(0, nonce)
       ..setAll(nonce.length, box.cipherText)
@@ -100,10 +90,7 @@ class CloudKeyring {
   }
 
   /// Unwraps a server-returned `KeyWrap` JSON object using [password].
-  static Future<Uint8List> unwrapMasterKey({
-    required Map<String, dynamic> wrap,
-    required String password,
-  }) async {
+  static Future<Uint8List> unwrapMasterKey({required Map<String, dynamic> wrap, required String password}) async {
     final alg = (wrap['kdf_alg'] as String? ?? '').trim().toLowerCase();
     if (alg != kdfAlgPbkdf2Sha256) {
       throw UnsupportedError('Unsupported KDF algorithm: $alg');
@@ -137,11 +124,12 @@ class CloudKeyring {
     required Uint8List masterKey,
     required Map<String, dynamic> payload,
     String aad = 'source_credential:v1',
+    bool compressed = false,
   }) async {
     final nonce = randomBytes(nonceLengthBytes);
     final clear = utf8.encode(jsonEncode(payload));
     final box = await _aesGcm.encrypt(
-      clear,
+      compressed ? zlib.encode(clear) : clear,
       secretKey: SecretKey(masterKey),
       nonce: nonce,
       aad: utf8.encode(aad),
@@ -158,6 +146,7 @@ class CloudKeyring {
     required Uint8List masterKey,
     required String ciphertextB64,
     String aad = 'source_credential:v1',
+    bool compressed = false,
   }) async {
     final packed = base64Decode(ciphertextB64.trim());
     if (packed.length < nonceLengthBytes + macLengthBytes) {
@@ -172,7 +161,7 @@ class CloudKeyring {
       secretKey: SecretKey(masterKey),
       aad: utf8.encode(aad),
     );
-    final decoded = jsonDecode(utf8.decode(clear));
+    final decoded = jsonDecode(utf8.decode(compressed ? zlib.decode(clear) : clear));
     if (decoded is! Map) {
       throw const FormatException('Decrypted credential is not a JSON object');
     }

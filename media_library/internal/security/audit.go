@@ -9,28 +9,28 @@ import (
 )
 
 type AuditEntry struct {
-	ActorType   string // admin | member | system
-	ActorID     string
-	HouseholdID string
-	Action      string
-	TargetType  string
-	TargetID    string
-	IP          string
-	Detail      map[string]any
+	ActorType  string // admin | account | system
+	ActorID    string
+	AccountID  string
+	Action     string
+	TargetType string
+	TargetID   string
+	IP         string
+	Detail     map[string]any
 }
 
 func WriteAudit(store *db.Store, entry AuditEntry) error {
 	raw := marshalDetail(entry.Detail)
-	var hhPtr any
-	if hh := strings.TrimSpace(entry.HouseholdID); hh != "" {
-		hhPtr = hh
+	var accountID any
+	if id := strings.TrimSpace(entry.AccountID); id != "" {
+		accountID = id
 	}
 	_, err := store.DB().Exec(`
-		INSERT INTO audit_logs(actor_type, actor_id, household_id, action, target_type, target_id, detail_json, ip, created_at)
+		INSERT INTO audit_logs(actor_type, actor_id, account_id, action, target_type, target_id, detail_json, ip, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		strings.TrimSpace(entry.ActorType),
 		strings.TrimSpace(entry.ActorID),
-		hhPtr,
+		accountID,
 		strings.TrimSpace(entry.Action),
 		strings.TrimSpace(entry.TargetType),
 		strings.TrimSpace(entry.TargetID),
@@ -43,16 +43,16 @@ func WriteAudit(store *db.Store, entry AuditEntry) error {
 
 func WriteAuditTx(tx *sql.Tx, nowMs int64, entry AuditEntry) error {
 	raw := marshalDetail(entry.Detail)
-	var hhPtr any
-	if hh := strings.TrimSpace(entry.HouseholdID); hh != "" {
-		hhPtr = hh
+	var accountID any
+	if id := strings.TrimSpace(entry.AccountID); id != "" {
+		accountID = id
 	}
 	_, err := tx.Exec(`
-		INSERT INTO audit_logs(actor_type, actor_id, household_id, action, target_type, target_id, detail_json, ip, created_at)
+		INSERT INTO audit_logs(actor_type, actor_id, account_id, action, target_type, target_id, detail_json, ip, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		strings.TrimSpace(entry.ActorType),
 		strings.TrimSpace(entry.ActorID),
-		hhPtr,
+		accountID,
 		strings.TrimSpace(entry.Action),
 		strings.TrimSpace(entry.TargetType),
 		strings.TrimSpace(entry.TargetID),

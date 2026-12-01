@@ -5,6 +5,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../focus/focusable_button.dart';
+import '../../utils/platform_detector.dart';
+import 'account_qr_screen.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../focus/key_event_utils.dart';
 import '../../i18n/strings.g.dart';
@@ -14,11 +16,9 @@ import '../../session/app_session_models.dart';
 import '../../widgets/app_icon.dart';
 
 class SelfHostedLoginScreen extends StatefulWidget {
-  const SelfHostedLoginScreen({super.key, this.initialServerUrl});
+  const SelfHostedLoginScreen({super.key});
 
   static const String defaultServerUrl = ServerMetadataProvider.defaultOfficialMetadataUrl;
-
-  final String? initialServerUrl;
 
   @override
   State<SelfHostedLoginScreen> createState() => _SelfHostedLoginScreenState();
@@ -26,11 +26,6 @@ class SelfHostedLoginScreen extends StatefulWidget {
 
 class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _serverController = TextEditingController(
-    text: (widget.initialServerUrl?.trim().isNotEmpty == true)
-        ? widget.initialServerUrl!
-        : SelfHostedLoginScreen.defaultServerUrl,
-  );
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _inviteCodeController = TextEditingController();
@@ -44,8 +39,15 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_testConnection());
+    });
+  }
+
+  @override
   void dispose() {
-    _serverController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _inviteCodeController.dispose();
@@ -62,14 +64,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
 
   Future<void> _testConnection() async {
     if (_testing || _submitting) return;
-    final rawUrl = _serverController.text.trim();
-    if (rawUrl.isEmpty) {
-      setState(() {
-        _probeStatus = (ok: false, message: t.session.errInvalidUrl);
-      });
-      return;
-    }
-
+    const rawUrl = SelfHostedLoginScreen.defaultServerUrl;
     final session = context.read<AppSessionController?>();
     if (session == null) return;
 
@@ -82,7 +77,6 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
     try {
       final info = await session.probeSelfHostedServer(rawUrl);
       if (!mounted) return;
-      _serverController.text = info.serverUrl;
       _probedBootstrap = info;
       if (!info.initialized) {
         setState(() {
@@ -125,7 +119,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
     try {
       if (_isRegisterMode) {
         await session.registerSelfHosted(
-          serverUrl: _serverController.text.trim(),
+          serverUrl: SelfHostedLoginScreen.defaultServerUrl,
           username: _usernameController.text.trim(),
           password: _passwordController.text,
           inviteCode: _inviteCodeController.text.trim(),
@@ -133,7 +127,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
         );
       } else {
         await session.loginSelfHosted(
-          serverUrl: _serverController.text.trim(),
+          serverUrl: SelfHostedLoginScreen.defaultServerUrl,
           username: _usernameController.text.trim(),
           password: _passwordController.text,
           bootstrap: _probedBootstrap,
@@ -156,13 +150,12 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final busy = _submitting || _testing;
 
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) => handleBackKeyNavigation(context, event),
       child: Scaffold(
-        appBar: AppBar(title: Text(t.session.selfHostedLoginTitle)),
+        appBar: AppBar(title: Text(t.session.signInButton)),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
@@ -174,46 +167,20 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    FocusableTextFormField(
-                      controller: _serverController,
-                      enabled: !_submitting,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.next,
-                      autofocus: true,
-                      tvTextInputAutoOpenBehavior: deferredUrlFieldAutoOpen,
-                      decoration: InputDecoration(
-                        labelText: t.session.serverUrlLabel,
-                        hintText: t.session.serverUrlHint,
-                        prefixIcon: const AppIcon(Symbols.dns_rounded),
-                        border: const OutlineInputBorder(),
+                    if (PlatformDetector.isTV())
+                      OutlinedButton.icon(
+                        autofocus: true,
+                        icon: const Icon(Icons.qr_code),
+                        label: const Text('用手机扫码登录'),
+                        onPressed: _submitting
+                            ? null
+                            : () async {
+                                final ok = await Navigator.of(
+                                  context,
+                                ).push<bool>(MaterialPageRoute(builder: (_) => const TvAccountQrScreen()));
+                                if (ok == true && context.mounted) Navigator.of(context).pop(true);
+                              },
                       ),
-                      validator: (value) {
-                        final raw = value?.trim() ?? '';
-                        if (raw.isEmpty) return t.session.errInvalidUrl;
-                        final normalized = SelfHostedSession.normalizeServerUrl(raw);
-                        final uri = Uri.tryParse(normalized);
-                        if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-                          return t.session.errInvalidUrl;
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FocusableButton(
-                        child: OutlinedButton.icon(
-                          onPressed: busy ? null : _testConnection,
-                          icon: _testing
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const AppIcon(Symbols.network_check_rounded, size: 18),
-                          label: Text(_testing ? t.session.testingServer : t.session.testServer),
-                        ),
-                      ),
-                    ),
                     if (_probeStatus case final status?) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -253,14 +220,15 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                         onSelectionChanged: _submitting
                             ? null
                             : (sel) => setState(() {
-                                  _isRegisterMode = sel.first;
-                                  _errorMessage = null;
-                                }),
+                                _isRegisterMode = sel.first;
+                                _errorMessage = null;
+                              }),
                       ),
                     ],
                     const SizedBox(height: 16),
                     FocusableTextFormField(
                       controller: _usernameController,
+                      autofocus: true,
                       enabled: !_submitting,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
@@ -316,7 +284,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                     ],
                     const SizedBox(height: 12),
                     Text(
-                      t.session.archiveHint,
+                      '登录 TTPlay 后在自己的设备间同步片库和观看记录。',
                       style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                     ),
                     if (_errorMessage != null) ...[
@@ -340,10 +308,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                         onPressed: _submitting ? null : () => unawaited(_submit()),
                         style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
                         child: _submitting
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
+                            ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                             : Text(_isRegisterMode ? '注册并登录' : t.session.signInButton),
                       ),
                     ),

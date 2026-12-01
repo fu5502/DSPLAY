@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
-import 'package:crypto/crypto.dart' as crypto;
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +15,8 @@ import '../library_cloud/cloud_external_mirror_store.dart';
 import '../library_cloud/cloud_mount_mirror.dart';
 import '../library_cloud/cloud_projection_engine.dart';
 import '../library_cloud/projection_sync.dart';
+import '../library_cloud/member_library_sync.dart';
+import '../library_cloud/member_sync_outbox.dart';
 import '../library_cloud/scan_session_runner.dart';
 import '../library_cloud/source_repository.dart';
 import '../media/ids.dart';
@@ -25,7 +27,6 @@ import '../services/multi_server_manager.dart';
 import '../services/sync_config_store.dart';
 import '../session/app_session_controller.dart';
 import '../session/app_session_models.dart';
-import '../storage/storage_mount.dart';
 import '../utils/app_logger.dart';
 import '../utils/library_content_notifier.dart';
 import '../utils/platform_detector.dart';
@@ -46,7 +47,31 @@ class TtplaySessionBinder extends ChangeNotifier {
     bool Function()? isTv,
     this.httpClientFactory,
     this.onLocalLibraryMutated,
-  }) : _isTv = isTv ?? PlatformDetector.isTV;
+  }) : _isTv = isTv ?? PlatformDetector.isTV {
+    sessionController.beforeAccountChange = _detachAccount;
+  }
+
+  Future<void> _detachAccount() async {
+    final previousScope = sessionController.selfHostedSession?.scopeKey;
+    _syncGeneration++;
+    final active = _activeSync;
+    final pending = _cloudProjectionEngine?.closeForSessionChange();
+    final memberPending = _memberLibrary?.close();
+    final watchPending = _watchOutbox?.close();
+    final refresh = _pendingProjectionRefresh;
+    final removed = _directCloudExternalServerIds;
+    _clearSelfHostedState(retainedScope: previousScope);
+    _syncVisibleServerIds(includeLocal: true, removedDirectExternalIds: removed);
+    await pending;
+    await memberPending;
+    await watchPending;
+    await refresh;
+    try {
+      await active;
+    } catch (_) {
+      /* Old session disconnected during transition. */
+    }
+  }
 
   final AppSessionController sessionController;
   final MultiServerManager serverManager;
@@ -61,6 +86,8 @@ class TtplaySessionBinder extends ChangeNotifier {
   IptvProvider? _iptvProvider;
   TtplayApiClient? _apiClient;
   TtplayAdminService? _adminService;
+  MemberSyncOutbox? _watchOutbox;
+  MemberLibrarySync? _memberLibrary;
   CloudApiClient? _cloudApiClient;
   CloudSourceRepository? _cloudSourceRepository;
   CloudScanSessionRunner? _cloudScanRunner;
@@ -74,6 +101,53 @@ class TtplaySessionBinder extends ChangeNotifier {
   final Set<String> _recentlyVerifiedExternalServerIds = <String>{};
   String? _boundSessionKey;
   Object? _lastExternalRefreshError;
+  Object? _syncError;
+  int _awaitingSync = 0;
+  DateTime? _lastCompletedSync;
+  Future<CloudSyncResult?>? _activeSync;
+  bool get needsReauthentication => _syncError is CloudApiException && (_syncError as CloudApiException).isUnauthorized;
+  bool get needsLibraryKey =>
+      sessionController.selfHostedSession?.accountId != null &&
+      sessionController.selfHostedSession?.masterKeyB64 == null;
+  String? get lastMatchConflict => _memberLibrary?.lastMatchConflict;
+
+  void dismissMatchConflict(String notice) {
+    if (_memberLibrary?.lastMatchConflict != notice) return;
+    _memberLibrary?.lastMatchConflict = null;
+    notifyListeners();
+  }
+
+  String get syncStatus {
+    if (needsReauthentication) return '需要重新登录';
+    if (_activeSync != null || isCloudProjectionSyncing) return '正在同步';
+    if (_syncError is SocketException || _syncError is TimeoutException || _syncError is http.ClientException) {
+      return '等待联网';
+    }
+    if (_syncError != null) return '同步未完成，等待重试';
+    if (needsLibraryKey) return '媒体源密钥未解锁';
+    if (_awaitingSync > 0) return '仍有 $_awaitingSync 项待同步';
+    final last = _lastCompletedSync;
+    if (last == null) return '等待同步';
+    return '上次同步 ${last.hour.toString().padLeft(2, '0')}:${last.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<({int records, int mounts, int rejected})> pendingSummary() async {
+    final scope = sessionController.selfHostedSession?.scopeKey;
+    if (scope == null) return (records: 0, mounts: 0, rejected: 0);
+    final row = await localLibraryClient.repository.database.customSelect(
+      '''SELECT COUNT(*) + (SELECT COUNT(*) FROM library_items WHERE scope=? AND sync_mark IS NOT NULL) AS records,COUNT(failure) AS rejected,
+        (SELECT COUNT(*) FROM member_mount_owners WHERE scope=? AND config_rev!=synced_config_rev) + (SELECT COUNT(*) FROM member_portable_credentials WHERE scope=? AND op IS NOT NULL) + (SELECT COUNT(*) FROM member_source_configs WHERE scope=? AND op IS NOT NULL) AS mounts
+        FROM member_sync_outbox WHERE scope=?''',
+      variables: List.filled(5, Variable.withString(scope)),
+    ).getSingle();
+    return (records: row.read<int>('records'), mounts: row.read<int>('mounts'), rejected: row.read<int>('rejected'));
+  }
+
+  Future<int> pendingMutationCount() async {
+    final summary = await pendingSummary();
+    return summary.records + summary.mounts;
+  }
+
   int _syncGeneration = 0;
   bool _disposed = false;
   Future<void>? _pendingProjectionRefresh;
@@ -81,13 +155,8 @@ class TtplaySessionBinder extends ChangeNotifier {
   Timer? _batchSyncTimer;
   Timer? _postScanSyncTimer1;
   Timer? _postScanSyncTimer2;
-  Timer? _cloudIncrementalTimer;
-  bool _checkingCloudIncremental = false;
-  final Map<String, DateTime> _lastCloudIncrementalBySource = {};
-  DateTime? _lastManualCloudIncrementalAt;
-
-  static const Duration _cloudIncrementalTick = Duration(minutes: 1);
-  static const Duration _manualCloudIncrementalCooldown = Duration(seconds: 45);
+  Timer? _memberSyncTimer;
+  static const Duration _memberSyncInterval = Duration(minutes: 1);
 
   TtplayApiClient? get activeApiClient => _apiClient;
   TtplayAdminService? get adminService =>
@@ -107,14 +176,13 @@ class TtplaySessionBinder extends ChangeNotifier {
   Object? get lastExternalRefreshError => _lastExternalRefreshError;
 
   static bool _isMediaLibraryV1(SelfHostedSession session) =>
-      session.householdId != null && session.householdId!.isNotEmpty;
+      session.accountId != null && session.accountId!.isNotEmpty;
 
   void attachMultiServerProvider(MultiServerProvider provider) {
     _multiServerProvider = provider;
   }
 
-  static String accountScopeKeyFor(SelfHostedSession session) =>
-      crypto.sha256.convert(utf8.encode('${session.serverUrl}|${session.username}')).toString().substring(0, 16);
+  static String accountScopeKeyFor(SelfHostedSession session) => session.scopeKey;
 
   void attachIptvProvider(IptvProvider provider) {
     _iptvProvider = provider;
@@ -122,19 +190,23 @@ class TtplaySessionBinder extends ChangeNotifier {
     if (sessionController.isSelfHosted && session != null) {
       unawaited(provider.setSessionScope(isSelfHosted: true, accountScopeKey: accountScopeKeyFor(session)));
     } else {
-      unawaited(provider.setSessionScope(isSelfHosted: false));
+      unawaited(_restoreOfflineIptvScope(provider));
     }
-    final mirror = _cloudMountMirror;
-    if (mirror != null && mirror.hasHydratedExternals) {
-      provider.setCloudSources(mirror.lastIptvSources);
-    }
+  }
+
+  Future<void> _restoreOfflineIptvScope(IptvProvider provider) async {
+    final row = await localLibraryClient.repository.database
+        .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
+        .getSingleOrNull();
+    if (_disposed || sessionController.isSelfHosted || _iptvProvider != provider) return;
+    await provider.setSessionScope(isSelfHosted: false, accountScopeKey: row?.read<String>('scope'));
   }
 
   /// Synchronously binds the active self-hosted session before Frame 1 on cold start.
   ///
   /// For `media_library` v1 sessions, [localLibraryClient] remains registered as
   /// the unified library (combining local folders with cloud-projected items).
-  void seedSelfHostedSynchronously(SelfHostedSession session, {CloudExternalMirrorSnapshot? cachedMirror}) {
+  void seedSelfHostedSynchronously(SelfHostedSession session) {
     if (_disposed) return;
     _syncGeneration++;
     unawaited(_iptvProvider?.setSessionScope(isSelfHosted: true, accountScopeKey: accountScopeKeyFor(session)));
@@ -153,16 +225,6 @@ class TtplaySessionBinder extends ChangeNotifier {
       serverManager.clearSelfHostedServers();
       serverManager.registerLocalLibrary(localLibraryClient);
       _syncVisibleServerIds(includeLocal: true, removedDirectExternalIds: removedDirect);
-      if (cachedMirror != null) {
-        _cloudMountMirror?.seedCachedMirror(
-          iptvSources: cachedMirror.iptvSources,
-          externalConnections: cachedMirror.externalConnections,
-        );
-        _iptvProvider?.setCloudSources(cachedMirror.iptvSources);
-        if (cachedMirror.externalConnections.isNotEmpty) {
-          unawaited(_mountDirectCloudExternalServers());
-        }
-      }
       return;
     }
 
@@ -232,15 +294,6 @@ class TtplaySessionBinder extends ChangeNotifier {
         } else {
           await localLibraryClient.refreshMounts();
           if (_disposed || gen != _syncGeneration) return;
-        }
-        final mirror = _cloudMountMirror;
-        if (mirror != null && !mirror.hasHydratedExternals) {
-          final hydrated = await mirror.hydrateFromLocalMirror();
-          if (_disposed || gen != _syncGeneration) return;
-          if (hydrated != null) {
-            await _mountDirectCloudExternalServers();
-            if (_disposed || gen != _syncGeneration) return;
-          }
         }
         if (refreshExternalServers) {
           _startupCloudSyncTimer?.cancel();
@@ -313,7 +366,11 @@ class TtplaySessionBinder extends ChangeNotifier {
 
     if (sessionController.isOffline) {
       final removedDirect = _directCloudExternalServerIds;
-      _clearSelfHostedState();
+      final active = await localLibraryClient.repository.database
+          .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
+          .getSingleOrNull();
+      if (_disposed || gen != _syncGeneration) return;
+      _clearSelfHostedState(retainedScope: active?.read<String>('scope'));
       configureLocalLibraryClientLabels(localLibraryClient);
       await localLibraryClient.refreshMounts();
       if (_disposed || gen != _syncGeneration) return;
@@ -326,7 +383,11 @@ class TtplaySessionBinder extends ChangeNotifier {
     // Logged out to mode selection: drop self-hosted clients while leaving any
     // previously registered LocalLibraryClient intact for Setup/Auth flows.
     final removedDirect = _directCloudExternalServerIds;
-    _clearSelfHostedState();
+    final active = await localLibraryClient.repository.database
+        .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
+        .getSingleOrNull();
+    if (_disposed || gen != _syncGeneration) return;
+    _clearSelfHostedState(retainedScope: active?.read<String>('scope'));
     _syncVisibleServerIds(includeLocal: true, removedDirectExternalIds: removedDirect);
     if (!_disposed) notifyListeners();
   }
@@ -370,23 +431,83 @@ class TtplaySessionBinder extends ChangeNotifier {
   /// Triggers a cloud-to-local snapshot or incremental projection sync for the
   /// active `media_library` v1 session, mounts any decrypted cloud Emby /
   /// Jellyfin servers directly, and refreshes [localLibraryClient].
-  Future<CloudSyncResult?> syncCloudProjection({bool full = false}) async {
+  Future<CloudSyncResult?> syncCloudProjection({bool full = false}) {
+    final current = _activeSync;
+    if (current != null) return current;
+    final engine = _cloudProjectionEngine;
+    if (_disposed || engine == null) return Future.value(null);
+    final boundToken = sessionController.selfHostedSession?.accessToken;
+    final future = _runProjection(full: full)
+        .then(
+          (result) {
+            if (identical(_cloudProjectionEngine, engine)) {
+              _syncError = null;
+              _lastCompletedSync = DateTime.now();
+            }
+            return result;
+          },
+          onError: (Object error, StackTrace stack) {
+            if (identical(_cloudProjectionEngine, engine)) {
+              _syncError = error;
+              if (error is CloudApiException && error.isUnauthorized) {
+                Timer.run(() async {
+                  if (_disposed ||
+                      sessionController.isBusy ||
+                      sessionController.selfHostedSession?.accessToken != boundToken) {
+                    return;
+                  }
+                  try {
+                    await sessionController.selectOfflineMode(requireRenewal: true);
+                    await syncFromSession();
+                  } catch (e) {
+                    appLogger.w('Could not lock expired member session: $e');
+                  }
+                });
+              }
+            }
+            Error.throwWithStackTrace(error, stack);
+          },
+        )
+        .whenComplete(() {
+          if (identical(_cloudProjectionEngine, engine)) {
+            _activeSync = null;
+            if (!_disposed) notifyListeners();
+          }
+        });
+    _activeSync = future;
+    notifyListeners();
+    return future;
+  }
+
+  Future<CloudSyncResult?> _runProjection({bool full = false}) async {
     final engine = _cloudProjectionEngine;
     if (engine == null || _disposed) return null;
     final totalSw = Stopwatch()..start();
     final engineSw = Stopwatch()..start();
+    unawaited(sessionController.refreshAccountProfile());
+    final member = _memberLibrary;
+    await member?.run();
+    if (_disposed || engine != _cloudProjectionEngine) return null;
     final res = full ? await engine.syncFullSnapshot() : await engine.syncIncremental();
+    await _watchOutbox?.drain();
     final engineMs = engineSw.elapsedMilliseconds;
     var pendingWaitMs = 0;
     var mountExternalMs = 0;
     var refreshMountsMs = 0;
-    if (!_disposed) {
+    final libraryChanged =
+        member?.changed == true ||
+        res.fullReset ||
+        res.hasChanges ||
+        res.itemsProjected > 0 ||
+        res.filesProjected > 0 ||
+        res.emptyShellsPruned > 0;
+    if (!_disposed && identical(engine, _cloudProjectionEngine)) {
       final pending = _pendingProjectionRefresh;
       if (pending != null) {
         final sw = Stopwatch()..start();
         await pending;
         pendingWaitMs = sw.elapsedMilliseconds;
-      } else {
+      } else if (full || libraryChanged) {
         final extSw = Stopwatch()..start();
         await _mountDirectCloudExternalServers();
         mountExternalMs = extSw.elapsedMilliseconds;
@@ -396,11 +517,7 @@ class TtplaySessionBinder extends ChangeNotifier {
         if (!_disposed) {
           unawaited(localLibraryClient.mountManager.probeAll());
         }
-        if (res.fullReset ||
-            res.hasChanges ||
-            res.itemsProjected > 0 ||
-            res.filesProjected > 0 ||
-            res.emptyShellsPruned > 0) {
+        if (libraryChanged) {
           _notifyLocalLibraryMutated();
         }
         notifyListeners();
@@ -411,6 +528,7 @@ class TtplaySessionBinder extends ChangeNotifier {
       'engine=${engineMs}ms pendingWait=${pendingWaitMs}ms mountExternal=${mountExternalMs}ms '
       'refreshMounts=${refreshMountsMs}ms hasChanges=${res.hasChanges}',
     );
+    if (identical(engine, _cloudProjectionEngine)) _awaitingSync = await pendingMutationCount();
     return res;
   }
 
@@ -470,187 +588,16 @@ class TtplaySessionBinder extends ChangeNotifier {
     _postScanSyncTimer1 = null;
     _postScanSyncTimer2?.cancel();
     _postScanSyncTimer2 = null;
-    _cloudIncrementalTimer?.cancel();
-    _cloudIncrementalTimer = null;
+    _memberSyncTimer?.cancel();
+    _memberSyncTimer = null;
   }
 
-  void _startCloudIncrementalScheduler() {
-    _cloudIncrementalTimer?.cancel();
+  void _startMemberSyncTimer() {
+    _memberSyncTimer?.cancel();
     if (_disposed || _cloudProjectionEngine == null) return;
-    _cloudIncrementalTimer = Timer.periodic(_cloudIncrementalTick, (_) {
-      unawaited(checkCloudIncrementalScans());
+    _memberSyncTimer = Timer.periodic(_memberSyncInterval, (_) {
+      if (_memberLibrary != null) unawaited(_triggerSafeIncrementalProjection());
     });
-  }
-
-  void rescheduleCloudIncrementalTimer() {
-    if (_disposed || !isMediaLibraryV1Active) return;
-    final hh = sessionController.selfHostedSession?.householdId ?? '';
-    if (hh.isEmpty) return;
-    _startCloudIncrementalScheduler();
-  }
-
-  Future<bool> checkCloudIncrementalScans({bool force = false}) async {
-    final repo = _cloudSourceRepository;
-    final runner = _cloudScanRunner;
-    if (_disposed || _checkingCloudIncremental || !isMediaLibraryV1Active || repo == null || runner == null) {
-      return false;
-    }
-    _checkingCloudIncremental = true;
-    final totalSw = Stopwatch()..start();
-    var ranAny = false;
-    var listSourcesMs = 0;
-    var dbMtimeMs = 0;
-    var scanRunMs = 0;
-    var candidatesCount = 0;
-    try {
-      final mounts = await localLibraryClient.mountManager.registry.list();
-      final enabledQuarkMounts = [
-        for (final m in mounts)
-          if (CloudMountMirror.isCloudMountId(m.id) &&
-              m.kind == StorageKind.quark &&
-              m.configBool(MountKeys.autoIncrementalScan))
-            m,
-      ];
-      if (enabledQuarkMounts.isEmpty) return false;
-
-      final now = DateTime.now();
-      final dueCandidates = <({StorageMount mount, String sourceId, Duration interval})>[];
-      for (final mount in enabledQuarkMounts) {
-        final sourceId = CloudMountMirror.sourceIdFromMountId(mount.id);
-        final rawMinutes =
-            mount.configInt(MountKeys.autoIncrementalIntervalMinutes) ??
-            MountKeys.defaultAutoIncrementalIntervalMinutes;
-        final interval = Duration(minutes: rawMinutes.clamp(1, 1440));
-        final lastCheck = _lastCloudIncrementalBySource[sourceId];
-        if (!force && lastCheck != null && now.difference(lastCheck) < interval) {
-          continue;
-        }
-        dueCandidates.add((mount: mount, sourceId: sourceId, interval: interval));
-      }
-      if (dueCandidates.isEmpty) return false;
-      candidatesCount = dueCandidates.length;
-
-      final listSw = Stopwatch()..start();
-      final remoteSources = await repo.listSources();
-      listSourcesMs = listSw.elapsedMilliseconds;
-      final sourceById = {for (final s in remoteSources) s.id: s};
-
-      for (final candidate in dueCandidates) {
-        if (_disposed) break;
-        final src = sourceById[candidate.sourceId];
-        if (src == null || src.status != 'active' || src.folders.isEmpty) continue;
-        final hasBaseline =
-            (src.scanState?.incrementalWatermark ?? 0) > 0 ||
-            src.scanState?.lastScanResult == 'completed' ||
-            src.folders.any((f) => f.baselineAt != null);
-        if (!hasBaseline) continue;
-        if (runner.isAnyScanning(src.id)) continue;
-
-        final lastCheck = _lastCloudIncrementalBySource[src.id];
-        if (!force && lastCheck == null) {
-          final serverUpdatedAt = src.scanState?.updatedAt ?? 0;
-          if (serverUpdatedAt > 0) {
-            final serverDt = DateTime.fromMillisecondsSinceEpoch(serverUpdatedAt);
-            _lastCloudIncrementalBySource[src.id] = serverDt;
-            if (DateTime.now().difference(serverDt) < candidate.interval) {
-              continue;
-            }
-          }
-        }
-
-        _lastCloudIncrementalBySource[src.id] = DateTime.now();
-
-        final dbSw = Stopwatch()..start();
-        var fallbackWatermarkMs = 0;
-        final serverWatermark = src.scanState?.incrementalWatermark ?? 0;
-        if (serverWatermark <= 0) {
-          final row = await localLibraryClient.repository.database
-              .customSelect(
-                'SELECT MAX(modified_at) AS max_mtime FROM library_files WHERE mount_id = ? AND modified_at > 0',
-                variables: [Variable.withString(candidate.mount.id)],
-              )
-              .getSingleOrNull();
-          var rawMax = row?.read<int?>('max_mtime') ?? 0;
-          if (rawMax > 0 && rawMax < 100000000000) {
-            rawMax *= 1000;
-          }
-          fallbackWatermarkMs = rawMax;
-        }
-
-        final mtimeRows = await localLibraryClient.repository.database
-            .customSelect(
-              "SELECT remote_id, modified_at FROM library_files WHERE mount_id = ? AND remote_id IS NOT NULL AND remote_id != ''",
-              variables: [Variable.withString(candidate.mount.id)],
-            )
-            .get();
-        final knownMtimesByRemoteId = <String, int?>{
-          for (final r in mtimeRows)
-            if ((r.read<String?>('remote_id') ?? '').isNotEmpty)
-              r.read<String>('remote_id'): r.read<int?>('modified_at'),
-        };
-        dbMtimeMs += dbSw.elapsedMilliseconds;
-
-        final scanSw = Stopwatch()..start();
-        try {
-          final driver = localLibraryClient.mountManager.driverFor(candidate.mount);
-          await runner.runQuarkIncrementalScan(
-            sourceId: src.id,
-            driver: driver,
-            fallbackWatermarkMs: fallbackWatermarkMs,
-            knownServerWatermark: serverWatermark,
-            knownFileMtimesByRemoteId: knownMtimesByRemoteId,
-            targetLabel: candidate.mount.displayName,
-          );
-          ranAny = true;
-        } catch (e) {
-          appLogger.w('Cloud Quark incremental scan failed for ${src.id}: $e');
-        } finally {
-          scanRunMs += scanSw.elapsedMilliseconds;
-        }
-      }
-      return ranAny;
-    } catch (e) {
-      appLogger.w('Cloud incremental scan check failed: $e');
-      return ranAny;
-    } finally {
-      if (candidatesCount > 0) {
-        appLogger.d(
-          'TtplayBinder timing (cloudIncrementalScan): force=$force total=${totalSw.elapsedMilliseconds}ms '
-          'listSources=${listSourcesMs}ms dbMtime=${dbMtimeMs}ms scanRun=${scanRunMs}ms '
-          'candidates=$candidatesCount ranAny=$ranAny',
-        );
-      }
-      _checkingCloudIncremental = false;
-    }
-  }
-
-  Future<({bool triggered, bool onCooldown, Duration? remaining})> triggerManualCloudIncrementalScan({
-    Duration cooldown = _manualCloudIncrementalCooldown,
-  }) async {
-    if (_disposed || !isMediaLibraryV1Active) {
-      return (triggered: false, onCooldown: false, remaining: null);
-    }
-    final mounts = await localLibraryClient.mountManager.registry.list();
-    final hasAutoQuark = mounts.any(
-      (m) =>
-          CloudMountMirror.isCloudMountId(m.id) &&
-          m.kind == StorageKind.quark &&
-          m.configBool(MountKeys.autoIncrementalScan),
-    );
-    if (!hasAutoQuark) {
-      return (triggered: false, onCooldown: false, remaining: null);
-    }
-    final now = DateTime.now();
-    final last = _lastManualCloudIncrementalAt;
-    if (last != null) {
-      final elapsed = now.difference(last);
-      if (!elapsed.isNegative && elapsed < cooldown) {
-        return (triggered: false, onCooldown: true, remaining: cooldown - elapsed);
-      }
-    }
-    _lastManualCloudIncrementalAt = now;
-    unawaited(checkCloudIncrementalScans(force: true));
-    return (triggered: true, onCooldown: false, remaining: null);
   }
 
   Future<void> _triggerSafeIncrementalProjection() async {
@@ -698,38 +645,18 @@ class TtplaySessionBinder extends ChangeNotifier {
   Future<void> _mountDirectCloudExternalServers() async {
     final mirror = _cloudMountMirror;
     if (mirror == null || _disposed || !isMediaLibraryV1Active) return;
-    _iptvProvider?.setCloudSources(mirror.lastIptvSources);
     final previousDirectIds = _directCloudExternalServerIds;
     final conns = mirror.lastExternalConnections;
     final seedOnline = <String>{..._recentlyVerifiedExternalServerIds, ...mirror.consumeSeededExternalServerIds()};
     _recentlyVerifiedExternalServerIds.clear();
 
     await serverManager.syncDirectCloudExternalConnections(conns, seedOnlineServerIds: seedOnline);
-    if (_disposed) return;
+    if (_disposed || !identical(mirror, _cloudMountMirror)) return;
     _directCloudExternalServerIds = {for (final c in conns) c.serverMachineId};
     _syncVisibleServerIds(
       includeLocal: true,
       removedDirectExternalIds: previousDirectIds.difference(_directCloudExternalServerIds),
     );
-  }
-
-  /// Removes all mirrored `cloud:*` mounts and empty projected library items
-  /// while keeping the device's own local-folder mounts intact.
-  Future<void> clearCloudProjectionData() async {
-    final registry = localLibraryClient.mountManager.registry;
-    final mounts = await registry.list();
-    for (final m in mounts) {
-      if (CloudMountMirror.isCloudMountId(m.id)) {
-        await localLibraryClient.mountManager.dropCachedDriver(m.id);
-        await registry.remove(m.id);
-      }
-    }
-    final engine = _cloudProjectionEngine;
-    if (engine != null) {
-      await engine.pruneEmptyProjectedItems();
-      await engine.clearProjectedLists();
-    }
-    await syncConfigStore?.clearAllLocalKv();
   }
 
   void _bindCloudClients(SelfHostedSession session) {
@@ -744,7 +671,7 @@ class TtplaySessionBinder extends ChangeNotifier {
       httpClient: httpClientFactory?.call(),
     );
     Uint8List? masterKeyProvider() {
-      final raw = sessionController.selfHostedSession?.masterKeyB64 ?? session.masterKeyB64;
+      final raw = session.masterKeyB64;
       if (raw == null || raw.isEmpty) return null;
       try {
         return Uint8List.fromList(base64Decode(raw));
@@ -754,7 +681,19 @@ class TtplaySessionBinder extends ChangeNotifier {
     }
 
     final repo = CloudSourceRepository(api: cloudApi, masterKeyProvider: masterKeyProvider, keyEpoch: session.keyEpoch);
-    final syncClient = CloudProjectionSyncClient(cloudApi);
+    final key = masterKeyProvider();
+    final device = session.deviceId;
+    _memberLibrary = key != null && key.length == 32 && device != null && session.accountId != null
+        ? MemberLibrarySync(
+            localLibraryClient.repository.database,
+            localLibraryClient.mountManager,
+            cloudApi,
+            session.scopeKey,
+            device,
+            key,
+          )
+        : null;
+    final syncClient = CloudProjectionSyncClient(cloudApi, memberOnly: true);
     final mirror = CloudMountMirror(
       sourceRepository: repo,
       mountRegistry: localLibraryClient.mountManager.registry,
@@ -772,6 +711,7 @@ class TtplaySessionBinder extends ChangeNotifier {
           unawaited(_refreshProjectedLibrary());
         }
       },
+      onMemberLibraryChanged: () => unawaited(_triggerSafeIncrementalProjection()),
       onUserDataUpdated: () {
         if (!_disposed) {
           _notifyLocalLibraryMutated();
@@ -819,25 +759,38 @@ class TtplaySessionBinder extends ChangeNotifier {
     _cloudProjectionSync = syncClient;
     _cloudMountMirror = mirror;
     _cloudProjectionEngine = engine;
-    localLibraryClient.metadataServerUrl = session.serverUrl;
-    localLibraryClient.metadataAccessToken = session.accessToken;
-    final bridge = _CloudUserDataBridgeImpl(syncClient, engine);
+    final metadata = ServerMetadataProvider.officialEndpoint(session);
+    localLibraryClient.metadataServerUrl = metadata.serverUrl;
+    localLibraryClient.metadataAccessToken = metadata.accessToken;
+    final outbox = session.accountId == null
+        ? null
+        : MemberSyncOutbox(localLibraryClient.repository.database, cloudApi, session.scopeKey);
+    _watchOutbox = outbox;
+    _lastCompletedSync = null;
+    final bridge = _CloudUserDataBridgeImpl(syncClient, engine, outbox, () async {
+      if (!identical(_cloudProjectionEngine, engine)) return;
+      if (_lastCompletedSync == null) await syncCloudProjection();
+      if (identical(_cloudProjectionEngine, engine)) await outbox?.drain();
+    });
     localLibraryClient.cloudUserDataBridge = bridge;
     final configStore = syncConfigStore;
     if (configStore != null) {
       configStore.cloudBridge = bridge;
       settingsSyncBridge?.attach(configStore);
     }
-    if (session.householdId != null && session.householdId!.isNotEmpty) {
+    if (session.accountId != null && session.accountId!.isNotEmpty) {
       engine.startListeningEvents();
-      _startCloudIncrementalScheduler();
+      _startMemberSyncTimer();
     }
   }
 
-  void _clearSelfHostedState() {
+  void _clearSelfHostedState({String? retainedScope}) {
+    _activeSync = null;
+    _syncError = null;
+    _lastCompletedSync = null;
+    _awaitingSync = 0;
     final primaryRegistered = _primaryClient != null && serverManager.isSelfHostedServer(_primaryClient!.serverId);
     final staleApi = _apiClient;
-    final hadCloud = _cloudProjectionEngine != null;
     _cancelCloudSyncTimers();
     _cloudProjectionEngine?.stopListeningEvents();
     _cloudScanRunner?.removeListener(_handleCloudRunnerChanged);
@@ -847,14 +800,11 @@ class TtplaySessionBinder extends ChangeNotifier {
     localLibraryClient.cloudUserDataBridge = null;
     localLibraryClient.metadataServerUrl = ServerMetadataProvider.defaultOfficialMetadataUrl;
     localLibraryClient.metadataAccessToken = null;
-    if (hadCloud && !sessionController.isOffline) {
-      unawaited(
-        clearCloudProjectionData().catchError((Object e) {
-          appLogger.d('Ignoring cloud projection cleanup error: $e');
-        }),
-      );
-    }
     _cloudApiClient?.close();
+    unawaited(_memberLibrary?.close());
+    _memberLibrary = null;
+    unawaited(_watchOutbox?.close());
+    _watchOutbox = null;
     _cloudApiClient = null;
     _cloudSourceRepository = null;
     _cloudScanRunner = null;
@@ -870,8 +820,7 @@ class TtplaySessionBinder extends ChangeNotifier {
     _recentlyVerifiedExternalServerIds.clear();
     _boundSessionKey = null;
     _lastExternalRefreshError = null;
-    _iptvProvider?.setCloudSources(const []);
-    unawaited(_iptvProvider?.setSessionScope(isSelfHosted: false));
+    unawaited(_iptvProvider?.setSessionScope(isSelfHosted: false, accountScopeKey: retainedScope));
     serverManager.clearSelfHostedServers();
     if (!primaryRegistered) {
       staleApi?.close();
@@ -902,6 +851,7 @@ class TtplaySessionBinder extends ChangeNotifier {
   @override
   void dispose() {
     if (_disposed) return;
+    if (sessionController.beforeAccountChange == _detachAccount) sessionController.beforeAccountChange = null;
     _disposed = true;
     _multiServerProvider = null;
     _iptvProvider = null;
@@ -913,6 +863,10 @@ class TtplaySessionBinder extends ChangeNotifier {
     syncConfigStore?.cloudBridge = null;
     localLibraryClient.cloudUserDataBridge = null;
     _cloudApiClient?.close();
+    unawaited(_memberLibrary?.close());
+    _memberLibrary = null;
+    unawaited(_watchOutbox?.close());
+    _watchOutbox = null;
     _cloudApiClient = null;
     _cloudSourceRepository = null;
     _cloudScanRunner = null;
@@ -930,7 +884,13 @@ class TtplaySessionBinder extends ChangeNotifier {
 }
 
 class _CloudUserDataBridgeImpl implements LocalCloudUserDataBridge {
-  _CloudUserDataBridgeImpl(this._sync, this._engine);
+  _CloudUserDataBridgeImpl(this._sync, this._engine, this.outbox, this._flush);
+  final Future<void> Function() _flush;
+  final MemberSyncOutbox? outbox;
+  @override
+  bool get usesDurableOutbox => outbox != null;
+  @override
+  Future<void> flushOutbox() => _flush();
 
   final CloudProjectionSyncClient _sync;
   final CloudProjectionEngine _engine;
@@ -947,21 +907,24 @@ class _CloudUserDataBridgeImpl implements LocalCloudUserDataBridge {
     required int positionMs,
     int? durationMs,
     bool? watched,
-  }) => _sync.upsertProgress(
-    workKey: workKey,
-    seasonNumber: seasonNumber,
-    episodeNumber: episodeNumber,
-    positionMs: positionMs,
-    durationMs: durationMs,
-    watched: watched,
-  );
+  }) => outbox != null
+      ? _flush()
+      : _sync.upsertProgress(
+          workKey: workKey,
+          seasonNumber: seasonNumber,
+          episodeNumber: episodeNumber,
+          positionMs: positionMs,
+          durationMs: durationMs,
+          watched: watched,
+        );
 
   @override
   Future<void> pushFavorite({required String workKey, required bool isFavorite}) =>
-      isFavorite ? _sync.addFavorite(workKey) : _sync.removeFavorite(workKey);
+      outbox != null ? _flush() : (isFavorite ? _sync.addFavorite(workKey) : _sync.removeFavorite(workKey));
 
   @override
   Future<void> pushHideContinue({required String workKey, int seasonNumber = 0, int episodeNumber = 0}) {
+    if (outbox != null) return _flush();
     final isEpisode = seasonNumber > 0 || episodeNumber > 0;
     final progressKey = DeterministicKeys.generateProgressKey(
       workKey: workKey,

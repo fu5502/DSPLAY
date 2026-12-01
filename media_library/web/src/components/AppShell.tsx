@@ -1,31 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Activity,
-  AlertCircle,
   Database,
-  Loader2,
   LogOut,
   MonitorSmartphone,
   PanelLeftClose,
   PanelLeftOpen,
-  Pause,
-  Play,
-  RotateCcw,
   ScrollText,
   Settings,
   Shield,
   ShieldCheck,
   Ticket,
   Users,
-  X,
 } from 'lucide-react';
-import { api } from '../api/client';
 import { useApp } from '../contexts/AppContext';
 import { BrandLogo } from './BrandLogo';
 
 const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  '/admin': { title: '平台概览与队列', subtitle: '非隐私聚合指标与全局识别引擎监控' },
+  '/admin': { title: '平台概览', subtitle: '账号、同步服务与公共元数据缓存' },
   '/admin/accounts': { title: '用户账号管理', subtitle: '账号生命周期、配额调控与强制登出' },
   '/admin/invites': { title: '注册策略与邀请码', subtitle: '控制自助注册模式与邀请码发放' },
   '/admin/settings': { title: '刮削与平台设置', subtitle: 'TMDB、多数据源连通、识别词库与站点外观' },
@@ -36,79 +29,11 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
 };
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { bootstrap, admin, identifyQueue, refreshQueue, toast, logout } = useApp();
+  const { bootstrap, admin, logout } = useApp();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const [queueOpen, setQueueOpen] = useState(false);
-  const [queueBusy, setQueueBusy] = useState(false);
-  const popoverWrapRef = useRef<HTMLDivElement | null>(null);
-
   const serverTitle = bootstrap?.server_name || 'TTPlay Media';
   const routeMeta = ROUTE_TITLES[location.pathname] || ROUTE_TITLES['/admin'];
-
-  useEffect(() => {
-    if (!queueOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (popoverWrapRef.current && !popoverWrapRef.current.contains(e.target as Node)) {
-        setQueueOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setQueueOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [queueOpen]);
-
-  const handleToggleQueue = async () => {
-    if (!identifyQueue || queueBusy) return;
-    setQueueBusy(true);
-    try {
-      if (identifyQueue.paused) {
-        await api.identifyResume();
-        toast('已恢复全局识别队列', 'success');
-      } else {
-        await api.identifyPause();
-        toast('已暂停全局识别队列', 'info');
-      }
-      await refreshQueue();
-    } catch (err) {
-      toast((err as Error).message, 'error');
-    } finally {
-      setQueueBusy(false);
-    }
-  };
-
-  const handleRetryFailed = async () => {
-    if (queueBusy) return;
-    setQueueBusy(true);
-    try {
-      const res = await api.identifyRetryFailed();
-      toast(`已重新入队 ${res.retried} 个失败任务`, 'success');
-      await refreshQueue();
-    } catch (err) {
-      toast((err as Error).message, 'error');
-    } finally {
-      setQueueBusy(false);
-    }
-  };
-
-  const pendingCount = (identifyQueue?.queued || 0) + (identifyQueue?.processing || 0);
-  const failedCount = identifyQueue?.failed || 0;
-  const totalProcessed = (identifyQueue?.done || 0) + pendingCount + failedCount;
-  const donePct = totalProcessed > 0 ? Math.min(100, Math.round(((identifyQueue?.done || 0) / totalProcessed) * 100)) : 100;
-
-  const pillClass = identifyQueue?.paused
-    ? 'warn'
-    : pendingCount > 0
-    ? ''
-    : failedCount > 0
-    ? 'warn'
-    : 'idle';
 
   return (
     <div className="app-shell">
@@ -133,10 +58,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <div>
             <div className="nav-group-label">平台运营</div>
             <nav className="nav-list">
-              <NavLink to="/admin" end className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="平台概览与队列">
+              <NavLink to="/admin" end className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="平台概览">
                 <Activity size={18} />
-                <span className="nav-text">平台概览与队列</span>
-                {failedCount > 0 && <span className="nav-badge warn">{failedCount}</span>}
+                <span className="nav-text">平台概览</span>
               </NavLink>
               <NavLink to="/admin/accounts" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="用户账号管理">
                 <Users size={18} />
@@ -215,97 +139,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </div>
           </div>
 
-          <div className="topbar-right" ref={popoverWrapRef}>
+          <div className="topbar-right">
             <span className="privacy-pill" title="平台管理员不访问任何用户文件名、路径、媒体源或观看历史">
               <ShieldCheck size={13} />
               <span>零隐私运维</span>
             </span>
 
-            <button
-              type="button"
-              className={`task-pill ${pillClass}`}
-              onClick={() => {
-                setQueueOpen((v) => !v);
-                void refreshQueue();
-              }}
-              title="查看并控制全局识别队列"
-            >
-              {identifyQueue?.paused ? (
-                <Pause size={13} />
-              ) : pendingCount > 0 ? (
-                <Loader2 size={13} className="spin" />
-              ) : failedCount > 0 ? (
-                <AlertCircle size={13} />
-              ) : (
-                <Activity size={13} />
-              )}
-              <span>
-                {identifyQueue?.paused
-                  ? '识别队列已暂停'
-                  : pendingCount > 0
-                  ? `识别处理中 · 剩余 ${pendingCount}`
-                  : failedCount > 0
-                  ? `识别队列 · ${failedCount} 失败`
-                  : '识别引擎空闲'}
-              </span>
-            </button>
 
-            {queueOpen && (
-              <div className="task-popover">
-                <div className="flex-row" style={{ justifyContent: 'space-between' }}>
-                  <div className="flex-row" style={{ gap: 8 }}>
-                    <span className={`status-dot ${identifyQueue?.paused ? 'warn' : failedCount > 0 ? 'danger' : 'live'}`} />
-                    <strong style={{ fontSize: 14 }}>全局识别队列</strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-icon btn-sm"
-                    style={{ width: 26, height: 26, padding: 0 }}
-                    onClick={() => setQueueOpen(false)}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-
-                {identifyQueue ? (
-                  <>
-                    <div className="card-box" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div className="flex-row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
-                        <span className="muted">
-                          状态：{identifyQueue.paused ? '已暂停' : '运行中'} · {identifyQueue.workers} 工作线程
-                        </span>
-                        <span className="muted-sm">{donePct}%</span>
-                      </div>
-                      <div className="progress-track">
-                        <div className="progress-track-fill" style={{ width: `${donePct}%` }} />
-                      </div>
-                      <div className="flex-row" style={{ gap: 6 }}>
-                        <span className="tag accent">排队 {identifyQueue.queued}</span>
-                        <span className="tag">处理中 {identifyQueue.processing}</span>
-                        <span className="tag success">完成 {identifyQueue.done}</span>
-                        {identifyQueue.failed > 0 && <span className="tag danger">失败 {identifyQueue.failed}</span>}
-                      </div>
-                    </div>
-
-                    <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-                      <button type="button" className="btn btn-sm" disabled={queueBusy} onClick={() => void handleToggleQueue()}>
-                        {identifyQueue.paused ? <><Play size={13} /> 恢复队列</> : <><Pause size={13} /> 暂停队列</>}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={queueBusy || identifyQueue.failed === 0}
-                        onClick={() => void handleRetryFailed()}
-                      >
-                        <RotateCcw size={13} /> 重试失败
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="muted-sm">正在获取队列状态...</div>
-                )}
-              </div>
-            )}
           </div>
         </header>
 

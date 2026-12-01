@@ -15,7 +15,7 @@ import (
 const (
 	WrapAccountPassword = "account_password"
 	WrapRecoveryCode    = "recovery_code"
-	WrapMemberPassword  = "member_password"
+
 
 	KdfAlgPBKDF2  = "pbkdf2-sha256"
 	KdfAlgArgon2id = "argon2id"
@@ -25,7 +25,7 @@ var ErrInvalidWrap = errors.New("invalid key wrap")
 
 type KeyWrap struct {
 	ID            string `json:"id"`
-	HouseholdID   string `json:"household_id"`
+	AccountID   string `json:"account_id"`
 	WrapType      string `json:"wrap_type"`
 	SubjectID     string `json:"subject_id"`
 	KdfAlg        string `json:"kdf_alg"`
@@ -39,7 +39,7 @@ type KeyWrap struct {
 
 func ValidateWrap(w KeyWrap) error {
 	switch strings.TrimSpace(w.WrapType) {
-	case WrapAccountPassword, WrapRecoveryCode, WrapMemberPassword:
+	case WrapAccountPassword, WrapRecoveryCode:
 	default:
 		return fmt.Errorf("%w: unsupported wrap_type %q", ErrInvalidWrap, w.WrapType)
 	}
@@ -65,8 +65,8 @@ func ValidateWrap(w KeyWrap) error {
 }
 
 func UpsertWrapTx(tx *sql.Tx, nowMs int64, w KeyWrap) error {
-	if strings.TrimSpace(w.HouseholdID) == "" {
-		return fmt.Errorf("%w: household_id is required", ErrInvalidWrap)
+	if strings.TrimSpace(w.AccountID) == "" {
+		return fmt.Errorf("%w: account_id is required", ErrInvalidWrap)
 	}
 	if err := ValidateWrap(w); err != nil {
 		return err
@@ -80,10 +80,10 @@ func UpsertWrapTx(tx *sql.Tx, nowMs int64, w KeyWrap) error {
 		epoch = 1
 	}
 	_, err := tx.Exec(`
-		INSERT INTO household_key_wraps(
-			id, household_id, wrap_type, subject_id, kdf_alg, kdf_salt, kdf_params_json, wrapped_hk, key_epoch, created_at, updated_at
+		INSERT INTO account_key_wraps(
+			id, account_id, wrap_type, subject_id, kdf_alg, kdf_salt, kdf_params_json, wrapped_hk, key_epoch, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(household_id, wrap_type, subject_id) DO UPDATE SET
+		ON CONFLICT(account_id, wrap_type, subject_id) DO UPDATE SET
 			kdf_alg = excluded.kdf_alg,
 			kdf_salt = excluded.kdf_salt,
 			kdf_params_json = excluded.kdf_params_json,
@@ -91,7 +91,7 @@ func UpsertWrapTx(tx *sql.Tx, nowMs int64, w KeyWrap) error {
 			key_epoch = excluded.key_epoch,
 			updated_at = excluded.updated_at`,
 		id,
-		strings.TrimSpace(w.HouseholdID),
+		strings.TrimSpace(w.AccountID),
 		strings.TrimSpace(w.WrapType),
 		strings.TrimSpace(w.SubjectID),
 		strings.TrimSpace(w.KdfAlg),
@@ -117,13 +117,13 @@ func UpsertWrap(store *db.Store, w KeyWrap) error {
 	return tx.Commit()
 }
 
-func ListWraps(store *db.Store, householdID string, wrapTypes []string, subjectID string) ([]KeyWrap, error) {
-	hh := strings.TrimSpace(householdID)
+func ListWraps(store *db.Store, accountID string, wrapTypes []string, subjectID string) ([]KeyWrap, error) {
+	hh := strings.TrimSpace(accountID)
 	if hh == "" {
-		return nil, fmt.Errorf("%w: household_id is required", ErrInvalidWrap)
+		return nil, fmt.Errorf("%w: account_id is required", ErrInvalidWrap)
 	}
-	query := `SELECT id, household_id, wrap_type, subject_id, kdf_alg, kdf_salt, kdf_params_json, wrapped_hk, key_epoch, created_at, updated_at
-		FROM household_key_wraps WHERE household_id = ?`
+	query := `SELECT id, account_id, wrap_type, subject_id, kdf_alg, kdf_salt, kdf_params_json, wrapped_hk, key_epoch, created_at, updated_at
+		FROM account_key_wraps WHERE account_id = ?`
 	args := []any{hh}
 
 	if len(wrapTypes) > 0 {
@@ -150,7 +150,7 @@ func ListWraps(store *db.Store, householdID string, wrapTypes []string, subjectI
 	for rows.Next() {
 		var w KeyWrap
 		if scanErr := rows.Scan(
-			&w.ID, &w.HouseholdID, &w.WrapType, &w.SubjectID,
+			&w.ID, &w.AccountID, &w.WrapType, &w.SubjectID,
 			&w.KdfAlg, &w.KdfSalt, &w.KdfParamsJSON, &w.WrappedHK,
 			&w.KeyEpoch, &w.CreatedAt, &w.UpdatedAt,
 		); scanErr != nil {
@@ -161,23 +161,23 @@ func ListWraps(store *db.Store, householdID string, wrapTypes []string, subjectI
 	return out, rows.Err()
 }
 
-func CurrentEpoch(store *db.Store, householdID string) (int, error) {
-	hh := strings.TrimSpace(householdID)
+func CurrentEpoch(store *db.Store, accountID string) (int, error) {
+	hh := strings.TrimSpace(accountID)
 	if hh == "" {
-		return 0, fmt.Errorf("%w: household_id is required", ErrInvalidWrap)
+		return 0, fmt.Errorf("%w: account_id is required", ErrInvalidWrap)
 	}
 	var epoch int
 	err := store.ReadDB().QueryRow(
-		`SELECT COALESCE(MAX(key_epoch), 0) FROM household_key_wraps WHERE household_id = ?`, hh,
+		`SELECT COALESCE(MAX(key_epoch), 0) FROM account_key_wraps WHERE account_id = ?`, hh,
 	).Scan(&epoch)
 	return epoch, err
 }
 
-func DeleteHouseholdWrapsTx(tx *sql.Tx, householdID string) error {
-	hh := strings.TrimSpace(householdID)
+func DeleteAccountWrapsTx(tx *sql.Tx, accountID string) error {
+	hh := strings.TrimSpace(accountID)
 	if hh == "" {
-		return fmt.Errorf("%w: household_id is required", ErrInvalidWrap)
+		return fmt.Errorf("%w: account_id is required", ErrInvalidWrap)
 	}
-	_, err := tx.Exec(`DELETE FROM household_key_wraps WHERE household_id = ?`, hh)
+	_, err := tx.Exec(`DELETE FROM account_key_wraps WHERE account_id = ?`, hh)
 	return err
 }

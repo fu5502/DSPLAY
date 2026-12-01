@@ -1,12 +1,7 @@
 import { ApiError } from './client';
 import type {
   DeviceView,
-  FolderView,
-  HouseholdInfo,
-  MemberView,
-  ScanSessionView,
   SessionView,
-  SourceView,
   UserAuthResult,
   UserPrincipal,
 } from '../types';
@@ -108,25 +103,12 @@ export const userApi = {
       }),
     }),
 
-  selectMember: (login_ticket: string, member_id: string, pin?: string) =>
-    userRequest<UserAuthResult>('/api/v1/auth/select-member', {
-      method: 'POST',
-      body: JSON.stringify({
-        login_ticket,
-        member_id,
-        pin: pin || undefined,
-        device_id: getOrCreateWebDeviceId(),
-      }),
-    }),
-
   logout: () => userRequest<{ code: number }>('/api/v1/auth/logout', { method: 'POST' }),
 
   me: () =>
     userRequest<{
       code: number;
       principal: UserPrincipal;
-      household: HouseholdInfo;
-      members: MemberView[];
     }>('/api/v1/auth/me'),
 
   changePassword: (old_password: string, new_password: string) =>
@@ -135,77 +117,20 @@ export const userApi = {
       body: JSON.stringify({ old_password, new_password }),
     }),
 
-  updateHousehold: (payload: { name?: string; display_lang?: string }) =>
-    userRequest<{ code: number; household: HouseholdInfo }>('/api/v1/household', {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
-
   listDevices: () =>
-    userRequest<{ code: number; devices: DeviceView[] }>('/api/v1/household/devices'),
+    userRequest<{ code: number; devices: DeviceView[] }>('/api/v1/account/devices'),
 
   revokeDevice: (id: string) =>
-    userRequest<{ code: number }>(`/api/v1/household/devices/${encodeURIComponent(id)}`, {
+    userRequest<{ code: number }>(`/api/v1/account/devices/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
 
   listSessions: () =>
-    userRequest<{ code: number; sessions: SessionView[] }>('/api/v1/household/sessions'),
+    userRequest<{ code: number; sessions: SessionView[] }>('/api/v1/account/sessions'),
 
   revokeSession: (tokenId: string) =>
-    userRequest<{ code: number }>(`/api/v1/household/sessions/${encodeURIComponent(tokenId)}`, {
+    userRequest<{ code: number }>(`/api/v1/account/sessions/${encodeURIComponent(tokenId)}`, {
       method: 'DELETE',
     }),
 
-  listSources: () =>
-    userRequest<{ code: number; sources: SourceView[] }>('/api/v1/sources'),
-
-  updateSource: (id: string, name: string) =>
-    userRequest<{ code: number; source: SourceView }>(`/api/v1/sources/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ name }),
-    }),
-
-  deleteSource: (id: string) =>
-    userRequest<{ code: number }>(`/api/v1/sources/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
-
-  listFolders: (sourceId: string) =>
-    userRequest<{ code: number; folders: FolderView[] }>(`/api/v1/sources/${encodeURIComponent(sourceId)}/folders`),
-
-  addFolder: (
-    sourceId: string,
-    payload: { path: string; exclude_paths?: string[]; library_hint?: string },
-  ) =>
-    userRequest<{ code: number; folder: FolderView }>(`/api/v1/sources/${encodeURIComponent(sourceId)}/folders`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  updateFolder: (
-    sourceId: string,
-    folderId: string,
-    payload: { path?: string; exclude_paths?: string[]; library_hint?: string },
-  ) =>
-    userRequest<{ code: number; folder: FolderView }>(
-      `/api/v1/sources/${encodeURIComponent(sourceId)}/folders/${encodeURIComponent(folderId)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      },
-    ),
-
-  deleteFolder: (sourceId: string, folderId: string) =>
-    userRequest<{ code: number }>(
-      `/api/v1/sources/${encodeURIComponent(sourceId)}/folders/${encodeURIComponent(folderId)}`,
-      {
-        method: 'DELETE',
-      },
-    ),
-
-  listSourceScanSessions: (sourceId: string) =>
-    userRequest<{ code: number; sessions: ScanSessionView[] }>(
-      `/api/v1/sources/${encodeURIComponent(sourceId)}/scan-sessions`,
-    ),
 };

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_logger.dart';
+import '../library/member_source_store.dart';
 import 'iptv_channel_cache.dart';
 import 'iptv_models.dart';
 import 'm3u_parser.dart';
@@ -20,9 +21,41 @@ class IptvProvider extends ChangeNotifier {
   static const String _offlineCacheScopeKey = 'offline';
   static const Duration _epgTtl = Duration(minutes: 30);
 
-  IptvProvider({http.Client Function()? httpClientFactory, IptvChannelCache? channelCache})
-    : _httpClientFactory = httpClientFactory ?? http.Client.new,
-      _channelCache = channelCache ?? _defaultChannelCache();
+  IptvProvider({
+    http.Client Function()? httpClientFactory,
+    IptvChannelCache? channelCache,
+    MemberSourceStore? sourceStore,
+  }) : _sourceStore = sourceStore,
+       _httpClientFactory = httpClientFactory ?? http.Client.new,
+       _channelCache = channelCache ?? _defaultChannelCache() {
+    _sourceSub = sourceStore?.changes.listen((_) => unawaited(_reloadSubscriptions()));
+  }
+
+  final MemberSourceStore? _sourceStore;
+  StreamSubscription<Object?>? _sourceSub;
+  int _loadGeneration = 0;
+  String get _sourceScope => _accountScopeKey.isNotEmpty ? _accountScopeKey : 'guest';
+
+  Future<void> _reloadSubscriptions() async {
+    final store = _sourceStore;
+    if (store == null) return;
+    final request = ++_loadGeneration;
+    final rows = await store.list(_sourceScope, 'iptv', includeDevice: true);
+    if (_disposed || request != _loadGeneration) return;
+    final next = rows.map(IptvSource.fromJson).toList();
+    final byId = {for (final s in next) s.id: s};
+    for (final prev in _localSources) {
+      final replacement = byId[prev.id];
+      if (replacement == null ||
+          IptvChannelCache.buildFingerprint(prev) != IptvChannelCache.buildFingerprint(replacement) ||
+          prev.epgUrl != replacement.epgUrl) {
+        unawaited(_invalidateSourceCache(prev.id, deleteDisk: true, scopeKey: _currentCacheScopeKey));
+      }
+    }
+    _localSources = next;
+    if (!byId.containsKey(_selectedSourceId)) _selectedSourceId = null;
+    notifyListeners();
+  }
 
   static IptvChannelCache _defaultChannelCache() {
     if (kIsWeb || Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -58,12 +91,12 @@ class IptvProvider extends ChangeNotifier {
   bool _disposed = false;
 
   String get _cloudCacheScopeKey => 'cloud:${_accountScopeKey.isNotEmpty ? _accountScopeKey : 'default'}';
-  String get _currentCacheScopeKey => _cloudMode ? _cloudCacheScopeKey : _offlineCacheScopeKey;
+  String get _currentCacheScopeKey => (_cloudMode || _accountScopeKey.isNotEmpty) ? _cloudCacheScopeKey : _offlineCacheScopeKey;
 
   bool get isCloudMode => _cloudMode;
   List<IptvSource> get localSources => List.unmodifiable(_localSources);
   List<IptvSource> get cloudSources => List.unmodifiable(_cloudSources);
-  List<IptvSource> get sources => List.unmodifiable(_cloudMode ? _cloudSources : _localSources);
+  List<IptvSource> get sources => List.unmodifiable([..._localSources, if (_cloudMode) ..._cloudSources]);
   bool get hasSources => sources.isNotEmpty;
   String? get selectedSourceId => _selectedSourceId;
 
@@ -100,7 +133,7 @@ class IptvProvider extends ChangeNotifier {
     final epochAtStart = _favoritesEpoch;
     final favKeyAtStart = _activeFavoritesKey;
     final prefs = await SharedPreferences.getInstance();
-    final rawSources = prefs.getString(_localSourcesPrefKey);
+    final rawSources = _sourceStore == null ? prefs.getString(_localSourcesPrefKey) : null;
     final loaded = <IptvSource>[];
     if (rawSources != null && rawSources.trim().isNotEmpty) {
       try {
@@ -121,7 +154,12 @@ class IptvProvider extends ChangeNotifier {
     }
 
     if (_disposed) return;
-    _localSources = List.unmodifiable(loaded);
+    if (_sourceStore == null) {
+      _localSources = List.unmodifiable(loaded);
+    } else {
+      await _reloadSubscriptions();
+      if (_disposed) return;
+    }
     if (epochAtStart == _favoritesEpoch) {
       final favList = prefs.getStringList(favKeyAtStart) ?? const [];
       _favoriteKeys
@@ -138,8 +176,8 @@ class IptvProvider extends ChangeNotifier {
   /// modes, isolating visible sources, runtime channels, and persisted favorites
   /// per mode and self-hosted account without deleting persisted disk caches.
   Future<void> setSessionScope({required bool isSelfHosted, String? accountScopeKey}) async {
-    final trimmedScope = isSelfHosted ? (accountScopeKey?.trim() ?? '') : '';
-    final nextFavKey = isSelfHosted
+    final trimmedScope = accountScopeKey?.trim() ?? '';
+    final nextFavKey = isSelfHosted || trimmedScope.isNotEmpty
         ? 'iptv_favorites_cloud_v1_${trimmedScope.isNotEmpty ? trimmedScope : 'default'}'
         : _favoritesPrefKey;
     if (_cloudMode == isSelfHosted && _accountScopeKey == trimmedScope && _activeFavoritesKey == nextFavKey) {
@@ -153,6 +191,13 @@ class IptvProvider extends ChangeNotifier {
     _activeFavoritesKey = nextFavKey;
     final epoch = ++_favoritesEpoch;
 
+    Future<void>? loadSubscriptions;
+    if (prevScopeKey != _currentCacheScopeKey && _sourceStore != null) {
+      _clearInMemoryWhere((_) => true);
+      _localSources = const [];
+      _selectedSourceId = null;
+      loadSubscriptions = _reloadSubscriptions();
+    }
     if (prevScopeKey != _currentCacheScopeKey) {
       if (prevWasCloud) {
         _clearInMemoryByPrefix('cloud:');
@@ -166,6 +211,8 @@ class IptvProvider extends ChangeNotifier {
     }
     if (!_disposed) notifyListeners();
 
+    await loadSubscriptions;
+    if (_disposed || epoch != _favoritesEpoch) return;
     unawaited(_warmDiskCacheForSources(sources));
 
     final prefs = await SharedPreferences.getInstance();
@@ -184,6 +231,19 @@ class IptvProvider extends ChangeNotifier {
   }
 
   Future<void> addLocalSource(IptvSource source) async {
+    if (_sourceStore != null) {
+      await _sourceStore.put(
+        'iptv',
+        source.id,
+        source.copyWith(isCloud: false).toJson()
+          ..remove('is_cloud')
+          ..remove('cloud_source_id'),
+        expectedScope: _sourceScope,
+        acquireOnDevice: true,
+      );
+      await _reloadSubscriptions();
+      return;
+    }
     final clean = source.copyWith(isCloud: false);
     _localSources = List.unmodifiable([..._localSources.where((s) => s.id != clean.id), clean]);
     await _persistLocalSources();
@@ -191,6 +251,18 @@ class IptvProvider extends ChangeNotifier {
   }
 
   Future<void> updateLocalSource(IptvSource source) async {
+    if (_sourceStore != null) {
+      await _sourceStore.put(
+        'iptv',
+        source.id,
+        source.copyWith(isCloud: false).toJson()
+          ..remove('is_cloud')
+          ..remove('cloud_source_id'),
+        expectedScope: _sourceScope,
+      );
+      await _reloadSubscriptions();
+      return;
+    }
     final clean = source.copyWith(isCloud: false);
     final idx = _localSources.indexWhere((s) => s.id == clean.id);
     if (idx < 0) {
@@ -214,6 +286,11 @@ class IptvProvider extends ChangeNotifier {
   }
 
   Future<void> removeLocalSource(String id) async {
+    if (_sourceStore != null) {
+      await _sourceStore.put('iptv', id, null, expectedScope: _sourceScope);
+      await _reloadSubscriptions();
+      return;
+    }
     _localSources = List.unmodifiable(_localSources.where((s) => s.id != id));
     if (_selectedSourceId == id) _selectedSourceId = null;
     await _invalidateSourceCache(id, deleteDisk: true, scopeKey: _offlineCacheScopeKey);
@@ -535,6 +612,7 @@ class IptvProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_sourceSub?.cancel());
     _disposed = true;
     super.dispose();
   }

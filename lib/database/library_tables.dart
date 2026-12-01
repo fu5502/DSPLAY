@@ -18,6 +18,9 @@ import 'tables.dart';
 @TableIndex(name: 'idx_library_items_added', columns: {#addedAt})
 @TableIndex(name: 'idx_library_items_work_key', columns: {#workKey}, unique: true)
 class LibraryItems extends Table {
+  @override
+  String get tableName => 'library_catalog_entries';
+
   IntColumn get id => integer().autoIncrement()();
 
   /// Deterministic work identity key for matched titles (`tmdb:movie:693134`,

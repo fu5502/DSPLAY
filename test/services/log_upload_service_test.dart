@@ -16,7 +16,7 @@ void main() {
   });
 
   test('resolveLogUploadBaseUrl defaults to hardcoded media server and trims trailing slashes', () {
-    expect(resolveLogUploadBaseUrl(), 'http://123.57.195.60:20001');
+    expect(resolveLogUploadBaseUrl(), 'https://play.ttai.net');
 
     logUploadBaseUrlOverride = 'http://192.168.1.50:8090///';
     expect(resolveLogUploadBaseUrl(), 'http://192.168.1.50:8090');

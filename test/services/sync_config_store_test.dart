@@ -53,7 +53,7 @@ void main() {
   late SyncConfigStore store;
 
   final speedSpec = SyncConfigSpec<double>(
-    scope: SyncConfigScope.member,
+    scope: SyncConfigScope.account,
     namespace: SyncConfigNamespaces.workSpeed,
     encode: (v) => {'speed': v},
     decode: (m) => (m['speed'] as num).toDouble(),
@@ -81,19 +81,19 @@ void main() {
 
     expect(await store.read(speedSpec, 'tmdb:show:100'), 1.5);
     expect(bridge.puts.length, 1);
-    expect(bridge.puts.single.scope, 'member');
+    expect(bridge.puts.single.scope, 'account');
     expect(bridge.puts.single.namespace, 'work.speed');
     expect(bridge.puts.single.workKey, 'tmdb:show:100');
     expect(events.single.fromRemote, isFalse);
     expect(events.single.deleted, isFalse);
 
-    final listed = await store.listRawByNamespace(SyncConfigScope.member, SyncConfigNamespaces.workSpeed);
+    final listed = await store.listRawByNamespace(SyncConfigScope.account, SyncConfigNamespaces.workSpeed);
     expect(listed['tmdb:show:100']?['speed'], 1.5);
 
     expect(() => store.write(speedSpec, 'tmdb:show:100', 99.0), throwsArgumentError);
 
     await store.delete(
-      scope: SyncConfigScope.member,
+      scope: SyncConfigScope.account,
       namespace: SyncConfigNamespaces.workSpeed,
       itemKey: 'tmdb:show:100',
     );
@@ -102,6 +102,27 @@ void main() {
     expect(bridge.deletes.single.key, 'tmdb:show:100');
     expect(events.last.deleted, isTrue);
     expect(events.last.fromRemote, isFalse);
+  });
+
+  test('initial pull preserves an offline edit and a pending delete until acknowledgement', () async {
+    await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
+    const key = 'tmdb:show:1';
+    final remote = {
+      'scope': 'account',
+      'namespace': speedSpec.namespace,
+      'item_key': key,
+      'value': {'speed': 1.0},
+    };
+    await store.write(speedSpec, key, 2.0);
+    expect(await store.applyRemoteEntry(remote), isFalse);
+    expect(await store.applyRemoteEntry({...remote, 'deleted': true}), isFalse);
+    expect(await store.read(speedSpec, key), 2.0);
+    await store.delete(scope: speedSpec.scope, namespace: speedSpec.namespace, itemKey: key);
+    expect(await store.applyRemoteEntry(remote), isFalse);
+    expect(await store.read(speedSpec, key), isNull);
+    await db.customStatement("DELETE FROM member_sync_outbox WHERE scope='alice' AND kind='kv'");
+    expect(await store.applyRemoteEntry(remote), isTrue);
+    expect(await store.read(speedSpec, key), 1.0);
   });
 
   test('syncToCloud: false and cloud errors preserve local persistence', () async {
@@ -113,7 +134,7 @@ void main() {
     expect(await store.read(speedSpec, 'tmdb:movie:2'), 2.0);
 
     await store.delete(
-      scope: SyncConfigScope.member,
+      scope: SyncConfigScope.account,
       namespace: SyncConfigNamespaces.workSpeed,
       itemKey: 'tmdb:movie:2',
     );
@@ -126,7 +147,7 @@ void main() {
     addTearDown(sub.cancel);
 
     final applied = await store.applyRemoteEntry({
-      'scope': 'member',
+      'scope': 'account',
       'namespace': 'work.speed',
       'item_key': 'tmdb:show:77',
       'work_key': 'tmdb:show:77',
@@ -140,7 +161,7 @@ void main() {
     expect(bridge.puts, isEmpty);
 
     final deletedViaEntry = await store.applyRemoteEntry({
-      'scope': 'member',
+      'scope': 'account',
       'namespace': 'work.speed',
       'item_key': 'tmdb:show:77',
       'deleted': true,
@@ -149,13 +170,13 @@ void main() {
     expect(await store.read(speedSpec, 'tmdb:show:77'), isNull);
 
     await store.applyRemoteEntry({
-      'scope': 'household',
+      'scope': 'account',
       'namespace': 'work.skip',
       'item_key': 'tmdb:movie:5',
       'value': {'introEnabled': true, 'introStartMs': 0, 'introEndMs': 50000},
     });
     expect(await store.clearAllLocalKv(), 1);
-    expect(await store.listRawByNamespace(SyncConfigScope.household, SyncConfigNamespaces.workSkip), isEmpty);
+    expect(await store.listRawByNamespace(SyncConfigScope.account, SyncConfigNamespaces.workSkip), isEmpty);
     expect(bridge.puts, isEmpty);
     expect(bridge.deletes, isEmpty);
   });

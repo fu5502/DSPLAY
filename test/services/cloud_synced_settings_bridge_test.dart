@@ -73,7 +73,7 @@ void main() {
   test('syncs allowlisted prefs, ignores hardware/local prefs, and avoids sync loops', () async {
     // Seed pre-existing stored pref before attaching bridge -> hydrated automatically on attach.
     await syncStore.writeRaw(
-      scope: SyncConfigScope.member,
+      scope: SyncConfigScope.account,
       namespace: SyncConfigNamespaces.appPrefs,
       itemKey: SettingsService.subtitleFontSize.key,
       value: {'v': 48},
@@ -111,7 +111,7 @@ void main() {
     final putsBeforeRemote = cloudBridge.puts.length;
     final deletesBeforeRemote = cloudBridge.deletes.length;
     await syncStore.applyRemoteEntry({
-      'scope': 'member',
+      'scope': 'account',
       'namespace': 'app.prefs',
       'item_key': SettingsService.subtitleFontSize.key,
       'value': {'v': 60},
@@ -122,7 +122,7 @@ void main() {
 
     // Remote delete resets pref to default without echoing back.
     await syncStore.applyRemoteDelete(
-      scope: SyncConfigScope.member,
+      scope: SyncConfigScope.account,
       namespace: SyncConfigNamespaces.appPrefs,
       itemKey: SettingsService.subtitleFontSize.key,
     );
@@ -132,7 +132,7 @@ void main() {
 
     // Invalid remote values (e.g. out-of-range font size) are ignored cleanly.
     await syncStore.applyRemoteEntry({
-      'scope': 'member',
+      'scope': 'account',
       'namespace': 'app.prefs',
       'item_key': SettingsService.subtitleFontSize.key,
       'value': {'v': 999999},

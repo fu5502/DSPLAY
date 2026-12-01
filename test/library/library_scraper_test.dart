@@ -182,7 +182,7 @@ void main() {
     driver.files.add('/Movies/Dune.2021.2160p.mkv');
     await scan();
     expect((await items(LibraryKinds.movie)).length, 1);
-    expect((await repo.versionsOf(movie.id)).length, 2);
+    expect((await repo.scannedVersions(movie.id)).length, 2);
   });
 
   test('no confident hit leaves the title unmatched and out of the queue', () async {
@@ -293,9 +293,9 @@ void main() {
     driver.files.add('/TV/Severance/Season 1/Severance.S01E02.mkv');
     await scan();
     await scraper.scrapePending(mountIds: {mount.id});
-    final episode = (await repo.episodesOfShow(show.id)).last.item;
+    final episode = (await repo.scannedEpisodes(show.id)).last.item;
     expect(episode.scrapedAt, isNull);
-    expect((await repo.versionsOf(episode.id)).single.matchState, LibraryMatchStates.unmatched);
+    expect((await repo.scannedVersions(episode.id)).single.matchState, LibraryMatchStates.unmatched);
 
     // Subsequent automatic runs do not keep re-querying the missing episode.
     var totalSeen = -1;
@@ -312,12 +312,12 @@ void main() {
     );
     await scraper.requeueUnmatched();
     await scraper.scrapePending(mountIds: {mount.id});
-    expect((await repo.episodesOfShow(show.id)).map((e) => e.item.title), ['First', 'Second']);
+    expect((await repo.scannedEpisodes(show.id)).map((e) => e.item.title), ['First', 'Second']);
     expect((await repo.versionsOf(episode.id)).single.matchState, LibraryMatchStates.matched);
     expect((await items(LibraryKinds.show)).single.title, 'Severance');
 
     await scraper.scrapePending(mountIds: {mount.id}, refreshMatched: true);
-    expect((await repo.episodesOfShow(show.id)).map((e) => e.item.title), ['First Updated', 'Second']);
+    expect((await repo.scannedEpisodes(show.id)).map((e) => e.item.title), ['First Updated', 'Second']);
     expect((await items(LibraryKinds.show)).single.title, 'Severance Updated');
     expect(tmdb.calls, isEmpty);
   });
@@ -491,7 +491,7 @@ void main() {
     expect(await items(LibraryKinds.movie), isEmpty);
     final show = (await items(LibraryKinds.show)).single;
     expect((show.title, show.libraryType), ('切尔诺贝利', LibraryTypes.show));
-    final episode = (await repo.episodesOfShow(show.id)).single;
+    final episode = (await repo.scannedEpisodes(show.id)).single;
     expect((episode.item.seasonNumber, episode.item.episodeNumber), (1, 1));
     expect((await repo.versionsOf(episode.item.id)).single.path, '/Docs/Chernobyl.mkv');
   });
@@ -517,7 +517,7 @@ void main() {
     expect(await db.select(db.workWatchStates).get(), isEmpty);
   });
 
-  test('scan removal and re-scraping recover a matched movie progress on its new id', () async {
+  test('a missing and returning file keeps its scraped identity and resume position', () async {
     const path = '/Movies/The.Wandering.Earth.II.2023.mkv';
     driver.files.add(path);
     final hit = tmdb.hit('842675', '流浪地球2', year: 2023, original: 'The Wandering Earth II');
@@ -529,14 +529,16 @@ void main() {
     await repo.setProgress(old.id, positionMs: 600000, durationMs: 7200000);
     driver.files.clear();
     await scan();
-    expect(await items(LibraryKinds.movie), isEmpty);
+    expect((await items(LibraryKinds.movie)).single.id, old.id);
+    expect((await repo.continueWatching()).single.state!.positionMs, 600000);
     expect(await db.select(db.workWatchStates).get(), hasLength(1));
+    final searches = tmdb.calls.length;
     driver.files.add(path);
     await scan();
-    expect(await repo.continueWatching(), isEmpty, reason: 'wait for a confirmed scraped identity');
     await scraper.scrapePending();
+    expect(tmdb.calls, hasLength(searches));
     final restored = (await repo.continueWatching()).single;
-    expect(restored.item.id, isNot(old.id));
+    expect(restored.item.id, old.id);
     expect(restored.state!.positionMs, 600000);
     expect(restored.state!.durationMs, 7200000);
   });
@@ -640,7 +642,7 @@ void main() {
     );
     final show = (await items(LibraryKinds.show)).single;
     expect((show.id, show.title, show.libraryType, show.locked), (movie.id, '某演唱会', LibraryTypes.variety, true));
-    expect((await repo.episodesOfShow(show.id)).single.item.libraryType, LibraryTypes.variety);
+    expect((await repo.scannedEpisodes(show.id)).single.item.libraryType, LibraryTypes.variety);
   });
 
   test('matched show marks missing-episode files unmatched so startup scrape does not repeat them', () async {
@@ -655,9 +657,9 @@ void main() {
     final first = await scraper.scrapePending();
     expect(first.matched, 1);
     final show = (await items(LibraryKinds.show)).single;
-    final episodes = await repo.episodesOfShow(show.id);
+    final episodes = await repo.scannedEpisodes(show.id);
     expect((await repo.versionsOf(episodes[0].item.id)).single.matchState, LibraryMatchStates.matched);
-    expect((await repo.versionsOf(episodes[1].item.id)).single.matchState, LibraryMatchStates.unmatched);
+    expect((await repo.scannedVersions(episodes[1].item.id)).single.matchState, LibraryMatchStates.unmatched);
     expect((await repo.videosInState(LibraryMatchStates.unmatched)).single.path, '/TV/Show/Season 1/Show.S01E99.mkv');
 
     tmdb.calls.clear();
@@ -755,33 +757,29 @@ void main() {
     final movies = await items(LibraryKinds.movie);
     final recentMovie = movies.firstWhere((m) => m.tmdbId == '1');
     final olderMovie = movies.firstWhere((m) => m.tmdbId == '2');
-    await (db.update(db.libraryItems)..where((t) => t.id.equals(recentMovie.id))).write(
-      LibraryItemsCompanion(scrapedAt: Value(cutoff + 1000)),
-    );
-    await (db.update(db.libraryItems)..where((t) => t.id.equals(olderMovie.id))).write(
-      LibraryItemsCompanion(scrapedAt: Value(cutoff - 1000)),
-    );
+    await (db.update(
+      db.libraryItems,
+    )..where((t) => t.id.equals(recentMovie.id))).write(LibraryItemsCompanion(scrapedAt: Value(cutoff + 1000)));
+    await (db.update(
+      db.libraryItems,
+    )..where((t) => t.id.equals(olderMovie.id))).write(LibraryItemsCompanion(scrapedAt: Value(cutoff - 1000)));
     final severance = (await items(LibraryKinds.show)).single;
-    await (db.update(db.libraryItems)..where((t) => t.id.equals(severance.id))).write(
-      LibraryItemsCompanion(scrapedAt: Value(cutoff + 1000)),
-    );
+    await (db.update(
+      db.libraryItems,
+    )..where((t) => t.id.equals(severance.id))).write(LibraryItemsCompanion(scrapedAt: Value(cutoff + 1000)));
     driver.files.add('/TV/Severance/Season 1/Severance.S01E02.mkv');
     await scan();
 
     tmdb.details['1'] = const ScrapedTitle(source: 'tmdb', tmdbId: '1', title: 'Should Not Refresh');
     tmdb.details['2'] = const ScrapedTitle(source: 'tmdb', tmdbId: '2', title: 'Older Movie Refreshed');
     tmdb.details['95396'] = const ScrapedTitle(source: 'tmdb', tmdbId: '95396', title: 'Should Not Refresh Show');
-    final summary = await scraper.scrapePending(
-      mountIds: {mount.id},
-      refreshMatched: true,
-      refreshBeforeMs: cutoff,
-    );
+    final summary = await scraper.scrapePending(mountIds: {mount.id}, refreshMatched: true, refreshBeforeMs: cutoff);
     expect(summary.matched, 2);
     final updatedMovies = {for (final m in await items(LibraryKinds.movie)) m.tmdbId: m.title};
     expect(updatedMovies, {'1': 'Recent Movie', '2': 'Older Movie Refreshed'});
     final show = (await items(LibraryKinds.show)).single;
     expect(show.title, 'Severance');
-    expect((await repo.episodesOfShow(show.id)).map((e) => e.item.title), ['Pilot', 'Half Loop']);
+    expect((await repo.scannedEpisodes(show.id)).map((e) => e.item.title), ['Pilot', 'Half Loop']);
   });
 
   test('portal-prefixed Chinese show does not query Bangumi', () async {

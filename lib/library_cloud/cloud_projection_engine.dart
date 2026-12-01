@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../library/library_account_state.dart';
 
 import 'package:drift/drift.dart';
 
@@ -12,6 +13,7 @@ import '../storage/storage_path.dart';
 import '../utils/app_logger.dart';
 import 'cloud_mount_mirror.dart';
 import 'projection_sync.dart';
+import 'member_sync_outbox.dart';
 
 class CloudSyncResult {
   const CloudSyncResult({
@@ -44,6 +46,7 @@ class CloudProjectionEngine {
     this.onLibraryUpdated,
     this.onUserDataUpdated,
     this.onSyncStateChanged,
+    this.onMemberLibraryChanged,
   }) : _syncConfigStore = syncConfigStore ?? SyncConfigStore(db);
 
   final AppDatabase db;
@@ -52,6 +55,7 @@ class CloudProjectionEngine {
   final SyncConfigStore _syncConfigStore;
   final void Function()? onLibraryUpdated;
   final void Function()? onUserDataUpdated;
+  final void Function()? onMemberLibraryChanged;
   final void Function(bool syncing)? onSyncStateChanged;
 
   static const String _seqKeyPrefix = 'cloud-projection-seq:';
@@ -59,13 +63,33 @@ class CloudProjectionEngine {
 
   int _lastSeq = 0;
   bool _seqLoaded = false;
+  bool _hasMemberBaseline = false;
   bool _syncing = false;
+  bool _closed = false;
+  Completer<void>? _running;
+
+  Future<void> closeForSessionChange() async {
+    _closed = true;
+    stopListeningEvents();
+    await _running?.future;
+    await Future.wait(
+      _inFlightDetailHydrations.values.toList().map((future) async {
+        try {
+          await future;
+        } catch (_) {
+          /* The old session may already be closed. */
+        }
+      }),
+    );
+  }
+
   bool _resyncQueued = false;
   bool _listeningEvents = false;
   bool _hasConnectedSseOnce = false;
   int _sseReconnectAttempts = 0;
   StreamSubscription<CloudSseEvent>? _sseSub;
   Timer? _debounceTimer;
+  Timer? _memberTimer;
   Timer? _reconnectTimer;
   Timer? _resyncTimer;
   final Map<String, Future<bool>> _inFlightDetailHydrations = {};
@@ -76,7 +100,7 @@ class CloudProjectionEngine {
 
   String get _seqStorageKey {
     final scope = mountMirror.accountScopeKey?.trim();
-    return '$_seqKeyPrefix${(scope == null || scope.isEmpty) ? 'default' : scope}';
+    return '$_seqKeyPrefix${syncClient.memberOnly ? 'member:' : ''}${(scope == null || scope.isEmpty) ? 'default' : scope}';
   }
 
   Future<void> _ensureSeqLoaded() async {
@@ -87,6 +111,11 @@ class CloudProjectionEngine {
     _seqLoaded = true;
     final row = await (db.select(db.librarySettings)..where((t) => t.key.equals(_seqStorageKey))).getSingleOrNull();
     final persisted = row == null ? null : int.tryParse(row.value.trim());
+    if (syncClient.memberOnly && persisted != null && persisted >= 0) {
+      _hasMemberBaseline = true;
+      _lastSeq = persisted;
+      return;
+    }
     if (persisted == null || persisted <= 0) return;
     final hasLocalItems =
         await (db.selectOnly(db.libraryItems)
@@ -100,13 +129,14 @@ class CloudProjectionEngine {
   }
 
   Future<void> _persistSeq(int seq) async {
-    if (seq <= 0) return;
+    if (seq <= 0 && !syncClient.memberOnly) return;
     await db
         .into(db.librarySettings)
         .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: _seqStorageKey, value: '$seq'));
   }
 
   Future<CloudSyncResult> _withSyncLock(Future<CloudSyncResult> Function() action, {bool queueIfBusy = false}) async {
+    if (_closed) throw StateError('Account session closed');
     if (_syncing) {
       if (queueIfBusy) _resyncQueued = true;
       appLogger.d('CloudSync timing (skipped): busy=true queueIfBusy=$queueIfBusy seq=$_lastSeq');
@@ -118,11 +148,14 @@ class CloudProjectionEngine {
         emptyShellsPruned: 0,
       );
     }
+    _running = Completer<void>();
     _syncing = true;
     onSyncStateChanged?.call(true);
     try {
       return await action();
     } finally {
+      _running?.complete();
+      _running = null;
       _syncing = false;
       onSyncStateChanged?.call(false);
       if (_resyncQueued) {
@@ -145,6 +178,24 @@ class CloudProjectionEngine {
   Future<CloudSyncResult> syncFullSnapshot() => _withSyncLock(() => _runFullSnapshotLocked(reason: 'explicit'));
 
   Future<CloudSyncResult> _runFullSnapshotLocked({String reason = 'explicit'}) async {
+    if (syncClient.memberOnly) {
+      // Capture a watermark before reading the personal state. Concurrent writes
+      // above it will be delivered by the next incremental pull.
+      final watermark = await syncClient.fetchChanges(sinceSeq: -1, limit: 1);
+      await _syncUserStateFromServer();
+      await _persistSeq(watermark.latestSeq);
+      _lastSeq = watermark.latestSeq;
+      _hasMemberBaseline = true;
+      (onUserDataUpdated ?? onLibraryUpdated)?.call();
+      return CloudSyncResult(
+        fullReset: true,
+        latestSeq: _lastSeq,
+        itemsProjected: 0,
+        filesProjected: 0,
+        emptyShellsPruned: 0,
+        hasChanges: true,
+      );
+    }
     final totalSw = Stopwatch()..start();
     final prevSeq = _lastSeq;
     final mirrorSw = Stopwatch()..start();
@@ -165,11 +216,18 @@ class CloudProjectionEngine {
     // Project in dependency order so parentId/showId resolve cleanly.
     for (final kind in const [LibraryKinds.movie, LibraryKinds.show, LibraryKinds.season, LibraryKinds.episode]) {
       var page = 1;
+      int? afterId = 0;
       while (true) {
         final fetchSw = Stopwatch()..start();
-        final snap = await syncClient.fetchSnapshot(kind: kind, page: page, pageSize: 200, includeFiles: true);
+        final snap = await syncClient.fetchSnapshot(
+          kind: kind,
+          page: page,
+          afterId: afterId,
+          pageSize: 200,
+          includeFiles: true,
+        );
         pagesCount++;
-        if (snap.snapshotSeq > snapshotSeq) snapshotSeq = snap.snapshotSeq;
+        if (pagesCount == 1) snapshotSeq = snap.snapshotSeq;
 
         // Backward-compatibility fallback for older servers that omit `files`
         // in /library/snapshot: prefetch before opening the DB transaction.
@@ -202,12 +260,20 @@ class CloudProjectionEngine {
           if (rawEntries.isEmpty) return;
 
           final existingItemIdByWorkKey = await _lookupExistingItemIdsByWorkKey(preparedByWorkKey.keys.toList());
+          final ids = existingItemIdByWorkKey.values;
+          final owned = ids.isEmpty
+              ? <int>{}
+              : (await db
+                        .customSelect('SELECT item_id FROM cloud_catalog_items WHERE item_id IN (${ids.join(',')})')
+                        .get())
+                    .map((r) => r.read<int>('item_id'))
+                    .toSet();
           final updates = <({int id, LibraryItemsCompanion companion})>[];
           final inserts = <_PreparedProjectedItem>[];
           for (final prep in preparedByWorkKey.values) {
             final existingId = existingItemIdByWorkKey[prep.workKey];
             if (existingId != null) {
-              updates.add((id: existingId, companion: prep.companion));
+              if (owned.contains(existingId)) updates.add((id: existingId, companion: prep.companion));
             } else {
               inserts.add(prep);
             }
@@ -226,6 +292,11 @@ class CloudProjectionEngine {
 
           if (inserts.isNotEmpty) {
             final insertedIds = await _lookupExistingItemIdsByWorkKey([for (final ins in inserts) ins.workKey]);
+            await db.batch((batch) {
+              for (final id in insertedIds.values) {
+                batch.customStatement('INSERT OR IGNORE INTO cloud_catalog_items VALUES (?)', [id]);
+              }
+            });
             existingItemIdByWorkKey.addAll(insertedIds);
           }
 
@@ -354,6 +425,10 @@ class CloudProjectionEngine {
         dbWriteMs += dbSw.elapsedMilliseconds;
 
         if (!snap.hasMore) break;
+        if (snap.nextId != null && snap.nextId! <= (afterId ?? 0)) {
+          throw const FormatException('Library cursor did not advance');
+        }
+        afterId = snap.nextId;
         page++;
       }
     }
@@ -411,386 +486,207 @@ class CloudProjectionEngine {
   /// source changes, or unresolvable parents.
   Future<CloudSyncResult> syncIncremental() async {
     await _ensureSeqLoaded();
-    if (_lastSeq <= 0) {
+    if (syncClient.memberOnly ? !_hasMemberBaseline : _lastSeq <= 0) {
       return _withSyncLock(() => _runFullSnapshotLocked(reason: 'seq_zero'));
     }
     return _withSyncLock(() async {
-      final totalSw = Stopwatch()..start();
-      final prevSeq = _lastSeq;
-      final fetchSw = Stopwatch()..start();
-      final changesPage = await syncClient.fetchChanges(sinceSeq: _lastSeq, limit: 200, includeFiles: true);
-      final fetchChangesMs = fetchSw.elapsedMilliseconds;
-      if (changesPage.resetRequired) {
-        return await _runFullSnapshotLocked(reason: 'reset_required');
-      }
-      if (changesPage.changes.isEmpty) {
-        if (changesPage.latestSeq > _lastSeq) {
-          _lastSeq = changesPage.latestSeq;
-          await _persistSeq(_lastSeq);
+      int items = 0, files = 0, pruned = 0;
+      int? target;
+      bool changed = false;
+      while (true) {
+        if (_closed) throw StateError('Account session closed');
+        final prev = _lastSeq, fetch = Stopwatch()..start();
+        final page = await syncClient.fetchChanges(sinceSeq: prev, limit: 200, includeFiles: true);
+        target ??= page.latestSeq;
+        if (page.hasMore && page.nextSinceSeq <= prev) throw const FormatException('Change cursor did not advance');
+        final result = await _applyChangesPage(page, fetch.elapsedMilliseconds);
+        items += result.itemsProjected;
+        files += result.filesProjected;
+        pruned += result.emptyShellsPruned;
+        changed |= result.hasChanges;
+        if (result.fullReset || !page.hasMore || _lastSeq >= target) {
+          return CloudSyncResult(
+            fullReset: result.fullReset,
+            latestSeq: _lastSeq,
+            itemsProjected: items,
+            filesProjected: files,
+            emptyShellsPruned: pruned,
+            hasChanges: changed,
+          );
         }
-        appLogger.d(
-          'CloudSync timing (incremental/noop): total=${totalSw.elapsedMilliseconds}ms '
-          'fetchChanges=${fetchChangesMs}ms seq=$prevSeq->$_lastSeq',
-        );
-        return CloudSyncResult(
-          fullReset: false,
-          latestSeq: _lastSeq,
-          itemsProjected: 0,
-          filesProjected: 0,
-          emptyShellsPruned: 0,
-          hasChanges: false,
-        );
       }
+    }, queueIfBusy: true);
+  }
 
-      const structuralEntities = {'source', 'folder', 'source_folder', 'pending_deletion'};
-      var needsFullSnapshot = changesPage.hasMore;
-      var fallbackReason = changesPage.hasMore ? 'has_more' : null;
-      var hasUserDataChange = false;
-      var hasFileChange = false;
-      final changedItemsById = <int, Map<String, dynamic>>{};
-      final progressOps = <Map<String, dynamic>>[];
-      final kvOps =
-          <
-            ({bool isDelete, Map<String, dynamic>? entry, SyncConfigScope? scope, String? namespace, String? itemKey})
-          >[];
-      final listOps = <({bool isDelete, Map<String, dynamic>? list, String? cloudListId})>[];
+  Future<CloudSyncResult> _applyChangesPage(CloudChangesPage changesPage, int fetchChangesMs) async {
+    final totalSw = Stopwatch()..start();
+    final prevSeq = _lastSeq;
+    if (changesPage.resetRequired) {
+      return await _runFullSnapshotLocked(reason: 'reset_required');
+    }
+    if (changesPage.changes.isEmpty) {
+      if (changesPage.latestSeq > _lastSeq) {
+        _lastSeq = changesPage.hasMore ? changesPage.nextSinceSeq : changesPage.latestSeq;
+        await _persistSeq(_lastSeq);
+      }
+      appLogger.d(
+        'CloudSync timing (incremental/noop): total=${totalSw.elapsedMilliseconds}ms '
+        'fetchChanges=${fetchChangesMs}ms seq=$prevSeq->$_lastSeq',
+      );
+      return CloudSyncResult(
+        fullReset: false,
+        latestSeq: _lastSeq,
+        itemsProjected: 0,
+        filesProjected: 0,
+        emptyShellsPruned: 0,
+        hasChanges: false,
+      );
+    }
 
-      for (final c in changesPage.changes) {
-        final entity = (c['entity'] as String? ?? '').toLowerCase();
-        final op = (c['op'] as String? ?? '').toLowerCase();
-        if (structuralEntities.contains(entity)) {
+    const structuralEntities = {'source', 'folder', 'source_folder', 'pending_deletion'};
+    var needsFullSnapshot = false;
+    String? fallbackReason;
+    var hasUserDataChange = false;
+    var hasFileChange = false;
+    var favoriteChanged = false;
+    final changedItemsById = <int, Map<String, dynamic>>{};
+    final progressOps = <Map<String, dynamic>>[];
+    final kvOps =
+        <({bool isDelete, Map<String, dynamic>? entry, SyncConfigScope? scope, String? namespace, String? itemKey})>[];
+    final listOps = <({bool isDelete, Map<String, dynamic>? list, String? cloudListId})>[];
+
+    for (final c in changesPage.changes) {
+      final entity = (c['entity'] as String? ?? '').toLowerCase();
+      final op = (c['op'] as String? ?? '').toLowerCase();
+      if (syncClient.memberOnly && !const {'progress', 'favorite', 'list', 'kv'}.contains(entity)) continue;
+      if (structuralEntities.contains(entity)) {
+        needsFullSnapshot = true;
+        fallbackReason ??= 'structural:$entity';
+        break;
+      }
+      if (entity == 'item') {
+        if (op != 'upsert') {
           needsFullSnapshot = true;
-          fallbackReason ??= 'structural:$entity';
+          fallbackReason ??= 'item_op:$op';
           break;
         }
-        if (entity == 'item') {
-          if (op != 'upsert') {
-            needsFullSnapshot = true;
-            fallbackReason ??= 'item_op:$op';
-            break;
-          }
-          final data = c['data'];
-          if (data is! Map) {
-            needsFullSnapshot = true;
-            fallbackReason ??= 'item_bad_data';
-            break;
-          }
-          final map = Map<String, dynamic>.from(data);
-          final sid = (map['id'] as num?)?.toInt() ?? 0;
-          if (sid <= 0) {
-            needsFullSnapshot = true;
-            fallbackReason ??= 'item_bad_data';
-            break;
-          }
-          changedItemsById[sid] = map;
-          continue;
+        final data = c['data'];
+        if (data is! Map) {
+          needsFullSnapshot = true;
+          fallbackReason ??= 'item_bad_data';
+          break;
         }
-        if (entity == 'file' || entity == 'media_file') {
-          if (op == 'delete' || op == 'missing' || op == 'remove') {
-            needsFullSnapshot = true;
-            fallbackReason ??= 'file_delete:$op';
-            break;
-          }
-          hasFileChange = true;
-          // `media_file` upserts before scraping (pending item_id) or `media_spec`
-          // do not require re-downloading all snapshot pages.
-          continue;
+        final map = Map<String, dynamic>.from(data);
+        final sid = (map['id'] as num?)?.toInt() ?? 0;
+        if (sid <= 0) {
+          needsFullSnapshot = true;
+          fallbackReason ??= 'item_bad_data';
+          break;
         }
-        if (entity == 'kv') {
-          final data = c['data'];
-          if (op == 'delete') {
-            final target = _extractKvDeleteTarget(data, c['entity_id'] as String?);
-            if (target != null) {
-              kvOps.add((
-                isDelete: true,
-                entry: null,
-                scope: target.scope,
-                namespace: target.namespace,
-                itemKey: target.itemKey,
-              ));
-            } else {
-              hasUserDataChange = true;
-            }
-          } else if (op == 'upsert' && data is Map) {
+        changedItemsById[sid] = map;
+        continue;
+      }
+      if (entity == 'file' || entity == 'media_file') {
+        if (op == 'delete' || op == 'missing' || op == 'remove') {
+          needsFullSnapshot = true;
+          fallbackReason ??= 'file_delete:$op';
+          break;
+        }
+        hasFileChange = true;
+        // `media_file` upserts before scraping (pending item_id) or `media_spec`
+        // do not require re-downloading all snapshot pages.
+        continue;
+      }
+      if (entity == 'kv') {
+        final data = c['data'];
+        if (op == 'delete') {
+          final target = _extractKvDeleteTarget(data, c['entity_id'] as String?);
+          if (target != null) {
             kvOps.add((
-              isDelete: false,
-              entry: Map<String, dynamic>.from(data),
-              scope: null,
-              namespace: null,
-              itemKey: null,
+              isDelete: true,
+              entry: null,
+              scope: target.scope,
+              namespace: target.namespace,
+              itemKey: target.itemKey,
             ));
           } else {
             hasUserDataChange = true;
           }
-          continue;
+        } else if (op == 'upsert' && data is Map) {
+          kvOps.add((
+            isDelete: false,
+            entry: Map<String, dynamic>.from(data),
+            scope: null,
+            namespace: null,
+            itemKey: null,
+          ));
+        } else {
+          hasUserDataChange = true;
         }
-        if (entity == 'list') {
-          final data = c['data'];
-          final eid = (c['entity_id'] as String? ?? '').trim();
-          if (op == 'delete' && eid.isNotEmpty) {
-            listOps.add((isDelete: true, list: null, cloudListId: eid));
-          } else if (op == 'upsert' && data is Map) {
-            listOps.add((isDelete: false, list: Map<String, dynamic>.from(data), cloudListId: null));
-          } else {
-            hasUserDataChange = true;
-          }
-          continue;
+        continue;
+      }
+      if (entity == 'list') {
+        final data = c['data'];
+        final eid = (c['entity_id'] as String? ?? '').trim();
+        if (op == 'delete' && eid.isNotEmpty) {
+          listOps.add((isDelete: true, list: null, cloudListId: eid));
+        } else if (op == 'upsert' && data is Map) {
+          listOps.add((isDelete: false, list: Map<String, dynamic>.from(data), cloudListId: null));
+        } else {
+          hasUserDataChange = true;
         }
-        if (entity == 'progress') {
-          final data = c['data'];
-          if (op == 'upsert' && data is Map) {
-            progressOps.add(Map<String, dynamic>.from(data));
-          } else {
-            hasUserDataChange = true;
-          }
-          continue;
+        continue;
+      }
+      if (entity == 'progress') {
+        final data = c['data'];
+        if (op == 'upsert' && data is Map) {
+          progressOps.add(Map<String, dynamic>.from(data));
+        } else {
+          hasUserDataChange = true;
         }
-        if (entity == 'favorite') {
+        continue;
+      }
+      if (entity == 'favorite') {
+        final wk = c['entity_id'];
+        if (syncClient.memberOnly && wk is String && (op == 'delete' || op == 'upsert')) {
+          await db.transaction(() async {
+            if (await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': wk}))) return;
+            final item = await (db.select(db.libraryItems)..where((i) => i.workKey.equals(wk))).getSingleOrNull();
+            if (item == null) return;
+            favoriteChanged |= await LibraryWatchStateStore(db).applyRemoteFavorite(
+              item: item,
+              favorite: op == 'upsert',
+              updatedAt: (c['changed_at'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
+            );
+          });
+        } else {
           hasUserDataChange = true;
         }
       }
+    }
 
-      if (needsFullSnapshot) {
-        return await _runFullSnapshotLocked(reason: fallbackReason ?? 'incremental_fallback');
-      }
+    if (needsFullSnapshot) {
+      return await _runFullSnapshotLocked(reason: fallbackReason ?? 'incremental_fallback');
+    }
 
-      if (changedItemsById.isEmpty) {
-        var itemsProjected = 0;
-        var filesProjected = 0;
-        var pruned = 0;
-        var unmatchedMs = 0;
-        if (hasFileChange) {
-          final unmatchedSw = Stopwatch()..start();
-          final knownMountIds = (await db.select(db.mounts).get()).map((m) => m.id).toSet();
-          final unmatchedRes = await _projectUnmatchedFilesFromServer(
-            knownMountIds: knownMountIds,
-            pruneStaleUnmatched: true,
-          );
-          unmatchedMs = unmatchedSw.elapsedMilliseconds;
-          itemsProjected = unmatchedRes.itemsProjected;
-          filesProjected = unmatchedRes.filesProjected;
-          pruned = unmatchedRes.pruned;
-        }
-        var progressApplied = false;
-        var userStateMs = 0;
-        var progressMs = 0;
-        if (hasUserDataChange) {
-          final sw = Stopwatch()..start();
-          await _syncUserStateFromServer();
-          userStateMs = sw.elapsedMilliseconds;
-        } else if (progressOps.isNotEmpty) {
-          final sw = Stopwatch()..start();
-          progressApplied = await _applyProgressDeltas(progressOps);
-          progressMs = sw.elapsedMilliseconds;
-        }
-        final kvSw = Stopwatch()..start();
-        final kvApplied = await _applyKvDeltas(kvOps);
-        final listApplied = await _applyListDeltas(listOps);
-        final kvListMs = kvSw.elapsedMilliseconds;
-        final hasStructuralOrItemChanges = itemsProjected > 0 || filesProjected > 0 || pruned > 0;
-        final hasChanges =
-            hasStructuralOrItemChanges || hasUserDataChange || progressApplied || kvApplied || listApplied;
-        if (hasStructuralOrItemChanges) {
-          onLibraryUpdated?.call();
-        } else if (hasChanges) {
-          (onUserDataUpdated ?? onLibraryUpdated)?.call();
-        }
-        _lastSeq = changesPage.nextSinceSeq > _lastSeq ? changesPage.nextSinceSeq : changesPage.latestSeq;
-        await _persistSeq(_lastSeq);
-        appLogger.d(
-          'CloudSync timing (incremental/meta): total=${totalSw.elapsedMilliseconds}ms '
-          'fetchChanges=${fetchChangesMs}ms unmatched=${unmatchedMs}ms '
-          'userState=${userStateMs}ms progress=${progressMs}ms(${progressOps.length}) '
-          'kvList=${kvListMs}ms changes=${changesPage.changes.length} '
-          'hasChanges=$hasChanges seq=$prevSeq->$_lastSeq',
-        );
-        return CloudSyncResult(
-          fullReset: false,
-          latestSeq: _lastSeq,
-          itemsProjected: itemsProjected,
-          filesProjected: filesProjected,
-          emptyShellsPruned: pruned,
-          hasChanges: hasChanges,
-        );
-      }
-
-      int kindOrder(Map<String, dynamic> m) => switch ((m['kind'] as String? ?? '').toLowerCase()) {
-        LibraryKinds.movie || LibraryKinds.show => 0,
-        LibraryKinds.season => 1,
-        LibraryKinds.episode => 2,
-        _ => 3,
-      };
-      final sortedItems = changedItemsById.values.toList()..sort((a, b) => kindOrder(a).compareTo(kindOrder(b)));
-
-      // Check mount ids before mutating anything; refresh mounts if a new cloud source appeared.
-      var mirrorMs = 0;
-      var knownMountIds = (await db.select(db.mounts).get()).map((m) => m.id).toSet();
-      final missingMount = sortedItems.any((item) {
-        final files = item['files'];
-        if (files is! List) return false;
-        for (final f in files) {
-          if (f is! Map) continue;
-          final sid = (f['source_id'] as String? ?? '').trim();
-          if (sid.isNotEmpty && !knownMountIds.contains(CloudMountMirror.mountIdForSource(sid))) {
-            return true;
-          }
-        }
-        return false;
-      });
-      if (missingMount) {
-        final mirrorSw = Stopwatch()..start();
-        await mountMirror.mirrorAllSources();
-        knownMountIds = (await db.select(db.mounts).get()).map((m) => m.id).toSet();
-        mirrorMs = mirrorSw.elapsedMilliseconds;
-      }
-
-      final parentResolveSw = Stopwatch()..start();
-      final serverIdToLocalId = <int, int>{};
-      final serverIdToWorkKey = <int, String>{};
-      for (final raw in sortedItems) {
-        final sid = (raw['id'] as num?)?.toInt() ?? 0;
-        final kind = (raw['kind'] as String? ?? '').toLowerCase();
-        if (sid > 0 && (kind == LibraryKinds.movie || kind == LibraryKinds.show)) {
-          serverIdToWorkKey[sid] = (raw['work_key'] as String? ?? '').trim();
-        }
-      }
-
-      // Verify/resolve parent show & season rows for any child-only delta changes before opening transaction.
-      for (final raw in sortedItems) {
-        final kind = (raw['kind'] as String? ?? '').toLowerCase();
-        if (kind != LibraryKinds.season && kind != LibraryKinds.episode) continue;
-        final serverParentId = (raw['parent_id'] as num?)?.toInt();
-        final serverShowId = (raw['show_id'] as num?)?.toInt();
-        final effectiveShowServerId = serverShowId ?? (kind == LibraryKinds.season ? serverParentId : null);
-
-        if (effectiveShowServerId != null && !serverIdToLocalId.containsKey(effectiveShowServerId)) {
-          final showWkRaw =
-              _nonEmptyString(raw['show_work_key']) ??
-              _nonEmptyString(changedItemsById[effectiveShowServerId]?['work_key']) ??
-              '';
-          LibraryItemRow? localShow;
-          if (showWkRaw.isNotEmpty) {
-            final canonicalWk = DeterministicKeys.canonicalizeWorkKey(showWkRaw);
-            localShow = await (db.select(
-              db.libraryItems,
-            )..where((t) => t.workKey.equals(canonicalWk))).getSingleOrNull();
-          }
-          if (localShow == null) {
-            final fallbackCloudWk = 'cloud:$effectiveShowServerId';
-            localShow = await (db.select(
-              db.libraryItems,
-            )..where((t) => t.workKey.equals(fallbackCloudWk))).getSingleOrNull();
-          }
-          if (localShow != null) {
-            serverIdToLocalId[effectiveShowServerId] = localShow.id;
-            serverIdToWorkKey[effectiveShowServerId] = localShow.workKey ?? '';
-          }
-        }
-
-        if (kind == LibraryKinds.episode &&
-            serverParentId != null &&
-            !changedItemsById.containsKey(serverParentId) &&
-            !serverIdToLocalId.containsKey(serverParentId)) {
-          final localShowId = effectiveShowServerId != null ? serverIdToLocalId[effectiveShowServerId] : null;
-          final sNum = (raw['season_number'] as num?)?.toInt();
-          if (localShowId != null && sNum != null) {
-            final localSeason =
-                await (db.select(db.libraryItems)..where(
-                      (t) =>
-                          t.showId.equals(localShowId) &
-                          t.kind.equals(LibraryKinds.season) &
-                          t.seasonNumber.equals(sNum),
-                    ))
-                    .getSingleOrNull();
-            if (localSeason != null) {
-              serverIdToLocalId[serverParentId] = localSeason.id;
-            }
-          }
-        }
-
-        final hasShow =
-            effectiveShowServerId == null ||
-            changedItemsById.containsKey(effectiveShowServerId) ||
-            serverIdToLocalId.containsKey(effectiveShowServerId);
-        final hasParent =
-            serverParentId != null &&
-            (changedItemsById.containsKey(serverParentId) || serverIdToLocalId.containsKey(serverParentId));
-        if (!hasShow || !hasParent) {
-          return await _runFullSnapshotLocked(reason: 'missing_parent');
-        }
-      }
-      final parentResolveMs = parentResolveSw.elapsedMilliseconds;
-
-      var itemsCount = 0;
-      var filesCount = 0;
-      final dbSw = Stopwatch()..start();
-      await db.transaction(() async {
-        for (final raw in sortedItems) {
-          final serverId = (raw['id'] as num?)?.toInt() ?? 0;
-          if (serverId <= 0) continue;
-          final projected = await _upsertProjectedItem(raw, serverIdToLocalId, serverIdToWorkKey);
-          if (projected == null) continue;
-          serverIdToLocalId[serverId] = projected.localId;
-          serverIdToWorkKey[serverId] = projected.workKey;
-          itemsCount++;
-
-          final kind = (raw['kind'] as String? ?? '').toLowerCase();
-          if (kind == LibraryKinds.movie || kind == LibraryKinds.episode) {
-            final filesRaw = raw['files'];
-            if (filesRaw is List) {
-              final itemFileKeys = <String>{};
-              for (final f in filesRaw) {
-                if (f is! Map) continue;
-                final fMap = Map<String, dynamic>.from(f);
-                final fileRes = await _upsertProjectedFile(
-                  localItemId: projected.localId,
-                  raw: fMap,
-                  knownMountIds: knownMountIds,
-                );
-                if (fileRes == null) continue;
-                itemFileKeys.add(fileRes.fileKey);
-                filesCount++;
-
-                final subsRaw = fMap['subtitles'];
-                if (subsRaw is List) {
-                  for (final s in subsRaw) {
-                    if (s is! Map) continue;
-                    final subMap = Map<String, dynamic>.from(s);
-                    final subRes = await _upsertProjectedFile(
-                      localItemId: null,
-                      ownerFileId: fileRes.fileId,
-                      forceRole: LibraryFileRoles.subtitle,
-                      raw: subMap,
-                      knownMountIds: knownMountIds,
-                    );
-                    if (subRes != null) {
-                      itemFileKeys.add(subRes.fileKey);
-                      filesCount++;
-                    }
-                  }
-                }
-              }
-              await _pruneStaleCloudFilesForItem(projected.localId, itemFileKeys);
-            }
-          }
-        }
-      });
-      final dbWriteMs = dbSw.elapsedMilliseconds;
-
-      var prunedCount = 0;
+    if (changedItemsById.isEmpty) {
+      var itemsProjected = 0;
+      var filesProjected = 0;
+      var pruned = 0;
       var unmatchedMs = 0;
-      if (hasFileChange || await _hasProjectedUnmatchedItems()) {
+      if (hasFileChange) {
         final unmatchedSw = Stopwatch()..start();
+        final knownMountIds = (await db.select(db.mounts).get()).map((m) => m.id).toSet();
         final unmatchedRes = await _projectUnmatchedFilesFromServer(
           knownMountIds: knownMountIds,
           pruneStaleUnmatched: true,
         );
         unmatchedMs = unmatchedSw.elapsedMilliseconds;
-        itemsCount += unmatchedRes.itemsProjected;
-        filesCount += unmatchedRes.filesProjected;
-        prunedCount = unmatchedRes.pruned;
+        itemsProjected = unmatchedRes.itemsProjected;
+        filesProjected = unmatchedRes.filesProjected;
+        pruned = unmatchedRes.pruned;
       }
-
+      var progressApplied = false;
       var userStateMs = 0;
       var progressMs = 0;
       if (hasUserDataChange) {
@@ -799,36 +695,255 @@ class CloudProjectionEngine {
         userStateMs = sw.elapsedMilliseconds;
       } else if (progressOps.isNotEmpty) {
         final sw = Stopwatch()..start();
-        await _applyProgressDeltas(progressOps);
+        progressApplied = await _applyProgressDeltas(progressOps);
         progressMs = sw.elapsedMilliseconds;
       }
       final kvSw = Stopwatch()..start();
-      await _applyKvDeltas(kvOps);
-      await _applyListDeltas(listOps);
+      final kvApplied = await _applyKvDeltas(kvOps);
+      final listApplied = await _applyListDeltas(listOps);
       final kvListMs = kvSw.elapsedMilliseconds;
-      _lastDetailHydratedAt.clear();
+      final hasStructuralOrItemChanges = itemsProjected > 0 || filesProjected > 0 || pruned > 0;
+      final hasChanges =
+          hasStructuralOrItemChanges ||
+          hasUserDataChange ||
+          favoriteChanged ||
+          progressApplied ||
+          kvApplied ||
+          listApplied;
+      if (hasStructuralOrItemChanges) {
+        onLibraryUpdated?.call();
+      } else if (hasChanges) {
+        (onUserDataUpdated ?? onLibraryUpdated)?.call();
+      }
       _lastSeq = changesPage.nextSinceSeq > _lastSeq ? changesPage.nextSinceSeq : changesPage.latestSeq;
       await _persistSeq(_lastSeq);
-      onLibraryUpdated?.call();
-
       appLogger.d(
-        'CloudSync timing (incremental/items): total=${totalSw.elapsedMilliseconds}ms '
-        'fetchChanges=${fetchChangesMs}ms mirror=${mirrorMs}ms parentResolve=${parentResolveMs}ms '
-        'dbWrite=${dbWriteMs}ms unmatched=${unmatchedMs}ms userState=${userStateMs}ms '
-        'progress=${progressMs}ms(${progressOps.length}) kvList=${kvListMs}ms '
-        'changes=${changesPage.changes.length} items=$itemsCount files=$filesCount '
-        'pruned=$prunedCount seq=$prevSeq->$_lastSeq',
+        'CloudSync timing (incremental/meta): total=${totalSw.elapsedMilliseconds}ms '
+        'fetchChanges=${fetchChangesMs}ms unmatched=${unmatchedMs}ms '
+        'userState=${userStateMs}ms progress=${progressMs}ms(${progressOps.length}) '
+        'kvList=${kvListMs}ms changes=${changesPage.changes.length} '
+        'hasChanges=$hasChanges seq=$prevSeq->$_lastSeq',
       );
-
       return CloudSyncResult(
         fullReset: false,
         latestSeq: _lastSeq,
-        itemsProjected: itemsCount,
-        filesProjected: filesCount,
-        emptyShellsPruned: prunedCount,
-        hasChanges: true,
+        itemsProjected: itemsProjected,
+        filesProjected: filesProjected,
+        emptyShellsPruned: pruned,
+        hasChanges: hasChanges,
       );
-    }, queueIfBusy: true);
+    }
+
+    int kindOrder(Map<String, dynamic> m) => switch ((m['kind'] as String? ?? '').toLowerCase()) {
+      LibraryKinds.movie || LibraryKinds.show => 0,
+      LibraryKinds.season => 1,
+      LibraryKinds.episode => 2,
+      _ => 3,
+    };
+    final sortedItems = changedItemsById.values.toList()..sort((a, b) => kindOrder(a).compareTo(kindOrder(b)));
+
+    // Check mount ids before mutating anything; refresh mounts if a new cloud source appeared.
+    var mirrorMs = 0;
+    var knownMountIds = (await db.select(db.mounts).get()).map((m) => m.id).toSet();
+    final missingMount = sortedItems.any((item) {
+      final files = item['files'];
+      if (files is! List) return false;
+      for (final f in files) {
+        if (f is! Map) continue;
+        final sid = (f['source_id'] as String? ?? '').trim();
+        if (sid.isNotEmpty && !knownMountIds.contains(CloudMountMirror.mountIdForSource(sid))) {
+          return true;
+        }
+      }
+      return false;
+    });
+    if (missingMount) {
+      final mirrorSw = Stopwatch()..start();
+      await mountMirror.mirrorAllSources();
+      knownMountIds = (await db.select(db.mounts).get()).map((m) => m.id).toSet();
+      mirrorMs = mirrorSw.elapsedMilliseconds;
+    }
+
+    final parentResolveSw = Stopwatch()..start();
+    final serverIdToLocalId = <int, int>{};
+    final serverIdToWorkKey = <int, String>{};
+    for (final raw in sortedItems) {
+      final sid = (raw['id'] as num?)?.toInt() ?? 0;
+      final kind = (raw['kind'] as String? ?? '').toLowerCase();
+      if (sid > 0 && (kind == LibraryKinds.movie || kind == LibraryKinds.show)) {
+        serverIdToWorkKey[sid] = (raw['work_key'] as String? ?? '').trim();
+      }
+    }
+
+    // Verify/resolve parent show & season rows for any child-only delta changes before opening transaction.
+    for (final raw in sortedItems) {
+      final kind = (raw['kind'] as String? ?? '').toLowerCase();
+      if (kind != LibraryKinds.season && kind != LibraryKinds.episode) continue;
+      final serverParentId = (raw['parent_id'] as num?)?.toInt();
+      final serverShowId = (raw['show_id'] as num?)?.toInt();
+      final effectiveShowServerId = serverShowId ?? (kind == LibraryKinds.season ? serverParentId : null);
+
+      if (effectiveShowServerId != null && !serverIdToLocalId.containsKey(effectiveShowServerId)) {
+        final showWkRaw =
+            _nonEmptyString(raw['show_work_key']) ??
+            _nonEmptyString(changedItemsById[effectiveShowServerId]?['work_key']) ??
+            '';
+        LibraryItemRow? localShow;
+        if (showWkRaw.isNotEmpty) {
+          final canonicalWk = DeterministicKeys.canonicalizeWorkKey(showWkRaw);
+          localShow = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(canonicalWk))).getSingleOrNull();
+        }
+        if (localShow == null) {
+          final fallbackCloudWk = 'cloud:$effectiveShowServerId';
+          localShow = await (db.select(
+            db.libraryItems,
+          )..where((t) => t.workKey.equals(fallbackCloudWk))).getSingleOrNull();
+        }
+        if (localShow != null) {
+          serverIdToLocalId[effectiveShowServerId] = localShow.id;
+          serverIdToWorkKey[effectiveShowServerId] = localShow.workKey ?? '';
+        }
+      }
+
+      if (kind == LibraryKinds.episode &&
+          serverParentId != null &&
+          !changedItemsById.containsKey(serverParentId) &&
+          !serverIdToLocalId.containsKey(serverParentId)) {
+        final localShowId = effectiveShowServerId != null ? serverIdToLocalId[effectiveShowServerId] : null;
+        final sNum = (raw['season_number'] as num?)?.toInt();
+        if (localShowId != null && sNum != null) {
+          final localSeason =
+              await (db.select(db.libraryItems)..where(
+                    (t) =>
+                        t.showId.equals(localShowId) & t.kind.equals(LibraryKinds.season) & t.seasonNumber.equals(sNum),
+                  ))
+                  .getSingleOrNull();
+          if (localSeason != null) {
+            serverIdToLocalId[serverParentId] = localSeason.id;
+          }
+        }
+      }
+
+      final hasShow =
+          effectiveShowServerId == null ||
+          changedItemsById.containsKey(effectiveShowServerId) ||
+          serverIdToLocalId.containsKey(effectiveShowServerId);
+      final hasParent =
+          serverParentId != null &&
+          (changedItemsById.containsKey(serverParentId) || serverIdToLocalId.containsKey(serverParentId));
+      if (!hasShow || !hasParent) {
+        return await _runFullSnapshotLocked(reason: 'missing_parent');
+      }
+    }
+    final parentResolveMs = parentResolveSw.elapsedMilliseconds;
+
+    var itemsCount = 0;
+    var filesCount = 0;
+    final dbSw = Stopwatch()..start();
+    await db.transaction(() async {
+      for (final raw in sortedItems) {
+        final serverId = (raw['id'] as num?)?.toInt() ?? 0;
+        if (serverId <= 0) continue;
+        final projected = await _upsertProjectedItem(raw, serverIdToLocalId, serverIdToWorkKey);
+        if (projected == null) continue;
+        serverIdToLocalId[serverId] = projected.localId;
+        serverIdToWorkKey[serverId] = projected.workKey;
+        itemsCount++;
+
+        final kind = (raw['kind'] as String? ?? '').toLowerCase();
+        if (kind == LibraryKinds.movie || kind == LibraryKinds.episode) {
+          final filesRaw = raw['files'];
+          if (filesRaw is List) {
+            final itemFileKeys = <String>{};
+            for (final f in filesRaw) {
+              if (f is! Map) continue;
+              final fMap = Map<String, dynamic>.from(f);
+              final fileRes = await _upsertProjectedFile(
+                localItemId: projected.localId,
+                raw: fMap,
+                knownMountIds: knownMountIds,
+              );
+              if (fileRes == null) continue;
+              itemFileKeys.add(fileRes.fileKey);
+              filesCount++;
+
+              final subsRaw = fMap['subtitles'];
+              if (subsRaw is List) {
+                for (final s in subsRaw) {
+                  if (s is! Map) continue;
+                  final subMap = Map<String, dynamic>.from(s);
+                  final subRes = await _upsertProjectedFile(
+                    localItemId: null,
+                    ownerFileId: fileRes.fileId,
+                    forceRole: LibraryFileRoles.subtitle,
+                    raw: subMap,
+                    knownMountIds: knownMountIds,
+                  );
+                  if (subRes != null) {
+                    itemFileKeys.add(subRes.fileKey);
+                    filesCount++;
+                  }
+                }
+              }
+            }
+            await _pruneStaleCloudFilesForItem(projected.localId, itemFileKeys);
+          }
+        }
+      }
+    });
+    final dbWriteMs = dbSw.elapsedMilliseconds;
+
+    var prunedCount = 0;
+    var unmatchedMs = 0;
+    if (hasFileChange || await _hasProjectedUnmatchedItems()) {
+      final unmatchedSw = Stopwatch()..start();
+      final unmatchedRes = await _projectUnmatchedFilesFromServer(
+        knownMountIds: knownMountIds,
+        pruneStaleUnmatched: true,
+      );
+      unmatchedMs = unmatchedSw.elapsedMilliseconds;
+      itemsCount += unmatchedRes.itemsProjected;
+      filesCount += unmatchedRes.filesProjected;
+      prunedCount = unmatchedRes.pruned;
+    }
+
+    var userStateMs = 0;
+    var progressMs = 0;
+    if (hasUserDataChange) {
+      final sw = Stopwatch()..start();
+      await _syncUserStateFromServer();
+      userStateMs = sw.elapsedMilliseconds;
+    } else if (progressOps.isNotEmpty) {
+      final sw = Stopwatch()..start();
+      await _applyProgressDeltas(progressOps);
+      progressMs = sw.elapsedMilliseconds;
+    }
+    final kvSw = Stopwatch()..start();
+    await _applyKvDeltas(kvOps);
+    await _applyListDeltas(listOps);
+    final kvListMs = kvSw.elapsedMilliseconds;
+    _lastDetailHydratedAt.clear();
+    _lastSeq = changesPage.nextSinceSeq > _lastSeq ? changesPage.nextSinceSeq : changesPage.latestSeq;
+    await _persistSeq(_lastSeq);
+    onLibraryUpdated?.call();
+
+    appLogger.d(
+      'CloudSync timing (incremental/items): total=${totalSw.elapsedMilliseconds}ms '
+      'fetchChanges=${fetchChangesMs}ms mirror=${mirrorMs}ms parentResolve=${parentResolveMs}ms '
+      'dbWrite=${dbWriteMs}ms unmatched=${unmatchedMs}ms userState=${userStateMs}ms '
+      'progress=${progressMs}ms(${progressOps.length}) kvList=${kvListMs}ms '
+      'changes=${changesPage.changes.length} items=$itemsCount files=$filesCount '
+      'pruned=$prunedCount seq=$prevSeq->$_lastSeq',
+    );
+
+    return CloudSyncResult(
+      fullReset: false,
+      latestSeq: _lastSeq,
+      itemsProjected: itemsCount,
+      filesProjected: filesCount,
+      emptyShellsPruned: prunedCount,
+      hasChanges: true,
+    );
   }
 
   /// Lazily pulls full cloud item details (`summary`, `tagline`, `studio`,
@@ -836,6 +951,7 @@ class CloudProjectionEngine {
   /// when the user opens a cloud item's detail screen. Never invokes offline
   /// local scrapers.
   Future<bool> hydrateItemDetailFromCloud(int localItemId, String workKey) {
+    if (_closed) return Future.value(false);
     final trimmedKey = workKey.trim();
     if (trimmedKey.isEmpty || trimmedKey.startsWith('cloud:unmatched:')) {
       return Future<bool>.value(false);
@@ -995,29 +1111,7 @@ class CloudProjectionEngine {
   /// Removes any projected movie/episode/season/show that has zero remaining
   /// video files in `LibraryFiles` (prevents empty-shell cards after single-source
   /// file deletion).
-  Future<int> pruneEmptyProjectedItems() async {
-    return db.transaction(() async {
-      final deletedLeafs = await db.customUpdate(
-        "DELETE FROM library_items WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
-        "(SELECT 1 FROM library_files f WHERE f.item_id = library_items.id AND f.role = 'video')",
-        updates: {db.libraryItems},
-        updateKind: UpdateKind.delete,
-      );
-      final deletedSeasons = await db.customUpdate(
-        "DELETE FROM library_items WHERE kind = 'season' AND NOT EXISTS "
-        '(SELECT 1 FROM library_items c WHERE c.parent_id = library_items.id)',
-        updates: {db.libraryItems},
-        updateKind: UpdateKind.delete,
-      );
-      final deletedShows = await db.customUpdate(
-        "DELETE FROM library_items WHERE kind = 'show' AND NOT EXISTS "
-        '(SELECT 1 FROM library_items c WHERE c.parent_id = library_items.id)',
-        updates: {db.libraryItems},
-        updateKind: UpdateKind.delete,
-      );
-      return deletedLeafs + deletedSeasons + deletedShows;
-    });
-  }
+  Future<int> pruneEmptyProjectedItems() => LibraryAccountState(db).pruneEmptyProjectedItems();
 
   /// Subscribes to `/api/v1/events` SSE and triggers debounced incremental sync,
   /// automatically reconnecting with exponential backoff if the stream drops.
@@ -1040,10 +1134,17 @@ class CloudProjectionEngine {
     _sseSub = syncClient.watchEvents().listen(
       (event) {
         _sseReconnectAttempts = 0;
-        if (event.type == 'library.changed' ||
-            event.type == 'source.changed' ||
-            event.type == 'userdata.changed' ||
-            event.type == 'credential.status') {
+        if (event.type == 'account-library.changed') {
+          _memberTimer?.cancel();
+          _memberTimer = Timer(const Duration(milliseconds: 600), () {
+            if (!_closed) onMemberLibraryChanged?.call();
+          });
+        }
+        if (event.type == 'userdata.changed' ||
+            !syncClient.memberOnly &&
+                (event.type == 'library.changed' ||
+                    event.type == 'source.changed' ||
+                    event.type == 'credential.status')) {
           _debounceTimer?.cancel();
           _debounceTimer = Timer(const Duration(milliseconds: 600), () {
             unawaited(_runSafeIncremental());
@@ -1093,6 +1194,7 @@ class CloudProjectionEngine {
   }
 
   void stopListeningEvents() {
+    _memberTimer?.cancel();
     _listeningEvents = false;
     _resyncQueued = false;
     _hasConnectedSseOnce = false;
@@ -1223,16 +1325,20 @@ class CloudProjectionEngine {
       showId: Value(localShowId),
       title: Value(title),
       sortTitle: Value(sortTitle),
-      originalTitle: Value(_nonEmptyString(raw['original_title'])),
+      originalTitle: raw.containsKey('original_title')
+          ? Value(_nonEmptyString(raw['original_title']))
+          : const Value.absent(),
       aliases: aliasesVal,
       year: Value((raw['year'] as num?)?.toInt()),
-      releaseDate: Value(_nonEmptyString(raw['release_date'])),
-      summary: Value(_nonEmptyString(raw['summary'])),
+      releaseDate: raw.containsKey('release_date') ? Value(_nonEmptyString(raw['release_date'])) : const Value.absent(),
+      summary: raw.containsKey('summary') ? Value(_nonEmptyString(raw['summary'])) : const Value.absent(),
       tagline: raw.containsKey('tagline') ? Value(_nonEmptyString(raw['tagline'])) : const Value.absent(),
       studio: raw.containsKey('studio') ? Value(_nonEmptyString(raw['studio'])) : const Value.absent(),
-      contentRating: Value(_nonEmptyString(raw['content_rating'])),
-      rating: Value((raw['rating'] as num?)?.toDouble()),
-      runtimeMs: Value((raw['runtime_ms'] as num?)?.toInt()),
+      contentRating: raw.containsKey('content_rating')
+          ? Value(_nonEmptyString(raw['content_rating']))
+          : const Value.absent(),
+      rating: raw.containsKey('rating') ? Value((raw['rating'] as num?)?.toDouble()) : const Value.absent(),
+      runtimeMs: raw.containsKey('runtime_ms') ? Value((raw['runtime_ms'] as num?)?.toInt()) : const Value.absent(),
       totalEpisodes: raw.containsKey('total_episodes')
           ? Value(((raw['total_episodes'] as num?)?.toInt() ?? 0) > 0 ? (raw['total_episodes'] as num).toInt() : null)
           : const Value.absent(),
@@ -1286,10 +1392,19 @@ class CloudProjectionEngine {
 
     final existing = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(prep.workKey))).getSingleOrNull();
     if (existing != null) {
-      await (db.update(db.libraryItems)..where((t) => t.id.equals(existing.id))).write(prep.companion);
+      final owned = await db
+          .customSelect(
+            'SELECT item_id FROM cloud_catalog_items WHERE item_id=?',
+            variables: [Variable.withInt(existing.id)],
+          )
+          .getSingleOrNull();
+      if (owned != null) {
+        await (db.update(db.libraryItems)..where((t) => t.id.equals(existing.id))).write(prep.companion);
+      }
       return (localId: existing.id, workKey: prep.workKey);
     }
     final insertedId = await db.into(db.libraryItems).insert(prep.companion);
+    await db.customStatement('INSERT OR IGNORE INTO cloud_catalog_items VALUES (?)', [insertedId]);
     return (localId: insertedId, workKey: prep.workKey);
   }
 
@@ -1443,7 +1558,7 @@ class CloudProjectionEngine {
 
   Future<bool> _hasProjectedUnmatchedItems() async {
     final row = await db
-        .customSelect("SELECT 1 FROM library_items WHERE work_key LIKE 'cloud:unmatched:%' LIMIT 1")
+        .customSelect("SELECT 1 FROM library_catalog_entries WHERE work_key LIKE 'cloud:unmatched:%' LIMIT 1")
         .getSingleOrNull();
     return row != null;
   }
@@ -1551,6 +1666,7 @@ class CloudProjectionEngine {
           localItemId = existingItem.id;
         } else {
           localItemId = await db.into(db.libraryItems).insert(itemCompanion);
+          await db.customStatement('INSERT OR IGNORE INTO cloud_catalog_items VALUES (?)', [localItemId]);
         }
         itemsCount++;
 
@@ -1583,8 +1699,8 @@ class CloudProjectionEngine {
           }
         }
         final deletedOrphanItems = await db.customUpdate(
-          "DELETE FROM library_items WHERE work_key LIKE 'cloud:unmatched:%' AND NOT EXISTS "
-          "(SELECT 1 FROM library_files f WHERE f.item_id = library_items.id AND f.role = 'video')",
+          "DELETE FROM library_catalog_entries WHERE work_key LIKE 'cloud:unmatched:%' AND NOT EXISTS "
+          "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video')",
           updates: {db.libraryItems},
           updateKind: UpdateKind.delete,
         );
@@ -1724,10 +1840,21 @@ class CloudProjectionEngine {
       for (final row in mappingRows) {
         if (!row.key.startsWith(prefix)) continue;
         final cloudId = row.key.substring(prefix.length);
+        if (await _hasPendingList(cloudId)) continue;
         await _deleteProjectedList(cloudId);
       }
     });
   }
+
+  Future<bool> _hasPendingList(String id) async =>
+      await db
+          .customSelect(
+            """SELECT 1 FROM member_sync_outbox WHERE scope=COALESCE((SELECT scope FROM member_sync_active),'guest')
+       AND ((kind='list' AND k=?) OR (kind='entry' AND json_extract(body,'\$.list')=?)) LIMIT 1""",
+            variables: [Variable.withString(id), Variable.withString(id)],
+          )
+          .getSingleOrNull() !=
+      null;
 
   Future<String?> _upsertProjectedList(Map<String, dynamic> raw) async {
     final cloudId = (raw['id'] as String? ?? '').trim();
@@ -1735,6 +1862,7 @@ class CloudProjectionEngine {
     final title = (raw['title'] as String? ?? '').trim();
     if (cloudId.isEmpty || title.isEmpty) return null;
     if (kind != LibraryListKinds.collection && kind != LibraryListKinds.playlist) return null;
+    if (await _hasPendingList(cloudId)) return cloudId;
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final createdAt = (raw['created_at'] as num?)?.toInt() ?? nowMs;
@@ -1810,13 +1938,20 @@ class CloudProjectionEngine {
     return cloudId;
   }
 
+  Future<LibraryItemRow?> _accountCatalogItem(String key) async {
+    final repo = LibraryRepository(db);
+    final item = await repo.findByWorkKey(key);
+    if (item != null) await repo.documents.anchor(item.id);
+    return item;
+  }
+
   Future<LibraryItemRow?> _resolveLocalItemForListEntry(String rawWorkKey, int seasonNum, int episodeNum) async {
     final wk = DeterministicKeys.canonicalizeWorkKey(rawWorkKey);
     if (wk.isEmpty) return null;
     if (episodeNum >= 0) {
       final s = seasonNum < 0 ? 0 : seasonNum;
       final epKey = '$wk:s$s:e$episodeNum';
-      final ep = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(epKey))).getSingleOrNull();
+      final ep = await _accountCatalogItem(epKey);
       if (ep != null) return ep;
       final show = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(wk))).getSingleOrNull();
       if (show != null) {
@@ -1831,7 +1966,7 @@ class CloudProjectionEngine {
       }
       return null;
     }
-    return (db.select(db.libraryItems)..where((t) => t.workKey.equals(wk))).getSingleOrNull();
+    return _accountCatalogItem(wk);
   }
 
   Future<bool> _deleteProjectedList(String cloudListId) async {
@@ -1862,7 +1997,7 @@ class CloudProjectionEngine {
       for (final row in mappingRows) {
         if (!row.key.startsWith(prefix)) continue;
         final cloudId = row.key.substring(prefix.length);
-        if (!activeCloudIds.contains(cloudId)) {
+        if (!activeCloudIds.contains(cloudId) && !await _hasPendingList(cloudId)) {
           await _deleteProjectedList(cloudId);
         }
       }
@@ -1882,11 +2017,11 @@ class CloudProjectionEngine {
           ? DeterministicKeys.canonicalizeWorkKey(rawProgKey)
           : (wk.isNotEmpty ? '$wk:s$seasonNum:e$episodeNum' : '');
       if (epKey.isNotEmpty) {
-        final byKey = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(epKey))).getSingleOrNull();
+        final byKey = await _accountCatalogItem(epKey);
         if (byKey != null) return byKey;
       }
       if (wk.isNotEmpty) {
-        final show = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(wk))).getSingleOrNull();
+        final show = await _accountCatalogItem(wk);
         if (show != null) {
           return (db.select(db.libraryItems)..where(
                 (t) =>
@@ -1901,7 +2036,7 @@ class CloudProjectionEngine {
       return null;
     }
     if (wk.isNotEmpty) {
-      return (db.select(db.libraryItems)..where((t) => t.workKey.equals(wk))).getSingleOrNull();
+      return _accountCatalogItem(wk);
     }
     return null;
   }
@@ -1913,6 +2048,8 @@ class CloudProjectionEngine {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     await db.transaction(() async {
       for (final p in ops) {
+        await MemberSyncOutbox.observe(db, mountMirror.accountScopeKey, p);
+        if (await MemberSyncOutbox.hasPending(db, 'progress', MemberSyncOutbox.coords(p))) continue;
         final item = await _resolveLocalItemForProgress(p);
         if (item == null) continue;
         final changed = await watchStates.applyRemoteProgress(
@@ -1936,13 +2073,14 @@ class CloudProjectionEngine {
     final totalSw = Stopwatch()..start();
     try {
       final pfSw = Stopwatch()..start();
-      final (progressList, favList) = await (syncClient.listProgress(limit: 500), syncClient.listFavorites()).wait;
+      final (progressList, favList) = await (syncClient.listAllProgress(), syncClient.listFavorites()).wait;
       final fetchPfMs = pfSw.elapsedMilliseconds;
       List<Map<String, dynamic>> kvList = const [];
       final kvFetchSw = Stopwatch()..start();
       try {
         kvList = await syncClient.listKv(includeDeleted: true);
       } catch (e) {
+        if (syncClient.memberOnly) rethrow;
         appLogger.d('CloudProjectionEngine: kv list unavailable, skipping: $e');
       }
       final fetchKvMs = kvFetchSw.elapsedMilliseconds;
@@ -1951,6 +2089,7 @@ class CloudProjectionEngine {
       try {
         remoteLists = await syncClient.listLists(includeEntries: true);
       } catch (e) {
+        if (syncClient.memberOnly) rethrow;
         appLogger.d('CloudProjectionEngine: lists unavailable, skipping: $e');
       }
       final fetchListsMs = listsFetchSw.elapsedMilliseconds;
@@ -1965,6 +2104,8 @@ class CloudProjectionEngine {
       await db.transaction(() async {
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         for (final p in progressList) {
+          await MemberSyncOutbox.observe(db, mountMirror.accountScopeKey, p);
+          if (await MemberSyncOutbox.hasPending(db, 'progress', MemberSyncOutbox.coords(p))) continue;
           final rawWk = (p['work_key'] as String? ?? '').trim();
           final rawProgKey = (p['progress_key'] as String? ?? '').trim();
           final wk = rawWk.isNotEmpty ? DeterministicKeys.canonicalizeWorkKey(rawWk) : '';
@@ -1980,14 +2121,17 @@ class CloudProjectionEngine {
             watched: p['watched'] == true,
             playCount: (p['play_count'] as num?)?.toInt() ?? 0,
             lastPlayedAt: (p['last_played_at'] as num?)?.toInt(),
-            favorite: !isEpisodeProgress && wk.isNotEmpty && favKeys.contains(wk),
+            favorite: await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': wk}))
+                ? null
+                : !isEpisodeProgress && wk.isNotEmpty && favKeys.contains(wk),
             hiddenFromContinue: p['hidden_from_continue'] == true,
             updatedAt: (p['updated_at'] as num?)?.toInt() ?? nowMs,
           );
         }
 
         for (final favWk in favKeys) {
-          final item = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(favWk))).getSingleOrNull();
+          if (await MemberSyncOutbox.hasPending(db, 'favorite', MemberSyncOutbox.coords({'work_key': favWk}))) continue;
+          final item = await _accountCatalogItem(favWk);
           if (item == null) continue;
           await watchStates.applyRemoteFavorite(item: item, favorite: true, updatedAt: nowMs);
         }
@@ -2013,7 +2157,8 @@ class CloudProjectionEngine {
         'dbWrite=${dbWriteMs}ms kvApply=${kvApplyMs}ms listsApply=${listsApplyMs}ms',
       );
     } catch (e) {
-      appLogger.d('CloudProjectionEngine: skipped user state sync: $e');
+      appLogger.d('CloudProjectionEngine: user state sync failed: $e');
+      rethrow;
     }
   }
 }

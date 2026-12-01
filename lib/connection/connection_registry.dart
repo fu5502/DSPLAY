@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
 import '../media/media_backend.dart';
+import '../library/member_source_store.dart';
 import '../services/credential_vault.dart';
 import '../services/jellyfin_endpoint_discovery.dart';
 import '../utils/app_logger.dart';
@@ -88,7 +89,13 @@ class ConnectionRegistry {
         lastAuthenticatedAt: Value(connection.lastAuthenticatedAt?.millisecondsSinceEpoch),
       );
       checkCurrent?.call();
-      await _db.into(_db.connections).insertOnConflictUpdate(row);
+
+      await _db.transaction(() async {
+        await _db.into(_db.connections).insertOnConflictUpdate(row);
+        if (connection is JellyfinConnection && connection.accessToken.isNotEmpty) {
+          await MemberSourceStore(_db).putConnection(connection);
+        }
+      });
     });
     appLogger.d('ConnectionRegistry: upserted ${connection.kind.id}/${connection.id}');
   }
@@ -113,7 +120,11 @@ class ConnectionRegistry {
 
   Future<void> remove(String id) async {
     await _db.runIdentityMutation(() async {
-      await (_db.delete(_db.connections)..where((t) => t.id.equals(id))).go();
+      await _db.transaction(() async {
+        final row = await (_db.select(_db.connections)..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row != null && row.kind != MediaBackend.plex.id) await MemberSourceStore(_db).put('connection', id, null);
+        await (_db.delete(_db.connections)..where((t) => t.id.equals(id))).go();
+      });
     });
     appLogger.d('ConnectionRegistry: removed $id');
   }

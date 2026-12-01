@@ -20,7 +20,7 @@ class WorkSkipSettingsStore {
   final SyncConfigStore _syncConfigStore;
 
   static final SyncConfigSpec<WorkSkipSettings> spec = SyncConfigSpec<WorkSkipSettings>(
-    scope: SyncConfigScope.household,
+    scope: SyncConfigScope.account,
     namespace: SyncConfigNamespaces.workSkip,
     encode: (value) => value.toJson(),
     decode: WorkSkipSettings.fromJson,

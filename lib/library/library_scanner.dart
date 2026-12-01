@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:clock/clock.dart';
-import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
@@ -32,30 +31,17 @@ class ScanProgress {
 }
 
 class ScanResult {
-  const ScanResult({
-    required this.videos,
-    required this.removed,
-    required this.cancelled,
-    this.hasChanges = true,
-    this.isFullScan = false,
-    this.touchedDirectories,
-  });
+  const ScanResult({required this.videos, required this.cancelled, this.hasChanges = true, this.touchedDirectories});
 
   /// Videos seen by this run.
   final int videos;
-
-  /// Files dropped because the mount no longer has them.
-  final int removed;
 
   /// True when the run was stopped early.
   final bool cancelled;
 
   final bool hasChanges;
 
-  /// True when every allowed directory on the mount was traversed without cancellation.
-  final bool isFullScan;
-
-  /// Directories updated during an incremental scan when not checking full-mount deletions.
+  /// Directories updated during an incremental scan.
   final Set<String>? touchedDirectories;
 }
 
@@ -149,7 +135,7 @@ class LibraryScanner {
       while (queue.isNotEmpty) {
         if (cancel?.isCancelled ?? false) {
           // Left as "running" with its queue so the next scan resumes.
-          return ScanResult(videos: videos, removed: 0, cancelled: true);
+          return ScanResult(videos: videos, cancelled: true);
         }
         final directory = queue.removeLast();
         onProgress?.call(
@@ -161,7 +147,7 @@ class LibraryScanner {
           entries = await driver.list(directory.path, parent: directory.id == null ? null : directory);
         } on StorageException catch (e) {
           if (e.kind == StorageErrorKind.notFound && directory.path != StoragePath.root) {
-            // Deleted between listing its parent and getting here.
+            // No longer visible between listing its parent and reading this directory.
             await _saveQueue(mount.id, queue);
             continue;
           }
@@ -196,8 +182,7 @@ class LibraryScanner {
 
     return _db.transaction(() async {
       if (cancel?.isCancelled == true) return _cancelled;
-      final removed = await _repo.removeFilesNotSeen(mount.id, run.scanId);
-      await _repo.pruneEmptyTitles();
+      // A complete listing can still omit files because of permissions or provider state.
       await _repo.initializeSourceAddedTimes(mount.id, scanId: run.scanId);
       await (_db.update(_db.libraryScanStates)..where((t) => t.mountId.equals(mount.id))).write(
         LibraryScanStatesCompanion(
@@ -212,11 +197,11 @@ class LibraryScanner {
               : Value('${quark.rootFolderId}:$watermark'),
         ),
       );
-      return ScanResult(videos: videos, removed: removed, cancelled: false, isFullScan: true);
+      return ScanResult(videos: videos, cancelled: false);
     });
   }
 
-  static const _cancelled = ScanResult(videos: 0, removed: 0, cancelled: true);
+  static const _cancelled = ScanResult(videos: 0, cancelled: true);
 
   Future<ScanResult> scanQuarkIncremental(
     StorageMount mount,
@@ -232,9 +217,7 @@ class LibraryScanner {
       for (final file
           in await (_db.select(_db.libraryFiles)..where(
                 (t) =>
-                    t.mountId.equals(mount.id) &
-                    t.remoteId.isNotNull() &
-                    t.modifiedAt.isBiggerOrEqualValue(threshold),
+                    t.mountId.equals(mount.id) & t.remoteId.isNotNull() & t.modifiedAt.isBiggerOrEqualValue(threshold),
               ))
               .get())
         file.remoteId!: file,
@@ -278,24 +261,17 @@ class LibraryScanner {
 
     final directories = <String, String>{};
     final paths = <String, String?>{driver.rootFolderId: StoragePath.root};
-    final movedOut = <String>[];
     for (final row in changed.values) {
       if (cancel.isCancelled) return _cancelled;
       final parent = paths.containsKey(row.parentId)
           ? paths[row.parentId]
           : paths[row.parentId] = await _quarkFolderPath(driver, row.parentId);
-      if (parent == null) {
-        movedOut.add(row.entry.id!);
-      } else {
-        final path = StoragePath.join(parent, row.entry.name);
-        if (!mount.isFileAllowed(path)) {
-          movedOut.add(row.entry.id!);
-        } else if (!directories.containsKey(row.parentId)) {
-          final existing = await _fileAt(mount.id, path);
-          if (existing?.remoteId != row.entry.id || existing?.modifiedAt != row.updatedAt) {
-            directories[row.parentId] = parent;
-          }
-        }
+      if (parent == null) continue;
+      final path = StoragePath.join(parent, row.entry.name);
+      if (!mount.isFileAllowed(path) || directories.containsKey(row.parentId)) continue;
+      final existing = await _fileAt(mount.id, path);
+      if (existing?.remoteId != row.entry.id || existing?.modifiedAt != row.updatedAt) {
+        directories[row.parentId] = parent;
       }
     }
 
@@ -314,30 +290,9 @@ class LibraryScanner {
       return await _db.transaction(() async {
         _checkIncrementalCancellation(cancel);
         var videos = 0;
-        var removed = 0;
-        final files = _db.libraryFiles;
-        final items = _db.libraryItems;
-        final titleExpr = coalesce([items.showId, items.id]);
-        final affectedTitles = <int>{};
-        for (final ids in movedOut.slices(100)) {
-          final affectedRows =
-              await (_db.selectOnly(files, distinct: true).join([innerJoin(items, items.id.equalsExp(files.itemId))])
-                    ..addColumns([titleExpr])
-                    ..where(files.mountId.equals(mount.id) & files.remoteId.isIn(ids) & files.role.equals(LibraryFileRoles.video)))
-                  .get();
-          for (final row in affectedRows) {
-            final id = row.read(titleExpr);
-            if (id != null) affectedTitles.add(id);
-          }
-          removed += await (_db.delete(files)..where((t) => t.mountId.equals(mount.id) & t.remoteId.isIn(ids))).go();
-        }
         for (final directory in listings.entries) {
           _checkIncrementalCancellation(cancel);
           videos += (await _recordDirectory(mount, directory.key, directory.value, state!.scanId)).videos;
-        }
-        if (removed > 0 || listings.isNotEmpty) await _repo.pruneEmptyTitles();
-        if (affectedTitles.isNotEmpty) {
-          await _repo.refreshSourceAddedTimesForItems(affectedTitles, recomputeFromFilesOnly: true);
         }
         if (listings.isNotEmpty) {
           await _repo.initializeSourceAddedTimes(mount.id, scanId: state!.scanId);
@@ -352,11 +307,9 @@ class LibraryScanner {
         _checkIncrementalCancellation(cancel);
         return ScanResult(
           videos: videos,
-          removed: removed,
           cancelled: false,
-          hasChanges: listings.isNotEmpty || removed > 0,
-          isFullScan: false,
-          touchedDirectories: removed > 0 ? null : listings.keys.toSet(),
+          hasChanges: listings.isNotEmpty,
+          touchedDirectories: listings.keys.toSet(),
         );
       });
     } on _IncrementalCancelled {
@@ -385,7 +338,7 @@ class LibraryScanner {
       videoExtensions.contains(StoragePath.extension(name)) && !_sampleName.hasMatch(_baseName(name));
 
   /// Lists [directory] once and updates library rows only when direct child
-  /// files were added, modified, or removed.
+  /// files are newly observed or have changed.
   Future<bool> refreshSingleDirectory(StorageMount mount, StorageDriver driver, String directory) async {
     final dir = StoragePath.normalize(directory);
     if (!mount.canTraverseDirectory(dir)) return false;
@@ -402,64 +355,31 @@ class LibraryScanner {
         (m.subtitle.path, m.subtitle.size, m.subtitle.modifiedAt?.millisecondsSinceEpoch, m.subtitle.id),
     };
 
-    final existingInDir = await _directFilesIn(mount.id, dir);
+    final existingInDir = (await _directFilesIn(
+      mount.id,
+      dir,
+    )).where((f) => f.fileKey?.startsWith('member:') != true).toList();
     final trackedLocal = <(String, int?, int?, String?)>{
       for (final row in existingInDir) (row.path, row.size, row.modifiedAt, row.remoteId),
     };
-    if (const SetEquality<(String, int?, int?, String?)>().equals(trackedRemote, trackedLocal)) {
+    if (trackedLocal.containsAll(trackedRemote)) {
       return false;
     }
 
     final state = await _state(mount.id);
     final scanId = state?.scanId ?? 1;
-    final remotePaths = {for (final f in files) f.path};
-    final removedIds = [
-      for (final row in existingInDir)
-        if (!remotePaths.contains(row.path)) row.id,
-    ];
-    final removedLeaves = {
-      for (final row in existingInDir)
-        if (!remotePaths.contains(row.path) && row.role == LibraryFileRoles.video && row.itemId != null) row.itemId!,
-    };
-
     await _db.transaction(() async {
-      final affectedTitles = <int>{};
-      if (removedLeaves.isNotEmpty) {
-        final items = _db.libraryItems;
-        final titleExpr = coalesce([items.showId, items.id]);
-        for (final batch in removedLeaves.toList().slices(500)) {
-          final rows =
-              await (_db.selectOnly(items, distinct: true)
-                    ..addColumns([titleExpr])
-                    ..where(items.id.isIn(batch)))
-                  .get();
-          for (final row in rows) {
-            final id = row.read(titleExpr);
-            if (id != null) affectedTitles.add(id);
-          }
-        }
-      }
-      for (final batch in removedIds.slices(100)) {
-        await (_db.delete(_db.libraryFiles)..where((t) => t.id.isIn(batch))).go();
-      }
-      if (files.isNotEmpty) {
-        await _recordDirectory(mount, dir, files, scanId);
-      }
-      await _repo.pruneEmptyTitles();
-      if (affectedTitles.isNotEmpty) {
-        await _repo.refreshSourceAddedTimesForItems(affectedTitles, recomputeFromFilesOnly: true);
-      }
-      if (files.isNotEmpty) {
-        await _repo.initializeSourceAddedTimes(mount.id, scanId: scanId);
-      }
+      await _recordDirectory(mount, dir, files, scanId);
+      await _repo.initializeSourceAddedTimes(mount.id, scanId: scanId);
     });
     return true;
   }
 
   Future<List<LibraryFileRow>> _directFilesIn(String mountId, String dir) async {
     final prefix = dir == StoragePath.root ? '/' : '$dir/';
-    final rows = await (_db.select(_db.libraryFiles)..where((t) => t.mountId.equals(mountId) & t.path.like('$prefix%')))
-        .get();
+    final rows = await (_db.select(
+      _db.libraryFiles,
+    )..where((t) => t.mountId.equals(mountId) & t.path.like('$prefix%'))).get();
     return [
       for (final row in rows)
         if (StoragePath.parent(row.path) == dir) row,
@@ -720,6 +640,9 @@ class LibraryScanner {
     ClassifiedVideo classified,
   ) async {
     if (previous != null) {
+      if (previous.fileKey?.startsWith('member:') == true && previous.matchState == LibraryMatchStates.matched) {
+        return (itemId: previous.itemId, addedPending: false);
+      }
       if (previous.matchLocked) return (itemId: previous.itemId, addedPending: false);
       if (previous.itemId != null && _keyOf(previous.parsed) == classified.key) {
         return (itemId: previous.itemId, addedPending: false);

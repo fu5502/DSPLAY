@@ -6916,8 +6916,8 @@ class Translations$storage$en {
 	/// en: 'Fallback URL (optional)'
 	String get fallbackUrl => 'Fallback URL (optional)';
 
-	/// en: 'Used automatically when the primary address is unreachable (e.g. DDNS outside your home network).'
-	String get fallbackUrlHelp => 'Used automatically when the primary address is unreachable (e.g. DDNS outside your home network).';
+	/// en: 'Tried in order when the primary address is unreachable. Enter one address per line; fallbacks do not change source identity.'
+	String get fallbackUrlHelp => 'Tried in order when the primary address is unreachable. Enter one address per line; fallbacks do not change source identity.';
 
 	/// en: 'Fallback server (optional)'
 	String get smbFallbackHost => 'Fallback server (optional)';
@@ -7584,9 +7584,6 @@ class Translations$serverAdmin$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
-
-	/// en: 'Cloud Mounts'
-	String get sectionTitle => 'Cloud Mounts';
 
 	/// en: 'Server Mounts'
 	String get mountsTitle => 'Server Mounts';
@@ -12688,7 +12685,7 @@ extension on Translations {
 			'storage.metadataServerTestNoKey' => 'Connected to server, but TMDB API key is not configured yet in the Web admin console.',
 			'storage.metadataPreferencesHeading' => 'Client preferences',
 			'storage.fallbackUrl' => 'Fallback URL (optional)',
-			'storage.fallbackUrlHelp' => 'Used automatically when the primary address is unreachable (e.g. DDNS outside your home network).',
+			'storage.fallbackUrlHelp' => 'Tried in order when the primary address is unreachable. Enter one address per line; fallbacks do not change source identity.',
 			'storage.smbFallbackHost' => 'Fallback server (optional)',
 			'storage.includePaths' => 'Included folders (optional)',
 			'storage.includePathsHelp' => 'One path per line or comma-separated (e.g. /Movies). Leave empty to scan the whole mount.',
@@ -12896,7 +12893,6 @@ extension on Translations {
 			'session.errInvalidCredentials' => 'Invalid username or password.',
 			'session.errNetwork' => ({required Object error}) => 'Connection failed: ${error}',
 			'session.errServer' => ({required Object error}) => 'Server error: ${error}',
-			'serverAdmin.sectionTitle' => 'Cloud Mounts',
 			'serverAdmin.mountsTitle' => 'Server Mounts',
 			'serverAdmin.mountsSubtitle' => 'Add, edit, scan and remove server storage mounts',
 			'serverAdmin.scraperTitle' => 'Server Scraper & Metadata',

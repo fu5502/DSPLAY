@@ -99,7 +99,7 @@ void main() {
   });
 
   test(
-    'TtplaySessionBinder wires CloudProjectionEngine, pushes watch state by work_key, manages match rules, and cleans up on logout',
+    'TtplaySessionBinder pulls only personal state, uploads by work key and preserves the local library on logout',
     () async {
       resetSharedPreferencesForTest();
       final prevOverrides = HttpOverrides.current;
@@ -153,11 +153,6 @@ void main() {
           );
 
       final hk = CloudKeyring.generateMasterKey();
-      final davCipher = await CloudKeyring.encryptCredentialJson(
-        masterKey: hk,
-        payload: {'base_url': 'https://nas.local/dav', 'username': 'u', 'password': 'p', 'root_path': '/'},
-      );
-
       final pushedProgress = <Map<String, dynamic>>[];
       final pushedFavorites = <String>[];
       final pushedKvs = <({String scope, String namespace, String key, Map<String, dynamic> body})>[];
@@ -166,7 +161,7 @@ void main() {
       final listEntriesAdded = <({String listId, Map<String, dynamic> body})>[];
       final listEntriesRemoved = <({String listId, String entryKey})>[];
       final deletedListIds = <String>[];
-      final deletedRuleIds = <String>[];
+      final requested = <String>[];
       var nextCloudListSeq = 1;
 
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -175,77 +170,10 @@ void main() {
       server.listen((req) async {
         final path = req.uri.path;
         final bodyText = await utf8.decoder.bind(req).join();
-        if (req.method == 'GET' && path == '/api/v1/sources') {
-          req.response.write(
-            jsonEncode({
-              'code': 0,
-              'sources': [
-                {
-                  'id': 'src_cloud_1',
-                  'kind': 'webdav',
-                  'name': 'Cloud WebDAV',
-                  'identity_key': 'hmac_c1',
-                  'status': 'active',
-                },
-              ],
-            }),
-          );
-        } else if (req.method == 'GET' && path == '/api/v1/sources/src_cloud_1/credential') {
-          req.response.write(
-            jsonEncode({
-              'code': 0,
-              'credential': {
-                'source_id': 'src_cloud_1',
-                'ciphertext': davCipher,
-                'version': 1,
-                'key_epoch': 1,
-                'status': 'valid',
-              },
-            }),
-          );
-        } else if (req.method == 'GET' && path == '/api/v1/library/snapshot') {
-          final kind = req.uri.queryParameters['kind'];
-          req.response.write(
-            jsonEncode({
-              'code': 0,
-              'snapshot_seq': 5,
-              'total': kind == 'movie' ? 1 : 0,
-              'page': 1,
-              'page_size': 100,
-              'has_more': false,
-              'items': kind == 'movie'
-                  ? [
-                      {
-                        'id': 200,
-                        'work_key': 'tmdb:movie:27205',
-                        'kind': 'movie',
-                        'library_type': 'movie',
-                        'title': 'Inception',
-                        'sort_title': 'inception',
-                        'year': 2010,
-                      },
-                    ]
-                  : <Map<String, dynamic>>[],
-            }),
-          );
-        } else if (req.method == 'GET' && path == '/api/v1/items/200') {
-          req.response.write(
-            jsonEncode({
-              'code': 0,
-              'item': {
-                'id': 200,
-                'files': [
-                  {
-                    'id': 900,
-                    'source_id': 'src_cloud_1',
-                    'path': '/Movies/Inception.mkv',
-                    'size': 4096,
-                    'role': 'video',
-                  },
-                ],
-              },
-            }),
-          );
+        requested.add(path);
+        if (req.method == 'GET' && path == '/api/v1/library/changes') {
+          expect(req.uri.queryParameters['view'], 'member');
+          req.response.write(jsonEncode({'code': 0, 'latest_seq': 5, 'changes': []}));
         } else if (req.method == 'GET' &&
             (path == '/api/v1/progress' || path == '/api/v1/favorites' || path == '/api/v1/kv')) {
           req.response.write(jsonEncode({'code': 0, 'items': <Map<String, dynamic>>[]}));
@@ -254,7 +182,12 @@ void main() {
         } else if (req.method == 'POST' && path == '/api/v1/progress') {
           final m = jsonDecode(bodyText) as Map<String, dynamic>;
           pushedProgress.add(m);
-          req.response.write(jsonEncode({'code': 0, 'progress': m}));
+          req.response.write(
+            jsonEncode({
+              'code': 0,
+              'progress': {...m, 'updated_at': DateTime.now().millisecondsSinceEpoch},
+            }),
+          );
         } else if (req.method == 'PUT' && path.startsWith('/api/v1/favorites/')) {
           pushedFavorites.add(Uri.decodeComponent(path.split('/').last));
           req.response.write(jsonEncode({'code': 0}));
@@ -308,18 +241,6 @@ void main() {
         } else if (req.method == 'DELETE' && path.startsWith('/api/v1/lists/')) {
           deletedListIds.add(Uri.decodeComponent(path.split('/').last));
           req.response.write(jsonEncode({'code': 0}));
-        } else if (req.method == 'GET' && path == '/api/v1/match-rules') {
-          req.response.write(
-            jsonEncode({
-              'code': 0,
-              'rules': [
-                {'id': 'rule_1', 'path_prefix': '/Anime/Frieren', 'action': 'bind', 'target_provider': 'tmdb'},
-              ],
-            }),
-          );
-        } else if (req.method == 'DELETE' && path.startsWith('/api/v1/match-rules/')) {
-          deletedRuleIds.add(path.split('/').last);
-          req.response.write(jsonEncode({'code': 0}));
         } else {
           req.response.statusCode = 404;
         }
@@ -330,10 +251,11 @@ void main() {
         serverUrl: 'http://127.0.0.1:${server.port}',
         username: 'alice',
         accessToken: 'usr_tok',
-        householdId: 'hh_1',
-        memberId: 'mem_1',
+
+        accountId: 'mem_1',
         masterKeyB64: base64Encode(hk),
       );
+      await db.customStatement('INSERT INTO member_sync_active VALUES(1,?)', [session.scopeKey]);
       sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
 
       final settings = await SettingsService.getInstance();
@@ -361,18 +283,21 @@ void main() {
 
       // Verify all poster artwork routes through our media_library server (never direct to TMDB).
       final proxiedThumb = localClient.thumbnailUrl('/abc123.jpg', width: 500);
-      expect(proxiedThumb, startsWith('http://127.0.0.1:${server.port}/api/v1/metadata/artwork?src=%2Fabc123.jpg'));
-      expect(proxiedThumb, contains('token=usr_tok'));
+      expect(proxiedThumb, startsWith('https://play.ttai.net/api/v1/public/metadata/artwork?src=%2Fabc123.jpg'));
+      expect(proxiedThumb, isNot(contains('usr_tok')));
       expect(proxiedThumb, isNot(contains('image.tmdb.org')));
 
-      // 1. Sync cloud projection -> DB now holds BOTH local Interstellar and cloud Inception
+      // A member snapshot requests personal settings and viewing state only.
       final syncRes = await binder.syncCloudProjection(full: true);
       expect(syncRes, isNotNull);
-      expect(syncRes!.itemsProjected, 1);
-      expect(localLibraryMutatedCalls, 1);
+      expect(syncRes!.itemsProjected, 0);
+      expect(requested, isNot(contains('/api/v1/library/unmatched')));
+      expect(requested, isNot(contains('/api/v1/library/snapshot')));
+      expect(requested, isNot(contains('/api/v1/sources')));
+      expect(localLibraryMutatedCalls, greaterThan(0));
 
       final allItems = await db.select(db.libraryItems).get();
-      expect(allItems.map((e) => e.title), containsAll(['Interstellar', 'Inception']));
+      expect(allItems.map((e) => e.title), ['Interstellar']);
 
       // 2. Local progress & favorite mutations push upstream by work_key (even for local-disk item, per D9)
       await localClient.reportPlaybackProgress(
@@ -468,7 +393,7 @@ void main() {
               p['season_number'] == 1 &&
               p['episode_number'] == 1 &&
               p['position_ms'] == pos42.inMilliseconds &&
-              p['watched'] == null,
+              p['watched'] != true,
         ),
         isTrue,
       );
@@ -533,31 +458,31 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 80));
 
       expect(
-        pushedKvs.any((p) => p.scope == 'household' && p.namespace == 'work.skip' && p.key == 'tmdb:movie:157336'),
+        pushedKvs.any((p) => p.scope == 'account' && p.namespace == 'work.skip' && p.key == 'tmdb:movie:157336'),
         isTrue,
       );
       expect(
-        pushedKvs.any((p) => p.scope == 'member' && p.namespace == 'work.tracks' && p.key == 'tmdb:movie:157336'),
+        pushedKvs.any((p) => p.scope == 'account' && p.namespace == 'work.tracks' && p.key == 'tmdb:movie:157336'),
         isTrue,
       );
       expect(
-        pushedKvs.any((p) => p.scope == 'member' && p.namespace == 'work.speed' && p.body['value']?['speed'] == 1.5),
+        pushedKvs.any((p) => p.scope == 'account' && p.namespace == 'work.speed' && p.body['value']?['speed'] == 1.5),
         isTrue,
       );
       expect(
         pushedKvs.any(
-          (p) => p.scope == 'member' && p.namespace == 'work.sub_offset' && p.body['value']?['offsetMs'] == 250,
+          (p) => p.scope == 'account' && p.namespace == 'work.sub_offset' && p.body['value']?['offsetMs'] == 250,
         ),
         isTrue,
       );
       expect(
-        deletedKvs.any((d) => d.scope == 'member' && d.namespace == 'work.sub_offset' && d.key == 'tmdb:movie:157336'),
+        deletedKvs.any((d) => d.scope == 'account' && d.namespace == 'work.sub_offset' && d.key == 'tmdb:movie:157336'),
         isTrue,
       );
       expect(
         pushedKvs.any(
           (p) =>
-              p.scope == 'member' &&
+              p.scope == 'account' &&
               p.namespace == 'app.prefs' &&
               p.key == SettingsService.autoPlayNextEpisode.key &&
               p.body['value']?['v'] == false,
@@ -574,7 +499,7 @@ void main() {
       expect(colId, isNotNull);
       await Future<void>.delayed(const Duration(milliseconds: 80));
       expect(createdLists.single['title'], 'Nolan Collection');
-      expect(createdLists.single['shared'], isTrue);
+      expect(createdLists.single['shared'], isFalse);
       expect(listEntriesAdded.single.body['work_key'], 'tmdb:movie:157336');
 
       await localClient.removeFromCollection(collectionId: colId!, item: localMovieMedia);
@@ -585,22 +510,16 @@ void main() {
       expect(pl, isNotNull);
       await Future<void>.delayed(const Duration(milliseconds: 80));
       expect(listEntriesRemoved.single.entryKey, 'tmdb:movie:157336');
-      expect(deletedListIds, ['cloud_list_1']);
+      expect(deletedListIds, [createdLists.first['client_id']]);
       expect(createdLists.length, 2);
 
-      // 3. Match rules list & delete work through CloudProjectionSyncClient
-      final rules = await binder.cloudProjectionSync!.listMatchRules();
-      expect(rules.single['id'], 'rule_1');
-      await binder.cloudProjectionSync!.deleteMatchRule('rule_1');
-      expect(deletedRuleIds, ['rule_1']);
-
-      // 4. Cloud cleanup removes cloud:* mount, cloud movie, projected lists, and synced KV while preserving local-disk movie
-      await binder.clearCloudProjectionData();
+      await sessionController.selectOfflineMode();
+      await binder.syncFromSession();
       final remainingMounts = await mounts.registry.list();
       expect(remainingMounts.map((m) => m.id), ['local_disk']);
       final remainingItems = await db.select(db.libraryItems).get();
-      expect(remainingItems.map((e) => e.title), ['Interstellar']);
-      expect(await syncConfigStore.readRaw(SyncConfigScope.household, 'work.skip', 'tmdb:movie:157336'), isNull);
+      expect(remainingItems.map((e) => e.title), containsAll(['Interstellar', '两京十五日']));
+      expect(await syncConfigStore.readRaw(SyncConfigScope.account, 'work.skip', 'tmdb:movie:157336'), isNotNull);
     },
   );
 }

@@ -134,18 +134,19 @@ void main() {
           cover: false,
         ),
       );
-      expect(offlineProxy.origin, 'https://other-meta.example.com');
+      expect(offlineProxy.origin, 'https://sync.example.com');
       expect(offlineProxy.queryParameters['size'], 'original');
       expect(offlineProxy.queryParameters.containsKey('token'), isFalse);
 
       final foreignAuthProxy = Uri.parse(
         client.externalImageUrl(
-          'https://other-meta.example.com/api/v1/metadata/artwork?src=%2Fp.jpg',
+          'https://other-meta.example.com/api/v1/metadata/artwork?src=%2Fp.jpg&token=old-session',
           width: 720,
         ),
       );
       expect(foreignAuthProxy.queryParameters['size'], 'w780');
-      expect(foreignAuthProxy.queryParameters.containsKey('token'), isFalse);
+      expect(foreignAuthProxy.origin, 'https://sync.example.com');
+      expect(foreignAuthProxy.queryParameters['token'], 'tok_123');
 
       expect(
         client.externalImageUrl(

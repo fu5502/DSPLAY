@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	KVScopeHousehold = "household"
-	KVScopeMember    = "member"
+	KVScopeAccount = "account"
 
 	MaxKVValueBytes     = 16 * 1024
 	MaxKVEntriesPerScope = 5000
@@ -40,33 +39,19 @@ type UpsertKVRequest struct {
 	Value   json.RawMessage `json:"value"`
 }
 
-func normalizeKVTarget(p *account.Principal, scope, namespace, itemKey string, write bool) (normScope, targetMemberID, ns, key string, err error) {
+func normalizeKVTarget(scope, namespace, itemKey string) (normScope, ns, key string, err error) {
 	normScope = strings.ToLower(strings.TrimSpace(scope))
 	ns = strings.TrimSpace(namespace)
 	key = strings.TrimSpace(itemKey)
 
-	switch normScope {
-	case KVScopeHousehold:
-		if write && !p.HasPerm(account.PermUploadFacts) && !p.HasPerm(account.PermManageSources) {
-			return "", "", "", "", ErrForbidden
-		}
-		targetMemberID = ""
-	case KVScopeMember:
-		targetMemberID = strings.TrimSpace(p.MemberID)
-		if targetMemberID == "" {
-			return "", "", "", "", ErrUnauthorized
-		}
-	default:
-		return "", "", "", "", fmt.Errorf("%w: invalid scope %q", ErrInvalidInput, scope)
-	}
-
+	if normScope != KVScopeAccount {return "", "", "", ErrInvalidInput}
 	if ns == "" || len(ns) > MaxKVNamespaceLen || !validKVNamespaceRe.MatchString(ns) {
-		return "", "", "", "", fmt.Errorf("%w: invalid namespace", ErrInvalidInput)
+		return "", "", "", fmt.Errorf("%w: invalid namespace", ErrInvalidInput)
 	}
 	if key == "" || len(key) > MaxKVKeyLen {
-		return "", "", "", "", fmt.Errorf("%w: invalid key", ErrInvalidInput)
+		return "", "", "", fmt.Errorf("%w: invalid key", ErrInvalidInput)
 	}
-	return normScope, targetMemberID, ns, key, nil
+	return normScope, ns, key, nil
 }
 
 func (s *Service) ListKV(p *account.Principal, namespace string, sinceUpdatedAt int64, includeDeleted bool) ([]KVEntryView, error) {
@@ -74,12 +59,8 @@ func (s *Service) ListKV(p *account.Principal, namespace string, sinceUpdatedAt 
 		return nil, ErrUnauthorized
 	}
 
-	conds := []string{
-		"household_id = ?",
-		"((scope = 'household' AND member_id = '') OR (scope = 'member' AND member_id = ?))",
-	}
-	args := []any{p.HouseholdID, p.MemberID}
-
+	conds:=[]string{"account_id = ?"}
+	args:=[]any{p.AccountID}
 	if ns := strings.TrimSpace(namespace); ns != "" {
 		conds = append(conds, "namespace = ?")
 		args = append(args, ns)
@@ -93,7 +74,7 @@ func (s *Service) ListKV(p *account.Principal, namespace string, sinceUpdatedAt 
 	}
 
 	rows, err := s.store.ReadDB().Query(`
-		SELECT scope, namespace, item_key, COALESCE(work_key, ''), value_json, updated_at, deleted
+		SELECT 'account', namespace, item_key, COALESCE(work_key, ''), value_json, updated_at, deleted
 		FROM sync_kv
 		WHERE `+strings.Join(conds, " AND ")+`
 		ORDER BY updated_at ASC, namespace ASC, item_key ASC`,
@@ -124,25 +105,18 @@ func (s *Service) ListKV(p *account.Principal, namespace string, sinceUpdatedAt 
 	return out, rows.Err()
 }
 
-func (s *Service) LoadKVEntry(householdID, memberID, scope, namespace, itemKey string) (KVEntryView, error) {
-	normScope := strings.ToLower(strings.TrimSpace(scope))
-	targetMember := ""
-	if normScope == KVScopeMember {
-		targetMember = strings.TrimSpace(memberID)
-	} else if normScope != KVScopeHousehold {
-		return KVEntryView{}, fmt.Errorf("%w: invalid scope", ErrInvalidInput)
-	}
-
+func (s *Service) LoadKVEntry(accountID, scope, namespace, itemKey string) (KVEntryView, error) {
+	if scope != KVScopeAccount {return KVEntryView{}, ErrInvalidInput}
 	var (
 		ev      KVEntryView
 		valRaw  string
 		deleted int
 	)
 	err := s.store.ReadDB().QueryRow(`
-		SELECT scope, namespace, item_key, COALESCE(work_key, ''), value_json, updated_at, deleted
+		SELECT 'account', namespace, item_key, COALESCE(work_key, ''), value_json, updated_at, deleted
 		FROM sync_kv
-		WHERE household_id = ? AND scope = ? AND member_id = ? AND namespace = ? AND item_key = ?`,
-		householdID, normScope, targetMember, strings.TrimSpace(namespace), strings.TrimSpace(itemKey),
+		WHERE account_id = ? AND namespace = ? AND item_key = ?`,
+		accountID, strings.TrimSpace(namespace), strings.TrimSpace(itemKey),
 	).Scan(&ev.Scope, &ev.Namespace, &ev.ItemKey, &ev.WorkKey, &valRaw, &ev.UpdatedAt, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return KVEntryView{}, ErrNotFound
@@ -162,7 +136,7 @@ func (s *Service) UpsertKV(p *account.Principal, scope, namespace, itemKey strin
 	if p == nil {
 		return KVEntryView{}, ErrUnauthorized
 	}
-	normScope, targetMember, ns, key, err := normalizeKVTarget(p, scope, namespace, itemKey, true)
+	normScope, ns, key, err := normalizeKVTarget(scope, namespace, itemKey)
 	if err != nil {
 		return KVEntryView{}, err
 	}
@@ -190,15 +164,15 @@ func (s *Service) UpsertKV(p *account.Principal, scope, namespace, itemKey strin
 	var existing int
 	qErr := tx.QueryRow(`
 		SELECT 1 FROM sync_kv
-		WHERE household_id = ? AND scope = ? AND member_id = ? AND namespace = ? AND item_key = ? AND deleted = 0`,
-		p.HouseholdID, normScope, targetMember, ns, key,
+		WHERE account_id = ? AND namespace = ? AND item_key = ? AND deleted = 0`,
+		p.AccountID, ns, key,
 	).Scan(&existing)
 	if errors.Is(qErr, sql.ErrNoRows) {
 		var count int
 		if err := tx.QueryRow(`
 			SELECT COUNT(*) FROM sync_kv
-			WHERE household_id = ? AND scope = ? AND member_id = ? AND deleted = 0`,
-			p.HouseholdID, normScope, targetMember,
+			WHERE account_id = ? AND deleted = 0`,
+			p.AccountID,
 		).Scan(&count); err != nil {
 			return KVEntryView{}, err
 		}
@@ -210,24 +184,19 @@ func (s *Service) UpsertKV(p *account.Principal, scope, namespace, itemKey strin
 	}
 
 	if _, err := tx.Exec(`
-		INSERT INTO sync_kv(household_id, scope, member_id, namespace, item_key, work_key, value_json, updated_at, deleted)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
-		ON CONFLICT(household_id, scope, member_id, namespace, item_key) DO UPDATE SET
+		INSERT INTO sync_kv(account_id, namespace, item_key, work_key, value_json, updated_at, deleted)
+		VALUES (?, ?, ?, ?, ?, ?, 0)
+		ON CONFLICT(account_id, namespace, item_key) DO UPDATE SET
 			work_key   = excluded.work_key,
 			value_json = excluded.value_json,
 			updated_at = excluded.updated_at,
 			deleted    = 0`,
-		p.HouseholdID, normScope, targetMember, ns, key, nullableStr(req.WorkKey), valueJSON, nowMs,
+		p.AccountID, ns, key, nullableStr(req.WorkKey), valueJSON, nowMs,
 	); err != nil {
 		return KVEntryView{}, err
 	}
 
-	var memPtr *string
-	if normScope == KVScopeMember {
-		mid := targetMember
-		memPtr = &mid
-	}
-	if _, err := db.AppendChangeTx(tx, p.HouseholdID, memPtr, "kv", db.EncodeKVChangeID(normScope, ns, key), "upsert", nowMs); err != nil {
+	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "kv", db.EncodeKVChangeID(normScope, ns, key), "upsert", nowMs); err != nil {
 		return KVEntryView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -241,20 +210,16 @@ func (s *Service) UpsertKV(p *account.Principal, scope, namespace, itemKey strin
 			"namespace": ns,
 			"item_key":  key,
 		}
-		if normScope == KVScopeHousehold {
-			s.hub.PublishToHousehold(p.HouseholdID, "userdata.changed", evData)
-		} else {
-			s.hub.PublishToMember(p.HouseholdID, targetMember, "userdata.changed", evData)
-		}
+		s.hub.PublishToAccount(p.AccountID,"userdata.changed",evData)
 	}
-	return s.LoadKVEntry(p.HouseholdID, targetMember, normScope, ns, key)
+	return s.LoadKVEntry(p.AccountID, normScope, ns, key)
 }
 
 func (s *Service) DeleteKV(p *account.Principal, scope, namespace, itemKey string) error {
 	if p == nil {
 		return ErrUnauthorized
 	}
-	normScope, targetMember, ns, key, err := normalizeKVTarget(p, scope, namespace, itemKey, true)
+	normScope, ns, key, err := normalizeKVTarget(scope, namespace, itemKey)
 	if err != nil {
 		return err
 	}
@@ -269,20 +234,15 @@ func (s *Service) DeleteKV(p *account.Principal, scope, namespace, itemKey strin
 	res, err := tx.Exec(`
 		UPDATE sync_kv
 		SET value_json = '{}', updated_at = ?, deleted = 1
-		WHERE household_id = ? AND scope = ? AND member_id = ? AND namespace = ? AND item_key = ? AND deleted = 0`,
-		nowMs, p.HouseholdID, normScope, targetMember, ns, key,
+		WHERE account_id = ? AND namespace = ? AND item_key = ? AND deleted = 0`,
+		nowMs, p.AccountID, ns, key,
 	)
 	if err != nil {
 		return err
 	}
 	affected, _ := res.RowsAffected()
 	if affected > 0 {
-		var memPtr *string
-		if normScope == KVScopeMember {
-			mid := targetMember
-			memPtr = &mid
-		}
-		if _, err := db.AppendChangeTx(tx, p.HouseholdID, memPtr, "kv", db.EncodeKVChangeID(normScope, ns, key), "delete", nowMs); err != nil {
+		if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "kv", db.EncodeKVChangeID(normScope, ns, key), "delete", nowMs); err != nil {
 			return err
 		}
 	}
@@ -298,11 +258,7 @@ func (s *Service) DeleteKV(p *account.Principal, scope, namespace, itemKey strin
 			"item_key":  key,
 			"deleted":   true,
 		}
-		if normScope == KVScopeHousehold {
-			s.hub.PublishToHousehold(p.HouseholdID, "userdata.changed", evData)
-		} else {
-			s.hub.PublishToMember(p.HouseholdID, targetMember, "userdata.changed", evData)
-		}
+		s.hub.PublishToAccount(p.AccountID,"userdata.changed",evData)
 	}
 	return nil
 }

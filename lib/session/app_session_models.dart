@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 enum AppLoginMode {
   offline,
   selfHosted;
@@ -45,12 +49,13 @@ class SelfHostedSession {
     required String serverUrl,
     required this.username,
     required this.accessToken,
+    this.nickname,
+    this.avatar,
     this.tokenId,
     this.serverName,
     this.accentTheme,
     this.expiresAt,
-    this.householdId,
-    this.memberId,
+    this.accountId,
     this.deviceId,
     this.deviceClass,
     this.masterKeyB64,
@@ -60,16 +65,20 @@ class SelfHostedSession {
   final String serverUrl;
   final String username;
   final String accessToken;
+  final String? nickname;
+  final String? avatar;
   final String? tokenId;
   final String? serverName;
   final String? accentTheme;
   final int? expiresAt;
-  final String? householdId;
-  final String? memberId;
+  final String? accountId;
   final String? deviceId;
   final String? deviceClass;
   final String? masterKeyB64;
   final int keyEpoch;
+
+  String get scopeKey =>
+      sha256.convert(utf8.encode(jsonEncode([serverUrl, accountId ?? username]))).toString();
 
   static String normalizeServerUrl(String raw) {
     var url = raw.trim();
@@ -85,13 +94,14 @@ class SelfHostedSession {
   Map<String, dynamic> toJson() => {
     'server_url': serverUrl,
     'username': username,
+    if (nickname != null) 'nickname': nickname,
+    if (avatar != null) 'avatar': avatar,
     'access_token': accessToken,
     if (tokenId != null) 'token_id': tokenId,
     if (serverName != null) 'server_name': serverName,
     if (accentTheme != null) 'accent_theme': accentTheme,
     if (expiresAt != null) 'expires_at': expiresAt,
-    if (householdId != null) 'household_id': householdId,
-    if (memberId != null) 'member_id': memberId,
+    if (accountId != null) 'account_id': accountId,
     if (deviceId != null) 'device_id': deviceId,
     if (deviceClass != null) 'device_class': deviceClass,
     if (masterKeyB64 != null) 'master_key_b64': masterKeyB64,
@@ -101,13 +111,14 @@ class SelfHostedSession {
   factory SelfHostedSession.fromJson(Map<String, dynamic> json) => SelfHostedSession(
     serverUrl: json['server_url'] as String? ?? '',
     username: json['username'] as String? ?? '',
+    nickname: json['nickname'] as String?,
+    avatar: json['avatar'] as String?,
     accessToken: json['access_token'] as String? ?? '',
     tokenId: json['token_id'] as String?,
     serverName: json['server_name'] as String?,
     accentTheme: json['accent_theme'] as String?,
     expiresAt: (json['expires_at'] as num?)?.toInt(),
-    householdId: json['household_id'] as String?,
-    memberId: json['member_id'] as String?,
+    accountId: json['account_id'] as String?,
     deviceId: json['device_id'] as String?,
     deviceClass: json['device_class'] as String?,
     masterKeyB64: json['master_key_b64'] as String?,

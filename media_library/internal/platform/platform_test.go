@@ -2,14 +2,14 @@ package platform
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
+
+
 	"strings"
 	"testing"
 	"time"
 
 	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/keyring"
+
 	"ttplay/media_library/internal/security"
 	"ttplay/media_library/internal/vault"
 )
@@ -111,123 +111,27 @@ func TestAccountsAdminPrivacySafeStatsResetAndGraceDelete(t *testing.T) {
 	}
 	admID := admLogin.Admin.AdminID
 
-	acc, err := svc.CreateAccountByAdmin(admID, "alice", "alice@example.com", "TempPass123!", "Alice家", "127.0.0.1")
+	acc, err := svc.CreateAccountByAdmin(admID, "alice", "alice@example.com", "TempPass123!", "127.0.0.1")
 	if err != nil {
 		t.Fatalf("CreateAccountByAdmin: %v", err)
 	}
-	if !acc.MustChangePassword || acc.HouseholdName != "Alice家" {
+	if !acc.MustChangePassword || acc.Username != "alice" {
 		t.Fatalf("unexpected created account: %+v", acc)
 	}
 
-	// Seed a source, E2EE credential, E2EE key wrap, media item, file, sidecar dir
-	nowMs := svc.nowFn().UnixMilli()
-	if err := keyring.UpsertWrap(store, keyring.KeyWrap{
-		HouseholdID:   acc.HouseholdID,
-		WrapType:      keyring.WrapAccountPassword,
-		SubjectID:     acc.AccountID,
-		KdfAlg:        keyring.KdfAlgArgon2id,
-		KdfSalt:       "c2FsdA==",
-		KdfParamsJSON: `{"m":16384}`,
-		WrappedHK:     "enc:hk:secret",
-		KeyEpoch:      1,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.DB().Exec(`
-		INSERT INTO sources(id, household_id, kind, name, identity_key, identity_unique, created_by_member, created_by_device, created_at, updated_at)
-		VALUES ('src-q1', ?, 'quark', 'Secret Quark Name', 'hmac-q1', 1, 'm1', 'd1', ?, ?)`,
-		acc.HouseholdID, nowMs, nowMs,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.DB().Exec(`
-		INSERT INTO source_credentials(source_id, household_id, ciphertext, version, key_epoch, status, updated_by_device, updated_at)
-		VALUES ('src-q1', ?, 'secret-cipher', 1, 1, 'valid', 'd1', ?)`,
-		acc.HouseholdID, nowMs,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.DB().Exec(`
-		INSERT INTO media_items(household_id, kind, library_type, title, sort_title, added_at, updated_at)
-		VALUES (?, 'movie', 'movie', 'Secret Title', 'secret title', ?, ?)`,
-		acc.HouseholdID, nowMs, nowMs,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.DB().Exec(`
-		INSERT INTO media_files(household_id, source_id, path, remote_id, role, last_seen_at, added_at, updated_at)
-		VALUES (?, 'src-q1', '/SecretPath/movie.mkv', 'fid-1', 'video', ?, ?, ?)`,
-		acc.HouseholdID, nowMs, nowMs, nowMs,
-	); err != nil {
-		t.Fatal(err)
-	}
-	sidecarDir := filepath.Join(store.DataDir(), "sidecars", acc.HouseholdID)
-	if err := os.MkdirAll(sidecarDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(sidecarDir, "test.nfo"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 
-	list, total, err := svc.ListAccounts("alice", "", 20, 0)
-	if err != nil || total != 1 || len(list) != 1 {
-		t.Fatalf("ListAccounts total=%d len=%d err=%v", total, len(list), err)
-	}
-	item := list[0]
-	if item.MemberCount != 1 || item.SourceCounts["quark"] != 1 || item.ItemCount != 1 || item.FileCount != 1 {
-		t.Fatalf("unexpected aggregate stats: %+v", item)
-	}
-
-	// ResetAccountPassword wipes wraps and expires credentials while keeping library items
-	if err := svc.ResetAccountPassword(admID, acc.AccountID, "ResetTemp99!", "127.0.0.1"); err != nil {
-		t.Fatalf("ResetAccountPassword: %v", err)
-	}
-	wraps, _ := keyring.ListWraps(store, acc.HouseholdID, nil, "")
-	if len(wraps) != 0 {
-		t.Fatalf("expected E2EE wraps wiped after admin password reset, got %d", len(wraps))
-	}
-	var credStatus, credCipher string
-	_ = store.ReadDB().QueryRow(`SELECT status, ciphertext FROM source_credentials WHERE source_id = 'src-q1'`).Scan(&credStatus, &credCipher)
-	if credStatus != "expired" || credCipher != "" {
-		t.Fatalf("expected source credential expired and wiped, got status=%q cipher=%q", credStatus, credCipher)
-	}
-
-	// Quotas & Invites
-	newMax := 50
-	if err := svc.UpdateHouseholdQuotas(admID, acc.AccountID, &newMax, nil, nil, "127.0.0.1"); err != nil {
-		t.Fatalf("UpdateHouseholdQuotas: %v", err)
-	}
-	inv, err := svc.CreateInviteCode(admID, 3, nil, "friends", "127.0.0.1")
-	if err != nil || len(inv.Code) != 12 {
-		t.Fatalf("CreateInviteCode: %+v err=%v", inv, err)
-	}
-	if err := svc.RevokeInviteCode(admID, inv.Code, "127.0.0.1"); err != nil {
-		t.Fatalf("RevokeInviteCode: %v", err)
-	}
-
-	// ScheduleDeleteAccount -> RestoreAccount -> ScheduleDeleteAccount -> Purge
-	if err := svc.ScheduleDeleteAccount(admID, acc.AccountID, "127.0.0.1"); err != nil {
-		t.Fatalf("ScheduleDeleteAccount: %v", err)
-	}
-	if err := svc.RestoreAccount(admID, acc.AccountID, "127.0.0.1"); err != nil {
-		t.Fatalf("RestoreAccount: %v", err)
-	}
-	if err := svc.ScheduleDeleteAccount(admID, acc.AccountID, "127.0.0.1"); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := svc.PurgeExpiredDeletedAccounts(); err != nil || n != 0 {
-		t.Fatalf("should not purge before 7-day grace period: n=%d err=%v", n, err)
-	}
-	advance(AccountDeletionGracePeriod + time.Minute)
-	if n, err := svc.PurgeExpiredDeletedAccounts(); err != nil || n != 1 {
-		t.Fatalf("expected 1 purged account, got n=%d err=%v", n, err)
-	}
-	if _, err := os.Stat(sidecarDir); !os.IsNotExist(err) {
-		t.Fatalf("expected sidecar directory removed on purge")
-	}
-
-	audits, aTotal, err := svc.ListAuditLogs("", "", "", 50, 0)
-	if err != nil || aTotal < 5 || len(audits) < 5 {
-		t.Fatalf("expected audit logs recorded, total=%d err=%v", aTotal, err)
-	}
+ for _,kind:=range []string{"media","mount"}{
+ if _,err:=store.DB().Exec("INSERT INTO account_library_records(account_id,kind,entity_key,digest,ciphertext,deleted,source_count) VALUES (?,?, 'key','digest','secret',0, CASE WHEN ?='media' THEN 1 ELSE 0 END)",acc.AccountID,kind,kind);err!=nil{t.Fatal(err)}
+ }
+ rows,total,err:=svc.ListAccounts("alice","",20,0)
+ if err!=nil||total!=1||len(rows)!=1||rows[0].ItemCount!=1||rows[0].FileCount!=1||rows[0].SourceCounts["mount"]!=1{t.Fatal(rows,total,err)}
+ if err:=svc.UpdateAccountQuotas(admID,acc.AccountID,nil,nil,"");err!=nil{t.Fatal(err)}
+ if err:=svc.ResetAccountPassword(admID,acc.AccountID,"New-password-567!","");err!=nil{t.Fatal(err)}
+ if err:=svc.ScheduleDeleteAccount(admID,acc.AccountID,"");err!=nil{t.Fatal(err)}
+ if err:=svc.RestoreAccount(admID,acc.AccountID,"");err!=nil{t.Fatal(err)}
+ if err:=svc.ScheduleDeleteAccount(admID,acc.AccountID,"");err!=nil{t.Fatal(err)}
+ advance(AccountDeletionGracePeriod+time.Minute)
+ if n,err:=svc.PurgeExpiredDeletedAccounts();n!=1||err!=nil{t.Fatal(n,err)}
+ var n int
+ if err:=store.ReadDB().QueryRow("SELECT COUNT(*) FROM account_library_records WHERE account_id=?",acc.AccountID).Scan(&n);err!=nil||n!=0{t.Fatal(n,err)}
 }

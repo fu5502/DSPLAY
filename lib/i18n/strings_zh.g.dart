@@ -2735,7 +2735,7 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get metadataServerTestNoKey => '已连上服务器，但管理员尚未在 Web 控制台配置 TMDB API Key。';
 	@override String get metadataPreferencesHeading => '客户端偏好';
 	@override String get fallbackUrl => '备用地址（可选）';
-	@override String get fallbackUrlHelp => '主地址不可达时自动切换（例如外出时使用的外网 DDNS 地址）。';
+	@override String get fallbackUrlHelp => '主地址不可达时按顺序尝试，每行填写一个备用地址；备用地址不会改变来源身份。';
 	@override String get smbFallbackHost => '备用服务器（可选）';
 	@override String get includePaths => '仅扫描目录（可选）';
 	@override String get includePathsHelp => '每行或逗号分隔一个目录（如 /Movies），留空则扫描整个挂载。';
@@ -2988,7 +2988,6 @@ class Translations$serverAdmin$zh extends Translations$serverAdmin$en {
 	final TranslationsZh _root; // ignore: unused_field
 
 	// Translations
-	@override String get sectionTitle => '云端挂载';
 	@override String get mountsTitle => '服务端挂载源';
 	@override String get mountsSubtitle => '添加、编辑、扫描与移除服务器存储挂载';
 	@override String get scraperTitle => '服务端刮削与元数据';
@@ -6727,7 +6726,7 @@ extension on TranslationsZh {
 			'storage.metadataServerTestNoKey' => '已连上服务器，但管理员尚未在 Web 控制台配置 TMDB API Key。',
 			'storage.metadataPreferencesHeading' => '客户端偏好',
 			'storage.fallbackUrl' => '备用地址（可选）',
-			'storage.fallbackUrlHelp' => '主地址不可达时自动切换（例如外出时使用的外网 DDNS 地址）。',
+			'storage.fallbackUrlHelp' => '主地址不可达时按顺序尝试，每行填写一个备用地址；备用地址不会改变来源身份。',
 			'storage.smbFallbackHost' => '备用服务器（可选）',
 			'storage.includePaths' => '仅扫描目录（可选）',
 			'storage.includePathsHelp' => '每行或逗号分隔一个目录（如 /Movies），留空则扫描整个挂载。',
@@ -6935,7 +6934,6 @@ extension on TranslationsZh {
 			'session.errInvalidCredentials' => '用户名或密码错误。',
 			'session.errNetwork' => ({required Object error}) => '连接失败：${error}',
 			'session.errServer' => ({required Object error}) => '服务器返回异常：${error}',
-			'serverAdmin.sectionTitle' => '云端挂载',
 			'serverAdmin.mountsTitle' => '服务端挂载源',
 			'serverAdmin.mountsSubtitle' => '添加、编辑、扫描与移除服务器存储挂载',
 			'serverAdmin.scraperTitle' => '服务端刮削与元数据',

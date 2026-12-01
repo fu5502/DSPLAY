@@ -41,6 +41,37 @@ class StorageMount {
   final Map<String, String> secrets;
   final DateTime? createdAt;
 
+  bool get canScanOnDevice {
+    if (!id.startsWith('member:')) return true;
+    if (kind == StorageKind.local || configString('originalMountId') != null) return false;
+    return kind != StorageKind.quark || secret(MountKeys.secretCookie) != null;
+  }
+
+  Map<String, dynamic> get folderSelection => {
+    'includes': configStringList(MountKeys.includePaths),
+    'excludes': configStringList(MountKeys.excludePaths),
+  };
+
+  bool get hasPortableCredentials => kind == StorageKind.webdav || kind == StorageKind.smb;
+
+  static const connectionKeys = [
+    MountKeys.baseUrl,
+    MountKeys.host,
+    MountKeys.share,
+    MountKeys.rootPath,
+    MountKeys.domain,
+    MountKeys.username,
+    MountKeys.fallbackUrl,
+    MountKeys.fallbackUrls,
+    MountKeys.isLanOnly,
+    MountKeys.allowInsecureTls,
+  ];
+
+  Map<String, dynamic> portableCredentials() => {
+    'config': {for (final k in connectionKeys) k: ?config[k]},
+    'secrets': {MountKeys.secretPassword: ?secrets[MountKeys.secretPassword]},
+  };
+
   StorageMount copyWith({String? displayName, Map<String, Object?>? config, Map<String, String>? secrets}) {
     return StorageMount(
       id: id,
@@ -106,10 +137,7 @@ class StorageMount {
     if (normDir == StoragePath.root) return true;
     for (final raw in includes) {
       final inc = StoragePath.normalize(raw);
-      if (inc == StoragePath.root ||
-          normDir == inc ||
-          normDir.startsWith('$inc/') ||
-          inc.startsWith('$normDir/')) {
+      if (inc == StoragePath.root || normDir == inc || normDir.startsWith('$inc/') || inc.startsWith('$normDir/')) {
         return true;
       }
     }
@@ -149,6 +177,10 @@ abstract final class MountKeys {
 
   /// Optional external fallback URL (WebDAV) or host/DDNS (SMB) when primary is unreachable.
   static const String fallbackUrl = 'fallbackUrl';
+
+  /// Ordered fallback endpoints. The singular key remains readable for local
+  /// configurations created before multiple endpoints were supported.
+  static const String fallbackUrls = 'fallbackUrls';
   static const String isLanOnly = 'isLanOnly';
   static const String includePaths = 'includePaths';
   static const String excludePaths = 'excludePaths';
@@ -196,4 +228,13 @@ abstract final class MountKeys {
 
   static const String secretPassword = 'password';
   static const String secretCookie = 'cookie';
+}
+
+extension StorageMountFallbacks on StorageMount {
+  List<String> get fallbackAddresses {
+    final configured = configStringList(MountKeys.fallbackUrls);
+    if (configured.isNotEmpty) return configured;
+    final legacy = configString(MountKeys.fallbackUrl);
+    return legacy == null ? const [] : [legacy];
+  }
 }

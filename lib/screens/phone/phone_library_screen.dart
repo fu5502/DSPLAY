@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import '../../focus/locked_hub_controller.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/local_library_client.dart';
-import '../../library_cloud/cloud_mount_mirror.dart';
 import '../../media/ids.dart';
 import '../../media/media_hub.dart';
 import '../../media/media_item.dart';
@@ -54,8 +53,6 @@ import '../libraries/content_state_builder.dart';
 import '../libraries/tabs/library_browse_tab.dart';
 import '../main_screen.dart';
 import '../media_detail_screen.dart';
-import '../profile/profile_teardown.dart';
-import '../sources/cloud_sources_screen.dart';
 import '../storage/lan_devices_screen.dart';
 import '../storage/mount_edit_screen.dart';
 import '../storage/mounts_screen.dart';
@@ -245,92 +242,22 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
   }) {
     if (_mountManager == null) return false;
     if (!_mountsLoaded) return false;
-    if (isSelfHosted) {
-      if (isCloudSyncing || isLibrariesLoading) return false;
-      final cloudMounts = _mounts.where((m) => CloudMountMirror.isCloudMountId(m.id));
-      return cloudMounts.isEmpty && visiblePrimaryLibraries.isEmpty;
-    }
-    final localMounts = _mounts.where((m) => !CloudMountMirror.isCloudMountId(m.id));
-    return localMounts.isEmpty;
+    if (isSelfHosted && (isCloudSyncing || isLibrariesLoading)) return false;
+    return _mounts.isEmpty && (!isSelfHosted || visiblePrimaryLibraries.isEmpty);
   }
 
   Future<void> _openAddMediaSource() async {
-    AppSessionController? appSession;
-    TtplaySessionBinder? binder;
-    try {
-      appSession = context.read<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    try {
-      binder = context.read<TtplaySessionBinder?>();
-    } on ProviderNotFoundException {
-      binder = null;
-    }
-
-    final isSelfHosted = appSession?.isSelfHosted == true;
-    if (isSelfHosted && binder?.cloudSourceRepository != null) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSourcesScreen()));
-      return;
-    }
-    if (isSelfHosted) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountsScreen()));
-      return;
-    }
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountEditScreen()));
-    if (!mounted) return;
-    unawaited(context.read<LibrariesProvider>().refresh());
-    unawaited(_discover?.load());
   }
 
   Future<void> _openManageSources() async {
-    AppSessionController? appSession;
-    TtplaySessionBinder? binder;
-    try {
-      appSession = context.read<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    try {
-      binder = context.read<TtplaySessionBinder?>();
-    } on ProviderNotFoundException {
-      binder = null;
-    }
-    final isSelfHosted = appSession?.isSelfHosted == true;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            isSelfHosted && binder?.cloudSourceRepository != null ? const CloudSourcesScreen() : const MountsScreen(),
-      ),
-    );
-    if (!mounted) return;
-    unawaited(context.read<LibrariesProvider>().refresh());
-    unawaited(_discover?.load());
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountsScreen()));
   }
 
   MediaServerClient? _clientForItem(MediaItem item) {
     final serverId = item.serverId;
     if (serverId == null) return context.tryGetMediaClientForServer(null);
     return context.tryGetMediaClientForServer(ServerId(serverId));
-  }
-
-  Future<void> _handleSwitchMode() async {
-    AppSessionController? appSession;
-    try {
-      appSession = context.read<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    final isSelfHosted = appSession?.isSelfHosted == true;
-    final confirm = await showConfirmDialog(
-      context,
-      title: t.session.switchMode,
-      message: isSelfHosted ? t.session.switchModeFromSelfHostedConfirm : t.session.switchModeFromOfflineConfirm,
-      confirmText: t.session.switchMode,
-    );
-    if (confirm && mounted) {
-      await logoutAllProfiles(context);
-    }
   }
 
   Future<void> _handleLogout() async {
@@ -342,7 +269,10 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
       isDestructive: true,
     );
     if (confirm && mounted) {
-      await logoutAllProfiles(context);
+      final session = context.read<AppSessionController?>();
+      final binder = context.read<TtplaySessionBinder?>();
+      await session?.selectOfflineMode();
+      await binder?.syncFromSession();
     }
   }
 
@@ -451,7 +381,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
       if (selfHosted != null)
         AppMenuHeader<String>(
           icon: Symbols.dns_rounded,
-          label: t.session.menuModeSelfHostedTitle,
+          label: selfHosted.nickname ?? selfHosted.username,
           subtitle: t.session.menuModeSelfHostedSubtitle(
             user: selfHosted.username,
             server: (selfHosted.serverName?.isNotEmpty == true)
@@ -462,7 +392,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
       else
         AppMenuHeader<String>(
           icon: Symbols.devices_rounded,
-          label: t.session.menuModeOfflineTitle,
+          label: '未登录',
           subtitle: t.session.menuModeOfflineSubtitle(device: lan?.deviceName ?? 'TTPlay'),
         ),
       const AppMenuDivider<String>(),
@@ -488,11 +418,10 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
           subtitle: requestCount > 0 ? t.sync.lanPairRequestBadge(count: requestCount) : null,
         ),
       const AppMenuDivider<String>(),
-      AppMenuItem<String>(value: 'switch_mode', icon: Symbols.swap_horiz_rounded, label: t.session.switchMode),
       if (selfHosted != null)
         AppMenuItem<String>(value: 'logout', icon: Symbols.logout_rounded, label: t.common.logout)
       else if (appSession != null)
-        AppMenuItem<String>(value: 'self_hosted_login', icon: Symbols.login_rounded, label: '登录同步服务端'),
+        AppMenuItem<String>(value: 'self_hosted_login', icon: Symbols.login_rounded, label: '登录并同步'),
     ];
   }
 
@@ -519,8 +448,6 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         await showRemoteDevicesStatusMenu(btnCtx);
       case 'lan_devices':
         await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LanDevicesScreen()));
-      case 'switch_mode':
-        await _handleSwitchMode();
       case 'logout':
         await _handleLogout();
       case 'self_hosted_login':

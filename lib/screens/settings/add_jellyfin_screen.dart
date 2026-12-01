@@ -16,6 +16,7 @@ import '../../focus/focusable_text_field.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
 import '../../media/media_browser_dialect.dart';
+import '../../session/app_session_controller.dart';
 import '../../mixins/controller_disposer_mixin.dart';
 import '../../profiles/active_profile_binder.dart';
 import '../../profiles/active_profile_provider.dart';
@@ -89,6 +90,8 @@ class AddJellyfinScreen extends StatefulWidget {
   /// profile (typical for the global Connections screen entry point).
   final Profile? targetProfile;
   final MediaBrowserDialect dialect;
+  final List<String> initialUrls;
+  final String? initialUsername, expectedServerId, expectedUserId, accountScope;
   final FutureOr<JellyfinConnectionAuthService> Function()? _authServiceFactory;
   final FutureOr<List<DiscoveredJellyfinServer>> Function()? _localDiscoveryFactory;
 
@@ -96,6 +99,11 @@ class AddJellyfinScreen extends StatefulWidget {
     super.key,
     this.targetProfile,
     this.dialect = MediaBrowserDialect.jellyfin,
+    this.initialUrls = const [],
+    this.initialUsername,
+    this.expectedServerId,
+    this.expectedUserId,
+    this.accountScope,
     @visibleForTesting this._authServiceFactory,
     @visibleForTesting this._localDiscoveryFactory,
   });
@@ -133,6 +141,8 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
   @override
   void initState() {
     super.initState();
+    _urlController.text = widget.initialUrls.join('\n');
+    _usernameController.text = widget.initialUsername ?? '';
     unawaited(_discoverLocalServers());
   }
 
@@ -236,6 +246,7 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
         final auth = await _buildAuthService();
         final endpoint = await auth.raceEndpoints(
           input.probeBaseUrls,
+          expectedMachineId: widget.expectedServerId,
           baseUrlsToPersist: input.explicitBaseUrls,
           baseUrlValidationGroups: input.validationBaseUrlGroups,
         );
@@ -421,6 +432,12 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
       return;
     }
 
+    if ((widget.expectedUserId != null && connection.userId != widget.expectedUserId) ||
+        (widget.accountScope != null &&
+            context.read<AppSessionController?>()?.selfHostedSession?.scopeKey != widget.accountScope)) {
+      setErrorText('账号与待授权连接不一致，请重新选择');
+      return;
+    }
     await persistAndBindConnection(
       context: context,
       connection: connection,

@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  FolderCog,
-  Home,
   LayoutDashboard,
   LogOut,
   MonitorSmartphone,
@@ -12,28 +10,22 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { useUser } from '../contexts/UserContext';
-import { ROLE_LABELS } from '../utils/userPerms';
 import { BrandLogo } from './BrandLogo';
 
 const USER_ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  '/app': { title: '我的概览', subtitle: '查看家庭媒体空间、配额使用与设备活跃状态' },
-  '/app/sources': { title: '媒体源管理', subtitle: '管理已添加的网盘与媒体服务器、扫描目录及同步记录' },
+  '/app': { title: '我的概览', subtitle: '查看账号和已登录设备' },
   '/app/devices': { title: '设备与会话', subtitle: '查看已登录终端设备、在线会话并管理访问授权' },
-  '/app/security': { title: '账号与安全', subtitle: '配置家庭基本信息与修改登录密码' },
-  // Future Phase 2 routes reserved:
-  // '/app/family': { title: '家庭组与成员', subtitle: '管理家庭成员档案、独立账号与成员 PIN' },
-  // '/app/permissions': { title: '权限与分级', subtitle: '配置成员角色、权限掩码、可见媒体源与内容分级' },
+  '/app/security': { title: '账号与安全', subtitle: '管理账号登录密码' },
 };
 
 export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { bootstrap } = useApp();
-  const { principal, household, userLogout } = useUser();
+  const { principal, userLogout } = useUser();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
 
   const serverTitle = bootstrap?.server_name || 'TTPlay Media';
   const routeMeta = USER_ROUTE_TITLES[location.pathname] || USER_ROUTE_TITLES['/app'];
-  const roleLabel = ROLE_LABELS[principal?.role || 'member'] || principal?.role || '成员';
 
   return (
     <div className="app-shell">
@@ -62,10 +54,6 @@ export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children })
                 <LayoutDashboard size={18} />
                 <span className="nav-text">我的概览</span>
               </NavLink>
-              <NavLink to="/app/sources" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="媒体源管理">
-                <FolderCog size={18} />
-                <span className="nav-text">媒体源管理</span>
-              </NavLink>
               <NavLink to="/app/devices" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="设备与会话">
                 <MonitorSmartphone size={18} />
                 <span className="nav-text">设备与会话</span>
@@ -82,7 +70,6 @@ export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children })
               </NavLink>
             </nav>
           </div>
-          {/* Future Phase 2 navigation group reserved for /app/family and /app/permissions */}
         </div>
 
         <div className="sidebar-footer">
@@ -95,7 +82,6 @@ export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children })
                 {principal?.nickname || '用户'}
               </div>
               <div className="muted-sm" style={{ fontSize: 11 }}>
-                {roleLabel}
               </div>
             </div>
           </div>
@@ -125,13 +111,6 @@ export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children })
           </div>
 
           <div className="topbar-right">
-            {household && (
-              <span className="privacy-pill" title={`家庭组 ID: ${household.id}`}>
-                <Home size={13} />
-                <span>{household.name}</span>
-              </span>
-            )}
-            <span className="tag accent">{roleLabel}</span>
           </div>
         </header>
 
@@ -142,10 +121,6 @@ export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink to="/app" end className={({ isActive }) => `mobile-dock-item ${isActive ? 'active' : ''}`}>
           <LayoutDashboard size={18} />
           <span>概览</span>
-        </NavLink>
-        <NavLink to="/app/sources" className={({ isActive }) => `mobile-dock-item ${isActive ? 'active' : ''}`}>
-          <FolderCog size={18} />
-          <span>媒体源</span>
         </NavLink>
         <NavLink to="/app/devices" className={({ isActive }) => `mobile-dock-item ${isActive ? 'active' : ''}`}>
           <MonitorSmartphone size={18} />

@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
-import '../../focus/key_event_utils.dart';
+import '../../widgets/source_settings_page.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/library_scan_service.dart';
 import '../../library_cloud/cloud_mount_mirror.dart';
@@ -14,19 +14,14 @@ import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
 import '../../utils/dialogs.dart';
-import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/library_scan_controls.dart';
-import '../sources/cloud_sources_screen.dart';
-import '../ttplay_admin/ttplay_admin_guard.dart';
-import 'library_preview_screen.dart';
 import 'mount_edit_screen.dart';
 import 'quark_account_details.dart';
-import 'scraper_settings_screen.dart';
 import 'storage_browser_screen.dart';
 
 /// Widest the mount screens let their content grow on large windows.
-const double storageContentMaxWidth = 640;
+const double storageContentMaxWidth = SourceSettingsPage.contentMaxWidth;
 
 String storageKindLabel(StorageKind kind) => switch (kind) {
   StorageKind.local => t.storage.kind.local,
@@ -121,194 +116,62 @@ class MountsScreen extends StatelessWidget {
     scans.notifyLibraryChanged();
   }
 
-  Widget _wrapWithBackKey(BuildContext context, Widget child) {
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onKeyEvent: (_, event) =>
-          isTextEditingFocused() ? KeyEventResult.ignored : handleBackKeyNavigation(context, event),
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final isSelfHosted = maybeWatchAppSession(context)?.isSelfHosted == true;
-    if (isSelfHosted) {
-      final theme = Theme.of(context);
-      final scheme = theme.colorScheme;
-      final canManageCloud =
-          !PlatformDetector.isTV() && (maybeWatchTtplayBinder(context)?.cloudSourceRepository != null);
-      return _wrapWithBackKey(
-        context,
-        Scaffold(
-          appBar: AppBar(title: Text(t.storage.title)),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AppIcon(Symbols.cloud_sync_rounded, size: 48, color: scheme.primary),
-                    const SizedBox(height: 16),
-                    Text(
-                      '当前处于同步模式，所有媒体源均由云端统一同步管理，不再混入本机独立媒体源。',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    if (canManageCloud) ...[
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(
-                            context,
-                          ).pushReplacement(MaterialPageRoute<void>(builder: (_) => const CloudSourcesScreen()));
-                        },
-                        icon: const AppIcon(Symbols.open_in_new_rounded, size: 18),
-                        label: const Text('前往云端媒体源'),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
     final manager = context.read<MountManager>();
-    return _wrapWithBackKey(
-      context,
-      Scaffold(
-        appBar: AppBar(
-          title: Text(t.storage.title),
-          actions: [
-            IconButton(
-              tooltip: t.storage.fullUpdate,
-              icon: const AppIcon(Symbols.sync_rounded),
-              onPressed: () => unawaited(confirmRebuildFullLibraryScan(context, context.read<LibraryScanService>())),
-            ),
-            IconButton(
-              tooltip: t.storage.scraperSettings,
-              icon: const AppIcon(Symbols.travel_explore_rounded),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen())),
-            ),
-            TextButton.icon(
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LibraryPreviewScreen())),
-              icon: const AppIcon(Symbols.video_library_rounded),
-              label: Text(t.storage.scanResults),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: StreamBuilder<List<StorageMount>>(
-          stream: manager.registry.watch(),
-          builder: (context, snapshot) {
-            final allMounts = snapshot.data;
-            if (allMounts == null) return const Center(child: CircularProgressIndicator());
-            // Exclude cloud-mirrored (`cloud:*`) mounts; those are managed in CloudSourcesScreen.
-            final mounts = allMounts.where((m) => !CloudMountMirror.isCloudMountId(m.id)).toList(growable: false);
-            if (mounts.isEmpty) return _EmptyState(onAdd: () => _edit(context));
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: mounts.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    if (index == mounts.length) {
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: OutlinedButton.icon(
-                          onPressed: () => _edit(context),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                          icon: const AppIcon(Symbols.add_rounded),
-                          label: Text(t.storage.addMount),
-                        ),
-                      );
-                    }
-                    final mount = mounts[index];
-                    return _MountCard(
-                      key: ValueKey(mount.id),
-                      mount: mount,
-                      autofocus: index == 0,
-                      onBrowse: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
-                        ),
-                      ),
-                      onScan: () {
-                        final scans = context.read<LibraryScanService>();
-                        final job = scans.update;
-                        if (job != null && !job.isBackground) {
-                          if (job.mountIds.contains(mount.id)) {
-                            unawaited(confirmCancelLibraryUpdate(context, scans, job));
-                          }
-                        } else if (job == null && scans.isScanning(mount.id)) {
-                          scans.cancel(mount.id);
-                        } else {
-                          unawaited(confirmFullLibraryScan(context, scans, mount));
-                        }
-                      },
-                      onEdit: () => _edit(context, mount),
-                      onRemove: () => _confirmRemove(context, mount),
-                    );
-                  },
+    return StreamBuilder<List<StorageMount>>(
+      stream: manager.registry.watch(),
+      builder: (context, snapshot) {
+        final allMounts = snapshot.data ?? const <StorageMount>[];
+        final originals = allMounts.where((m) => !m.id.startsWith('member:')).map((m) => m.id).toSet();
+        final mounts = allMounts
+            .where(
+              (m) =>
+                  !(m.id.startsWith('member:') && m.kind == StorageKind.local) &&
+                  !CloudMountMirror.isCloudMountId(m.id) &&
+                  !originals.contains(m.configString('originalMountId')),
+            )
+            .toList(growable: false);
+        return SourceSettingsPage(
+          title: t.storage.title,
+          alignToolbarWithList: true,
+          emptyIcon: Symbols.hard_drive_rounded,
+          emptyTitle: t.storage.emptyTitle,
+          emptyDescription: t.storage.empty,
+          addLabel: t.storage.addMount,
+          onAdd: () => _edit(context),
+          isLoading: !snapshot.hasData,
+          itemCount: mounts.length,
+          itemBuilder: (context, index) {
+            final mount = mounts[index];
+            return _MountCard(
+              key: ValueKey(mount.id),
+              mount: mount,
+              autofocus: index == 0,
+              onBrowse: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
                 ),
               ),
+              onScan: () {
+                final scans = context.read<LibraryScanService>();
+                final job = scans.update;
+                if (job != null && !job.isBackground) {
+                  if (job.mountIds.contains(mount.id)) {
+                    unawaited(confirmCancelLibraryUpdate(context, scans, job));
+                  }
+                } else if (job == null && scans.isScanning(mount.id)) {
+                  scans.cancel(mount.id);
+                } else {
+                  unawaited(confirmFullLibraryScan(context, scans, mount));
+                }
+              },
+              onEdit: () => _edit(context, mount),
+              onRemove: () => _confirmRemove(context, mount),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onAdd});
-
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(Symbols.hard_drive_rounded, size: 64, color: theme.colorScheme.outline),
-              const SizedBox(height: 16),
-              Text(t.storage.emptyTitle, style: theme.textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Text(
-                t.storage.empty,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                autofocus: true,
-                onPressed: onAdd,
-                style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
-                icon: const AppIcon(Symbols.add_rounded),
-                label: Text(t.storage.addMount),
-              ),
-            ],
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -335,7 +198,12 @@ class _MountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final location = mountLocationSummary(mount);
+    final remote = mount.id.startsWith('member:');
+    final location = remote && mount.kind == StorageKind.local && mount.configString(MountKeys.rootPath) == null
+        ? '来自其他设备 · 需在本机选择目录'
+        : remote && mount.kind == StorageKind.quark && mount.secret(MountKeys.secretCookie) == null
+        ? '已同步片库 · 点击在本机授权网盘'
+        : mountLocationSummary(mount);
     final kindLabel = storageKindLabel(mount.kind);
     final showQuarkAccount =
         mount.kind == StorageKind.quark && mount.secret(MountKeys.secretCookie)?.isNotEmpty == true;

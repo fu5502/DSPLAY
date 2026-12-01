@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
 import '../media/work_identity.dart';
+import 'library_repository.dart';
 
 typedef _LocalIdentity = ({WorkIdentity work, int season, int episode});
 
@@ -16,7 +17,12 @@ class LibraryWatchStateStore {
 
   Future<WorkIdentity?> resolveWork(int itemId) async {
     final item = await _item(itemId);
-    if (item == null) return null;
+    if (item == null) {
+      if (itemId >= 0) return null;
+      final row = (await LibraryRepository(db).documents.view(itemId))?.item;
+      final key = row?.workKey;
+      return key == null ? null : WorkIdentity.fromCloudWorkKey(key.split(RegExp(r':s[0-9]+(?:$|:)')).first);
+    }
     var work = item;
     if (item.kind == 'episode' || item.kind == 'season') {
       final parent = item.parentId == null ? null : await _item(item.parentId!);
@@ -115,7 +121,7 @@ class LibraryWatchStateStore {
       (db.select(db.workWatchStates)..where((t) => t.stateKey.equals(key))).getSingleOrNull();
 
   /// Restores current index projections from this version's work state.
-  /// Returns the number of `library_items` rows inspected.
+  /// Returns the number of `library_catalog_entries` rows inspected.
   Future<int> restoreAll() => db.transaction(() async {
     final items = await db.select(db.libraryItems).get();
     if (items.isEmpty) return 0;
@@ -349,6 +355,7 @@ class LibraryWatchStateStore {
     bool? favorite,
     required bool hiddenFromContinue,
     required int updatedAt,
+    bool acceptAcknowledgement = false,
   }) async {
     final identity = await _identity(item);
     if (identity == null) {
@@ -358,7 +365,7 @@ class LibraryWatchStateStore {
       final effectiveDuration = durationMs ?? existing?.durationMs;
       final effectiveFavorite = favorite ?? existing?.favorite ?? false;
       if (existing != null) {
-        if (existing.updatedAt > updatedAt) {
+        if (!acceptAcknowledgement && existing.updatedAt > updatedAt) {
           return false;
         }
         if (existing.positionMs == positionMs &&
@@ -397,7 +404,7 @@ class LibraryWatchStateStore {
     await db
         .into(db.libraryWorkBindings)
         .insertOnConflictUpdate(LibraryWorkBindingsCompanion.insert(itemId: Value(item.id), stateKey: key));
-    if (existing != null && existing.updatedAt > updatedAt) {
+    if (existing != null && !acceptAcknowledgement && existing.updatedAt > updatedAt) {
       if (existingUser == null || !_matchesProjected(existingUser, existing)) {
         await _project(item.id, existing);
       }

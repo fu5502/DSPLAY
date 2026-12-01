@@ -12,6 +12,7 @@ import '../../widgets/backend_badge.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../profile/borrow_connection_screen.dart';
 import 'add_jellyfin_screen.dart';
+import 'restored_server_connections.dart';
 
 /// Picker shown when the user taps "Add connection".
 ///
@@ -77,6 +78,7 @@ class AddConnectionScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
+              if (mediaBrowserOnly) RestoredServerConnections(profile: targetProfile),
               for (var i = 0; i < options.length; i++) ...[
                 if (i > 0) SizedBox(height: tokensRef.groupGap),
                 _BackendCard(

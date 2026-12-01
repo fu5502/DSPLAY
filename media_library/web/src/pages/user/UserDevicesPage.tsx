@@ -119,7 +119,7 @@ export const UserDevicesPage: React.FC = () => {
         <div>
           <h1 className="page-title">登录设备与在线会话</h1>
           <p className="page-subtitle">
-            查看当前家庭账号关联的所有终端设备与活跃会话；发现异常终端可立即踢下线或吊销设备授权。
+            查看账号关联的终端设备与活跃会话；发现异常设备可立即下线或吊销授权。
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
@@ -219,7 +219,7 @@ export const UserDevicesPage: React.FC = () => {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>成员 / 设备</th>
+                  <th>设备</th>
                   <th>登录模式</th>
                   <th>来源 IP</th>
                   <th>最近使用</th>
@@ -241,14 +241,14 @@ export const UserDevicesPage: React.FC = () => {
                             {sess.is_current_session && <span className="tag accent">当前会话</span>}
                           </div>
                           <div className="muted-sm" style={{ fontSize: 12 }}>
-                            成员：{sess.member_nickname || sess.member_id}
+                            {DEVICE_CLASS_LABELS[sess.device_class || ''] || sess.device_class}
                           </div>
                         </div>
                       </div>
                     </td>
                     <td>
                       <span className="tag">
-                        {sess.login_mode === 'household' ? '主账号会话' : '独立成员会话'}
+                        账号会话
                       </span>
                     </td>
                     <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5 }}>{sess.ip || '-'}</td>

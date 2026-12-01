@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ttplay/storage/drivers/quark_pc_qr_login.dart';
 import 'package:ttplay/storage/drivers/quark_pc_session.dart';
+import 'package:ttplay/storage/drivers/quark_qr_login.dart';
 import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
 import 'package:ttplay/storage/drivers/quark_wsg.dart';
 import 'package:ttplay/storage/storage_driver.dart';
@@ -197,6 +200,59 @@ void main() {
 
       expect(requests.map((r) => r.uri.path), [endsWith('/file/download'), endsWith('/batch/file/play/info')]);
       expect(cdnCookies.single, allOf(startsWith('__kuus='), endsWith('; Video-Auth=va-1')));
+    });
+
+    test('PC sign-in and the first folder listing use the same Windows device', () async {
+      final device = QuarkPcDevice.fromWindowsSystemId(Uint8List.fromList(List.generate(32, (i) => i)));
+      final mock = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => mock.close(force: true));
+      final endpoint = Uri.parse('http://127.0.0.1:${mock.port}');
+      final reported = <String>[];
+      String? listingDevice;
+      mock.listen((request) async {
+        final Map<String, Object?> reply;
+        if (request.uri.path == '/file/sort') {
+          listingDevice = await wsg.decodeText(request.uri.queryParameters['ut']!);
+          reply = {
+            'code': 0,
+            'data': {
+              'list': [
+                {'fid': 'f1', 'file_name': 'Movies', 'dir': true},
+              ],
+            },
+          };
+        } else {
+          final fields = Uri.splitQueryString(await wsg.decodeText(await utf8.decodeStream(request)));
+          reported.add(fields['client_info']!);
+          final data = switch (fields['method']) {
+            'cas.getTokenForQrcodeLogin' => {'token': 'qr-test'},
+            'cas.getServiceTicketByQrcodeToken' => {'service_ticket': 'test-confirmed'},
+            'cas.getUserBasicInfoByServiceTicket' => {'service_ticket': 'test-session', 'uid': '42', 'nickname': 'Test'},
+            _ => throw StateError('Unexpected mock login request'),
+          };
+          reply = {'status': 20000, 'data': data};
+        }
+        request.response.write(jsonEncode(reply));
+        await request.response.close();
+      });
+      final login = QuarkPcQrLogin(device: device, gatewayBase: endpoint.resolve('/login'));
+      addTearDown(login.close);
+      final confirmed = await login.poll(await login.start()) as QuarkQrSuccess;
+      expect(QuarkPcSession.tryParseDevice(confirmed.cookie)?.toJson(), device.toJson());
+      final signedIn = QuarkStorageDriver(
+        cookie: confirmed.cookie,
+        mode: QuarkMode.pc,
+        apiBase: endpoint,
+        requestInterval: Duration.zero,
+      );
+      addTearDown(signedIn.close);
+      expect((await signedIn.list('/')).single.name, 'Movies');
+      expect(reported, hasLength(3));
+      for (final info in reported) {
+        expect(info, contains('utdid:${device.utdid}'));
+        expect(info, contains('machine:${device.machine}'));
+      }
+      expect(listingDevice, device.utdid);
     });
 
     test('fromMount reuses fallbackDevice utdid across drivers for legacy secrets', () async {

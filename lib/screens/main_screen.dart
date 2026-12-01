@@ -1236,19 +1236,6 @@ class _MainScreenState extends State<MainScreen>
     if (!_libraryUpdateReady || !mounted || !_canScheduleLibraryUpdates || _checkingLibraryUpdates) return;
     final scans = context.read<LibraryScanService?>();
     if (scans == null) return;
-    AppSessionController? appSession;
-    try {
-      appSession = Provider.of<AppSessionController?>(context, listen: false);
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    if (appSession != null && !appSession.isOffline) {
-      if (mounted && _canScheduleLibraryUpdates) {
-        _libraryUpdateTimer?.cancel();
-        _libraryUpdateTimer = Timer(LibraryScanService.automaticInterval, _checkLibraryUpdates);
-      }
-      return;
-    }
     _libraryUpdateTimer?.cancel();
     _checkingLibraryUpdates = true;
     var delay = LibraryScanService.automaticInterval;

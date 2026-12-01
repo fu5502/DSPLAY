@@ -26,6 +26,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> device_channel_;
 
   // Fullscreen state tracking for monitor-aware native fullscreen.
   // Maximize state lives inside `placement_before_fullscreen_.showCmd`.
@@ -35,6 +36,7 @@ class FlutterWindow : public Win32Window {
   LONG_PTR ex_style_before_fullscreen_ = 0;
 
   void RegisterWindowChannel();
+  void RegisterDeviceChannel();
   void SetNativeFullScreen(bool fullscreen);
   void NotifyFullScreenChanged();
 };

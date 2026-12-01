@@ -7,6 +7,12 @@ import 'package:ttplay/connection/connection_registry.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/focus/input_mode_tracker.dart';
 import 'package:ttplay/i18n/strings.g.dart';
+import 'package:ttplay/library/member_source_store.dart';
+import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/session/app_session_controller.dart';
+import 'package:ttplay/session/app_session_models.dart';
+import 'package:ttplay/storage/mount_manager.dart';
+import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/profiles/active_profile_provider.dart';
 import 'package:ttplay/profiles/plex_home_service.dart';
 import 'package:ttplay/profiles/profile.dart';
@@ -18,6 +24,7 @@ import 'package:ttplay/services/storage_service.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:provider/provider.dart';
 
+import '../../test_helpers/backend_client_fixtures.dart';
 import '../../test_helpers/prefs.dart';
 import '../../test_helpers/theme.dart';
 
@@ -35,16 +42,74 @@ void main() {
     PlatformDetector.debugSetIsDesktopOSOverride(null);
   });
 
-  for (final mediaSourcesOnly in [false, true]) {
-    testWidgets('remote back pops the manage profile page (mediaSourcesOnly=$mediaSourcesOnly)', (tester) async {
+  testWidgets('a restored server awaiting authorization counts as a configured connection', (tester) async {
+    CredentialVault.resetKeyForTesting();
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final mounts = MountManager(MountRegistry(db));
+    final session = AppSessionController(db: db, mountManager: mounts);
+    final account = SelfHostedSession(
+      serverUrl: 'https://example.test',
+      username: 'alice',
+      nickname: 'Alice',
+      accessToken: 'token',
+      accountId: '1',
+    );
+    session.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: account);
+    final server = testJellyfinConnection(serverName: 'Synced server');
+    final store = MemberSourceStore(db);
+    try {
+      await db.customStatement('INSERT INTO member_sync_active VALUES (1,?)', [account.scopeKey]);
+      await store.putConnection(server);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<AppDatabase>.value(value: db),
+            ChangeNotifierProvider<AppSessionController>.value(value: session),
+          ],
+          child: InputModeTracker(
+            child: MaterialApp(
+              theme: ThemeData(extensions: const [testMonoTokens]),
+              home: const ServerConnectionsScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Synced server'), findsOneWidget);
+      expect(find.text(t.profiles.noConnections), findsNothing);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.byTooltip(t.connections.addConnection)),
+        findsOneWidget,
+      );
+      await store.put('connection', server.id, null, expectedScope: account.scopeKey);
+      await tester.pumpAndSettle();
+      expect(find.text(t.profiles.noConnections), findsOneWidget);
+      expect(find.text(t.connections.addConnection), findsOneWidget);
+      expect(find.byTooltip(t.connections.addConnection), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      session.dispose();
+      await mounts.dispose();
+      await db.close();
+    }
+  });
+
+  for (final (mediaSourcesOnly, hasServer) in [(false, false), (true, false), (true, true)]) {
+    testWidgets('remote back pops the manage profile page (mediaSourcesOnly=$mediaSourcesOnly, hasServer=$hasServer)', (
+      tester,
+    ) async {
       TvDetectionService.debugSetAppleTVOverride(true);
       // Simulated TV device, not desktop force-TV: keep locked keyboard mode.
       PlatformDetector.debugSetIsDesktopOSOverride(false);
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       final profile = Profile.local(id: 'local-owner', displayName: 'Owner', createdAt: DateTime(2026, 1, 1));
       final profiles = _FakeProfileRegistry(db, [profile]);
-      final connections = _FakeConnectionRegistry(db);
-      final profileConnections = _FakeProfileConnectionRegistry(db);
+      final server = testJellyfinConnection(serverName: 'Local fixture');
+      final connections = _FakeConnectionRegistry(db, [if (hasServer) server]);
+      final profileConnections = _FakeProfileConnectionRegistry(db, [
+        if (hasServer) ProfileConnection(profileId: profile.id, connectionId: server.id, userIdentifier: server.userId),
+      ]);
       final storage = await StorageService.getInstance();
       final plexHome = PlexHomeService(
         connections: connections,
@@ -106,11 +171,15 @@ void main() {
 
       await tester.tap(find.text('Open profile'));
       await tester.pumpAndSettle();
-      expect(find.text(t.profiles.connectionsLabel), findsOneWidget);
       if (mediaSourcesOnly) {
+        final action = find.descendant(of: find.byType(AppBar), matching: find.byTooltip(t.connections.addConnection));
+        expect(find.text(t.profiles.noConnections), hasServer ? findsNothing : findsOneWidget);
+        expect(find.text(t.connections.addConnection), hasServer ? findsNothing : findsOneWidget);
+        expect(action, hasServer ? findsOneWidget : findsNothing);
+        if (hasServer) expect(find.text(server.displayLabel), findsOneWidget);
         expect(find.byType(TextField), findsNothing);
         expect(find.text(t.profiles.deleteProfileButton), findsNothing);
-        await tester.tap(find.text(t.profiles.add));
+        await tester.tap(hasServer ? action : find.text(t.connections.addConnection));
         await tester.pumpAndSettle();
         expect(find.text('Connect to Emby'), findsOneWidget);
         expect(find.text('Connect to Jellyfin'), findsOneWidget);
@@ -144,15 +213,16 @@ void main() {
 }
 
 class _FakeConnectionRegistry extends ConnectionRegistry {
-  _FakeConnectionRegistry(super.db);
+  _FakeConnectionRegistry(super.db, this.entries);
+  final List<Connection> entries;
 
   @override
-  Future<List<Connection>> list() async => const [];
+  Future<List<Connection>> list() async => entries;
 
   // Synthetic stream: a real drift watch leaves the stream store's
   // keep-alive timer pending when the test ends.
   @override
-  Stream<List<Connection>> watchConnections() => Stream.value(const []);
+  Stream<List<Connection>> watchConnections() => Stream.value(entries);
 }
 
 class _FakeProfileRegistry extends ProfileRegistry {
@@ -165,8 +235,9 @@ class _FakeProfileRegistry extends ProfileRegistry {
 }
 
 class _FakeProfileConnectionRegistry extends ProfileConnectionRegistry {
-  _FakeProfileConnectionRegistry(super.db);
+  _FakeProfileConnectionRegistry(super.db, this.entries);
+  final List<ProfileConnection> entries;
 
   @override
-  Stream<List<ProfileConnection>> watchForProfile(String profileId) => Stream.value(const []);
+  Stream<List<ProfileConnection>> watchForProfile(String profileId) => Stream.value(entries);
 }

@@ -401,7 +401,7 @@ class LibraryScraper {
 
     final server = _serverProvider;
     if (server != null) {
-      return _scrapeItemViaServer(item, server, allowKindChange: allowKindChange);
+      return _matchWithOfficialMetadata(item, server, allowKindChange: allowKindChange);
     }
 
     // With nothing to ask, the title stays queued rather than being written
@@ -462,37 +462,60 @@ class LibraryScraper {
     }
   }
 
-  Future<ScrapeOutcome> _scrapeItemViaServer(
+  // Prefer explicit identifiers in the file or its nearest parent. Only the
+  // identifier or the parsed title/year leaves this device.
+  static final _taggedId = RegExp(
+    r'(?:^|[\s({\[._-])(tmdb|tvdb|douban|bangumi|bgm|anilist)(?:id)?[-=: ]+(\d{1,12})(?!\d)|\b(tt\d{5,12})\b',
+    caseSensitive: false,
+  );
+
+  Future<({String provider, String id})?> _localMatchId(LibraryItemRow item) async {
+    final known = _providerAndIdFor(item);
+    if (known != null) return known;
+    final video = await _videoOf(item);
+    for (final part in [if (video != null) ...StoragePath.segments(video.path).reversed, item.title]) {
+      final tag = _taggedId.firstMatch(part);
+      if (tag == null) continue;
+      if (tag[3] != null) return (provider: 'imdb', id: tag[3]!.toLowerCase());
+      final provider = tag[1]!.toLowerCase();
+      return (provider: provider == 'bgm' ? 'bangumi' : provider, id: tag[2]!);
+    }
+    return null;
+  }
+
+  Future<ScrapeOutcome> _matchWithOfficialMetadata(
     LibraryItemRow item,
     ServerMetadataProvider server, {
     required bool allowKindChange,
   }) async {
-    final video = await _videoOf(item);
-    final filename = video == null ? null : StoragePath.name(video.path);
-    final folderHint = video == null ? null : StoragePath.parent(video.path);
-    final isAnime = await _looksLikeAnime(item);
-    final canChange = allowKindChange && await canChangeKind(item.id);
-
-    final res = await server.identify(
-      title: item.title,
-      year: item.year,
-      kind: item.kind,
-      filename: filename,
-      folderHint: folderHint,
-      isAnime: isAnime,
-      allowKindChange: canChange,
-    );
-
-    final details = res.work;
-    if (!res.matched || details == null) {
-      await (_db.update(_db.libraryItems)..where((t) => t.id.equals(item.id)))
-          .write(LibraryItemsCompanion(scrapedAt: Value(_now())));
-      await _setFilesState(item, LibraryMatchStates.unmatched);
-      return ScrapeOutcome.unmatched;
+    final explicit = await _localMatchId(item);
+    final anime = await _looksLikeAnime(item);
+    Future<ScrapedTitle?> lookup(String kind) async {
+      if (explicit != null) {
+        try {
+          return await server.workFor(provider: explicit.provider, kind: kind, id: explicit.id);
+        } on ServerMetadataException catch (error) {
+          if (error.statusCode != 404) rethrow;
+        }
+      }
+      final candidate = await _bestCandidate(server, item, isShow: kind == LibraryKinds.show, allowAnimeSources: anime);
+      if (candidate == null) return null;
+      return server.workFor(provider: candidate.source, kind: kind, id: candidate.id);
     }
 
-    if (res.kind != item.kind && await canChangeKind(item.id)) {
-      item = await _changeKind(item);
+    var details = await lookup(item.kind);
+    if (details == null && await canChangeKind(item.id)) {
+      if (!allowKindChange) return ScrapeOutcome.skipped;
+      final otherKind = item.kind == LibraryKinds.movie ? LibraryKinds.show : LibraryKinds.movie;
+      details = await lookup(otherKind);
+      if (details != null) item = await _changeKind(item);
+    }
+    if (details == null) {
+      await (_db.update(
+        _db.libraryItems,
+      )..where((t) => t.id.equals(item.id))).write(LibraryItemsCompanion(scrapedAt: Value(_now())));
+      await _setFilesState(item, LibraryMatchStates.unmatched);
+      return ScrapeOutcome.unmatched;
     }
 
     final target = await _existingWithIds(
@@ -510,13 +533,7 @@ class LibraryScraper {
     if (isShow) {
       final seasonTarget = _seasonProviderAndIdForWork(details);
       if (seasonTarget != null) {
-        await _fillSeasons(
-          item,
-          server,
-          seasonTarget.id,
-          details.title,
-          seasonProvider: seasonTarget.provider,
-        );
+        await _fillSeasons(item, server, seasonTarget.id, details.title, seasonProvider: seasonTarget.provider);
       }
     }
     await _setFilesState(item, LibraryMatchStates.matched);
@@ -576,7 +593,7 @@ class LibraryScraper {
     final item = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(itemId))).getSingleOrNull();
     if (item == null) return false;
     if (item.kind == LibraryKinds.movie) return true;
-    return item.kind == LibraryKinds.show && (await _repo.episodesOfShow(itemId)).length == 1;
+    return item.kind == LibraryKinds.show && (await _repo.scannedEpisodes(itemId)).length == 1;
   }
 
   /// Turns a movie into a show whose first episode holds its files, or a
@@ -607,7 +624,7 @@ class LibraryScraper {
         await _repo.mergeUserState(item.id, episode);
         await _repo.updateItem(item.id, const LibraryItemsCompanion(kind: Value(LibraryKinds.show)));
       } else {
-        for (final episode in await _repo.episodesOfShow(item.id)) {
+        for (final episode in await _repo.scannedEpisodes(item.id)) {
           await _moveFiles(episode.item.id, item.id);
           await _repo.mergeUserState(episode.item.id, item.id);
         }
@@ -656,6 +673,18 @@ class LibraryScraper {
     required bool asShow,
     String? libraryType,
   }) async {
+    await _repo.documents.anchor(itemId);
+    final previous = (await _repo.getItem(itemId))?.item.workKey;
+    final target = await _applyManualSelection(itemId, candidate, asShow, libraryType);
+    if (previous != null && target != null) await _repo.documents.moveRestoredSources(previous, target);
+  }
+
+  Future<String?> _applyManualSelection(
+    int itemId,
+    ScrapedCandidate candidate,
+    bool asShow,
+    String? libraryType,
+  ) async {
     var item = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(itemId))).getSingle();
     if ((item.kind == LibraryKinds.show) != asShow && await canChangeKind(itemId)) item = await _changeKind(item);
     final isShow = item.kind == LibraryKinds.show;
@@ -693,13 +722,14 @@ class LibraryScraper {
         );
       }
       await _setFilesState(latestTarget, LibraryMatchStates.matched, locked: true);
-      return;
+      return latestTarget.workKey;
     }
     await _apply(item, details, folder: await _folderOf(item), locked: true, libraryType: libraryType);
     if (isShow) {
       await _fillSeasons(item, provider, seasonTarget.id, details.title, seasonProvider: seasonTarget.provider);
     }
     await _setFilesState(item, LibraryMatchStates.matched, locked: true);
+    return (await (_db.select(_db.libraryItems)..where((r) => r.id.equals(item.id))).getSingleOrNull())?.workKey;
   }
 
   // ─── Matching ──────────────────────────────────────────────────────────
@@ -708,6 +738,7 @@ class LibraryScraper {
     MetadataProvider provider,
     LibraryItemRow item, {
     required bool isShow,
+    bool allowAnimeSources = true,
   }) async {
     Future<List<ScrapedCandidate>> search(int? year) =>
         isShow ? provider.searchShow(item.title, year: year) : provider.searchMovie(item.title, year: year);
@@ -719,6 +750,7 @@ class LibraryScraper {
     ScrapedCandidate? best;
     var bestScore = 0.0;
     for (final (rank, candidate) in candidates.indexed) {
+      if (!allowAnimeSources && (candidate.source == 'bangumi' || candidate.source == 'anilist')) continue;
       // Providers already rank by relevance; break ties in their favour.
       final score = matchScore(item.title, item.year, candidate) - rank * 0.001;
       if (score > bestScore) {
@@ -793,7 +825,7 @@ class LibraryScraper {
           .firstOrNull;
       if (nfoFile == null) {
         final videosInFolder = (await _filesIn(video.mountId, dir, LibraryFileRoles.video)).length;
-        final versions = (await _repo.versionsOf(item.id)).length;
+        final versions = (await _repo.scannedVersions(item.id)).length;
         if (videosInFolder == versions) {
           nfoFile = nfos.where((f) => StoragePath.name(f.path).toLowerCase() == 'movie.nfo').firstOrNull;
         }
@@ -860,7 +892,7 @@ class LibraryScraper {
   Future<void> _fillEpisodesFromNfo(LibraryItemRow show, {bool pendingOnly = false}) async {
     final readText = _readText;
     if (readText == null) return;
-    for (final epView in await _repo.episodesOfShow(show.id)) {
+    for (final epView in await _repo.scannedEpisodes(show.id)) {
       if (pendingOnly && epView.item.scrapedAt != null) continue;
       final video = await _videoOf(epView.item);
       if (video == null) continue;
@@ -970,11 +1002,11 @@ class LibraryScraper {
     bool preserveUpdatedAt = false,
   }) async {
     var applied = 0;
-    for (final seasonView in await _repo.children(show.id)) {
+    for (final seasonView in await _repo.scannedChildren(show.id)) {
       final seasonRow = seasonView.item;
       final number = seasonRow.seasonNumber;
       if (number == null) continue;
-      final episodes = await _repo.children(seasonRow.id);
+      final episodes = await _repo.scannedChildren(seasonRow.id);
       if (pendingOnly && episodes.every((episode) => episode.item.scrapedAt != null)) continue;
       if (missingSummaryOnly &&
           episodes.every(
@@ -1087,6 +1119,39 @@ class LibraryScraper {
     );
   }
 
+  Future<bool> hydrateRestoredPosters(List<LibraryItemRow> roots) async {
+    final server = _serverProvider;
+    if (server == null) return false;
+    final batch = await server.fetchBatch(
+      works: [
+        for (final row in roots)
+          if (_providerAndIdFor(row) case final target?)
+            (provider: target.provider, kind: row.kind, id: target.id, lang: null),
+      ],
+    );
+    var changed = false;
+    for (final row in roots) {
+      final details = batch.works[row.workKey];
+      if (details == null) continue;
+      await _repo.documents.anchor(row.id);
+      // A manual re-match or a detail hydration may have completed during the fetch.
+      final written =
+          await (_db.update(_db.libraryItems)..where(
+                (item) => item.id.equals(row.id) & item.title.equals(row.workKey!) & item.workKey.equals(row.workKey!),
+              ))
+              .write(
+                LibraryItemsCompanion(
+                  title: Value(details.title),
+                  sortTitle: Value(details.title.toLowerCase()),
+                  year: Value(details.year),
+                  posterSource: Value(details.posterSource),
+                ),
+              );
+      changed |= written > 0;
+    }
+    return changed;
+  }
+
   /// Lazily fills heavy detail fields (`summary`, `tagline`, `credits`,
   /// artwork paths, and episode metadata) by external ID (`tmdbId` / `bangumiId` / `doubanId`).
   Future<bool> hydrateWorkDetailsById(int itemId) async {
@@ -1096,7 +1161,17 @@ class LibraryScraper {
         ? (initial.showId ?? initial.parentId ?? initial.id)
         : initial.id;
     final root = rootId == initial.id ? initial : (await _repo.getItem(rootId))?.item;
-    if (root == null || root.locked || root.metadataSource == 'nfo') return false;
+    if (root == null || root.metadataSource == 'nfo') return false;
+    if (root.locked &&
+        await _db
+                .customSelect(
+                  'SELECT 1 FROM cloud_catalog_items WHERE item_id=?',
+                  variables: [Variable.withInt(root.id)],
+                )
+                .getSingleOrNull() ==
+            null) {
+      return false;
+    }
 
     final needsSummary = root.summary == null || root.summary!.isEmpty;
     final needsCredits = (await _repo.creditsOf(root.id)).isEmpty;
@@ -1148,9 +1223,7 @@ class LibraryScraper {
         }
 
         final batch = await server.fetchBatch(
-          works: needsWorkMeta
-              ? [(provider: target.provider, kind: root.kind, id: target.id, lang: null)]
-              : const [],
+          works: needsWorkMeta ? [(provider: target.provider, kind: root.kind, id: target.id, lang: null)] : const [],
           seasons: seasonsToFetch,
         );
 
@@ -1219,7 +1292,9 @@ class LibraryScraper {
 
     try {
       if (needsWorkMeta) {
-        final details = root.kind == LibraryKinds.movie ? await provider.movie(target.id) : await provider.show(target.id);
+        final details = root.kind == LibraryKinds.movie
+            ? await provider.movie(target.id)
+            : await provider.show(target.id);
         if (await _applyHydratedWork(root, details, needsCredits: needsCredits)) {
           hydrated = true;
         }
@@ -1243,11 +1318,10 @@ class LibraryScraper {
 
   Future<bool> _applyHydratedWork(LibraryItemRow root, ScrapedTitle details, {required bool needsCredits}) async {
     var hydrated = false;
+    final nextTitle = root.title == root.workKey ? details.title : null;
     final nextSummary = (root.summary == null || root.summary!.isEmpty) ? details.summary : null;
     final nextTagline = (root.tagline == null || root.tagline!.isEmpty) ? details.tagline : null;
-    final nextOrigTitle = (root.originalTitle == null || root.originalTitle!.isEmpty)
-        ? details.originalTitle
-        : null;
+    final nextOrigTitle = (root.originalTitle == null || root.originalTitle!.isEmpty) ? details.originalTitle : null;
     final nextAliases = (root.aliases == null || root.aliases!.isEmpty) && details.aliases.isNotEmpty
         ? details.aliases.join('\n')
         : null;
@@ -1261,14 +1335,13 @@ class LibraryScraper {
         ? details.totalEpisodes
         : null;
     final nextPoster = (root.posterSource == null || root.posterSource!.isEmpty) ? details.posterSource : null;
-    final nextBackdrop = (root.backdropSource == null || root.backdropSource!.isEmpty)
-        ? details.backdropSource
-        : null;
+    final nextBackdrop = (root.backdropSource == null || root.backdropSource!.isEmpty) ? details.backdropSource : null;
     final nextLogo = (root.logoSource == null || root.logoSource!.isEmpty) ? details.logoSource : null;
     final nextImdb = (root.imdbId == null || root.imdbId!.isEmpty) ? details.imdbId : null;
     final nextTvdb = (root.tvdbId == null || root.tvdbId!.isEmpty) ? details.tvdbId : null;
 
-    if (nextSummary != null ||
+    if (nextTitle != null ||
+        nextSummary != null ||
         nextTagline != null ||
         nextOrigTitle != null ||
         nextAliases != null ||
@@ -1285,6 +1358,8 @@ class LibraryScraper {
       await _repo.updateItem(
         root.id,
         LibraryItemsCompanion(
+          title: nextTitle == null ? const Value.absent() : Value(nextTitle),
+          sortTitle: nextTitle == null ? const Value.absent() : Value(nextTitle.toLowerCase()),
           summary: nextSummary != null ? Value(nextSummary) : const Value.absent(),
           tagline: nextTagline != null ? Value(nextTagline) : const Value.absent(),
           originalTitle: nextOrigTitle != null ? Value(nextOrigTitle) : const Value.absent(),
@@ -1394,7 +1469,10 @@ class LibraryScraper {
 
     // A movie sharing its folder with others only owns art named after it.
     final videoBases = item.kind == LibraryKinds.movie
-        ? [for (final video in await _repo.versionsOf(item.id)) _baseName(StoragePath.name(video.path)).toLowerCase()]
+        ? [
+            for (final video in await _repo.scannedVersions(item.id))
+              _baseName(StoragePath.name(video.path)).toLowerCase(),
+          ]
         : const <String>[];
     final videosInFolder = (await _filesIn(mountId, directory, LibraryFileRoles.video)).length;
     final ownsFolder = item.kind == LibraryKinds.show || videosInFolder == videoBases.length;
@@ -1416,7 +1494,7 @@ class LibraryScraper {
   Future<List<int>> _leafIds(LibraryItemRow item, {bool withMetadataOnly = false}) async {
     if (item.kind != LibraryKinds.show) return [item.id];
     return [
-      for (final episode in await _repo.episodesOfShow(item.id))
+      for (final episode in await _repo.scannedEpisodes(item.id))
         if (!withMetadataOnly || episode.item.scrapedAt != null) episode.item.id,
     ];
   }
@@ -1481,7 +1559,7 @@ class LibraryScraper {
         await _repo.mergeUserState(duplicate.id, target.id);
       } else {
         await _repo.mergeUserState(duplicate.id, target.id);
-        for (final seasonView in await _repo.children(duplicate.id)) {
+        for (final seasonView in await _repo.scannedChildren(duplicate.id)) {
           final season = seasonView.item;
           final targetSeason = await _repo.findChild(target.id, seasonNumber: season.seasonNumber);
           if (targetSeason == null) {
@@ -1493,7 +1571,7 @@ class LibraryScraper {
             )..where((t) => t.parentId.equals(season.id))).write(LibraryItemsCompanion(showId: Value(target.id)));
             continue;
           }
-          for (final episodeView in await _repo.children(season.id)) {
+          for (final episodeView in await _repo.scannedChildren(season.id)) {
             final episode = episodeView.item;
             final targetEpisode = await _repo.findChild(targetSeason.id, episodeNumber: episode.episodeNumber);
             if (targetEpisode == null) {
@@ -1537,14 +1615,7 @@ class LibraryScraper {
       final server = _serverProvider;
       final target = _providerAndIdFor(merged);
       if (server != null && target != null) {
-        await _fillSeasons(
-          merged,
-          server,
-          target.id,
-          merged.title,
-          seasonProvider: target.provider,
-          pendingOnly: true,
-        );
+        await _fillSeasons(merged, server, target.id, merged.title, seasonProvider: target.provider, pendingOnly: true);
         checkedShowSeasons = true;
       } else {
         final provider = _metadataProviders.where((p) => p.source == merged.metadataSource).firstOrNull;

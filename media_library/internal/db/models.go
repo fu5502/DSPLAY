@@ -191,7 +191,6 @@ type ServerSettingsUpdate struct {
 
 type MediaItem struct {
 	ID             int64    `json:"id"`
-	HouseholdID    string   `json:"household_id"`
 	WorkKey        *string  `json:"work_key,omitempty"`
 	Kind           string   `json:"kind"`
 	LibraryType    string   `json:"library_type"`
@@ -250,7 +249,6 @@ type ProbedStream struct {
 
 type MediaFile struct {
 	ID               int64          `json:"id"`
-	HouseholdID      string         `json:"household_id"`
 	SourceID         string         `json:"source_id"`
 	Path             string         `json:"path"`
 	FileName         string         `json:"file_name,omitempty"`

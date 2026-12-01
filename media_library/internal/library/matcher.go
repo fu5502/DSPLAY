@@ -19,15 +19,9 @@ import (
 
 const acceptMatchScore = 0.72
 
-// SidecarReader reads uploaded text sidecar files (such as .nfo) for a household.
-type SidecarReader interface {
-	ReadText(ctx context.Context, householdID, sha256 string) (string, error)
-}
-
 type Scraper struct {
 	store    *db.Store
 	meta     *metadata.Service
-	sidecars SidecarReader
 }
 
 func NewScraper(store *db.Store, meta *metadata.Service) *Scraper {
@@ -37,9 +31,6 @@ func NewScraper(store *db.Store, meta *metadata.Service) *Scraper {
 	}
 }
 
-func (sc *Scraper) SetSidecarReader(r SidecarReader) {
-	sc.sidecars = r
-}
 
 var (
 	reTrailingCnSeason = regexp.MustCompile(`^(.*?)[\s._\-:：]*第\s*([0-9零〇一二三四五六七八九十百两兩]+)\s*[季部]\s*$`)

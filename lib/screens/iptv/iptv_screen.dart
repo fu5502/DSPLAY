@@ -355,7 +355,6 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     final activeSource = provider.activeSource;
     final appSession = maybeWatchAppSession(context);
     final isSelfHosted = (appSession?.isSelfHosted ?? false) || provider.isCloudMode;
-    final isTvSyncReadOnly = isSelfHosted && PlatformDetector.isTV();
     final isPhone = PlatformDetector.isPhone(context);
     bool hasLiveTv = false;
     try {
@@ -392,7 +391,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                   tooltip: _searchVisible ? '收起搜索' : '搜索频道',
                   onPressed: () => _toggleSearch(),
                 ),
-              if (activeSource != null || isTvSyncReadOnly)
+              if (activeSource != null || isSelfHosted)
                 FocusableAction(
                   icon: Symbols.refresh_rounded,
                   tooltip: refreshTooltip,
@@ -411,18 +410,17 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                         )
                       : null,
                 ),
-              if (!isTvSyncReadOnly)
-                FocusableAction(
-                  icon: Symbols.tune_rounded,
-                  tooltip: '管理 IPTV 源',
-                  onPressed: _openManageSources,
-                  child: isPhone
-                      ? Tooltip(
-                          message: '管理 IPTV 源',
-                          child: TextButton(onPressed: _openManageSources, child: const Text('管理源')),
-                        )
-                      : null,
-                ),
+              FocusableAction(
+                icon: Symbols.tune_rounded,
+                tooltip: '管理 IPTV 源',
+                onPressed: _openManageSources,
+                child: isPhone
+                    ? Tooltip(
+                        message: '管理 IPTV 源',
+                        child: TextButton(onPressed: _openManageSources, child: const Text('管理源')),
+                      )
+                    : null,
+              ),
             ],
           ),
         ]),
@@ -434,16 +432,14 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
             ? EmptyStateWidget(
                 icon: Symbols.live_tv_rounded,
                 message: '暂无 IPTV 直播源',
-                subtitle: isTvSyncReadOnly
-                    ? '请在手机或电脑端添加 IPTV 直播源，添加后将自动同步到此设备'
-                    : '添加 M3U / M3U8 / TXT 订阅后即可在此浏览分组与观看直播',
-                actionLabel: isTvSyncReadOnly ? (isRefreshing ? '同步中...' : '立即同步') : '管理 IPTV 源',
-                actionIcon: isTvSyncReadOnly ? Symbols.sync_rounded : Symbols.add_rounded,
+                subtitle: '添加 M3U / M3U8 / TXT 订阅后即可在此浏览分组与观看直播',
+                actionLabel: '管理 IPTV 源',
+                actionIcon: Symbols.add_rounded,
                 actionFocusNode: _firstContentFocusNode,
                 onActionNavigateLeft: _focusSidebar,
                 onActionNavigateUp: () => _focusAppBar(hasSourceChips: hasSourceChips),
                 onActionBack: _focusSidebar,
-                onAction: isTvSyncReadOnly ? manualRefresh : _openManageSources,
+                onAction: _openManageSources,
               )
             : _buildSourceBody(provider, activeSource, hasSourceChips: hasSourceChips),
       ),

@@ -1,3 +1,5 @@
+import '../library/library_account_state.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -114,9 +116,6 @@ class AppDatabase extends _$AppDatabase {
     final file = databaseFile ?? await _resolveProductionDatabaseFile();
     if (!await file.parent.exists()) {
       await file.parent.create(recursive: true);
-    }
-    if (databaseFile == null && !Platform.isAndroid && !Platform.isIOS && !await file.exists()) {
-      await migrateLegacyDesktopDatabase(target: file);
     }
 
     final databaseExisted = await file.exists();
@@ -397,7 +396,7 @@ class AppDatabase extends _$AppDatabase {
   static const FormatException _invalidRecoveryImage = FormatException('Invalid tvOS database recovery image');
 
   @override
-  int get schemaVersion => 40;
+  int get schemaVersion => 46;
 
   @override
   MigrationStrategy get migration {
@@ -422,10 +421,22 @@ class AppDatabase extends _$AppDatabase {
       },
       onCreate: (Migrator m) async {
         await m.createAll();
+        await LibraryAccountState.createSchema(this);
         await _ensureSyncJournalSchema();
         await _ensureWorkspaceArchiveSchema();
       },
       onUpgrade: (Migrator m, int from, int to) async {
+        if (from < 45) {
+          final old = await customSelect(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='library_items'",
+          ).get();
+          if (old.isNotEmpty) {
+            final cols = await customSelect('PRAGMA table_info(library_items)').get();
+            if (cols.any((c) => c.data['name'] == 'work_key')) {
+              await customStatement('ALTER TABLE library_items RENAME TO library_catalog_entries');
+            }
+          }
+        }
         if (from < 7) {
           appLogger.i('Adding OfflineWatchProgress table (v7 migration)');
           await _ignoreAlreadyExists('OfflineWatchProgress table', () => m.createTable(offlineWatchProgress));
@@ -841,9 +852,9 @@ class AppDatabase extends _$AppDatabase {
           // to be looked up again and filed, without rescanning any mount.
           appLogger.i('Re-queueing library titles for shelf classification (v29 migration)');
           await customStatement(
-            "UPDATE library_items SET library_type = 'pending', metadata_source = NULL, scraped_at = NULL "
+            "UPDATE library_catalog_entries SET library_type = 'pending', metadata_source = NULL, scraped_at = NULL "
             'WHERE locked = 0 AND (show_id IS NULL OR show_id NOT IN '
-            '(SELECT id FROM library_items WHERE locked = 1))',
+            '(SELECT id FROM library_catalog_entries WHERE locked = 1))',
           );
         }
         if (from < 30) {
@@ -855,19 +866,19 @@ class AppDatabase extends _$AppDatabase {
           // Films Bangumi named get back the title and year their file name
           // gave, so the new lookup searches for the right thing.
           await customStatement(
-            "UPDATE library_items SET "
+            "UPDATE library_catalog_entries SET "
             "title = COALESCE((SELECT json_extract(f.parsed, '\$.title') FROM library_files f "
-            "WHERE f.item_id = library_items.id AND f.role = 'video' AND f.parsed IS NOT NULL LIMIT 1), title), "
+            "WHERE f.item_id = library_catalog_entries.id AND f.role = 'video' AND f.parsed IS NOT NULL LIMIT 1), title), "
             "year = COALESCE((SELECT json_extract(f.parsed, '\$.year') FROM library_files f "
-            "WHERE f.item_id = library_items.id AND f.role = 'video' AND f.parsed IS NOT NULL LIMIT 1), year) "
+            "WHERE f.item_id = library_catalog_entries.id AND f.role = 'video' AND f.parsed IS NOT NULL LIMIT 1), year) "
             "WHERE locked = 0 AND kind = 'movie' AND metadata_source = 'bangumi'",
           );
           await customStatement(
-            "UPDATE library_items SET sort_title = LOWER(TRIM(title)) "
+            "UPDATE library_catalog_entries SET sort_title = LOWER(TRIM(title)) "
             "WHERE locked = 0 AND kind = 'movie' AND metadata_source = 'bangumi'",
           );
           await customStatement(
-            "UPDATE library_items SET library_type = 'pending', metadata_source = NULL, scraped_at = NULL "
+            "UPDATE library_catalog_entries SET library_type = 'pending', metadata_source = NULL, scraped_at = NULL "
             "WHERE locked = 0 AND kind IN ('movie', 'show') AND "
             "((kind = 'movie' AND metadata_source = 'bangumi') OR library_type = 'pending')",
           );
@@ -892,13 +903,13 @@ class AppDatabase extends _$AppDatabase {
           // what that left: titles without videos, then empty seasons and shows.
           appLogger.i('Removing library titles left without files (v31 migration)');
           await customStatement(
-            "DELETE FROM library_items WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
-            "(SELECT 1 FROM library_files f WHERE f.item_id = library_items.id AND f.role = 'video')",
+            "DELETE FROM library_catalog_entries WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
+            "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video')",
           );
           for (final kind in const ['season', 'show']) {
             await customStatement(
-              "DELETE FROM library_items WHERE kind = '$kind' AND NOT EXISTS "
-              '(SELECT 1 FROM library_items c WHERE c.parent_id = library_items.id)',
+              "DELETE FROM library_catalog_entries WHERE kind = '$kind' AND NOT EXISTS "
+              '(SELECT 1 FROM library_catalog_entries c WHERE c.parent_id = library_catalog_entries.id)',
             );
           }
         }
@@ -965,10 +976,49 @@ class AppDatabase extends _$AppDatabase {
             () => m.addColumn(libraryItems, libraryItems.totalEpisodes),
           );
         }
+        if (from < 43) {
+          await customStatement('DROP TRIGGER IF EXISTS member_file_update');
+          await customStatement('DROP TRIGGER IF EXISTS member_work_updated');
+          await LibraryAccountState.createSchema(this);
+        }
+        if (from < 44) {
+          final columns = await customSelect('PRAGMA table_info(member_sync_records)').get();
+          if (!columns.any((row) => row.data['name'] == 'applied_rev')) {
+            await customStatement('ALTER TABLE member_sync_records ADD COLUMN applied_rev INTEGER NOT NULL DEFAULT 0');
+            await customStatement(
+              "UPDATE member_sync_records SET applied_rev=rev WHERE dirty=0 AND kind IN ('file','work')",
+            );
+            await customStatement("UPDATE member_sync_records SET dirty=1 WHERE kind='range'");
+          }
+        }
         if (from < 40) {
           appLogger.i('Adding downloaded_online_subtitles table (v40 migration)');
           await _ignoreAlreadyExists('DownloadedOnlineSubtitles table', () => m.createTable(downloadedOnlineSubtitles));
         }
+        if (from == 45) {
+          for (final t in [
+            'media_file_reassigned',
+            'media_root_reidentified',
+            'media_file_insert',
+            'media_file_update',
+            'media_work_identity',
+          ]) {
+            await customStatement('DROP TRIGGER IF EXISTS $t');
+          }
+          await customStatement('DROP VIEW IF EXISTS member_local_media_sources');
+          await customStatement('DROP INDEX IF EXISTS idx_media_pending');
+          await customStatement('ALTER TABLE library_items RENAME TO released_media_documents');
+          await customStatement('ALTER TABLE member_media_observed ADD COLUMN origin TEXT');
+          await LibraryAccountState.createSchema(this);
+          await customStatement(
+            '''INSERT INTO library_items(scope,media_id,snapshot,server_revision,pending,sync_mark,source_count,episode_count)
+            SELECT scope,media_id,document,server_revision,pending,sync_mark,
+              (SELECT count(*) FROM json_tree(document) WHERE key='path'),
+              (SELECT count(*) FROM json_each(document,'\$.seasons') s,json_each(s.value)) FROM released_media_documents''',
+          );
+          await customStatement('DROP TABLE released_media_documents');
+        }
+        if (from < 46) await LibraryAccountState.createSchema(this);
       },
     );
   }
@@ -992,7 +1042,7 @@ class AppDatabase extends _$AppDatabase {
     final itemRows = await customSelect(
       'SELECT id, kind, library_type, parent_id, show_id, sort_title, year, '
       'tmdb_id, imdb_id, tvdb_id, bangumi_id, metadata_source, season_number, episode_number '
-      'FROM library_items',
+      'FROM library_catalog_entries',
     ).get();
 
     final winnerByWorkKey = <String, int>{};
@@ -1019,13 +1069,16 @@ class AppDatabase extends _$AppDatabase {
       if (existingWinner != null && existingWinner != id) {
         mergedRootIds[id] = existingWinner;
         await customStatement('UPDATE library_files SET item_id = ? WHERE item_id = ?', [existingWinner, id]);
-        await customStatement('UPDATE library_items SET parent_id = ? WHERE parent_id = ?', [existingWinner, id]);
-        await customStatement('UPDATE library_items SET show_id = ? WHERE show_id = ?', [existingWinner, id]);
-        await customStatement('DELETE FROM library_items WHERE id = ?', [id]);
+        await customStatement('UPDATE library_catalog_entries SET parent_id = ? WHERE parent_id = ?', [
+          existingWinner,
+          id,
+        ]);
+        await customStatement('UPDATE library_catalog_entries SET show_id = ? WHERE show_id = ?', [existingWinner, id]);
+        await customStatement('DELETE FROM library_catalog_entries WHERE id = ?', [id]);
       } else {
         winnerByWorkKey[workKey] = id;
         rootWorkKeyById[id] = workKey;
-        await customStatement('UPDATE library_items SET work_key = ? WHERE id = ?', [workKey, id]);
+        await customStatement('UPDATE library_catalog_entries SET work_key = ? WHERE id = ?', [workKey, id]);
       }
     }
 
@@ -1042,11 +1095,14 @@ class AppDatabase extends _$AppDatabase {
       final existingWinner = winnerByWorkKey[seasonKey];
       if (existingWinner != null && existingWinner != id) {
         mergedRootIds[id] = existingWinner;
-        await customStatement('UPDATE library_items SET parent_id = ? WHERE parent_id = ?', [existingWinner, id]);
-        await customStatement('DELETE FROM library_items WHERE id = ?', [id]);
+        await customStatement('UPDATE library_catalog_entries SET parent_id = ? WHERE parent_id = ?', [
+          existingWinner,
+          id,
+        ]);
+        await customStatement('DELETE FROM library_catalog_entries WHERE id = ?', [id]);
       } else {
         winnerByWorkKey[seasonKey] = id;
-        await customStatement('UPDATE library_items SET work_key = ? WHERE id = ?', [seasonKey, id]);
+        await customStatement('UPDATE library_catalog_entries SET work_key = ? WHERE id = ?', [seasonKey, id]);
       }
     }
 
@@ -1064,10 +1120,10 @@ class AppDatabase extends _$AppDatabase {
       final existingWinner = winnerByWorkKey[epKey];
       if (existingWinner != null && existingWinner != id) {
         await customStatement('UPDATE library_files SET item_id = ? WHERE item_id = ?', [existingWinner, id]);
-        await customStatement('DELETE FROM library_items WHERE id = ?', [id]);
+        await customStatement('DELETE FROM library_catalog_entries WHERE id = ?', [id]);
       } else {
         winnerByWorkKey[epKey] = id;
-        await customStatement('UPDATE library_items SET work_key = ? WHERE id = ?', [epKey, id]);
+        await customStatement('UPDATE library_catalog_entries SET work_key = ? WHERE id = ?', [epKey, id]);
       }
     }
 
@@ -1080,17 +1136,17 @@ class AppDatabase extends _$AppDatabase {
             WHEN item.kind = 'episode' THEN show.work_key
             ELSE NULL
           END
-          FROM library_items item
-          LEFT JOIN library_items show ON show.id = item.show_id
+          FROM library_catalog_entries item
+          LEFT JOIN library_catalog_entries show ON show.id = item.show_id
           WHERE item.id = library_files.item_id
         ),
         sync_season_number = (
           SELECT CASE WHEN item.kind = 'episode' THEN item.season_number ELSE NULL END
-          FROM library_items item WHERE item.id = library_files.item_id
+          FROM library_catalog_entries item WHERE item.id = library_files.item_id
         ),
         sync_episode_number = (
           SELECT CASE WHEN item.kind = 'episode' THEN item.episode_number ELSE NULL END
-          FROM library_items item WHERE item.id = library_files.item_id
+          FROM library_catalog_entries item WHERE item.id = library_files.item_id
         )
       WHERE item_id IS NOT NULL AND role = 'video'
     ''');
@@ -1803,7 +1859,7 @@ Future<File> _resolveProductionDatabaseFile() async {
   final dbFolder = (Platform.isAndroid || Platform.isIOS)
       ? await getApplicationDocumentsDirectory()
       : await getApplicationSupportDirectory();
-  return File(p.join(dbFolder.path, 'plezy_downloads.db'));
+  return File(p.join(dbFolder.path, 'ttplay_downloads.db'));
 }
 
 /// Best-effort removal for sidecars left without a main database after an
@@ -1831,147 +1887,4 @@ QueryExecutor _createNativeDatabase(File file) {
       db.execute('PRAGMA foreign_keys = ON');
     },
   );
-}
-
-/// Move the legacy desktop DB from `Documents/` to `ApplicationSupport/`.
-/// `File.rename` only works within a single volume — Windows users with
-/// OneDrive-redirected Documents (or any cross-drive setup) hit
-/// `ERROR_NOT_SAME_DEVICE` (errno 17), and the uncaught throw used to
-/// strand the splash on "Loading servers..." forever (#1022). Falls back
-/// to a synced sibling temporary copy followed by an atomic rename on any
-/// [FileSystemException], and swallows all errors so a failed migration
-/// never propagates fatally. The canonical-path lock file is intentionally
-/// retained: deleting it could let a new process lock a different inode while
-/// an existing waiter still holds the old one.
-///
-/// [sourceOverride], [renameOverride], [copyOverride], and [publishOverride]
-/// are test seams — production callers leave them null.
-Future<void> migrateLegacyDesktopDatabase({
-  required File target,
-  File? sourceOverride,
-  Future<void> Function(File source, String targetPath)? renameOverride,
-  Future<void> Function(File source, File temporary)? copyOverride,
-  Future<void> Function(File temporary, File target)? publishOverride,
-}) async {
-  final File oldFile;
-  try {
-    if (sourceOverride != null) {
-      oldFile = sourceOverride;
-    } else {
-      final oldFolder = await getApplicationDocumentsDirectory();
-      oldFile = File(p.join(oldFolder.path, 'plezy_downloads.db'));
-    }
-    if (!await oldFile.exists()) return;
-  } catch (e, st) {
-    appLogger.w('Legacy DB migration skipped before source lookup completed', error: e, stackTrace: st);
-    return;
-  }
-
-  try {
-    final moved = await _withLegacyDatabasePublishLock(target, () async {
-      if (await target.exists()) {
-        appLogger.w('Legacy DB migration skipped because ${target.path} now exists');
-        return false;
-      }
-      if (renameOverride != null) {
-        await renameOverride(oldFile, target.path);
-      } else {
-        await oldFile.rename(target.path);
-      }
-      return true;
-    });
-    if (!moved) return;
-    appLogger.i('Moved legacy DB from ${oldFile.path} → ${target.path}');
-    return;
-  } on FileSystemException catch (e) {
-    appLogger.w('Legacy DB rename failed (osError=${e.osError?.errorCode}); falling back to copy', error: e);
-  }
-
-  final temporary = File(
-    p.join(
-      target.parent.path,
-      '.${p.basename(target.path)}.legacy-migration-$pid-${DateTime.now().microsecondsSinceEpoch}.tmp',
-    ),
-  );
-  try {
-    if (copyOverride != null) {
-      await copyOverride(oldFile, temporary);
-    } else {
-      await _copyFileAndSync(oldFile, temporary);
-    }
-
-    final published = await _withLegacyDatabasePublishLock(target, () async {
-      // Recheck only while holding the inter-process lock. On POSIX, rename
-      // replaces an existing destination, so an unlocked check can race a
-      // concurrent publisher and overwrite its now-canonical database.
-      if (await target.exists()) {
-        appLogger.w('Legacy DB migration skipped because ${target.path} now exists');
-        return false;
-      }
-
-      // The temporary file is a sibling, so this rename stays on one volume
-      // and publishes the complete, synced copy atomically.
-      if (publishOverride != null) {
-        await publishOverride(temporary, target);
-      } else {
-        await temporary.rename(target.path);
-      }
-      return true;
-    });
-    if (!published) return;
-    try {
-      await oldFile.delete();
-    } catch (e) {
-      // Leaving the source behind is non-fatal — the new file is canonical.
-      appLogger.w('Legacy DB copied but old file delete failed: $e');
-    }
-    appLogger.i('Copied legacy DB from ${oldFile.path} → ${target.path}');
-  } catch (e, st) {
-    // A failed copy or final rename never touches the canonical path. Keep
-    // the legacy source so a future launch can retry.
-    appLogger.e('Legacy DB migration failed entirely', error: e, stackTrace: st);
-  } finally {
-    try {
-      if (await temporary.exists()) await temporary.delete();
-    } catch (e, st) {
-      appLogger.w('Failed to clean legacy DB migration temporary file', error: e, stackTrace: st);
-    }
-  }
-}
-
-Future<T> _withLegacyDatabasePublishLock<T>(File target, Future<T> Function() action) async {
-  final lockFile = File(p.join(target.parent.path, '.${p.basename(target.path)}.legacy-migration.lock'));
-  final handle = await lockFile.open(mode: FileMode.append);
-  var locked = false;
-  try {
-    await handle.lock(FileLock.blockingExclusive);
-    locked = true;
-    return await action();
-  } finally {
-    try {
-      if (locked) await handle.unlock();
-    } finally {
-      await handle.close();
-    }
-  }
-}
-
-Future<void> _copyFileAndSync(File source, File destination) async {
-  final input = await source.open();
-  try {
-    final output = await destination.open(mode: FileMode.writeOnly);
-    try {
-      final buffer = Uint8List(64 * 1024);
-      while (true) {
-        final bytesRead = await input.readInto(buffer);
-        if (bytesRead == 0) break;
-        await output.writeFrom(buffer, 0, bytesRead);
-      }
-      await output.flush();
-    } finally {
-      await output.close();
-    }
-  } finally {
-    await input.close();
-  }
 }

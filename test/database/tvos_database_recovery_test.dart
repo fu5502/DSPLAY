@@ -216,7 +216,7 @@ void main() {
   setUp(() async {
     resetSharedPreferencesForTest();
     tempDir = await Directory.systemTemp.createTemp('plezy_tvos_recovery_');
-    databaseFile = File('${tempDir.path}/plezy_downloads.db');
+    databaseFile = File('${tempDir.path}/ttplay_downloads.db');
     prefs = await BaseSharedPreferencesService.sharedCache();
   });
 

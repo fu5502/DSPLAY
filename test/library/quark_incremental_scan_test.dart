@@ -216,7 +216,18 @@ void main() {
     await incremental();
     expect(await db.select(db.libraryFiles).get(), hasLength(2));
     await scanner.scan(mount, driver, restart: true);
-    expect(await db.select(db.libraryFiles).get(), hasLength(1));
+    expect((await db.select(db.libraryFiles).get()).map((r) => r.remoteId), unorderedEquals(['old', 'new']));
+  });
+
+  test('moving outside the selected root advances the checkpoint and retains the last known file', () async {
+    await scanner.scan(mount, driver);
+    final original = await db.select(db.libraryFiles).getSingle();
+    search = [_file('old', 'Old Movie (2022).mkv', next, parent: 'outside')];
+    seasonFiles = [];
+    final result = await incremental();
+    expect(result.hasChanges, isFalse);
+    expect(await checkpoint(), 'library:$next');
+    expect(await db.select(db.libraryFiles).getSingle(), original);
   });
 
   test('keeps the checkpoint and library intact after a failed page or cancellation', () async {

@@ -97,21 +97,19 @@ void main() {
     SystemShelfService().debugReset();
   });
 
-  testWidgets('AuthScreen offers Offline and Self-Hosted modes without Plex or legacy sync', (tester) async {
+  testWidgets('AuthScreen opens the device library or official login', (tester) async {
     await tester.pumpWidget(TranslationProvider(child: const MaterialApp(home: AuthScreen(initializeServices: false))));
     await tester.pump();
 
-    expect(find.text(t.session.modeOfflineTitle), findsOneWidget);
-    expect(find.text(t.session.modeSelfHostedTitle), findsOneWidget);
+    expect(find.text('进入本机媒体库'), findsOneWidget);
+    expect(find.text('登录并同步'), findsOneWidget);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Jellyfin')), findsNothing);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Emby')), findsNothing);
     expect(find.text(t.storage.title), findsNothing);
     expect(find.text(t.auth.signInWithPlex), findsNothing);
   });
 
-  testWidgets('tapping Self-Hosted mode opens SelfHostedLoginScreen with Server URL and Test Connection', (
-    tester,
-  ) async {
+  testWidgets('official login opens the account form with a fixed server', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final manager = MountManager(MountRegistry(db));
     final appSession = AppSessionController(db: db, mountManager: manager);
@@ -129,16 +127,16 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text(t.session.modeSelfHostedTitle));
+    await tester.tap(find.text('登录并同步'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SelfHostedLoginScreen), findsOneWidget);
-    expect(SelfHostedLoginScreen.defaultServerUrl, isEmpty);
+    expect(SelfHostedLoginScreen.defaultServerUrl, 'https://play.ttai.net');
     expect(find.text('https://play.ttai.net'), findsNothing);
     final serverField = tester.widget<EditableText>(find.byType(EditableText).first);
     expect(serverField.controller.text, isEmpty);
-    expect(find.text(t.session.serverUrlLabel), findsOneWidget);
-    expect(find.text(t.session.testServer), findsOneWidget);
+    expect(find.text(t.session.serverUrlLabel), findsNothing);
+    expect(find.text(t.session.testServer), findsNothing);
     expect(find.text(t.session.usernameLabel), findsOneWidget);
     expect(find.text(t.session.passwordLabel), findsOneWidget);
     expect(find.widgetWithText(FilledButton, t.session.signInButton), findsOneWidget);
@@ -155,7 +153,7 @@ void main() {
     });
 
     await appSession.initialize();
-    expect(appSession.hasSelectedMode, isFalse);
+    expect(appSession.isOffline, isTrue);
 
     await appSession.selectOfflineMode();
     expect(appSession.isOffline, isTrue);
@@ -275,9 +273,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AuthScreen), findsOneWidget);
-    expect(appSession.hasSelectedMode, isFalse);
-    expect(appSession.explicitlyLoggedOut, isTrue);
-    expect((await AppSessionStore(db).load()).explicitlyLoggedOut, isTrue);
+    expect(appSession.isOffline, isTrue);
+    expect(appSession.explicitlyLoggedOut, isFalse);
+    expect((await AppSessionStore(db).load()).mode, AppLoginMode.offline);
     expect(serverManager.isServerOnline(ServerId(LocalLibraryClient.localServerId)), isTrue);
     expect((await profileRegistry.list()).map((p) => p.id), [localProfile.id]);
     expect((await connectionRegistry.list()).map((c) => c.id), [jfConn.id]);
@@ -303,7 +301,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text(t.session.modeOfflineTitle));
+    await tester.tap(find.text('进入本机媒体库'));
     await tester.pumpAndSettle();
 
     expect(find.text('session-ready'), findsOneWidget);

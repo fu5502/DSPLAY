@@ -26,11 +26,61 @@ import '../../widgets/backend_badge.dart';
 import '../../widgets/focusable_popup_menu_button.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/settings_section.dart';
+import '../../widgets/source_settings_page.dart';
 import '../../utils/dialogs.dart';
 import '../settings/add_connection_screen.dart';
+import '../settings/restored_server_connections.dart';
 import '../settings/edit_jellyfin_connection_screen.dart';
 import 'profile_teardown.dart';
 import 'profile_name_field.dart';
+
+/// Source management entry point, including the first launch before a profile exists.
+class ServerConnectionsScreen extends StatelessWidget {
+  const ServerConnectionsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<ActiveProfileProvider?>()?.active;
+    if (profile != null) {
+      return ProfileDetailScreen(key: ValueKey(profile.id), profile: profile, mediaSourcesOnly: true);
+    }
+    return _ServerConnectionsPage(
+      onAdd: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const AddConnectionScreen(mediaBrowserOnly: true))),
+    );
+  }
+}
+
+class _ServerConnectionsPage extends StatelessWidget {
+  const _ServerConnectionsPage({this.profile, this.connections, this.loading = false, required this.onAdd});
+
+  final Profile? profile;
+  final Widget? connections;
+  final bool loading;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return RestoredServerConnections(
+      profile: profile,
+      builder: (pending) {
+        final rows = <Widget>[...?pending, ?connections];
+        return SourceSettingsPage(
+          title: '服务器连接',
+          emptyIcon: Symbols.dns_rounded,
+          emptyTitle: t.profiles.noConnections,
+          emptyDescription: '连接 Emby 或 Jellyfin 服务器，浏览和播放服务器上的媒体。',
+          addLabel: t.connections.addConnection,
+          onAdd: onAdd,
+          isLoading: loading || pending == null,
+          itemCount: rows.length,
+          itemBuilder: (_, index) => rows[index],
+        );
+      },
+    );
+  }
+}
 
 /// Manage one [Profile] — rename, change PIN, list/add/remove
 /// connections, set the default connection.
@@ -222,54 +272,60 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
 
   @override
   Widget build(BuildContext context) {
+    final connectionList = _ConnectionsList(
+      profile: _profile,
+      onAddServer: widget.mediaSourcesOnly ? _addConnection : null,
+      onRemove: _removeConnection,
+      onEdit: _editConnection,
+      onSignOutParent: _signOutParentAccount,
+    );
+    if (widget.mediaSourcesOnly) return connectionList;
     final theme = Theme.of(context);
     final isLocal = _profile.isLocal;
     final avatarUrl = context.watch<ActiveProfileProvider>().avatarUrlFor(_profile.id);
 
     return FocusedScrollScaffold(
-      title: Text(widget.mediaSourcesOnly ? 'Emby / Jellyfin' : _profile.displayName),
+      title: Text(_profile.displayName),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              if (!widget.mediaSourcesOnly) ...[
-                Center(
-                  child: ProfileAvatar(profile: _profile, size: 96, avatarUrl: avatarUrl),
-                ),
-                const SizedBox(height: 24),
-                Text(t.profiles.profileNameLabel, style: theme.textTheme.labelLarge),
-                const SizedBox(height: 8),
-                if (isLocal)
-                  ProfileNameField(
-                    controller: _nameController,
-                    focusNode: _nameFocusNode,
-                    onChanged: () => setState(() {}),
-                    onNavigateRight: _saveNameFocusNode.requestFocus,
-                    trailing: FocusableButton(
-                      focusNode: _saveNameFocusNode,
-                      useBackgroundFocus: true,
-                      onNavigateLeft: _nameFocusNode.requestFocus,
+              Center(
+                child: ProfileAvatar(profile: _profile, size: 96, avatarUrl: avatarUrl),
+              ),
+              const SizedBox(height: 24),
+              Text(t.profiles.profileNameLabel, style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              if (isLocal)
+                ProfileNameField(
+                  controller: _nameController,
+                  focusNode: _nameFocusNode,
+                  onChanged: () => setState(() {}),
+                  onNavigateRight: _saveNameFocusNode.requestFocus,
+                  trailing: FocusableButton(
+                    focusNode: _saveNameFocusNode,
+                    useBackgroundFocus: true,
+                    onNavigateLeft: _nameFocusNode.requestFocus,
+                    onPressed:
+                        _nameController.text.trim().isEmpty || _nameController.text.trim() == _profile.displayName
+                        ? null
+                        : _saveName,
+                    child: FilledButton(
                       onPressed:
                           _nameController.text.trim().isEmpty || _nameController.text.trim() == _profile.displayName
                           ? null
                           : _saveName,
-                      child: FilledButton(
-                        onPressed:
-                            _nameController.text.trim().isEmpty || _nameController.text.trim() == _profile.displayName
-                            ? null
-                            : _saveName,
-                        child: Text(t.common.save),
-                      ),
+                      child: Text(t.common.save),
                     ),
-                  )
-                else
-                  Text(
-                    _profile.displayName,
-                    style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
-                const SizedBox(height: 32),
-              ],
+                )
+              else
+                Text(
+                  _profile.displayName,
+                  style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              const SizedBox(height: 32),
               Row(
                 children: [
                   Expanded(child: Text(t.profiles.connectionsLabel, style: theme.textTheme.labelLarge)),
@@ -286,15 +342,9 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
                 ],
               ),
               const SizedBox(height: 8),
-              _ConnectionsList(
-                profile: _profile,
-                mediaBrowserOnly: widget.mediaSourcesOnly,
-                onRemove: _removeConnection,
-                onEdit: _editConnection,
-                onSignOutParent: _signOutParentAccount,
-              ),
+              connectionList,
               const SizedBox(height: 24),
-              if (isLocal && !widget.mediaSourcesOnly)
+              if (isLocal)
                 FocusableButton(
                   focusNode: _deleteProfileFocusNode,
                   useBackgroundFocus: true,
@@ -315,14 +365,14 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
 
 class _ConnectionsList extends StatefulWidget {
   final Profile profile;
-  final bool mediaBrowserOnly;
+  final VoidCallback? onAddServer;
   final Future<void> Function(ProfileConnection pc, Connection conn) onRemove;
   final Future<void> Function(Connection conn) onEdit;
   final Future<void> Function(Connection conn) onSignOutParent;
 
   const _ConnectionsList({
     required this.profile,
-    this.mediaBrowserOnly = false,
+    this.onAddServer,
     required this.onRemove,
     required this.onEdit,
     required this.onSignOutParent,
@@ -351,6 +401,22 @@ class _ConnectionsListState extends State<_ConnectionsList> {
     _connectionsStream ??= context.read<ConnectionRegistry>().watchConnections();
   }
 
+  Widget _content({Widget? connections, bool loading = false}) {
+    if (widget.onAddServer case final onAdd?) {
+      return _ServerConnectionsPage(profile: widget.profile, connections: connections, loading: loading, onAdd: onAdd);
+    }
+    if (loading) return const Center(child: CircularProgressIndicator());
+    final theme = Theme.of(context);
+    return connections ??
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            t.profiles.noConnectionsHint,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+          ),
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -362,10 +428,7 @@ class _ConnectionsListState extends State<_ConnectionsList> {
       builder: (context, snapshot) {
         final pcs = snapshot.data ?? const <ProfileConnection>[];
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: .symmetric(vertical: 20),
-            child: Center(child: CircularProgressIndicator()),
-          );
+          return _content(loading: true);
         }
         return StreamBuilder<Map<String, List<PlexHomeUser>>>(
           stream: _homeStream,
@@ -375,6 +438,7 @@ class _ConnectionsListState extends State<_ConnectionsList> {
             return StreamBuilder<List<Connection>>(
               stream: _connectionsStream,
               builder: (context, snap) {
+                if (snap.connectionState == ConnectionState.waiting && !snap.hasData) return _content(loading: true);
                 final all = snap.data ?? const <Connection>[];
                 final byId = {for (final c in all) c.id: c};
                 // Plex Home profiles have an implicit parent connection that
@@ -382,69 +446,65 @@ class _ConnectionsListState extends State<_ConnectionsList> {
                 // full picture. The profile *is* a home user of that account,
                 // so the only removal is signing out of the whole account;
                 // it isn't shown for locals.
-                final parentConn = profile.isPlexHome && !widget.mediaBrowserOnly
+                final parentConn = profile.isPlexHome && widget.onAddServer == null
                     ? byId[profile.parentConnectionId]
                     : null;
                 final visiblePcs = visibleProfileConnections(
                   profile,
                   pcs,
-                ).where((pc) => !widget.mediaBrowserOnly || byId[pc.connectionId] is JellyfinConnection).toList();
+                ).where((pc) => widget.onAddServer == null || byId[pc.connectionId] is JellyfinConnection).toList();
                 if (visiblePcs.isEmpty && parentConn == null) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      t.profiles.noConnectionsHint,
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
-                    ),
-                  );
+                  return _content();
                 }
                 // The screen already pads its content; SettingsGroup supplies
                 // the M3E connected-group card geometry.
-                return SettingsGroup(
-                  margin: EdgeInsets.zero,
-                  children: [
-                    if (parentConn != null)
-                      ListTile(
-                        leading: BackendBadge(backend: parentConn.backend, size: 24),
-                        title: Text(parentConn.displayLabel),
-                        subtitle: Text(t.profiles.plexHomeAccount),
-                        trailing: FocusablePopupMenuButton<String>(
-                          icon: const AppIcon(Symbols.more_vert_rounded, fill: 1),
-                          tooltip: t.profiles.manage,
-                          onSelected: (value) {
-                            if (value == 'sign_out') {
-                              unawaited(widget.onSignOutParent(parentConn));
-                            }
-                          },
-                          itemBuilder: (_) => [AppMenuItem(value: 'sign_out', label: t.profiles.signOut)],
-                        ),
-                      ),
-                    for (final pc in visiblePcs)
-                      if (byId[pc.connectionId] case final conn?)
+                return _content(
+                  connections: SettingsGroup(
+                    margin: EdgeInsets.zero,
+                    children: [
+                      if (parentConn != null)
                         ListTile(
-                          leading: BackendBadge(backend: conn.backend, size: 24),
-                          title: Text(conn.displayLabel),
-                          subtitle: _ConnectionSubtitle.build(conn: conn, pc: pc, homeCache: homeCache, theme: theme),
+                          leading: BackendBadge(backend: parentConn.backend, size: 24),
+                          title: Text(parentConn.displayLabel),
+                          subtitle: Text(t.profiles.plexHomeAccount),
                           trailing: FocusablePopupMenuButton<String>(
                             icon: const AppIcon(Symbols.more_vert_rounded, fill: 1),
                             tooltip: t.profiles.manage,
                             onSelected: (value) {
-                              if (value == 'default') {
-                                unawaited(pcRegistry.setDefault(profile.id, pc.connectionId));
-                              } else if (value == 'edit') {
-                                unawaited(widget.onEdit(conn));
-                              } else if (value == 'remove') {
-                                unawaited(widget.onRemove(pc, conn));
+                              if (value == 'sign_out') {
+                                unawaited(widget.onSignOutParent(parentConn));
                               }
                             },
-                            itemBuilder: (_) => [
-                              if (!pc.isDefault) AppMenuItem(value: 'default', label: t.profiles.makeDefault),
-                              if (conn is JellyfinConnection) AppMenuItem(value: 'edit', label: t.common.edit),
-                              AppMenuItem(value: 'remove', label: t.profiles.removeConnection),
-                            ],
+                            itemBuilder: (_) => [AppMenuItem(value: 'sign_out', label: t.profiles.signOut)],
                           ),
                         ),
-                  ],
+                      for (final pc in visiblePcs)
+                        if (byId[pc.connectionId] case final conn?)
+                          ListTile(
+                            leading: BackendBadge(backend: conn.backend, size: 24),
+                            title: Text(conn.displayLabel),
+                            subtitle: _ConnectionSubtitle.build(conn: conn, pc: pc, homeCache: homeCache, theme: theme),
+                            trailing: FocusablePopupMenuButton<String>(
+                              icon: const AppIcon(Symbols.more_vert_rounded, fill: 1),
+                              tooltip: t.profiles.manage,
+                              onSelected: (value) {
+                                if (value == 'default') {
+                                  unawaited(pcRegistry.setDefault(profile.id, pc.connectionId));
+                                } else if (value == 'edit') {
+                                  unawaited(widget.onEdit(conn));
+                                } else if (value == 'remove') {
+                                  unawaited(widget.onRemove(pc, conn));
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                if (!pc.isDefault) AppMenuItem(value: 'default', label: t.profiles.makeDefault),
+                                if (conn is JellyfinConnection) AppMenuItem(value: 'edit', label: t.common.edit),
+                                AppMenuItem(value: 'remove', label: t.profiles.removeConnection),
+                              ],
+                            ),
+                          ),
+                    ],
+                  ),
                 );
               },
             );

@@ -10,11 +10,7 @@ import 'library_repository.dart';
 import 'library_scan_service.dart';
 import 'library_scraper.dart';
 import 'library_settings.dart';
-import 'scrapers/bangumi_provider.dart';
-import 'scrapers/scraped_metadata.dart';
-import 'scrapers/scraper_http.dart';
 import 'scrapers/server_metadata_provider.dart';
-import 'scrapers/tmdb_provider.dart';
 
 typedef MetadataEndpointResolver = Future<({String serverUrl, String? accessToken, bool isOfficial})?> Function();
 
@@ -38,6 +34,20 @@ class LibraryScrapeRunner {
   final MetadataEndpointResolver? resolveMetadataEndpoint;
   final void Function(String imageBase)? onImageBaseUpdated;
   final Map<int, Future<bool>> _inFlightHydrations = {};
+  final _loadingPosters = <int>{};
+
+  Future<bool> hydrateRestoredPosters(Iterable<LibraryItemRow> visible) async {
+    final roots = visible
+        .where((r) => r.title == r.workKey && (r.kind == 'show' || r.kind == 'movie') && _loadingPosters.add(r.id))
+        .take(40)
+        .toList();
+    if (roots.isEmpty) return false;
+    try {
+      return await withScraper((scraper, _) => scraper.hydrateRestoredPosters(roots));
+    } finally {
+      _loadingPosters.removeAll(roots.map((r) => r.id));
+    }
+  }
 
   /// Returned by [scrapePending] when titles were left waiting because no
   /// TMDB key is configured on the server.
@@ -48,7 +58,7 @@ class LibraryScrapeRunner {
     if (resolved != null && resolved.serverUrl.trim().isNotEmpty) {
       return resolved;
     }
-    return (serverUrl: ServerMetadataProvider.defaultOfficialMetadataUrl, accessToken: null, isOfficial: true);
+    return ServerMetadataProvider.officialEndpoint(null);
   }
 
   Future<({String serverUrl, bool isOfficial, ServerMetadataConfig config})> checkMetadataServerConnection() async {
@@ -75,7 +85,10 @@ class LibraryScrapeRunner {
     final existing = _inFlightHydrations[rootId];
     if (existing != null) return existing;
 
-    final future = withScraper((scraper, _) => scraper.hydrateWorkDetailsById(rootId));
+    final future = withScraper((scraper, _) async {
+      await _repo.documents.anchor(rootId);
+      return scraper.hydrateWorkDetailsById(rootId);
+    });
     _inFlightHydrations[rootId] = future;
     try {
       return await future;
@@ -86,59 +99,27 @@ class LibraryScrapeRunner {
     }
   }
 
-  /// Runs [action] with a scraper backed by either the configured self-hosted
-  /// metadata server (Sync mode) or standalone local TMDB + Bangumi providers
-  /// (Offline mode), closing HTTP clients on completion or cancellation.
+  /// Uses the same metadata service for scans, manual matching and detail hydration.
   Future<T> withScraper<T>(
     Future<T> Function(LibraryScraper scraper, ScraperSettings settings) action, {
     bool Function()? isCancelled,
   }) async {
     final current = await settings.loadScraper();
-    final endpoint = resolveMetadataEndpoint == null ? null : await resolveMetadataEndpoint!();
-    final useServer = endpoint != null && endpoint.serverUrl.trim().isNotEmpty;
-    final List<MetadataProvider> providers;
-    if (useServer) {
-      providers = <MetadataProvider>[
-        ServerMetadataProvider(
-          serverUrl: endpoint.serverUrl,
-          source: 'all',
-          language: current.language,
-          accessToken: endpoint.accessToken,
-          onImageBaseDiscovered: onImageBaseUpdated,
-        ),
-      ];
-    } else {
-      onImageBaseUpdated?.call(
-        TmdbProvider.normalizeBase(current.tmdbImageBase, TmdbProvider.defaultImageBase, defaultPath: '/t/p'),
-      );
-      providers = <MetadataProvider>[
-        if (current.hasTmdb)
-          TmdbProvider(
-            apiKey: current.tmdbApiKey,
-            language: current.language,
-            apiBase: current.tmdbApiBase,
-            imageBase: current.tmdbImageBase,
-            http: ScraperHttp(proxy: current.proxy),
-          ),
-        if (current.bangumiEnabled)
-          BangumiProvider(
-            http: ScraperHttp(proxy: current.proxy, userAgent: 'ttplay-local-library/1.0 (anime metadata lookup)'),
-          ),
-      ];
-    }
-
-    void closeAll() {
-      for (final provider in providers) {
-        provider.close();
-      }
-    }
+    final endpoint = await resolveActiveMetadataEndpoint();
+    final provider = ServerMetadataProvider(
+      serverUrl: endpoint.serverUrl,
+      source: 'all',
+      language: current.language,
+      accessToken: endpoint.accessToken,
+      onImageBaseDiscovered: onImageBaseUpdated,
+    );
 
     final watch = isCancelled == null
         ? null
         : Timer.periodic(const Duration(milliseconds: 200), (timer) {
             if (!isCancelled()) return;
             timer.cancel();
-            closeAll();
+            provider.close();
           });
 
     Future<String?> readText(String mountId, String path) async {
@@ -163,12 +144,12 @@ class LibraryScrapeRunner {
 
     try {
       return await action(
-        LibraryScraper(_db, _repo, providers: providers, readText: mounts == null ? null : readText),
+        LibraryScraper(_db, _repo, providers: [provider], readText: mounts == null ? null : readText),
         current,
       );
     } finally {
       watch?.cancel();
-      closeAll();
+      provider.close();
     }
   }
 
@@ -183,9 +164,7 @@ class LibraryScrapeRunner {
     bool Function()? isCancelled,
     void Function(int done, int total)? onProgress,
   }) async {
-    final endpoint = resolveMetadataEndpoint == null ? null : await resolveMetadataEndpoint!();
-    final useServer = endpoint != null && endpoint.serverUrl.trim().isNotEmpty;
-    return withScraper((scraper, current) async {
+    return withScraper((scraper, _) async {
       if (retryUnmatched) await scraper.requeueUnmatched();
       final summary = await scraper.scrapePending(
         mountIds: mountIds,
@@ -195,9 +174,7 @@ class LibraryScrapeRunner {
         isCancelled: isCancelled,
         onProgress: onProgress,
       );
-      final note = useServer
-          ? (summary.stoppedByMissingKey ? noTmdbKey : summary.stoppedBy)
-          : (summary.stoppedBy ?? (summary.skipped > 0 && !current.hasTmdb ? noTmdbKey : null));
+      final note = summary.stoppedByMissingKey ? noTmdbKey : summary.stoppedBy;
       return LibraryScrapeOutcome(note: note, hasChanges: summary.hasChanges);
     }, isCancelled: isCancelled);
   }

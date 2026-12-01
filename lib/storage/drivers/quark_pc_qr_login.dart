@@ -15,13 +15,10 @@ import 'quark_wsg.dart';
 /// ([QuarkPcSession]) serialized as the secret the mount stores — the driver
 /// turns that back into the per-request business headers.
 class QuarkPcQrLogin implements QuarkQrAuthenticator {
-  QuarkPcQrLogin({HttpClient? httpClient, QuarkWsg? wsg, Uri? gatewayBase, QuarkPcDevice? device})
+  QuarkPcQrLogin({HttpClient? httpClient, QuarkWsg? wsg, Uri? gatewayBase, required this._device})
     : _client = httpClient ?? HttpClient(),
       _wsg = wsg ?? QuarkWsg(),
-      _gateway = gatewayBase ?? Uri.parse('https://access-open.quark.cn/wsg_access'),
-      // Reuse the mount's stored device on a re-scan, so the account keeps
-      // seeing one machine; generate one on a first sign-in.
-      _device = device ?? QuarkPcDevice.generate() {
+      _gateway = gatewayBase ?? Uri.parse('https://access-open.quark.cn/wsg_access') {
     _client
       ..connectionTimeout = const Duration(seconds: 15)
       ..userAgent = _userAgent;

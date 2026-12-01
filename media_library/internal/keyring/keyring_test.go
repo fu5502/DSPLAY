@@ -7,13 +7,10 @@ import (
 	"ttplay/media_library/internal/vault"
 )
 
-func seedTestHousehold(t *testing.T, store *db.Store, id string) {
+func seedTestAccount(t *testing.T, store *db.Store, id string) {
 	t.Helper()
 	now := store.NowMs()
-	if _, err := store.DB().Exec(`INSERT INTO accounts(id, username, password_salt, password_hash, created_at, updated_at) VALUES (?, ?, 's', 'h', ?, ?)`, "acc-"+id, "user-"+id, now, now); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.DB().Exec(`INSERT INTO households(id, owner_account_id, name, created_at, updated_at) VALUES (?, ?, 'Home', ?, ?)`, id, "acc-"+id, now, now); err != nil {
+	if _, err := store.DB().Exec(`INSERT INTO accounts(id, username, password_salt, password_hash, created_at, updated_at) VALUES (?, ?, 's', 'h', ?, ?)`, id, "user-"+id, now, now); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -30,8 +27,8 @@ func TestKeyringLifecycleAndTenantIsolation(t *testing.T) {
 	}
 	defer store.Close()
 
-	seedTestHousehold(t, store, "hh1")
-	seedTestHousehold(t, store, "hh2")
+	seedTestAccount(t, store, "hh1")
+	seedTestAccount(t, store, "hh2")
 
 	// Reject invalid wrap params
 	if err := ValidateWrap(KeyWrap{
@@ -56,7 +53,7 @@ func TestKeyringLifecycleAndTenantIsolation(t *testing.T) {
 	}
 
 	if err := UpsertWrap(store, KeyWrap{
-		HouseholdID:   "hh1",
+		AccountID:   "hh1",
 		WrapType:      WrapAccountPassword,
 		SubjectID:     "acc-hh1",
 		KdfAlg:        KdfAlgArgon2id,
@@ -68,7 +65,7 @@ func TestKeyringLifecycleAndTenantIsolation(t *testing.T) {
 		t.Fatalf("UpsertWrap account_password: %v", err)
 	}
 	if err := UpsertWrap(store, KeyWrap{
-		HouseholdID:   "hh1",
+		AccountID:   "hh1",
 		WrapType:      WrapRecoveryCode,
 		SubjectID:     "acc-hh1",
 		KdfAlg:        KdfAlgPBKDF2,
@@ -80,7 +77,7 @@ func TestKeyringLifecycleAndTenantIsolation(t *testing.T) {
 		t.Fatalf("UpsertWrap recovery_code: %v", err)
 	}
 	if err := UpsertWrap(store, KeyWrap{
-		HouseholdID:   "hh2",
+		AccountID:   "hh2",
 		WrapType:      WrapAccountPassword,
 		SubjectID:     "acc-hh2",
 		KdfAlg:        KdfAlgArgon2id,
@@ -92,9 +89,9 @@ func TestKeyringLifecycleAndTenantIsolation(t *testing.T) {
 		t.Fatalf("UpsertWrap hh2: %v", err)
 	}
 
-	// Upsert updates existing wrap on (household_id, wrap_type, subject_id)
+	// Upsert updates existing wrap on (account_id, wrap_type, subject_id)
 	if err := UpsertWrap(store, KeyWrap{
-		HouseholdID:   "hh1",
+		AccountID:   "hh1",
 		WrapType:      WrapAccountPassword,
 		SubjectID:     "acc-hh1",
 		KdfAlg:        KdfAlgArgon2id,
@@ -125,7 +122,7 @@ func TestKeyringLifecycleAndTenantIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteHouseholdWrapsTx(tx, "hh1"); err != nil {
+	if err := DeleteAccountWrapsTx(tx, "hh1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {

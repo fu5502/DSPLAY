@@ -33,31 +33,24 @@ func expectEvent(t *testing.T, ch <-chan Event, wantType string, label string) E
 	}
 }
 
-func TestHubTenantAndMemberIsolation(t *testing.T) {
+func TestHubAccountIsolation(t *testing.T) {
 	h := NewHub()
 
-	chA1, unsubA1 := h.Subscribe("hhA", "mem1")
+	chA1, unsubA1 := h.SubscribeAccount("hhA")
 	defer unsubA1()
-	chA2, unsubA2 := h.Subscribe("hhA", "mem2")
+	chA2, unsubA2 := h.SubscribeAccount("hhA")
 	defer unsubA2()
-	chB1, unsubB1 := h.Subscribe("hhB", "mem1")
+	chB1, unsubB1 := h.SubscribeAccount("hhB")
 	defer unsubB1()
 
-	// Household broadcast reaches all members in hhA, never hhB.
-	h.PublishToHousehold("hhA", "library.changed", map[string]any{"seq": 10})
+	// Account events reach the account's connected devices and never another account.
+	h.PublishToAccount("hhA", "library.changed", map[string]any{"seq": 10})
 	expectEvent(t, chA1, "library.changed", "hhA/mem1")
 	expectEvent(t, chA2, "library.changed", "hhA/mem2")
 	expectNoEvent(t, chB1, "hhB/mem1")
 
-	// Member broadcast reaches only hhA/mem1, never hhA/mem2 or hhB/mem1.
-	h.PublishToMember("hhA", "mem1", "progress.changed", map[string]any{"pos": 42})
-	expectEvent(t, chA1, "progress.changed", "hhA/mem1")
-	expectNoEvent(t, chA2, "hhA/mem2")
-	expectNoEvent(t, chB1, "hhB/mem1")
-
-	// Empty household or member ID must be safely ignored.
-	h.PublishToHousehold("", "library.changed", nil)
-	h.PublishToMember("hhA", "", "progress.changed", nil)
+	// Empty account ID must be safely ignored.
+	h.PublishToAccount("", "library.changed", nil)
 	expectNoEvent(t, chA1, "hhA/mem1 after empty publish")
 	expectNoEvent(t, chA2, "hhA/mem2 after empty publish")
 	expectNoEvent(t, chB1, "hhB/mem1 after empty publish")

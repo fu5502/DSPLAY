@@ -16,12 +16,12 @@ type Event struct {
 }
 
 type subscriber struct {
-	householdID string
-	memberID    string
+	accountID string
+
 	ch          chan Event
 }
 
-// Hub fans out tenant- and member-scoped real-time notifications without
+// Hub fans out account-scoped real-time notifications without
 // blocking producers when a client lags.
 type Hub struct {
 	mu      sync.RWMutex
@@ -36,11 +36,11 @@ func NewHub() *Hub {
 	}
 }
 
-func (h *Hub) Subscribe(householdID, memberID string) (<-chan Event, func()) {
+func (h *Hub) SubscribeAccount(accountID string) (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 	sub := subscriber{
-		householdID: strings.TrimSpace(householdID),
-		memberID:    strings.TrimSpace(memberID),
+		accountID: strings.TrimSpace(accountID),
+
 		ch:          ch,
 	}
 
@@ -61,26 +61,14 @@ func (h *Hub) Subscribe(householdID, memberID string) (<-chan Event, func()) {
 	return ch, unsubscribe
 }
 
-// PublishToHousehold delivers an event to every subscriber in the given household.
-func (h *Hub) PublishToHousehold(householdID, eventType string, data any) {
-	hh := strings.TrimSpace(householdID)
+// PublishToAccount delivers an event to every subscriber in the given account.
+func (h *Hub) PublishToAccount(accountID, eventType string, data any) {
+	hh := strings.TrimSpace(accountID)
 	if hh == "" {
 		return
 	}
 	h.publish(eventType, data, func(s subscriber) bool {
-		return s.householdID == hh
-	})
-}
-
-// PublishToMember delivers an event only to subscribers matching both householdID and memberID.
-func (h *Hub) PublishToMember(householdID, memberID, eventType string, data any) {
-	hh := strings.TrimSpace(householdID)
-	mem := strings.TrimSpace(memberID)
-	if hh == "" || mem == "" {
-		return
-	}
-	h.publish(eventType, data, func(s subscriber) bool {
-		return s.householdID == hh && s.memberID == mem
+		return s.accountID == hh
 	})
 }
 

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"ttplay/media_library/internal/applog"
 	"ttplay/media_library/internal/db"
@@ -51,31 +50,17 @@ func TestS6AdminOverviewPrivacySettingsTestsMetadataIdentifyAndLogs(t *testing.T
 
 	srv, store, _ := newTestAPIServer(t, "")
 	adminTok := mustLoginReadyAdmin(t, srv)
-	userTok, hhID, _, _ := mustRegisterAndLoginDevice(t, srv, "s6_private_user", db.DeviceClassDesktop, "10.10.0.1:1000", true)
+	userTok, accountID, _ := mustRegisterAndLoginDevice(t, srv, "s6_private_user", db.DeviceClassDesktop, "10.10.0.1:1000", true)
 
-	// Seed private user data to assert D8 privacy compliance
-	srcRes := doJSONReq(srv, http.MethodPost, "/api/v1/sources", userTok, "", nil, map[string]any{
-		"kind": "quark", "name": "SECRET_MOUNT_NAME_XYZ", "identity_key": "qk_s6_secret", "ciphertext": "SUPER_SECRET_CIPHER",
-		"folders": []map[string]any{{"path": "/SecretPrivateFolder"}},
-	})
-	if srcRes.Code != http.StatusOK {
-		t.Fatalf("create source: %d %s", srcRes.Code, srcRes.Body.String())
-	}
-	nowMs := time.Now().UnixMilli()
-	if _, err := store.DB().Exec(`
-		INSERT INTO media_items(household_id, kind, library_type, work_key, title, sort_title, added_at, updated_at)
-		VALUES (?, 'movie', 'movie', 'tmdb:movie:999', 'SECRET_MOVIE_TITLE_XYZ', 'secret', ?, ?)`,
-		hhID, nowMs, nowMs,
-	); err != nil {
+	if _, err := store.DB().Exec("INSERT INTO account_library_records(account_id,kind,entity_key,digest,ciphertext,deleted) VALUES (?, 'mount','key','digest','SUPER_SECRET_CIPHER',0),(?,'media','key','digest','SECRET_MOVIE_TITLE_XYZ',0)", accountID, accountID); err != nil {
 		t.Fatal(err)
 	}
-
 	// Token isolation: user token -> /api/admin/* must return 401; admin token -> /api/v1/* must return 401
 	if res := doJSONReq(srv, http.MethodGet, "/api/admin/overview", userTok, "", nil, nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("user token on /api/admin/overview expected 401, got %d", res.Code)
 	}
-	if res := doJSONReq(srv, http.MethodGet, "/api/v1/library/snapshot", adminTok, "", nil, nil); res.Code != http.StatusUnauthorized {
-		t.Fatalf("admin token on /api/v1/library/snapshot expected 401, got %d", res.Code)
+	if res := doJSONReq(srv, http.MethodGet, "/api/v1/account/library", adminTok, "", nil, nil); res.Code != http.StatusUnauthorized {
+		t.Fatalf("admin token on /api/v1/account/library expected 401, got %d", res.Code)
 	}
 
 	// 1. Admin Overview (non-privacy stats only, D8)
@@ -121,24 +106,6 @@ func TestS6AdminOverviewPrivacySettingsTestsMetadataIdentifyAndLogs(t *testing.T
 	qTblRes := doJSONReq(srv, http.MethodGet, "/api/admin/metadata/tables/meta_works_cache", adminTok, "127.0.0.1:2000", nil, nil)
 	if qTblRes.Code != http.StatusOK {
 		t.Fatalf("query metadata table failed: %d %s", qTblRes.Code, qTblRes.Body.String())
-	}
-
-	// 4. Identify queue pause / resume / status / retry-failed
-	pauseRes := doJSONReq(srv, http.MethodPost, "/api/admin/identify/pause", adminTok, "127.0.0.1:2000", nil, nil)
-	if pauseRes.Code != http.StatusOK {
-		t.Fatalf("identify pause failed: %d %s", pauseRes.Code, pauseRes.Body.String())
-	}
-	stRes := doJSONReq(srv, http.MethodGet, "/api/admin/identify/status", adminTok, "127.0.0.1:2000", nil, nil)
-	if stRes.Code != http.StatusOK || !strings.Contains(stRes.Body.String(), `"paused":true`) {
-		t.Fatalf("identify status expected paused=true: %d %s", stRes.Code, stRes.Body.String())
-	}
-	resumeRes := doJSONReq(srv, http.MethodPost, "/api/admin/identify/resume", adminTok, "127.0.0.1:2000", nil, nil)
-	if resumeRes.Code != http.StatusOK {
-		t.Fatalf("identify resume failed: %d %s", resumeRes.Code, resumeRes.Body.String())
-	}
-	retryRes := doJSONReq(srv, http.MethodPost, "/api/admin/identify/retry-failed", adminTok, "127.0.0.1:2000", nil, map[string]any{})
-	if retryRes.Code != http.StatusOK {
-		t.Fatalf("identify retry-failed failed: %d %s", retryRes.Code, retryRes.Body.String())
 	}
 
 	// 5. System logs view / download / clear

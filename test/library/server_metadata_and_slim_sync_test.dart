@@ -12,7 +12,6 @@ import 'package:ttplay/library/library_scrape_runner.dart';
 import 'package:ttplay/library/library_scraper.dart';
 import 'package:ttplay/library/library_settings.dart';
 import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library/local_workspace_archive.dart';
 import 'package:ttplay/library/scrapers/server_metadata_provider.dart';
 import 'package:ttplay/services/companion_remote/lan_crypto.dart';
 import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
@@ -29,7 +28,7 @@ class _MockMetadataAndAuthServer {
 
   final HttpServer _server;
   bool proxyImages = true;
-  bool identifyReturns502 = false;
+  bool searchReturns502 = false;
   final List<String> requestedPaths = <String>[];
 
   String get baseUrl => 'http://127.0.0.1:${_server.port}';
@@ -77,7 +76,7 @@ class _MockMetadataAndAuthServer {
       ],
     };
 
-    if (path == '/api/v1/public/metadata/identify' && identifyReturns502) {
+    if (path == '/api/v1/public/metadata/search' && searchReturns502) {
       request.response
         ..statusCode = HttpStatus.badGateway
         ..headers.contentType = ContentType.json
@@ -95,15 +94,6 @@ class _MockMetadataAndAuthServer {
           'artwork_proxy_path': '/api/v1/public/metadata/artwork',
           'providers': const ['tmdb', 'bangumi'],
           'tmdb_configured': true,
-        };
-      case '/api/v1/public/metadata/identify':
-        body = {
-          'matched': true,
-          'kind': 'movie',
-          'source': 'tmdb',
-          'proxy_images': proxyImages,
-          'artwork_proxy_path': '/api/v1/public/metadata/artwork',
-          'work': matrixWork,
         };
       case '/api/v1/public/metadata/search':
         body = {
@@ -278,13 +268,16 @@ void main() {
     final work = await provider.workFor(provider: 'tmdb', kind: 'movie', id: '603');
     expect(work.posterSource, '${server.baseUrl}$proxyPath?src=%2Ff89U3ADr1oiB1s9GkdPOEpXUk5H.jpg&size=w780');
     expect(work.backdropSource, '${server.baseUrl}$proxyPath?src=%2FncEsesgOJDNrTUED89hYbA117wo.jpg&size=w1280');
-    expect(work.credits.single.photoUrl, '${server.baseUrl}$proxyPath?src=%2F4D0PpNI0kmP58hgrwGC3wCjxhnm.jpg&size=w185');
+    expect(
+      work.credits.single.photoUrl,
+      '${server.baseUrl}$proxyPath?src=%2F4D0PpNI0kmP58hgrwGC3wCjxhnm.jpg&size=w185',
+    );
   });
 
   test('502 TMDB upstream outage halts scrapePending without marking pending items unmatched', () async {
     final server = await _MockMetadataAndAuthServer.start();
     addTearDown(server.close);
-    server.identifyReturns502 = true;
+    server.searchReturns502 = true;
 
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final repo = LibraryRepository(db);
@@ -350,7 +343,7 @@ void main() {
     expect(fileAfter502.matchState, isNot(LibraryMatchStates.unmatched));
 
     // Recovering upstream allows retryUnmatched to complete the match.
-    server.identifyReturns502 = false;
+    server.searchReturns502 = false;
     await scans.scrapeLibrary(retryUnmatched: true);
     expect(scans.scrapeStatus.note, isNull);
     final itemAfterRecovery = (await db.select(db.libraryItems).getSingle());
@@ -405,178 +398,206 @@ void main() {
     expect(credits.single.person.name, 'Keanu Reeves');
   });
 
-  test(
-    'LocalWorkspaceArchive and AppSessionController archive and restore local workspace without losing trusted LAN peers',
-    () async {
-      final server = await _MockMetadataAndAuthServer.start();
-      addTearDown(server.close);
+  test('a restored manual match hydrates public metadata without marking the media for upload', () async {
+    final server = await _MockMetadataAndAuthServer.start();
+    addTearDown(server.close);
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = LibraryRepository(db), provider = ServerMetadataProvider(serverUrl: server.baseUrl);
+    addTearDown(provider.close);
+    final id = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: 'movie',
+        libraryType: 'movie',
+        title: 'tmdb:movie:603',
+        sortTitle: 'tmdb:movie:603',
+        tmdbId: const Value('603'),
+        workKey: const Value('tmdb:movie:603'),
+        metadataSource: const Value('tmdb'),
+        locked: const Value(true),
+        addedAt: 1,
+        updatedAt: 1,
+        scrapedAt: const Value(1),
+      ),
+    );
+    await db.customStatement('INSERT INTO cloud_catalog_items VALUES(?)', [id]);
+    final scraper = LibraryScraper(db, repo, providers: [provider]);
+    expect(await scraper.hydrateRestoredPosters([(await repo.getItem(id))!.item]), true);
+    expect((await repo.getItem(id))!.item.title, 'The Matrix');
+    expect(await scraper.hydrateWorkDetailsById(id), true);
+    expect((await repo.getItem(id))!.item.locked, true);
+    expect(await db.customSelect('SELECT 1 FROM library_items WHERE sync_mark IS NOT NULL').get(), isEmpty);
+  });
 
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      final repo = LibraryRepository(db);
-      final mountRegistry = MountRegistry(db);
-      final mounts = MountManager(mountRegistry);
-      final identityStore = LanIdentityStore(db);
-      final archive = LocalWorkspaceArchive(db);
-      final session = AppSessionController(
-        db: db,
-        archive: archive,
-        mountManager: mounts,
-        identityStore: identityStore,
-      );
-      addTearDown(() async {
-        session.dispose();
-        await mounts.dispose();
-        await db.close();
-      });
-
-      final myDeviceId = await identityStore.getOrCreateDeviceId();
-      await identityStore.setDeviceName('LivingRoom-PC');
-      final peerKp = await LanCrypto.generateLanIdentityKeyPair();
-      await identityStore.saveTrustedLanPeers([
-        LanTrustedPeer(
-          deviceId: 'tv-1',
-          deviceName: 'Bedroom-TV',
-          pubKeyBase64: peerKp.publicKeyBase64,
-          sharedKeyBase64: base64Encode(List<int>.filled(32, 9)),
-          pairedAtMs: 123456,
-        ),
-      ]);
-
-      await mountRegistry.upsert(
-        const StorageMount(
-          id: 'cur_mount',
-          kind: StorageKind.webdav,
-          displayName: 'Cur DAV',
-          config: {MountKeys.baseUrl: 'http://192.168.1.10/cur'},
-        ),
-      );
-      final now = DateTime(2026).millisecondsSinceEpoch;
-      final movieId = await repo.insertItem(
-        LibraryItemsCompanion.insert(
-          workKey: const Value('tmdb:movie:603'),
-          kind: LibraryKinds.movie,
-          libraryType: LibraryTypes.movie,
-          title: 'The Matrix',
-          sortTitle: 'matrix',
-          tmdbId: const Value('603'),
-          metadataSource: const Value('tmdb'),
-          scrapedAt: Value(now),
-          addedAt: now,
-          updatedAt: now,
-        ),
-      );
-      final fileId = await repo.upsertFile(
-        mountId: 'cur_mount',
-        path: '/Movies/Matrix.mkv',
-        role: LibraryFileRoles.video,
-        scanId: 1,
-        size: 4096,
-        modifiedAt: now,
-      );
-      await repo.linkFile(fileId, movieId);
-      await repo.setProgress(movieId, positionMs: 42000, durationMs: 8160000);
-
-      await session.initialize();
-      await session.selectOfflineMode();
-      expect(session.isOffline, isTrue);
-
-      // Switching to Self-Hosted archives local workspace, clears local tables, and keeps LAN identity & peers.
-      final sh = await session.loginSelfHosted(serverUrl: server.baseUrl, username: 'alice', password: 'secret');
-      expect(sh.username, 'alice');
-      expect(session.isSelfHosted, isTrue);
-      expect(server.requestedPaths, containsAll(['/api/v1/public/bootstrap', '/api/v1/auth/login']));
-      expect(await session.hasArchivedLocalWorkspace(), isTrue);
-      expect(await mountRegistry.list(), isEmpty);
-      expect(await db.select(db.libraryItems).get(), isEmpty);
-      expect(await identityStore.getOrCreateDeviceId(), myDeviceId);
-      expect((await identityStore.loadTrustedLanPeers()).map((p) => p.deviceId), ['tv-1']);
-
-      // Switching back to Offline restores mount, catalog, and watch progress while keeping LAN identity & peers.
-      await session.switchToOfflineMode();
-      expect(session.isOffline, isTrue);
-      expect(session.selfHostedSession, isNull);
-      expect(await session.hasArchivedLocalWorkspace(), isFalse);
-      expect((await mountRegistry.list()).map((m) => m.id), ['cur_mount']);
-      final restoredItem = await db.select(db.libraryItems).getSingle();
-      expect(restoredItem.title, 'The Matrix');
-      final restoredView = await repo.getItem(restoredItem.id);
-      expect(restoredView?.state?.positionMs, 42000);
-      expect((await identityStore.loadTrustedLanPeers()).map((p) => p.deviceId), ['tv-1']);
-    },
-  );
-
-  test('hydrateWorkDetailsById backfills show totalEpisodes and LocalLibraryClient exposes displayTotalEpisodes', () async {
+  test('binding a member preserves the local library, guest records and trusted LAN peers', () async {
     final server = await _MockMetadataAndAuthServer.start();
     addTearDown(server.close);
 
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final repo = LibraryRepository(db);
-    final mounts = MountManager(MountRegistry(db));
-    final provider = ServerMetadataProvider(serverUrl: server.baseUrl);
-    final scraper = LibraryScraper(db, repo, providers: [provider]);
-    final client = LocalLibraryClient(repository: repo, mounts: mounts);
+    final mountRegistry = MountRegistry(db);
+    final mounts = MountManager(mountRegistry);
+    final identityStore = LanIdentityStore(db);
+    final session = AppSessionController(db: db, mountManager: mounts, identityStore: identityStore);
     addTearDown(() async {
-      client.close();
-      provider.close();
+      session.dispose();
       await mounts.dispose();
       await db.close();
     });
 
+    final myDeviceId = await identityStore.getOrCreateDeviceId();
+    await identityStore.setDeviceName('LivingRoom-PC');
+    final peerKp = await LanCrypto.generateLanIdentityKeyPair();
+    await identityStore.saveTrustedLanPeers([
+      LanTrustedPeer(
+        deviceId: 'tv-1',
+        deviceName: 'Bedroom-TV',
+        pubKeyBase64: peerKp.publicKeyBase64,
+        sharedKeyBase64: base64Encode(List<int>.filled(32, 9)),
+        pairedAtMs: 123456,
+      ),
+    ]);
+
+    await mountRegistry.upsert(
+      const StorageMount(
+        id: 'cur_mount',
+        kind: StorageKind.webdav,
+        displayName: 'Cur DAV',
+        config: {MountKeys.baseUrl: 'http://192.168.1.10/cur'},
+      ),
+    );
     final now = DateTime(2026).millisecondsSinceEpoch;
-    final showId = await repo.insertItem(
+    final movieId = await repo.insertItem(
       LibraryItemsCompanion.insert(
-        kind: LibraryKinds.show,
-        libraryType: LibraryTypes.show,
-        title: 'Severance',
-        sortTitle: 'severance',
-        summary: const Value('Mark leads a team of office workers.'),
-        backdropSource: const Value('https://img/bg.jpg'),
-        logoSource: const Value('https://img/logo.png'),
-        tmdbId: const Value('95396'),
+        workKey: const Value('tmdb:movie:603'),
+        kind: LibraryKinds.movie,
+        libraryType: LibraryTypes.movie,
+        title: 'The Matrix',
+        sortTitle: 'matrix',
+        tmdbId: const Value('603'),
         metadataSource: const Value('tmdb'),
         scrapedAt: Value(now),
         addedAt: now,
         updatedAt: now,
       ),
     );
-    await repo.setCredits(showId, [(name: 'Adam Scott', job: 'actor', character: 'Mark', tmdbId: null, photoSource: null)]);
-    final seasonId = await repo.insertItem(
-      LibraryItemsCompanion.insert(
-        kind: LibraryKinds.season,
-        libraryType: LibraryTypes.show,
-        parentId: Value(showId),
-        showId: Value(showId),
-        title: 'Season 1',
-        sortTitle: '00001',
-        seasonNumber: const Value(1),
-        addedAt: now,
-        updatedAt: now,
-      ),
+    final fileId = await repo.upsertFile(
+      mountId: 'cur_mount',
+      path: '/Movies/Matrix.mkv',
+      role: LibraryFileRoles.video,
+      scanId: 1,
+      size: 4096,
+      modifiedAt: now,
     );
-    await repo.insertItem(
-      LibraryItemsCompanion.insert(
-        kind: LibraryKinds.episode,
-        libraryType: LibraryTypes.show,
-        parentId: Value(seasonId),
-        showId: Value(showId),
-        title: 'Good News About Hell',
-        sortTitle: '00001_00001',
-        seasonNumber: const Value(1),
-        episodeNumber: const Value(1),
-        summary: const Value('Mark gets promoted.'),
-        metadataSource: const Value('tmdb'),
-        addedAt: now,
-        updatedAt: now,
-      ),
-    );
+    await repo.linkFile(fileId, movieId);
+    await repo.setProgress(movieId, positionMs: 42000, durationMs: 8160000);
 
-    final hydrated = await scraper.hydrateWorkDetailsById(showId);
-    expect(hydrated, isTrue);
+    await session.initialize();
+    await session.selectOfflineMode();
+    expect(session.isOffline, isTrue);
 
-    final item = await client.fetchItem('$showId');
-    expect(item, isNotNull);
-    expect(item!.leafCount, 1);
-    expect(item.totalEpisodes, 19);
-    expect(item.displayTotalEpisodes, 19);
+    // The first login adopts the existing local catalog and guest progress.
+    final sh = await session.loginSelfHosted(serverUrl: server.baseUrl, username: 'alice', password: 'secret');
+    expect(sh.username, 'alice');
+    expect(session.isSelfHosted, isTrue);
+    expect(server.requestedPaths, containsAll(['/api/v1/public/bootstrap', '/api/v1/auth/login']));
+    expect((await mountRegistry.list()).map((m) => m.id), ['cur_mount']);
+    expect((await db.select(db.libraryItems).get()).single.id, movieId);
+    expect((await repo.getItem(movieId))?.state?.positionMs, 42000);
+    await repo.setProgress(movieId, positionMs: 77000);
+    expect(await identityStore.getOrCreateDeviceId(), myDeviceId);
+    expect((await identityStore.loadTrustedLanPeers()).map((p) => p.deviceId), ['tv-1']);
+
+    // Logging out keeps the latest local progress and the same catalog rows.
+    await session.switchToOfflineMode();
+    expect(session.isOffline, isTrue);
+    expect(session.selfHostedSession, isNull);
+    expect((await mountRegistry.list()).map((m) => m.id), ['cur_mount']);
+    final restoredItem = await db.select(db.libraryItems).getSingle();
+    expect(restoredItem.title, 'The Matrix');
+    final restoredView = await repo.getItem(restoredItem.id);
+    expect(restoredItem.id, movieId);
+    expect(restoredView?.state?.positionMs, 77000);
+    expect((await identityStore.loadTrustedLanPeers()).map((p) => p.deviceId), ['tv-1']);
   });
+
+  test(
+    'hydrateWorkDetailsById backfills show totalEpisodes and LocalLibraryClient exposes displayTotalEpisodes',
+    () async {
+      final server = await _MockMetadataAndAuthServer.start();
+      addTearDown(server.close);
+
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final repo = LibraryRepository(db);
+      final mounts = MountManager(MountRegistry(db));
+      final provider = ServerMetadataProvider(serverUrl: server.baseUrl);
+      final scraper = LibraryScraper(db, repo, providers: [provider]);
+      final client = LocalLibraryClient(repository: repo, mounts: mounts);
+      addTearDown(() async {
+        client.close();
+        provider.close();
+        await mounts.dispose();
+        await db.close();
+      });
+
+      final now = DateTime(2026).millisecondsSinceEpoch;
+      final showId = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.show,
+          libraryType: LibraryTypes.show,
+          title: 'Severance',
+          sortTitle: 'severance',
+          summary: const Value('Mark leads a team of office workers.'),
+          backdropSource: const Value('https://img/bg.jpg'),
+          logoSource: const Value('https://img/logo.png'),
+          tmdbId: const Value('95396'),
+          metadataSource: const Value('tmdb'),
+          scrapedAt: Value(now),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+      await repo.setCredits(showId, [
+        (name: 'Adam Scott', job: 'actor', character: 'Mark', tmdbId: null, photoSource: null),
+      ]);
+      final seasonId = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.season,
+          libraryType: LibraryTypes.show,
+          parentId: Value(showId),
+          showId: Value(showId),
+          title: 'Season 1',
+          sortTitle: '00001',
+          seasonNumber: const Value(1),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+      await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.episode,
+          libraryType: LibraryTypes.show,
+          parentId: Value(seasonId),
+          showId: Value(showId),
+          title: 'Good News About Hell',
+          sortTitle: '00001_00001',
+          seasonNumber: const Value(1),
+          episodeNumber: const Value(1),
+          summary: const Value('Mark gets promoted.'),
+          metadataSource: const Value('tmdb'),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final hydrated = await scraper.hydrateWorkDetailsById(showId);
+      expect(hydrated, isTrue);
+
+      final item = await client.fetchItem('$showId');
+      expect(item, isNotNull);
+      expect(item!.leafCount, 1);
+      expect(item.totalEpisodes, 19);
+      expect(item.displayTotalEpisodes, 19);
+    },
+  );
 }

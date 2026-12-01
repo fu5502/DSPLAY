@@ -28,7 +28,6 @@ import 'package:ttplay/profiles/profile_registry.dart';
 import 'package:ttplay/providers/discover_provider.dart';
 import 'package:ttplay/providers/libraries_provider.dart';
 import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/screens/auth_screen.dart';
 import 'package:ttplay/screens/main_screen.dart';
 import 'package:ttplay/services/credential_vault.dart';
 import 'package:ttplay/services/multi_server_manager.dart';
@@ -84,7 +83,7 @@ void main() {
     SystemShelfService().debugReset();
   });
 
-  test('Legacy mounts auto-migrate to offline mode once while explicit logout stays on AuthScreen', () async {
+  test('Existing mounts and explicit logout open the local library', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final storage = await StorageService.getInstance();
     final settings = await SettingsService.getInstance();
@@ -122,12 +121,12 @@ void main() {
       settings: settings,
       databaseRecoveryOutcome: TvosDatabaseRecoveryOutcome.notApplicable,
     );
-    expect(loggedOutBootstrap.mode, StartupSessionMode.onboardingRequired);
+    expect(loggedOutBootstrap.mode, StartupSessionMode.readyForHome);
     await loggedOutBootstrap.dispose();
     await db.close();
   });
 
-  testWidgets('Fresh install and explicit logout still route to AuthScreen mode picker', (tester) async {
+  test('Fresh install and explicit logout enter the home without a mode picker', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final storage = await StorageService.getInstance();
     final settings = await SettingsService.getInstance();
@@ -138,26 +137,10 @@ void main() {
       settings: settings,
       databaseRecoveryOutcome: TvosDatabaseRecoveryOutcome.fresh,
     );
-    expect(freshBootstrap.mode, StartupSessionMode.onboardingRequired);
+    expect(freshBootstrap.mode, StartupSessionMode.readyForHome);
 
-    await tester.pumpWidget(
-      MainApp(
-        settings: settings,
-        storage: storage,
-        appDatabase: db,
-        databaseRecoveryOutcome: TvosDatabaseRecoveryOutcome.fresh,
-        sessionBootstrap: freshBootstrap,
-        enableBackgroundSyncServices: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AuthScreen), findsOneWidget);
-    expect(find.text(t.session.modeOfflineTitle), findsOneWidget);
-    expect(find.text(t.session.modeSelfHostedTitle), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
+    expect(freshBootstrap.activeProfileProvider?.active, isNotNull);
+    expect(freshBootstrap.shouldGuideToMounts, isFalse);
     await freshBootstrap.dispose();
 
     // Even when mounts exist, an explicit logout (no active mode in AppSessionStore) must keep AuthScreen.
@@ -177,7 +160,7 @@ void main() {
       settings: settings,
       databaseRecoveryOutcome: TvosDatabaseRecoveryOutcome.notApplicable,
     );
-    expect(loggedOutBootstrap.mode, StartupSessionMode.onboardingRequired);
+    expect(loggedOutBootstrap.mode, StartupSessionMode.readyForHome);
     await loggedOutBootstrap.dispose();
     await db.close();
   });

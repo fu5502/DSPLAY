@@ -38,6 +38,8 @@ class MountManager {
   static const Duration quarkProbeTtl = Duration(minutes: 5);
 
   final Map<String, StorageDriver> _drivers = {};
+  final Map<String, int> _activeEndpointIndex = {};
+  final Map<String, int> _probedEndpointIndex = {};
   final Map<String, DateTime> _lastQuarkOnlineAt = {};
   final Map<String, DriveAccountSnapshot> _accountSnapshots = {};
   final Map<String, Future<MountOnlineStatus>> _inFlightProbes = {};
@@ -51,6 +53,7 @@ class MountManager {
   void _bumpMountGeneration(String mountId) {
     _mountGenerations[mountId] = _generationOf(mountId) + 1;
     _inFlightProbes.remove(mountId);
+    _probedEndpointIndex.remove(mountId);
   }
 
   bool _showOfflineMounts = true;
@@ -104,12 +107,28 @@ class MountManager {
   /// Applies a freshly probed [status] for [mountId], dropping any cached
   /// driver if the active primary/fallback route changed so the next operation
   /// builds a driver for the winning endpoint while retaining [status].
-  Future<void> applyProbeStatus(String mountId, MountOnlineStatus status, {StorageKind? kind}) async {
+  Future<void> applyProbeStatus(
+    String mountId,
+    MountOnlineStatus status, {
+    StorageKind? kind,
+    int? endpointIndex,
+  }) async {
     if (_disposed) return;
     final prev = statusOf(mountId);
+    final previousEndpoint = _activeEndpointIndex[mountId] ?? (prev == MountOnlineStatus.onlineFallback ? 1 : 0);
+    if (status == MountOnlineStatus.onlinePrimary) {
+      _activeEndpointIndex[mountId] = endpointIndex ?? 0;
+    } else if (status == MountOnlineStatus.onlineFallback) {
+      _activeEndpointIndex[mountId] =
+          endpointIndex ?? _probedEndpointIndex[mountId] ?? _activeEndpointIndex[mountId] ?? 1;
+    } else {
+      _activeEndpointIndex.remove(mountId);
+    }
+    final nextEndpoint = _activeEndpointIndex[mountId] ?? 0;
+    final endpointChanged = previousEndpoint != nextEndpoint;
     final switchedToOrFromFallback =
         (prev != status) && (status == MountOnlineStatus.onlineFallback || prev == MountOnlineStatus.onlineFallback);
-    if (switchedToOrFromFallback || (status == MountOnlineStatus.onlineFallback && _drivers.containsKey(mountId))) {
+    if (endpointChanged || switchedToOrFromFallback) {
       await _dropDriver(mountId);
     }
     if (status == MountOnlineStatus.onlinePrimary && kind == StorageKind.quark) {
@@ -122,28 +141,42 @@ class MountManager {
       onlineStatuses.value = {...onlineStatuses.value, mountId: status};
     }
     final nextHidden = hiddenOfflineMountIds;
-    if (switchedToOrFromFallback || !setEquals(prevHidden, nextHidden)) {
+    if (endpointChanged || switchedToOrFromFallback || !setEquals(prevHidden, nextHidden)) {
       onReachabilityChanged?.call();
     }
   }
 
   /// Builds a driver for [mount] without registering it — for validating a
   /// mount the user is still editing. The caller closes it.
-  StorageDriver createDriver(StorageMount mount, {bool? useFallback}) {
-    final effectiveFallback = useFallback ?? (statusOf(mount.id) == MountOnlineStatus.onlineFallback);
+  StorageDriver createDriver(StorageMount mount, {bool? useFallback, int? endpointIndex}) {
+    final fallbacks = mount.fallbackAddresses;
+    final defaultIndex =
+        _activeEndpointIndex[mount.id] ?? (statusOf(mount.id) == MountOnlineStatus.onlineFallback ? 1 : 0);
+    final requestedIndex =
+        endpointIndex ??
+        switch (useFallback) {
+          true => 1,
+          false => 0,
+          null => defaultIndex,
+        };
+    final selectedIndex = requestedIndex.clamp(0, fallbacks.length);
+    final effectiveFallback = selectedIndex > 0;
+    final routedMount = effectiveFallback
+        ? mount.copyWith(config: {...mount.config, MountKeys.fallbackUrl: fallbacks[selectedIndex - 1]})
+        : mount;
     final StorageDriver driver;
     if (_driverFactory != null) {
-      driver = _driverFactory(mount, useFallback: effectiveFallback);
+      driver = _driverFactory(routedMount, useFallback: effectiveFallback);
     } else {
       driver = switch (mount.kind) {
-        StorageKind.local => LocalStorageDriver.fromMount(mount),
-        StorageKind.webdav => WebDavStorageDriver.fromMount(mount, useFallback: effectiveFallback),
+        StorageKind.local => LocalStorageDriver.fromMount(routedMount),
+        StorageKind.webdav => WebDavStorageDriver.fromMount(routedMount, useFallback: effectiveFallback),
         StorageKind.quark => QuarkStorageDriver.fromMount(
-          mount,
+          routedMount,
           fallbackDevice: _pcFallbackDevice(mount),
           onCookieChanged: (cookie) => unawaited(_persistSecret(mount.id, MountKeys.secretCookie, cookie)),
         ),
-        StorageKind.smb => SmbStorageDriver.fromMount(mount, useFallback: effectiveFallback),
+        StorageKind.smb => SmbStorageDriver.fromMount(routedMount, useFallback: effectiveFallback),
       };
     }
     final snapshot = _accountSnapshots[mount.id];
@@ -160,7 +193,8 @@ class MountManager {
     final cached = QuarkPcDeviceStore.cached;
     if (cached != null) return cached;
     final secret = mount.secret(MountKeys.secretCookie);
-    final candidate = (secret != null ? QuarkPcSession.tryParseDevice(secret) : null) ?? QuarkPcDevice.generate();
+    if (secret == null || secret.trim().isEmpty) return null;
+    final candidate = QuarkPcSession.tryParseDevice(secret) ?? QuarkPcDevice.generate();
     unawaited(QuarkPcDeviceStore.adoptIfAbsent(candidate));
     return QuarkPcDeviceStore.cached ?? candidate;
   }
@@ -211,7 +245,8 @@ class MountManager {
     _bumpMountGeneration(mount.id);
     _accountSnapshots.remove(mount.id);
     _lastQuarkOnlineAt.remove(mount.id);
-    await registry.upsert(mount);
+    _activeEndpointIndex.remove(mount.id);
+    await registry.saveUserEdit(mount);
     await _dropDriver(mount.id);
   }
 
@@ -244,6 +279,7 @@ class MountManager {
     _bumpMountGeneration(mountId);
     _lastQuarkOnlineAt.remove(mountId);
     _accountSnapshots.remove(mountId);
+    _activeEndpointIndex.remove(mountId);
     await registry.remove(mountId);
     await _dropDriver(mountId);
     if (!_disposed && onlineStatuses.value.containsKey(mountId)) {
@@ -332,31 +368,29 @@ class MountManager {
         }
       case StorageKind.webdav:
       case StorageKind.smb:
-        final hasFallback = mount.configString(MountKeys.fallbackUrl) != null;
-        final probes = await Future.wait([
-          _probeEndpoint(mount, useFallback: false, timeout: timeout),
-          if (hasFallback) _probeEndpoint(mount, useFallback: true, timeout: timeout),
-        ]);
-        final primary = probes.first;
-        final fallback = hasFallback ? probes.last : null;
-        if (primary.reachable && !primary.authFailed) return MountOnlineStatus.onlinePrimary;
-        if (fallback != null && fallback.reachable && !fallback.authFailed) {
-          return MountOnlineStatus.onlineFallback;
+        var authFailed = false;
+        final fallbacks = mount.fallbackAddresses;
+        for (var index = 0; index <= fallbacks.length; index++) {
+          final probe = await _probeEndpoint(mount, endpointIndex: index, timeout: timeout);
+          if (probe.reachable && !probe.authFailed) {
+            if (!_disposed && _generationOf(mount.id) == generation) _probedEndpointIndex[mount.id] = index;
+            return index == 0 ? MountOnlineStatus.onlinePrimary : MountOnlineStatus.onlineFallback;
+          }
+          authFailed = authFailed || probe.authFailed;
         }
-        if (primary.authFailed) return MountOnlineStatus.authExpired;
-        if (fallback != null && fallback.authFailed) return MountOnlineStatus.authExpired;
-        return MountOnlineStatus.offline;
+        if (!_disposed && _generationOf(mount.id) == generation) _probedEndpointIndex.remove(mount.id);
+        return authFailed ? MountOnlineStatus.authExpired : MountOnlineStatus.offline;
     }
   }
 
   Future<({bool reachable, bool authFailed})> _probeEndpoint(
     StorageMount mount, {
-    required bool useFallback,
+    required int endpointIndex,
     required Duration timeout,
   }) async {
     final StorageDriver driver;
     try {
-      driver = createDriver(mount, useFallback: useFallback);
+      driver = createDriver(mount, endpointIndex: endpointIndex);
     } catch (_) {
       return (reachable: false, authFailed: false);
     }
@@ -424,6 +458,7 @@ class MountManager {
 
     final previousHidden = Set<String>.from(hiddenOfflineMountIds);
     final previousStatuses = Map<String, MountOnlineStatus>.from(onlineStatuses.value);
+    final previousRoutes = Map<String, int>.from(_activeEndpointIndex);
     final activeIds = {for (final m in mounts) m.id};
 
     // Only mark unprobed mounts as probing so settled offline mounts don't flicker.
@@ -487,10 +522,17 @@ class MountManager {
         }
       }
       final prev = previousStatuses[id];
+      if (status == MountOnlineStatus.onlineFallback) {
+        _activeEndpointIndex[id] = _probedEndpointIndex[id] ?? 1;
+      } else {
+        _activeEndpointIndex.remove(id);
+      }
+      final previousEndpoint = previousRoutes[id] ?? (prev == MountOnlineStatus.onlineFallback ? 1 : 0);
+      final nextEndpoint = _activeEndpointIndex[id] ?? (status == MountOnlineStatus.onlineFallback ? 1 : 0);
       final switchedRoute =
+          previousEndpoint != nextEndpoint ||
           (prev == MountOnlineStatus.onlinePrimary && status == MountOnlineStatus.onlineFallback) ||
-          (prev == MountOnlineStatus.onlineFallback && status == MountOnlineStatus.onlinePrimary) ||
-          (status == MountOnlineStatus.onlineFallback && _drivers.containsKey(id));
+          (prev == MountOnlineStatus.onlineFallback && status == MountOnlineStatus.onlinePrimary);
       if (switchedRoute) {
         routeChanged = true;
         await _dropDriver(id);
@@ -501,6 +543,8 @@ class MountManager {
     nextStatuses.removeWhere((id, _) => !activeIds.contains(id));
     _lastQuarkOnlineAt.removeWhere((id, _) => !activeIds.contains(id));
     _accountSnapshots.removeWhere((id, _) => !activeIds.contains(id));
+    _probedEndpointIndex.removeWhere((id, _) => !activeIds.contains(id));
+    _activeEndpointIndex.removeWhere((id, _) => !activeIds.contains(id));
     _mountGenerations.removeWhere((id, _) => !activeIds.contains(id));
     onlineStatuses.value = nextStatuses;
 
@@ -530,6 +574,7 @@ class MountManager {
     _bumpMountGeneration(mountId);
     _lastQuarkOnlineAt.remove(mountId);
     _accountSnapshots.remove(mountId);
+    _activeEndpointIndex.remove(mountId);
     await _dropDriver(mountId);
     if (_disposed) return;
     if (nextStatus != null) {

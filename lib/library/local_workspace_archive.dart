@@ -24,7 +24,7 @@ class LocalWorkspaceArchive {
     'mounts',
     'library_settings',
     'library_scan_states',
-    'library_items',
+    'library_catalog_entries',
     'library_files',
     'library_user_states',
     'work_watch_states',
@@ -49,7 +49,7 @@ class LocalWorkspaceArchive {
     'work_watch_states',
     'library_user_states',
     'library_files',
-    'library_items',
+    'library_catalog_entries',
     'library_scan_states',
     'library_settings',
     'mounts',
@@ -64,7 +64,7 @@ class LocalWorkspaceArchive {
   }
 
   Future<bool> hasLocalLibraryData() async {
-    for (final table in const ['mounts', 'library_items', 'library_lists', 'work_watch_states']) {
+    for (final table in const ['mounts', 'library_catalog_entries', 'library_lists', 'work_watch_states']) {
       final row = await db.customSelect('SELECT 1 AS hit FROM $table LIMIT 1').getSingleOrNull();
       if (row != null) return true;
     }

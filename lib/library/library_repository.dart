@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+import '../library_cloud/member_sync_outbox.dart';
+import 'package:uuid/uuid.dart';
+
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
@@ -8,6 +13,8 @@ import '../database/app_database.dart';
 import 'media_probe.dart';
 import 'library_watch_state_store.dart';
 import 'deterministic_keys.dart';
+
+part 'document_catalog.dart';
 
 /// String ids persisted in the library tables.
 abstract final class LibraryKinds {
@@ -147,6 +154,7 @@ class LibraryRepository {
   LibraryRepository(this._db);
 
   final AppDatabase _db;
+  late final documents = LibraryDocumentCatalog(_db);
 
   AppDatabase get database => _db;
 
@@ -175,38 +183,30 @@ class LibraryRepository {
   // Split by kind so movie/episode rows short-circuit to 0 and show/season
   // queries hit their dedicated index (`idx_library_items_show` / `parent`) without OR.
   static const String _showEpisodeCountSql =
-      "(SELECT COUNT(*) FROM library_items e WHERE e.show_id = library_items.id AND e.kind = 'episode')";
+      "(SELECT COUNT(*) FROM library_catalog_entries e WHERE e.show_id = library_catalog_entries.id AND e.kind = 'episode')";
   static const String _seasonEpisodeCountSql =
-      "(SELECT COUNT(*) FROM library_items e WHERE e.parent_id = library_items.id AND e.kind = 'episode')";
+      "(SELECT COUNT(*) FROM library_catalog_entries e WHERE e.parent_id = library_catalog_entries.id AND e.kind = 'episode')";
   static const String _showWatchedEpisodeCountSql =
-      "(SELECT COUNT(*) FROM library_items e "
+      "(SELECT COUNT(*) FROM library_catalog_entries e "
       "JOIN library_user_states us ON us.item_id = e.id AND us.watched = 1 "
-      "WHERE e.show_id = library_items.id AND e.kind = 'episode')";
+      "WHERE e.show_id = library_catalog_entries.id AND e.kind = 'episode')";
   static const String _seasonWatchedEpisodeCountSql =
-      "(SELECT COUNT(*) FROM library_items e "
+      "(SELECT COUNT(*) FROM library_catalog_entries e "
       "JOIN library_user_states us ON us.item_id = e.id AND us.watched = 1 "
-      "WHERE e.parent_id = library_items.id AND e.kind = 'episode')";
+      "WHERE e.parent_id = library_catalog_entries.id AND e.kind = 'episode')";
 
   static const CustomExpression<int> _episodeCount = CustomExpression<int>(
-    "(CASE library_items.kind "
+    "(CASE library_catalog_entries.kind "
     "WHEN 'show' THEN $_showEpisodeCountSql "
     "WHEN 'season' THEN $_seasonEpisodeCountSql "
     "ELSE 0 END)",
   );
 
   static const CustomExpression<int> _watchedEpisodeCount = CustomExpression<int>(
-    "(CASE library_items.kind "
+    "(CASE library_catalog_entries.kind "
     "WHEN 'show' THEN $_showWatchedEpisodeCountSql "
     "WHEN 'season' THEN $_seasonWatchedEpisodeCountSql "
     "ELSE 0 END)",
-  );
-
-  /// Watched state that works for both leaves and containers.
-  static const CustomExpression<bool> _isWatched = CustomExpression<bool>(
-    "(CASE library_items.kind "
-    "WHEN 'show' THEN ($_showEpisodeCountSql > 0 AND $_showEpisodeCountSql = $_showWatchedEpisodeCountSql) "
-    "WHEN 'season' THEN ($_seasonEpisodeCountSql > 0 AND $_seasonEpisodeCountSql = $_seasonWatchedEpisodeCountSql) "
-    "ELSE COALESCE(library_user_states.watched, 0) END)",
   );
 
   JoinedSelectStatement<HasResultSet, dynamic> _viewSelect() {
@@ -243,14 +243,6 @@ class LibraryRepository {
   static String _likePattern(String text) {
     final escaped = text.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
     return '%$escaped%';
-  }
-
-  Expression<bool> _matchesText(String text) {
-    final items = _db.libraryItems;
-    final pattern = _likePattern(text.trim());
-    return items.title.like(pattern, escapeChar: r'\') |
-        items.originalTitle.like(pattern, escapeChar: r'\') |
-        items.aliases.like(pattern, escapeChar: r'\');
   }
 
   // ─── Titles ────────────────────────────────────────────────────────────
@@ -510,6 +502,7 @@ class LibraryRepository {
     if (workKey != null) {
       final existing = await findByWorkKey(workKey);
       if (existing != null) {
+        await documents.anchor(existing.id);
         await (_db.update(
           _db.libraryItems,
         )..where((t) => t.id.equals(existing.id))).write(item.copyWith(workKey: Value(workKey)));
@@ -525,6 +518,7 @@ class LibraryRepository {
 
   Future<void> updateItem(int id, LibraryItemsCompanion changes, {bool preserveUpdatedAt = false}) async {
     await _db.transaction(() async {
+      await documents.anchor(id);
       final previous = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(id))).getSingleOrNull();
       final effective = (preserveUpdatedAt && changes.updatedAt.present)
           ? changes
@@ -574,7 +568,7 @@ class LibraryRepository {
         'library_work_bindings',
         'library_user_states',
         'library_files',
-        'library_items',
+        'library_catalog_entries',
         'library_scan_states',
       ]) {
         await _db.customStatement('DELETE FROM $table');
@@ -583,6 +577,8 @@ class LibraryRepository {
   }
 
   Future<LibraryItemView?> getItem(int id) async {
+    final document = await documents.view(id);
+    if (document != null) return document;
     final row = await (_viewSelect()..where(_db.libraryItems.id.equals(id))).getSingleOrNull();
     return row == null ? null : _toView(row);
   }
@@ -597,16 +593,22 @@ class LibraryRepository {
         map[row.id] = row;
       }
     }
+    for (final id in unique.where((id) => id < 0 && !map.containsKey(id))) {
+      final view = await documents.view(id);
+      if (view != null) map[id] = view.item;
+    }
     return map;
   }
 
-  Future<LibraryItemRow?> findByWorkKey(String workKey) {
+  Future<LibraryItemRow?> findByWorkKey(String workKey) async {
     final canonical = DeterministicKeys.canonicalizeWorkKey(workKey);
     if (canonical.isEmpty) return Future.value(null);
-    return (_db.select(_db.libraryItems)
-          ..where((t) => t.workKey.equals(canonical))
-          ..limit(1))
-        .getSingleOrNull();
+    final local =
+        await (_db.select(_db.libraryItems)
+              ..where((t) => t.workKey.equals(canonical))
+              ..limit(1))
+            .getSingleOrNull();
+    return local ?? (await documents.byKey(canonical))?.item;
   }
 
   /// Finds a title a scraper already created, so a second file for the same
@@ -634,7 +636,16 @@ class LibraryRepository {
     final query = _db.select(items)
       ..where((t) => t.kind.equals(kind) & idMatch)
       ..limit(1);
-    return query.getSingleOrNull();
+    final local = await query.getSingleOrNull();
+    if (local != null) return local;
+    final provider = tmdbId != null
+        ? 'tmdb'
+        : bangumiId != null
+        ? 'bangumi'
+        : doubanId != null
+        ? 'douban'
+        : 'imdb';
+    return (await documents.byKey('$provider:$kind:${tmdbId ?? bangumiId ?? doubanId ?? imdbId}'))?.item;
   }
 
   /// Finds a movie or show by the name a file gave it: its sort title or one
@@ -671,8 +682,8 @@ class LibraryRepository {
                 if (year != null)
                   (_) => OrderingTerm.asc(
                     CustomExpression<int>(
-                      'CASE WHEN library_items.year = $year THEN 0 '
-                      'WHEN library_items.year IS NOT NULL THEN 1 ELSE 2 END',
+                      'CASE WHEN library_catalog_entries.year = $year THEN 0 '
+                      'WHEN library_catalog_entries.year IS NOT NULL THEN 1 ELSE 2 END',
                     ),
                   ),
                 (t) => OrderingTerm(expression: t.year, mode: OrderingMode.desc, nulls: NullsOrder.last),
@@ -714,100 +725,39 @@ class LibraryRepository {
     final hidden = hiddenMountIds();
     if (hidden.isEmpty) return const Constant(true);
     final quoted = hidden.map((id) => "'${id.replaceAll("'", "''")}'").join(', ');
-    final selfLeaf = _leafVisibleSql('library_items', quoted);
+    final selfLeaf = _leafVisibleSql('library_catalog_entries', quoted);
     final childLeaf = _leafVisibleSql('ep', quoted);
     return CustomExpression<bool>(
       '(CASE '
-      "WHEN library_items.kind IN ('movie', 'episode') THEN $selfLeaf "
-      "WHEN library_items.kind = 'show' THEN EXISTS ("
-      "SELECT 1 FROM library_items ep WHERE ep.kind = 'episode' AND ep.show_id = library_items.id AND $childLeaf"
+      "WHEN library_catalog_entries.kind IN ('movie', 'episode') THEN $selfLeaf "
+      "WHEN library_catalog_entries.kind = 'show' THEN EXISTS ("
+      "SELECT 1 FROM library_catalog_entries ep WHERE ep.kind = 'episode' AND ep.show_id = library_catalog_entries.id AND $childLeaf"
       ') '
-      "WHEN library_items.kind = 'season' THEN EXISTS ("
-      "SELECT 1 FROM library_items ep WHERE ep.kind = 'episode' AND ep.parent_id = library_items.id AND $childLeaf"
+      "WHEN library_catalog_entries.kind = 'season' THEN EXISTS ("
+      "SELECT 1 FROM library_catalog_entries ep WHERE ep.kind = 'episode' AND ep.parent_id = library_catalog_entries.id AND $childLeaf"
       ') '
       'ELSE 1 END)',
     );
   }
 
-  Expression<bool> _shelfFilter(LibraryQuery query) {
-    final items = _db.libraryItems;
-    final states = _db.libraryUserStates;
-    final kind = query.kind;
-    Expression<bool> filter =
-        (kind == null ? items.kind.isIn([LibraryKinds.movie, LibraryKinds.show]) : items.kind.equals(kind)) &
-        items.libraryType.equals(query.libraryType) &
-        _visibilityFilter();
-    if (query.genreId case final genreId?) {
-      filter =
-          filter &
-          existsQuery(
-            _db.selectOnly(_db.libraryItemGenres)
-              ..addColumns([_db.libraryItemGenres.itemId])
-              ..where(_db.libraryItemGenres.itemId.equalsExp(items.id) & _db.libraryItemGenres.genreId.equals(genreId)),
-          );
-    }
-    if (query.year case final year?) filter = filter & items.year.equals(year);
-    if (query.watched case final watched?) filter = filter & _isWatched.equals(watched);
-    if (query.favoritesOnly) filter = filter & states.favorite.equals(true);
-    final search = query.search?.trim();
-    if (search != null && search.isNotEmpty) filter = filter & _matchesText(search);
-    return filter;
-  }
-
   /// Library shelves that currently hold at least one visible movie or show.
   Future<Set<String>> nonEmptyLibraryTypes() async {
-    final items = _db.libraryItems;
-    final rows =
-        await (_db.selectOnly(items, distinct: true)
-              ..addColumns([items.libraryType])
-              ..where(items.kind.isIn([LibraryKinds.movie, LibraryKinds.show]) & _visibilityFilter()))
-            .map((row) => row.read(items.libraryType))
-            .get();
-    return {for (final type in rows) ?type};
+    return documents.shelves(hiddenMountIds());
   }
 
   /// One page of a library shelf, with the total for the same filters.
   Future<LibraryPage> queryTitles(LibraryQuery query) async {
-    final items = _db.libraryItems;
-    final states = _db.libraryUserStates;
-    final filter = _shelfFilter(query);
-    final mode = query.descending ? OrderingMode.desc : OrderingMode.asc;
-
-    final Expression<Object> key = switch (query.sort) {
-      LibrarySort.title => items.sortTitle,
-      LibrarySort.year => items.year,
-      LibrarySort.releaseDate => items.releaseDate,
-      LibrarySort.rating => items.rating,
-      LibrarySort.addedAt => _effectiveSourceAddedAt,
-      LibrarySort.lastPlayed => states.lastPlayedAt,
-    };
-
-    final rows =
-        await (_viewSelect()
-              ..where(filter)
-              ..orderBy([
-                // Titles missing the sort key go last in either direction.
-                OrderingTerm(expression: key, mode: mode, nulls: NullsOrder.last),
-                if (query.sort == LibrarySort.addedAt) OrderingTerm(expression: items.addedAt, mode: mode),
-                OrderingTerm.asc(items.sortTitle),
-                OrderingTerm.asc(items.id),
-              ])
-              ..limit(query.limit, offset: query.offset))
-            .get();
-
-    final count = items.id.count();
-    final total =
-        await (_db.selectOnly(items).join([leftOuterJoin(states, states.itemId.equalsExp(items.id))])
-              ..addColumns([count])
-              ..where(filter))
-            .map((row) => row.read(count) ?? 0)
-            .getSingle();
-
-    return LibraryPage(items: rows.map(_toView).toList(), total: total);
+    return documents.titles(query, hiddenMountIds());
   }
 
   /// Seasons of a show or episodes of a season, in broadcast order.
   Future<List<LibraryItemView>> children(int parentId) async {
+    final result = await documents.children(parentId, episodesOnly: false, hidden: hiddenMountIds());
+    if (result != null) return result;
+    return scannedChildren(parentId);
+  }
+
+  Future<List<LibraryItemView>> scannedChildren(int parentId) async {
     final items = _db.libraryItems;
     final rows =
         await (_viewSelect()
@@ -824,12 +774,18 @@ class LibraryRepository {
   /// Every episode of a show in watch order: numbered seasons first, then
   /// specials.
   Future<List<LibraryItemView>> episodesOfShow(int showId) async {
+    final result = await documents.children(showId, episodesOnly: true, hidden: hiddenMountIds());
+    if (result != null) return result;
+    return scannedEpisodes(showId);
+  }
+
+  Future<List<LibraryItemView>> scannedEpisodes(int showId) async {
     final items = _db.libraryItems;
     final rows =
         await (_leafViewSelect()
               ..where(items.showId.equals(showId) & items.kind.equals(LibraryKinds.episode) & _visibilityFilter())
               ..orderBy([
-                OrderingTerm.asc(CustomExpression<int>('(COALESCE(library_items.season_number, 0) = 0)')),
+                OrderingTerm.asc(CustomExpression<int>('(COALESCE(library_catalog_entries.season_number, 0) = 0)')),
                 OrderingTerm.asc(items.seasonNumber),
                 OrderingTerm.asc(items.episodeNumber),
                 OrderingTerm.asc(items.id),
@@ -850,7 +806,7 @@ class LibraryRepository {
                 ..where(items.showId.isIn(batch) & items.kind.equals(LibraryKinds.episode) & visibility)
                 ..orderBy([
                   OrderingTerm.asc(items.showId),
-                  OrderingTerm.asc(CustomExpression<int>('(COALESCE(library_items.season_number, 0) = 0)')),
+                  OrderingTerm.asc(CustomExpression<int>('(COALESCE(library_catalog_entries.season_number, 0) = 0)')),
                   OrderingTerm.asc(items.seasonNumber),
                   OrderingTerm.asc(items.episodeNumber),
                   OrderingTerm.asc(items.id),
@@ -922,7 +878,6 @@ class LibraryRepository {
   }
 
   /// Titles still waiting for the scraper to place them are on no shelf.
-  Expression<bool> get _onAShelf => _db.libraryItems.libraryType.isNotValue(LibraryTypes.pending);
 
   /// Movies and shows waiting to be placed on a shelf: not looked up yet, or
   /// looked up without a match.
@@ -966,6 +921,7 @@ class LibraryRepository {
   /// Moves a movie or show, with its seasons and episodes, to [libraryType].
   Future<void> setLibraryType(int itemId, String libraryType) async {
     await _db.transaction(() async {
+      await documents.anchor(itemId);
       await (_db.update(_db.libraryItems)..where((t) => t.id.equals(itemId) | t.showId.equals(itemId))).write(
         LibraryItemsCompanion(libraryType: Value(libraryType)),
       );
@@ -978,41 +934,21 @@ class LibraryRepository {
   /// their file name is the only thing to find them by.
   Future<List<LibraryItemView>> search(String text, {int limit = 50}) async {
     if (text.trim().isEmpty) return const [];
-    final items = _db.libraryItems;
-    final rows =
-        await (_viewSelect()
-              ..where(
-                items.kind.isIn([LibraryKinds.movie, LibraryKinds.show]) & _matchesText(text) & _visibilityFilter(),
-              )
-              ..orderBy([OrderingTerm.asc(items.sortTitle)])
-              ..limit(limit))
-            .get();
-    return rows.map(_toView).toList();
+    return (await documents.titles(
+      LibraryQuery(libraryType: '', search: text, limit: limit),
+      hiddenMountIds(),
+      includePending: true,
+    )).items;
   }
-
-  static const CustomExpression<int> _effectiveSourceAddedAt = CustomExpression<int>(
-    'CASE WHEN library_items.source_added_at > 0 THEN library_items.source_added_at END',
-  );
 
   static const String _fileSourceTimeExpr =
       'CASE WHEN f.modified_at > 0 THEN f.modified_at WHEN f.source_created_at > 0 THEN f.source_created_at END';
 
   Future<List<LibraryItemView>> recentlyAdded({String? libraryType, int limit = 20}) async {
-    final items = _db.libraryItems;
-    Expression<bool> filter =
-        items.kind.isIn([LibraryKinds.movie, LibraryKinds.show]) & _onAShelf & _visibilityFilter();
-    if (libraryType != null) filter = filter & items.libraryType.equals(libraryType);
-    final rows =
-        await (_viewSelect()
-              ..where(filter)
-              ..orderBy([
-                OrderingTerm(expression: _effectiveSourceAddedAt, mode: OrderingMode.desc, nulls: NullsOrder.last),
-                OrderingTerm.desc(items.addedAt),
-                OrderingTerm.desc(items.id),
-              ])
-              ..limit(limit))
-            .get();
-    return rows.map(_toView).toList();
+    return (await documents.titles(
+      LibraryQuery(libraryType: libraryType ?? '', sort: LibrarySort.addedAt, descending: true, limit: limit),
+      hiddenMountIds(),
+    )).items;
   }
 
   Future<void> _updateSourceAddedTimes(
@@ -1023,7 +959,7 @@ class LibraryRepository {
     final valueExpr = recomputeFromFilesOnly
         ? 'source_times.source_time'
         : 'CASE WHEN source_times.source_time > 0 THEN source_times.source_time '
-              'ELSE COALESCE(library_items.source_added_at, 0) END';
+              'ELSE COALESCE(library_catalog_entries.source_added_at, 0) END';
     await _db.customUpdate(
       '''
       WITH touched_titles AS (
@@ -1032,15 +968,15 @@ class LibraryRepository {
       source_times AS (
         SELECT tt.id, COALESCE(MAX($_fileSourceTimeExpr), 0) AS source_time
         FROM touched_titles tt
-        JOIN library_items leaf ON leaf.id = tt.id OR leaf.show_id = tt.id
+        JOIN library_catalog_entries leaf ON leaf.id = tt.id OR leaf.show_id = tt.id
         JOIN library_files f ON f.item_id = leaf.id AND f.role = 'video'
         GROUP BY tt.id
       )
-      UPDATE library_items
+      UPDATE library_catalog_entries
       SET source_added_at = $valueExpr
       FROM source_times
-      WHERE library_items.id = source_times.id
-        AND library_items.kind IN ('movie', 'show')
+      WHERE library_catalog_entries.id = source_times.id
+        AND library_catalog_entries.kind IN ('movie', 'show')
       ''',
       variables: variables,
       updates: {_db.libraryItems},
@@ -1055,7 +991,7 @@ class LibraryRepository {
       '''
       SELECT DISTINCT COALESCE(leaf.show_id, leaf.id) AS id
       FROM library_files f
-      JOIN library_items leaf ON leaf.id = f.item_id
+      JOIN library_catalog_entries leaf ON leaf.id = f.item_id
       WHERE f.mount_id = ? AND f.role = 'video'
         ${scanId == null ? '' : 'AND f.seen_in_scan = ?'}
       ''',
@@ -1071,7 +1007,7 @@ class LibraryRepository {
     for (final batch in unique.slices(500)) {
       final placeholders = List.filled(batch.length, '?').join(', ');
       await _updateSourceAddedTimes(
-        'SELECT DISTINCT COALESCE(show_id, id) AS id FROM library_items WHERE id IN ($placeholders)',
+        'SELECT DISTINCT COALESCE(show_id, id) AS id FROM library_catalog_entries WHERE id IN ($placeholders)',
         [for (final id in batch) Variable.withInt(id)],
         recomputeFromFilesOnly: recomputeFromFilesOnly,
       );
@@ -1085,7 +1021,7 @@ class LibraryRepository {
     for (final batch in unique.slices(500)) {
       final placeholders = List.filled(batch.length, '?').join(', ');
       await _updateSourceAddedTimes(
-        "SELECT id FROM library_items WHERE id IN ($placeholders) AND kind IN ('movie', 'show')",
+        "SELECT id FROM library_catalog_entries WHERE id IN ($placeholders) AND kind IN ('movie', 'show')",
         [for (final id in batch) Variable.withInt(id)],
         recomputeFromFilesOnly: recomputeFromFilesOnly,
       );
@@ -1098,7 +1034,7 @@ class LibraryRepository {
       '''
       SELECT DISTINCT COALESCE(leaf.show_id, leaf.id) AS id
       FROM library_files f
-      JOIN library_items leaf ON leaf.id = f.item_id
+      JOIN library_catalog_entries leaf ON leaf.id = f.item_id
       WHERE f.role = 'video'
       ''',
       const [],
@@ -1157,7 +1093,7 @@ class LibraryRepository {
         .customSelect(
           'SELECT e.show_id AS show_id, '
           'MAX(COALESCE(us.last_played_at, us.updated_at)) AS max_recency_ms '
-          'FROM library_items e '
+          'FROM library_catalog_entries e '
           'JOIN library_user_states us ON us.item_id = e.id '
           "WHERE e.kind = 'episode' "
           'AND e.show_id IS NOT NULL '
@@ -1275,6 +1211,7 @@ class LibraryRepository {
 
   Future<void> _writeState(int itemId, LibraryUserStatesCompanion changes) async {
     await _db.transaction(() async {
+      await documents.anchor(itemId);
       if (!await _watchStates.prepareWrite(itemId)) return;
       final existing = await (_db.select(
         _db.libraryUserStates,
@@ -1287,6 +1224,7 @@ class LibraryRepository {
         await _db.into(_db.libraryUserStates).insert(changes.copyWith(itemId: Value(itemId), updatedAt: Value(now)));
       }
       await _watchStates.saveProjectedState(itemId);
+      await MemberSyncOutbox.stage(_db, itemId, changes.favorite.present);
     });
   }
 
@@ -1307,24 +1245,13 @@ class LibraryRepository {
   /// Marks a title watched or unwatched. A show or season applies to every
   /// episode under it.
   Future<void> markWatched(int itemId, {required bool watched}) async {
-    final item = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(itemId))).getSingleOrNull();
+    final item = (await getItem(itemId))?.item;
     if (item == null) return;
-
-    final List<int> targets;
-    if (item.kind == LibraryKinds.show || item.kind == LibraryKinds.season) {
-      final items = _db.libraryItems;
-      final byShow = item.kind == LibraryKinds.show;
-      final query = _db.selectOnly(items)
-        ..addColumns([items.id])
-        ..where(
-          items.kind.equals(LibraryKinds.episode) &
-              (byShow ? items.showId.equals(itemId) : items.parentId.equals(itemId)),
-        );
-      targets = (await query.map((row) => row.read(items.id)).get()).whereType<int>().toList();
-    } else {
-      targets = [itemId];
-    }
-
+    final targets = switch (item.kind) {
+      LibraryKinds.show => (await episodesOfShow(itemId)).map((v) => v.item.id).toList(),
+      LibraryKinds.season => (await children(itemId)).map((v) => v.item.id).toList(),
+      _ => [itemId],
+    };
     await _db.transaction(() async {
       final now = _now();
       for (final target in targets) {
@@ -1594,7 +1521,13 @@ class LibraryRepository {
   }
 
   /// The playable versions of a movie or episode, largest first.
-  Future<List<LibraryFileRow>> versionsOf(int itemId) {
+  Future<List<LibraryFileRow>> versionsOf(int itemId) async {
+    final sources = await documents.versions(itemId);
+    if (sources != null) return sources;
+    return scannedVersions(itemId);
+  }
+
+  Future<List<LibraryFileRow>> scannedVersions(int itemId) async {
     final files = _db.libraryFiles;
     final query = _db.select(files)
       ..where((t) => t.itemId.equals(itemId) & t.role.equals(LibraryFileRoles.video))
@@ -1636,6 +1569,7 @@ class LibraryRepository {
   /// Attaches a video to a title. [locked] records that the user chose it,
   /// so later scans and scrapes keep the link.
   Future<void> assignFile(int fileId, int itemId, {bool locked = false}) async {
+    await documents.anchor(itemId);
     await (_db.update(_db.libraryFiles)..where((t) => t.id.equals(fileId))).write(
       LibraryFilesCompanion(
         itemId: Value(itemId),
@@ -1692,50 +1626,22 @@ class LibraryRepository {
     )..where((t) => t.id.equals(fileId))).write(LibraryFilesCompanion(matchState: Value(state)));
   }
 
-  /// Removes the files of [mountId] that scan [scanId] did not see, then the
-  /// titles left with nothing to play. Returns how many files were removed.
-  Future<int> removeFilesNotSeen(String mountId, int scanId) async {
-    return _db.transaction(() async {
-      final files = _db.libraryFiles;
-      final items = _db.libraryItems;
-      final titleExpr = coalesce([items.showId, items.id]);
-      final affectedRows =
-          await (_db.selectOnly(files, distinct: true).join([innerJoin(items, items.id.equalsExp(files.itemId))])
-                ..addColumns([titleExpr])
-                ..where(
-                  files.mountId.equals(mountId) &
-                      files.seenInScan.isSmallerThanValue(scanId) &
-                      files.role.equals(LibraryFileRoles.video),
-                ))
-              .get();
-      final affectedTitles = [for (final row in affectedRows) ?row.read(titleExpr)];
-      final removed = await (_db.delete(
-        files,
-      )..where((t) => t.mountId.equals(mountId) & t.seenInScan.isSmallerThanValue(scanId))).go();
-      if (removed > 0) {
-        await pruneEmptyTitles();
-        await refreshSourceAddedTimesForItems(affectedTitles, recomputeFromFilesOnly: true);
-      }
-      return removed;
-    });
-  }
-
   /// Deletes movies and episodes that no video points at any more, then the
   /// seasons and shows left without children. A lock only keeps a re-scrape
   /// from overwriting the user's match; a locked title whose files are all
   /// gone has nothing left to play and goes too.
   Future<void> pruneEmptyTitles() async {
     await _db.customUpdate(
-      "DELETE FROM library_items WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
-      "(SELECT 1 FROM library_files f WHERE f.item_id = library_items.id AND f.role = 'video')",
+      "DELETE FROM library_catalog_entries WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
+      "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video')",
       updates: {_db.libraryItems},
       updateKind: UpdateKind.delete,
     );
     // Seasons first, so a show whose last season just went is caught too.
     for (final kind in const ['season', 'show']) {
       await _db.customUpdate(
-        'DELETE FROM library_items WHERE kind = ? AND NOT EXISTS '
-        '(SELECT 1 FROM library_items c WHERE c.parent_id = library_items.id)',
+        'DELETE FROM library_catalog_entries WHERE kind = ? AND NOT EXISTS '
+        '(SELECT 1 FROM library_catalog_entries c WHERE c.parent_id = library_catalog_entries.id)',
         variables: [Variable.withString(kind)],
         updates: {_db.libraryItems},
         updateKind: UpdateKind.delete,
@@ -1751,21 +1657,39 @@ class LibraryRepository {
 
   // ─── Collections and playlists ─────────────────────────────────────────
 
-  Future<int> createList({required String kind, required String title, String? summary, String? tmdbId}) {
-    final now = _now();
-    return _db
-        .into(_db.libraryLists)
-        .insert(
-          LibraryListsCompanion.insert(
-            kind: kind,
-            title: title,
-            summary: Value(summary),
-            tmdbId: Value(tmdbId),
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-  }
+  Future<int> createList({required String kind, required String title, String? summary, String? tmdbId}) =>
+      _db.transaction(() async {
+        final now = _now();
+        final id = await _db
+            .into(_db.libraryLists)
+            .insert(
+              LibraryListsCompanion.insert(
+                kind: kind,
+                title: title,
+                summary: Value(summary),
+                tmdbId: Value(tmdbId),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        if (tmdbId == null) {
+          final cloud = const Uuid().v4();
+          await _db.customStatement('INSERT INTO library_settings(key,value) VALUES(?,?),(?,?)', [
+            'cloud-list-id:$id',
+            cloud,
+            'cloud-list-local:$cloud',
+            '$id',
+          ]);
+          await MemberSyncOutbox.put(_db, 'list', cloud, {
+            'client_id': cloud,
+            'kind': kind,
+            'title': title,
+            'summary': ?summary,
+            'shared': false,
+          });
+        }
+        return id;
+      });
 
   Future<List<LibraryListRow>> lists(String kind) {
     final query = _db.select(_db.libraryLists)
@@ -1774,12 +1698,25 @@ class LibraryRepository {
     return query.get();
   }
 
-  Future<void> deleteList(int listId) async {
+  Future<void> deleteList(int listId) => _db.transaction(() async {
+    final cloud = await MemberSyncOutbox.listKey(_db, listId);
+    if (cloud != null) {
+      await _db.customStatement(
+        "DELETE FROM member_sync_outbox WHERE scope=COALESCE((SELECT scope FROM member_sync_active),'guest') AND kind='entry' AND json_extract(body,'\$.list')=?",
+        [cloud],
+      );
+      await MemberSyncOutbox.put(_db, 'list', cloud, {'client_id': cloud, 'remove': true});
+      await _db.customStatement('DELETE FROM library_settings WHERE key IN (?,?)', [
+        'cloud-list-id:$listId',
+        'cloud-list-local:$cloud',
+      ]);
+    }
     await (_db.delete(_db.libraryLists)..where((t) => t.id.equals(listId))).go();
-  }
+  });
 
   /// Appends [itemId] to the list; a title already in it stays where it is.
-  Future<void> addToList(int listId, int itemId) async {
+  Future<void> addToList(int listId, int itemId) => _db.transaction(() async {
+    await documents.anchor(itemId);
     final links = _db.libraryListItems;
     final max = links.sortOrder.max();
     final last =
@@ -1797,14 +1734,16 @@ class LibraryRepository {
     await (_db.update(
       _db.libraryLists,
     )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(_now())));
-  }
+    await MemberSyncOutbox.stageEntry(_db, listId, itemId, remove: false);
+  });
 
-  Future<void> removeFromList(int listId, int itemId) async {
+  Future<void> removeFromList(int listId, int itemId) => _db.transaction(() async {
     await (_db.delete(_db.libraryListItems)..where((t) => t.listId.equals(listId) & t.itemId.equals(itemId))).go();
     await (_db.update(
       _db.libraryLists,
     )..where((t) => t.id.equals(listId))).write(LibraryListsCompanion(updatedAt: Value(_now())));
-  }
+    await MemberSyncOutbox.stageEntry(_db, listId, itemId, remove: true);
+  });
 
   Future<List<LibraryItemView>> listItems(int listId) async {
     final items = _db.libraryItems;

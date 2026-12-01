@@ -6,11 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/account"
 	"ttplay/media_library/internal/library"
 )
 
-const householdMetaRateLimitPerMin = 120
+const accountMetaRateLimitPerMin = 120
 
 func (s *Server) requireUserMetadataQuota(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireUser(func(w http.ResponseWriter, r *http.Request) {
@@ -19,39 +18,12 @@ func (s *Server) requireUserMetadataQuota(next http.HandlerFunc) http.HandlerFun
 			writeErrCode(w, r, http.StatusUnauthorized, "unauthorized", "authentication required")
 			return
 		}
-		if s.metaLimiter != nil && !s.metaLimiter.AllowWindow("hh_meta:"+p.HouseholdID, householdMetaRateLimitPerMin, time.Minute) {
-			writeErrCode(w, r, http.StatusTooManyRequests, "rate_limited", "household metadata rate limit exceeded")
+		if s.metaLimiter != nil && !s.metaLimiter.AllowWindow("account_meta:"+p.AccountID, accountMetaRateLimitPerMin, time.Minute) {
+			writeErrCode(w, r, http.StatusTooManyRequests, "rate_limited", "account metadata rate limit exceeded")
 			return
 		}
 		next(w, r)
 	})
-}
-
-func (s *Server) allowedSourceIDs(p *account.Principal) ([]string, error) {
-	if p == nil {
-		return nil, account.ErrUnauthorized
-	}
-	if !p.RestrictSources {
-		return nil, nil
-	}
-	rows, err := s.Store.ReadDB().Query(`
-		SELECT source_id FROM member_source_access
-		WHERE household_id = ? AND member_id = ?`,
-		p.HouseholdID, p.MemberID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	ids := make([]string, 0)
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil && id != "" {
-			ids = append(ids, id)
-		}
-	}
-	return ids, rows.Err()
 }
 
 func (s *Server) handleUserMetadataSearch(w http.ResponseWriter, r *http.Request) {
@@ -198,245 +170,6 @@ func (s *Server) handleUserMetadataIdentify(w http.ResponseWriter, r *http.Reque
 		"image_base":         cfg.TmdbImageBase,
 		"artwork_proxy_path": "/api/v1/metadata/artwork",
 		"proxy_images":       cfg.ProxyImages,
-	})
-}
-
-func (s *Server) handleListUnmatched(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	q := r.URL.Query()
-	page, _ := strconv.Atoi(q.Get("page"))
-	pageSize, _ := strconv.Atoi(q.Get("page_size"))
-
-	res, err := s.Scraper.ListUnmatchedFiles(p.HouseholdID, allowed, q.Get("source_id"), q.Get("state"), page, pageSize)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":      0,
-		"items":     res.Items,
-		"total":     res.Total,
-		"page":      res.Page,
-		"page_size": res.PageSize,
-	})
-}
-
-func (s *Server) handleIgnoreUnmatched(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	var req library.IgnoreUnmatchedRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	updated, err := s.Scraper.IgnoreUnmatchedFiles(p.HouseholdID, p.MemberID, allowed, req)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":    0,
-		"updated": updated,
-	})
-}
-
-func (s *Server) handleManualMatch(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	var req library.ManualMatchRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	res, err := s.Scraper.ApplyManualMatch(r.Context(), p.HouseholdID, p.MemberID, allowed, req)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	if s.Hub != nil {
-		s.Hub.PublishToHousehold(p.HouseholdID, "library.changed", map[string]any{
-			"item_id": res.ItemID,
-		})
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":          0,
-		"item_id":       res.ItemID,
-		"work_key":      res.WorkKey,
-		"kind":          res.Kind,
-		"title":         res.Title,
-		"matched_files": res.MatchedFiles,
-		"rule_ids":      res.RuleIDs,
-	})
-}
-
-func (s *Server) handleListMatchRules(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	rules, err := s.Scraper.ListMatchRules(p.HouseholdID, allowed, r.URL.Query().Get("source_id"))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":  0,
-		"rules": rules,
-	})
-}
-
-func (s *Server) handleUpsertMatchRule(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	var req library.UpsertMatchRuleRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	rule, err := s.Scraper.UpsertMatchRule(p.HouseholdID, p.MemberID, allowed, req)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	if s.Idf != nil {
-		s.Idf.Wake()
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code": 0,
-		"rule": rule,
-	})
-}
-
-func (s *Server) handleDeleteMatchRule(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	if err := s.Scraper.DeleteMatchRule(p.HouseholdID, allowed, r.PathValue("id")); err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code": 0,
-	})
-}
-
-func (s *Server) handleEditItem(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	itemID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || itemID <= 0 {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid item id")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	var req library.EditItemRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	if err := s.Scraper.EditMediaItem(p.HouseholdID, allowed, itemID, req); err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	if s.Hub != nil {
-		s.Hub.PublishToHousehold(p.HouseholdID, "library.changed", map[string]any{
-			"item_id": itemID,
-		})
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":    0,
-		"item_id": itemID,
-	})
-}
-
-func (s *Server) handleRescrapeItem(w http.ResponseWriter, r *http.Request) {
-	if s.Scraper == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "scraper unavailable")
-		return
-	}
-	itemID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || itemID <= 0 {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid item id")
-		return
-	}
-	p := UserPrincipalFromContext(r.Context())
-	allowed, err := s.allowedSourceIDs(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	var req library.RescrapeRequest
-	if r.ContentLength != 0 {
-		if err := decodeJSON(w, r, &req); err != nil {
-			writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-			return
-		}
-	}
-	if err := s.Scraper.RescrapeMediaItem(r.Context(), p.HouseholdID, allowed, itemID, req); err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	if s.Hub != nil {
-		s.Hub.PublishToHousehold(p.HouseholdID, "library.changed", map[string]any{
-			"item_id": itemID,
-		})
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":    0,
-		"item_id": itemID,
 	})
 }
 

@@ -112,24 +112,24 @@ func TestWriteAudit(t *testing.T) {
 	defer store.Close()
 
 	if err := WriteAudit(store, AuditEntry{
-		ActorType:   "admin",
-		ActorID:     "adm-1",
-		HouseholdID: "",
-		Action:      "admin.login",
-		TargetType:  "admin",
-		TargetID:    "adm-1",
-		IP:          "127.0.0.1",
-		Detail:      map[string]any{"ok": true},
+		ActorType:  "admin",
+		ActorID:    "adm-1",
+		AccountID:  "",
+		Action:     "admin.login",
+		TargetType: "admin",
+		TargetID:   "adm-1",
+		IP:         "127.0.0.1",
+		Detail:     map[string]any{"ok": true},
 	}); err != nil {
 		t.Fatalf("WriteAudit: %v", err)
 	}
 
 	var action, detail string
-	var hhNull *string
-	if err := store.ReadDB().QueryRow(`SELECT action, detail_json, household_id FROM audit_logs LIMIT 1`).Scan(&action, &detail, &hhNull); err != nil {
+	var accountIDNull *string
+	if err := store.ReadDB().QueryRow(`SELECT action, detail_json, account_id FROM audit_logs LIMIT 1`).Scan(&action, &detail, &accountIDNull); err != nil {
 		t.Fatalf("query audit_logs: %v", err)
 	}
-	if action != "admin.login" || detail != `{"ok":true}` || hhNull != nil {
-		t.Fatalf("unexpected audit row: action=%q detail=%q hh=%v", action, detail, hhNull)
+	if action != "admin.login" || detail != `{"ok":true}` || accountIDNull != nil {
+		t.Fatalf("unexpected audit row: action=%q detail=%q account=%v", action, detail, accountIDNull)
 	}
 }

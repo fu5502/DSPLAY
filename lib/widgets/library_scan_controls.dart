@@ -6,8 +6,6 @@ import 'package:provider/provider.dart';
 import '../i18n/strings.g.dart';
 import '../library/library_scan_service.dart';
 import '../library/library_scrape_runner.dart';
-import '../providers/offline_mode_provider.dart';
-import '../session/app_session_controller.dart';
 import '../storage/storage_mount.dart';
 import '../utils/app_logger.dart';
 import '../utils/dialogs.dart';
@@ -21,24 +19,7 @@ T? _readOptional<T>(BuildContext context) {
   }
 }
 
-/// Whether toolbar refreshes in [context] should also trigger offline local
-/// incremental directory updates.
-bool isOfflineRefreshContext(BuildContext context) {
-  final session = _readOptional<AppSessionController>(context);
-  if (session != null && session.hasSelectedMode) {
-    return session.isOffline;
-  }
-  final offline = _readOptional<OfflineModeProvider>(context);
-  if (offline != null) {
-    return offline.isOffline;
-  }
-  return false;
-}
-
-/// Triggers an incremental directory check in offline mode with a shared
-/// cross-screen cooldown, surfacing a brief cooldown notice when skipped.
-Future<void> triggerOfflineToolbarIncrementalRefresh(BuildContext context) async {
-  if (!isOfflineRefreshContext(context)) return;
+Future<void> triggerLocalToolbarIncrementalRefresh(BuildContext context) async {
   final scans = _readOptional<LibraryScanService>(context);
   if (scans == null) return;
   try {
@@ -50,31 +31,6 @@ Future<void> triggerOfflineToolbarIncrementalRefresh(BuildContext context) async
     }
   } catch (error, stack) {
     appLogger.w('Media library incremental update failed', error: error, stackTrace: stack);
-  }
-}
-
-/// Prompts to clear scanned local library data (preserving mounts and watch
-/// history) and run a full rescan of all mounted sources.
-Future<void> confirmRebuildFullLibraryScan(BuildContext context, LibraryScanService scans) async {
-  final confirmed = await showConfirmDialog(
-    context,
-    title: t.storage.fullUpdate,
-    message: t.storage.rebuildFullScanMessage,
-    warning: t.storage.rebuildFullScanWarning,
-    confirmText: t.storage.fullUpdate,
-    isDestructive: true,
-  );
-  if (!confirmed || !context.mounted) return;
-  try {
-    final started = await scans.rebuildAllMounts();
-    if (!started && context.mounted) {
-      showErrorSnackBar(context, t.storage.updateBusy);
-    }
-  } catch (error, stack) {
-    appLogger.w('Media library rebuild full scan failed', error: error, stackTrace: stack);
-    if (context.mounted && scans.updateError == null) {
-      showErrorSnackBar(context, t.storage.scanFailed(message: '$error'));
-    }
   }
 }
 
@@ -119,7 +75,9 @@ Future<void> confirmFullLibraryScan(BuildContext context, LibraryScanService sca
     if (note != null && scans.scrapeStatus.runs != scrapeRuns) {
       showErrorSnackBar(
         context,
-        note == LibraryScrapeRunner.noTmdbKey ? t.storage.scrapeNoKey : t.storage.scrapeStopped(message: note),
+        note == LibraryScrapeRunner.noTmdbKey
+            ? t.storage.metadataServerTestNoKey
+            : t.storage.scrapeStopped(message: note),
       );
     }
   } catch (error) {

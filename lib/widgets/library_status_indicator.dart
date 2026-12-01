@@ -7,10 +7,8 @@ import '../library/library_scan_service.dart';
 import '../library/library_scrape_runner.dart';
 import '../library/library_settings.dart';
 import '../library_cloud/scan_session_runner.dart';
-import '../screens/sources/cloud_sources_screen.dart';
 import '../screens/storage/scraper_settings_screen.dart';
 import '../ttplay/ttplay_session_binder.dart';
-import '../utils/platform_detector.dart';
 import 'app_icon.dart';
 
 /// Compact top-bar indicator displaying local or cloud library scan/scrape
@@ -41,7 +39,6 @@ class LibraryStatusIndicator extends StatelessWidget {
     final color = status.failed ? theme.colorScheme.error : theme.colorScheme.onSurface;
     final style = theme.textTheme.labelMedium?.copyWith(color: color);
     final canOpenSettings = status.isNoTmdbKey && Provider.of<LibrarySettingsStore?>(context, listen: false) != null;
-    final canOpenCloudSources = status.openCloudSources && !PlatformDetector.isTV();
 
     Widget content = Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
@@ -82,28 +79,19 @@ class LibraryStatusIndicator extends StatelessWidget {
 
     final VoidCallback? onTap = canOpenSettings
         ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen()))
-        : canOpenCloudSources
-        ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSourcesScreen()))
         : null;
 
     if (onTap != null) {
       content = MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: content,
-        ),
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: content),
       );
     }
 
     return Tooltip(message: status.tooltip, child: content);
   }
 
-  static _LibraryStatus? _resolveStatus(
-    LibraryScanService? scans,
-    TtplaySessionBinder? binder,
-  ) {
+  static _LibraryStatus? _resolveStatus(LibraryScanService? scans, TtplaySessionBinder? binder) {
     final job = scans?.update;
     final files = job?.filesSeen ?? scans?.standaloneScanFiles;
     final scanError = scans?.updateError;
@@ -136,7 +124,7 @@ class LibraryStatusIndicator extends StatelessWidget {
           line2 = '${t.storage.scrapeTitle} · $scrapeDetail';
         } else if (scrapeStatus?.note case final note?) {
           final noteMsg = note == LibraryScrapeRunner.noTmdbKey
-              ? t.storage.scrapeNoKey
+              ? t.storage.metadataServerTestNoKey
               : t.storage.scrapeStopped(message: note);
           line2 = '${t.storage.scrapeTitle} · $noteMsg';
         } else {
@@ -185,11 +173,7 @@ class LibraryStatusIndicator extends StatelessWidget {
     }
 
     if (binder?.isCloudProjectionSyncing == true) {
-      return _LibraryStatus(
-        inlineText: '同步云端片库中...',
-        tooltip: '正在从服务端同步最新片库与元数据',
-        openCloudSources: true,
-      );
+      return const _LibraryStatus(inlineText: '正在同步片库…', tooltip: '正在同步账号片库的变更');
     }
 
     if (scanError != null) {
@@ -197,9 +181,9 @@ class LibraryStatusIndicator extends StatelessWidget {
           ? t.storage.incrementalUpdate
           : t.storage.fullUpdate;
       final isNoKey = scanError.message == LibraryScrapeRunner.noTmdbKey;
-      final detail = isNoKey ? t.storage.scrapeNoKey : scanError.message;
+      final detail = isNoKey ? t.storage.metadataServerTestNoKey : scanError.message;
       return _LibraryStatus(
-        inlineText: '$label · ${isNoKey ? t.storage.tmdbTestNoKey : t.common.error}',
+        inlineText: '$label · ${t.common.error}',
         tooltip: '$label\n$detail',
         failed: true,
         isNoTmdbKey: isNoKey,
@@ -209,9 +193,9 @@ class LibraryStatusIndicator extends StatelessWidget {
     final scrapeNote = scrapeStatus?.note;
     if (scrapeNote != null) {
       final isNoKey = scrapeNote == LibraryScrapeRunner.noTmdbKey;
-      final detail = isNoKey ? t.storage.scrapeNoKey : t.storage.scrapeStopped(message: scrapeNote);
+      final detail = isNoKey ? t.storage.metadataServerTestNoKey : t.storage.scrapeStopped(message: scrapeNote);
       return _LibraryStatus(
-        inlineText: '${t.storage.scrapeTitle} · ${isNoKey ? t.storage.tmdbTestNoKey : t.common.error}',
+        inlineText: '${t.storage.scrapeTitle} · ${t.common.error}',
         tooltip: '${t.storage.scrapeTitle}\n$detail',
         failed: true,
         isNoTmdbKey: isNoKey,
@@ -220,21 +204,13 @@ class LibraryStatusIndicator extends StatelessWidget {
 
     final cloudError = cloudRunner?.latestError;
     if (cloudError != null) {
-      return _LibraryStatus(
-        inlineText: '云端扫描失败',
-        tooltip: '云端扫描失败\n${cloudError.message}',
-        failed: true,
-        openCloudSources: true,
-      );
+      return _LibraryStatus(inlineText: '云端扫描失败', tooltip: '云端扫描失败\n${cloudError.message}', failed: true);
     }
 
     return null;
   }
 
-  static _LibraryStatus _resolveCloudScanStatus(
-    List<CloudScanProgress> active, {
-    required bool syncingProjection,
-  }) {
+  static _LibraryStatus _resolveCloudScanStatus(List<CloudScanProgress> active, {required bool syncingProjection}) {
     var totalDirs = 0;
     var totalFound = 0;
     var totalReported = 0;
@@ -272,11 +248,7 @@ class LibraryStatusIndicator extends StatelessWidget {
       inlineText = '$prefix · 已遍历 $totalDirs 目录';
     }
 
-    return _LibraryStatus(
-      inlineText: inlineText,
-      tooltip: lines.isEmpty ? inlineText : lines.join('\n'),
-      openCloudSources: true,
-    );
+    return _LibraryStatus(inlineText: inlineText, tooltip: lines.isEmpty ? inlineText : lines.join('\n'));
   }
 }
 
@@ -287,7 +259,6 @@ class _LibraryStatus {
     this.scrapeCount,
     this.failed = false,
     this.isNoTmdbKey = false,
-    this.openCloudSources = false,
   });
 
   final String inlineText;
@@ -295,5 +266,4 @@ class _LibraryStatus {
   final String? scrapeCount;
   final bool failed;
   final bool isNoTmdbKey;
-  final bool openCloudSources;
 }

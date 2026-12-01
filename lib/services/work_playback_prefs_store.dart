@@ -19,7 +19,7 @@ class WorkPlaybackPrefsStore {
   final SyncConfigStore _syncConfigStore;
 
   static final SyncConfigSpec<double> speedSpec = SyncConfigSpec<double>(
-    scope: SyncConfigScope.member,
+    scope: SyncConfigScope.account,
     namespace: SyncConfigNamespaces.workSpeed,
     encode: (value) => <String, dynamic>{'speed': value},
     decode: (json) => (json['speed'] as num?)?.toDouble() ?? 1.0,
@@ -27,7 +27,7 @@ class WorkPlaybackPrefsStore {
   );
 
   static final SyncConfigSpec<int> subtitleOffsetSpec = SyncConfigSpec<int>(
-    scope: SyncConfigScope.member,
+    scope: SyncConfigScope.account,
     namespace: SyncConfigNamespaces.workSubOffset,
     encode: (value) => <String, dynamic>{'offsetMs': value},
     decode: (json) => (json['offsetMs'] as num?)?.round() ?? 0,

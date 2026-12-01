@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../../services/ttplay_server.dart';
 import '../../session/app_session_models.dart';
 import 'scraped_metadata.dart';
 import 'scraper_http.dart';
@@ -102,7 +103,7 @@ class ServerMetadataException extends ScrapeException {
   final int? statusCode;
 }
 
-/// Fetches generic metadata & smart-identification results from `media_server`
+/// Fetches search candidates and metadata from the official service
 /// `/api/v1/public/metadata/*`, rewriting artwork URLs through the server's
 /// image proxy when `proxy_images` is enabled.
 class ServerMetadataProvider implements MetadataProvider {
@@ -117,10 +118,26 @@ class ServerMetadataProvider implements MetadataProvider {
        _client = client ?? (HttpClient()..connectionTimeout = const Duration(seconds: 15)),
        _ownsClient = client == null;
 
-  static const String defaultOfficialMetadataUrl = String.fromEnvironment(
-    'PLEZY_OFFICIAL_METADATA_URL',
-    defaultValue: '',
-  );
+  static const String defaultOfficialMetadataUrl = ttplayOfficialBaseUrl;
+
+  static ({String serverUrl, String? accessToken, bool isOfficial}) officialEndpoint(SelfHostedSession? session) {
+    final origin = Uri.tryParse(session?.serverUrl.trim() ?? '');
+    final official = Uri.parse(defaultOfficialMetadataUrl);
+    final belongsToOfficial =
+        origin != null &&
+        origin.scheme == official.scheme &&
+        origin.host == official.host &&
+        origin.port == official.port &&
+        origin.userInfo.isEmpty &&
+        (origin.path.isEmpty || origin.path == '/') &&
+        !origin.hasQuery &&
+        !origin.hasFragment;
+    return (
+      serverUrl: defaultOfficialMetadataUrl,
+      accessToken: belongsToOfficial ? session?.accessToken : null,
+      isOfficial: true,
+    );
+  }
 
   static const String defaultArtworkProxyPath = '/api/v1/public/metadata/artwork';
   static const int maxBatchItems = 50;

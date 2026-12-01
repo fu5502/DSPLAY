@@ -49,9 +49,7 @@ class _HoldDriver implements StorageDriver {
     if (path == '/Anime') {
       if (!listedFirst.isCompleted) listedFirst.complete();
       await gate.future;
-      return const [
-        StorageEntry(path: '/Anime/Ep01.mkv', name: 'Ep01.mkv', isDirectory: false, size: 100),
-      ];
+      return const [StorageEntry(path: '/Anime/Ep01.mkv', name: 'Ep01.mkv', isDirectory: false, size: 100)];
     }
     return const [];
   }
@@ -145,14 +143,14 @@ void main() {
       ..filesSeen = 12
       ..scraped = 3
       ..scrapeTotal = 10;
-    scans.setStatus(
-      update: job,
-      scrapeStatus: const LibraryScrapeStatus(running: true, done: 3, total: 10),
-    );
+    scans.setStatus(update: job, scrapeStatus: const LibraryScrapeStatus(running: true, done: 3, total: 10));
 
     await pumpIndicator(tester, maxWidth: 400);
 
-    expect(find.text('${t.storage.scanShort(files: 12)} · ${t.storage.scrapeShort(done: 3, total: 10)}'), findsOneWidget);
+    expect(
+      find.text('${t.storage.scanShort(files: 12)} · ${t.storage.scrapeShort(done: 3, total: 10)}'),
+      findsOneWidget,
+    );
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
     expect(
       tooltip.message,
@@ -186,10 +184,7 @@ void main() {
       ..filesSeen = 24
       ..scraped = 4
       ..scrapeTotal = 8;
-    scans.setStatus(
-      update: job,
-      scrapeStatus: const LibraryScrapeStatus(running: true, done: 4, total: 8),
-    );
+    scans.setStatus(update: job, scrapeStatus: const LibraryScrapeStatus(running: true, done: 4, total: 8));
 
     await pumpIndicator(tester);
 
@@ -252,15 +247,15 @@ void main() {
     });
   }
 
-  testWidgets('surfaces standalone noTmdbKey note and opens ScraperSettingsScreen on tap', (tester) async {
+  testWidgets('surfaces the server configuration error and opens ScraperSettingsScreen on tap', (tester) async {
     scans.setStatus(scrapeStatus: const LibraryScrapeStatus(note: LibraryScrapeRunner.noTmdbKey));
 
     await pumpIndicator(tester);
 
-    expect(find.text('${t.storage.scrapeTitle} · ${t.storage.tmdbTestNoKey}'), findsOneWidget);
+    expect(find.text('${t.storage.scrapeTitle} · ${t.common.error}'), findsOneWidget);
     expect(find.byIcon(Symbols.error_outline_rounded), findsOneWidget);
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
-    expect(tooltip.message, '${t.storage.scrapeTitle}\n${t.storage.scrapeNoKey}');
+    expect(tooltip.message, '${t.storage.scrapeTitle}\n${t.storage.metadataServerTestNoKey}');
 
     await tester.tap(find.byType(LibraryStatusIndicator));
     await tester.pumpAndSettle();
@@ -285,8 +280,8 @@ void main() {
       serverUrl: 'http://127.0.0.1:8090',
       username: 'alice',
       accessToken: 'usr_live',
-      householdId: 'hh_1',
-      memberId: 'mem_1',
+
+      accountId: 'mem_1',
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
@@ -320,7 +315,14 @@ void main() {
         }
         if (req.method == 'POST' && path.startsWith('/api/v1/scan-sessions/')) {
           return http.StreamedResponse(
-            Stream.value(utf8.encode(jsonEncode({'code': 0, 'receipt': {'batch_no': 1, 'accepted': 0}}))),
+            Stream.value(
+              utf8.encode(
+                jsonEncode({
+                  'code': 0,
+                  'receipt': {'batch_no': 1, 'accepted': 0},
+                }),
+              ),
+            ),
             200,
           );
         }
@@ -397,8 +399,8 @@ void main() {
       serverUrl: 'http://127.0.0.1:8090',
       username: 'alice',
       accessToken: 'usr_inc',
-      householdId: 'hh_1',
-      memberId: 'mem_1',
+
+      accountId: 'mem_1',
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
@@ -486,94 +488,87 @@ void main() {
     await tester.pump();
   });
 
-  test('TtplaySessionBinder.syncFromSession(awaitCloudSync: false) returns without waiting for slow cloud snapshot', () async {
-    resetSharedPreferencesForTest();
-    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  test(
+    'TtplaySessionBinder.syncFromSession(awaitCloudSync: false) returns without waiting for slow initial account pull',
+    () async {
+      resetSharedPreferencesForTest();
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-    final snapshotStarted = Completer<void>();
-    final snapshotGate = Completer<void>();
-    final sseController = StreamController<List<int>>();
+      final snapshotStarted = Completer<void>();
+      final snapshotGate = Completer<void>();
+      final sseController = StreamController<List<int>>();
 
-    final repo = LibraryRepository(db);
-    final mounts = MountManager(MountRegistry(db));
-    addTearDown(mounts.dispose);
-    final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
-    final serverManager = MultiServerManager();
-    addTearDown(serverManager.dispose);
-    final sessionController = AppSessionController(db: db, mountManager: mounts);
-    final liveSession = SelfHostedSession(
-      serverUrl: 'https://play.ttai.net',
-      username: 'alice',
-      accessToken: 'usr_async',
-      householdId: 'hh_1',
-      memberId: 'mem_1',
-    );
-    sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
+      final repo = LibraryRepository(db);
+      final mounts = MountManager(MountRegistry(db));
+      addTearDown(mounts.dispose);
+      final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
+      final serverManager = MultiServerManager();
+      addTearDown(serverManager.dispose);
+      final sessionController = AppSessionController(db: db, mountManager: mounts);
+      final liveSession = SelfHostedSession(
+        serverUrl: 'https://play.ttai.net',
+        username: 'alice',
+        accessToken: 'usr_async',
 
-    final binder = TtplaySessionBinder(
-      sessionController: sessionController,
-      serverManager: serverManager,
-      localLibraryClient: localClient,
-      isTv: () => false,
-      httpClientFactory: () => MockClient.streaming((req, _) async {
-        final path = req.url.path;
-        if (req.method == 'GET' && path == '/api/v1/sources') {
-          return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'code': 0, 'sources': const []}))), 200);
-        }
-        if (req.method == 'GET' && path == '/api/v1/library/snapshot') {
-          if (!snapshotStarted.isCompleted) snapshotStarted.complete();
-          await snapshotGate.future;
-          return http.StreamedResponse(
-            Stream.value(
-              utf8.encode(
-                jsonEncode({
-                  'code': 0,
-                  'snapshot_seq': 1,
-                  'total': 0,
-                  'page': 1,
-                  'page_size': 100,
-                  'has_more': false,
-                  'items': const [],
-                }),
+        accountId: 'mem_1',
+      );
+      sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
+
+      final binder = TtplaySessionBinder(
+        sessionController: sessionController,
+        serverManager: serverManager,
+        localLibraryClient: localClient,
+        isTv: () => false,
+        httpClientFactory: () => MockClient.streaming((req, _) async {
+          final path = req.url.path;
+          if (req.method == 'GET' && path == '/api/v1/library/changes') {
+            expect(req.url.queryParameters['view'], 'member');
+            if (!snapshotStarted.isCompleted) snapshotStarted.complete();
+            await snapshotGate.future;
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(jsonEncode({'code': 0, 'latest_seq': 1, 'next_since_seq': 1, 'changes': const []})),
               ),
-            ),
-            200,
-          );
-        }
-        if (req.method == 'GET' && path == '/api/v1/events') {
-          return http.StreamedResponse(sseController.stream, 200);
-        }
-        if (req.method == 'GET' && path.startsWith('/api/v1/')) {
-          return http.StreamedResponse(
-            Stream.value(utf8.encode(jsonEncode({'code': 0, 'items': const [], 'lists': const [], 'rules': const []}))),
-            200,
-          );
-        }
-        return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'error': 'not_found'}))), 404);
-      }),
-    );
+              200,
+            );
+          }
+          if (req.method == 'GET' && path == '/api/v1/events') {
+            return http.StreamedResponse(sseController.stream, 200);
+          }
+          if (req.method == 'GET' && path.startsWith('/api/v1/')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(jsonEncode({'code': 0, 'items': const [], 'lists': const [], 'rules': const []})),
+              ),
+              200,
+            );
+          }
+          return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'error': 'not_found'}))), 404);
+        }),
+      );
 
-    // Must return without blocking on the held /api/v1/library/snapshot response.
-    await binder.syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
-    expect(binder.isSelfHostedActive, isTrue);
+      // Must return without blocking on the held member change-feed response.
+      await binder.syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
+      expect(binder.isSelfHostedActive, isTrue);
 
-    await snapshotStarted.future;
-    expect(snapshotGate.isCompleted, isFalse);
+      await snapshotStarted.future;
+      expect(snapshotGate.isCompleted, isFalse);
 
-    final finished = Completer<void>();
-    void onBinderChange() {
-      final engine = binder.cloudProjectionEngine;
-      if (engine != null && !engine.isSyncing && engine.lastSeq >= 1 && !finished.isCompleted) {
-        finished.complete();
+      final finished = Completer<void>();
+      void onBinderChange() {
+        final engine = binder.cloudProjectionEngine;
+        if (engine != null && !engine.isSyncing && engine.lastSeq >= 1 && !finished.isCompleted) {
+          finished.complete();
+        }
       }
-    }
 
-    binder.addListener(onBinderChange);
-    snapshotGate.complete();
-    await finished.future.timeout(const Duration(seconds: 5));
-    binder.removeListener(onBinderChange);
+      binder.addListener(onBinderChange);
+      snapshotGate.complete();
+      await finished.future.timeout(const Duration(seconds: 5));
+      binder.removeListener(onBinderChange);
 
-    await sseController.close();
-    binder.dispose();
-  });
+      await sseController.close();
+      binder.dispose();
+    },
+  );
 }

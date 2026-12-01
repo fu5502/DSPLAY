@@ -105,7 +105,7 @@ void main() {
     return server;
   }
 
-  test('offline archive is preserved across self-hosted logout and account switch without overwriting', () async {
+  test('local sources coexist with isolated member progress across logout and account switches', () async {
     final prevOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
     addTearDown(() => HttpOverrides.global = prevOverrides);
@@ -121,7 +121,7 @@ void main() {
     addTearDown(manager.dispose);
     final archive = LocalWorkspaceArchive(db);
     final settingsStore = LibrarySettingsStore(db);
-    final controller = AppSessionController(db: db, archive: archive, mountManager: manager);
+    final controller = AppSessionController(db: db, mountManager: manager);
     addTearDown(controller.dispose);
 
     // 1. Seed Offline workspace: mount, library item, and local TMDB scraper key.
@@ -134,25 +134,32 @@ void main() {
         config: {MountKeys.baseUrl: 'https://nas.offline/dav', MountKeys.rootPath: '/'},
       ),
     );
-    await db.into(db.libraryItems).insert(
-      LibraryItemsCompanion.insert(
-        kind: LibraryKinds.movie,
-        libraryType: LibraryTypes.movie,
-        title: 'Offline Only Movie',
-        sortTitle: 'offline only movie',
-        addedAt: 1,
-        updatedAt: 1,
-      ),
-    );
+    final localId = await db
+        .into(db.libraryItems)
+        .insert(
+          LibraryItemsCompanion.insert(
+            workKey: const Value('tmdb:movie:77'),
+            tmdbId: const Value('77'),
+            scrapedAt: const Value(1),
+            kind: LibraryKinds.movie,
+            libraryType: LibraryTypes.movie,
+            title: 'Offline Only Movie',
+            sortTitle: 'offline only movie',
+            addedAt: 1,
+            updatedAt: 1,
+          ),
+        );
     await settingsStore.saveScraper(const ScraperSettings(tmdbApiKey: 'local-secret-tmdb-key', language: 'zh-CN'));
 
-    // 2. Log into Sync account #1: offline workspace must be archived and cleared.
+    final repo = LibraryRepository(db);
+    await repo.setProgress(localId, positionMs: 20000);
     await controller.loginSelfHosted(serverUrl: serverUrl, username: 'alice', password: 'pw1');
     expect(controller.isSelfHosted, isTrue);
-    expect(await archive.hasArchive(), isTrue);
-    expect(await registry.list(), isEmpty);
-    expect(await db.select(db.libraryItems).get(), isEmpty);
-    expect((await settingsStore.loadScraper()).tmdbApiKey, isEmpty);
+    expect(await archive.hasArchive(), isFalse);
+    expect((await registry.list()).map((m) => m.id), ['offline_mount_1']);
+    expect((await db.select(db.libraryItems).get()).single.id, localId);
+    expect((await settingsStore.loadScraper()).tmdbApiKey, 'local-secret-tmdb-key');
+    await repo.setProgress(localId, positionMs: 35000);
 
     // Simulate cloud projection data arriving in working tables while in Sync Mode.
     await registry.upsert(
@@ -163,47 +170,64 @@ void main() {
         config: {MountKeys.baseUrl: 'https://alice.cloud/dav', MountKeys.rootPath: '/'},
       ),
     );
-    await db.into(db.libraryItems).insert(
-      LibraryItemsCompanion.insert(
-        workKey: const Value('tmdb:movie:999'),
-        kind: LibraryKinds.movie,
-        libraryType: LibraryTypes.movie,
-        title: 'Alice Cloud Movie',
-        sortTitle: 'alice cloud movie',
-        addedAt: 2,
-        updatedAt: 2,
-      ),
-    );
+    await db
+        .into(db.libraryItems)
+        .insert(
+          LibraryItemsCompanion.insert(
+            workKey: const Value('tmdb:movie:999'),
+            kind: LibraryKinds.movie,
+            libraryType: LibraryTypes.movie,
+            title: 'Alice Cloud Movie',
+            sortTitle: 'alice cloud movie',
+            addedAt: 2,
+            updatedAt: 2,
+          ),
+        );
 
-    // 3. Log out to mode selection: working cloud tables must be cleared WITHOUT touching the 'local' snapshot.
+    await db.customStatement(
+      "INSERT INTO cloud_catalog_items SELECT id FROM library_catalog_entries WHERE work_key='tmdb:movie:999'",
+    );
     await controller.logoutToModeSelection();
-    expect(controller.hasSelectedMode, isFalse);
-    expect(await registry.list(), isEmpty);
-    expect(await db.select(db.libraryItems).get(), isEmpty);
-    expect(await archive.hasArchive(), isTrue);
+    expect(controller.isOffline, isTrue);
+    expect((await repo.getItem(localId))?.state?.positionMs, 35000);
+    expect((await registry.list()).map((m) => m.id).toSet(), {'offline_mount_1', 'cloud:src_alice'});
+    expect((await db.select(db.libraryItems).get()).map((i) => i.workKey).toSet(), {
+      'tmdb:movie:77',
+      'tmdb:movie:999',
+    });
+    expect(await archive.hasArchive(), isFalse);
 
     // 4. Re-enter Sync Mode as account #2 and confirm cloud rows from account #2 don't clobber local archive.
     await controller.loginSelfHosted(serverUrl: serverUrl, username: 'bob', password: 'pw2');
-    await db.into(db.libraryItems).insert(
-      LibraryItemsCompanion.insert(
-        workKey: const Value('tmdb:movie:888'),
-        kind: LibraryKinds.movie,
-        libraryType: LibraryTypes.movie,
-        title: 'Bob Cloud Movie',
-        sortTitle: 'bob cloud movie',
-        addedAt: 3,
-        updatedAt: 3,
-      ),
+    expect((await repo.getItem(localId))?.state?.positionMs ?? 0, 0);
+    await db
+        .into(db.libraryItems)
+        .insert(
+          LibraryItemsCompanion.insert(
+            workKey: const Value('tmdb:movie:888'),
+            kind: LibraryKinds.movie,
+            libraryType: LibraryTypes.movie,
+            title: 'Bob Cloud Movie',
+            sortTitle: 'bob cloud movie',
+            addedAt: 3,
+            updatedAt: 3,
+          ),
+        );
+    await db.customStatement(
+      "INSERT INTO cloud_catalog_items SELECT id FROM library_catalog_entries WHERE work_key='tmdb:movie:888'",
     );
     await controller.logoutToModeSelection();
+    await controller.loginSelfHosted(serverUrl: serverUrl, username: 'alice', password: 'pw1');
+    expect((await repo.getItem(localId))?.state?.positionMs, 35000);
+    await controller.logoutToModeSelection();
 
-    // 5. Switch back to Offline Mode: original offline mount, item, and TMDB key are restored intact!
+    // 5. Offline use retains the last account projection as a local snapshot.
     await controller.selectOfflineMode();
     expect(controller.isOffline, isTrue);
     final restoredMounts = await registry.list();
     expect(restoredMounts.map((m) => m.id), ['offline_mount_1']);
     final restoredItems = await db.select(db.libraryItems).get();
-    expect(restoredItems.map((i) => i.title), ['Offline Only Movie']);
+    expect(restoredItems.map((i) => i.title).toSet(), {'Offline Only Movie'});
     expect((await settingsStore.loadScraper()).tmdbApiKey, 'local-secret-tmdb-key');
   });
 
@@ -278,34 +302,37 @@ void main() {
         config: {MountKeys.rootPath: '/nonexistent'},
       ),
     );
-    await db.into(db.libraryItems).insert(
-      LibraryItemsCompanion.insert(
-        kind: LibraryKinds.movie,
-        libraryType: LibraryTypes.movie,
-        title: 'Protected Item',
-        sortTitle: 'protected item',
-        addedAt: 1,
-        updatedAt: 1,
-      ),
-    );
+    await db
+        .into(db.libraryItems)
+        .insert(
+          LibraryItemsCompanion.insert(
+            kind: LibraryKinds.movie,
+            libraryType: LibraryTypes.movie,
+            title: 'Protected Item',
+            sortTitle: 'protected item',
+            addedAt: 1,
+            updatedAt: 1,
+          ),
+        );
 
     var scrapeCalls = 0;
     final scanService = LibraryScanService(
       repository: repo,
       scanner: LibraryScanner(db, repo),
       mounts: mounts,
-      scrape: ({
-        bool retryUnmatched = false,
-        Set<String>? mountIds,
-        bool refreshMatched = false,
-        bool allowKindChange = true,
-        int? refreshBeforeMs,
-        bool Function()? isCancelled,
-        void Function(int done, int total)? onProgress,
-      }) async {
-        scrapeCalls++;
-        return const LibraryScrapeOutcome();
-      },
+      scrape:
+          ({
+            bool retryUnmatched = false,
+            Set<String>? mountIds,
+            bool refreshMatched = false,
+            bool allowKindChange = true,
+            int? refreshBeforeMs,
+            bool Function()? isCancelled,
+            void Function(int done, int total)? onProgress,
+          }) async {
+            scrapeCalls++;
+            return const LibraryScrapeOutcome();
+          },
       isLocalLibraryWritable: () => false,
     );
     addTearDown(scanService.dispose);
@@ -317,7 +344,7 @@ void main() {
     final refreshResult = await scanService.triggerManualIncrementalRefresh(canRun: () => true);
     expect(refreshResult.triggered, isFalse);
     expect(scrapeCalls, 0);
-    // rebuildAllMounts must NOT have wiped library_items when blocked!
+    // rebuildAllMounts must NOT have wiped library_catalog_entries when blocked!
     expect((await db.select(db.libraryItems).get()).single.title, 'Protected Item');
   });
 }

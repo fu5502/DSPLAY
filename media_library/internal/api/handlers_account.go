@@ -7,11 +7,6 @@ import (
 	"ttplay/media_library/internal/account"
 )
 
-type switchMemberBody struct {
-	MemberID string `json:"member_id"`
-	PIN      string `json:"pin,omitempty"`
-}
-
 type recoveryWrapBody struct {
 	Username     string `json:"username"`
 	RecoveryCode string `json:"recovery_code"`
@@ -23,11 +18,6 @@ type deleteAccountBody struct {
 
 type pollQrBody struct {
 	PollSecret string `json:"poll_secret"`
-}
-
-type updateHouseholdBody struct {
-	Name        *string `json:"name,omitempty"`
-	DisplayLang *string `json:"display_lang,omitempty"`
 }
 
 type upsertKeyWrapBody struct {
@@ -83,39 +73,6 @@ func (s *Server) handleUserLogin(w http.ResponseWriter, r *http.Request) {
 	writeAuthResult(w, r, res)
 }
 
-func (s *Server) handleUserSelectMember(w http.ResponseWriter, r *http.Request) {
-	if s.Acc == nil {
-		writeErrCode(w, r, http.StatusServiceUnavailable, "unavailable", "account service unavailable")
-		return
-	}
-	var req account.SelectMemberRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	res, err := s.Acc.SelectMember(req, s.clientIP(r))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeAuthResult(w, r, res)
-}
-
-func (s *Server) handleUserSwitchMember(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	var body switchMemberBody
-	if err := decodeJSON(w, r, &body); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	res, err := s.Acc.SwitchMember(p, body.MemberID, body.PIN, s.clientIP(r))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeAuthResult(w, r, res)
-}
-
 func (s *Server) handleUserLogout(w http.ResponseWriter, r *http.Request) {
 	if err := s.Acc.Logout(bearerToken(r)); err != nil {
 		writeMappedError(w, r, err)
@@ -126,12 +83,7 @@ func (s *Server) handleUserLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUserMe(w http.ResponseWriter, r *http.Request) {
 	p := UserPrincipalFromContext(r.Context())
-	hh, err := s.Acc.GetHousehold(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	members, err := s.Acc.ListMembers(p)
+	profile, err := s.Acc.Profile(p.AccountID)
 	if err != nil {
 		writeMappedError(w, r, err)
 		return
@@ -139,8 +91,7 @@ func (s *Server) handleUserMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code":      0,
 		"principal": p,
-		"household": hh,
-		"members":   members,
+		"account":   profile,
 	})
 }
 
@@ -299,37 +250,6 @@ func (s *Server) handleQrPoll(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleGetHousehold(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	hh, err := s.Acc.GetHousehold(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":      0,
-		"household": hh,
-	})
-}
-
-func (s *Server) handleUpdateHousehold(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	var body updateHouseholdBody
-	if err := decodeJSON(w, r, &body); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	hh, err := s.Acc.UpdateHousehold(p, body.Name, body.DisplayLang, s.clientIP(r))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":      0,
-		"household": hh,
-	})
-}
-
 func (s *Server) handleListKeyWraps(w http.ResponseWriter, r *http.Request) {
 	p := UserPrincipalFromContext(r.Context())
 	wraps, err := s.Acc.ListMyKeyWraps(p)
@@ -361,64 +281,6 @@ func (s *Server) handleUpsertKeyWrap(w http.ResponseWriter, r *http.Request) {
 		"code":     0,
 		"key_wrap": wrap,
 	})
-}
-
-func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	members, err := s.Acc.ListMembers(p)
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":    0,
-		"members": members,
-	})
-}
-
-func (s *Server) handleCreateMember(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	var req account.CreateMemberRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	m, err := s.Acc.CreateMember(p, req, s.clientIP(r))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":   0,
-		"member": m,
-	})
-}
-
-func (s *Server) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	var req account.UpdateMemberRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
-		return
-	}
-	m, err := s.Acc.UpdateMember(p, r.PathValue("id"), req, s.clientIP(r))
-	if err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"code":   0,
-		"member": m,
-	})
-}
-
-func (s *Server) handleDeleteMember(w http.ResponseWriter, r *http.Request) {
-	p := UserPrincipalFromContext(r.Context())
-	if err := s.Acc.DeleteMember(p, r.PathValue("id"), s.clientIP(r)); err != nil {
-		writeMappedError(w, r, err)
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"code": 0})
 }
 
 func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {

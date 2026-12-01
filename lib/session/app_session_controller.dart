@@ -7,7 +7,8 @@ import 'package:http/http.dart' as http;
 
 import '../database/app_database.dart';
 import '../library/library_scan_service.dart';
-import '../library/local_workspace_archive.dart';
+import '../library/library_account_state.dart';
+import '../library/member_source_store.dart';
 import '../library_cloud/cloud_keyring.dart';
 import '../services/companion_remote/lan_identity_store.dart';
 import '../storage/mount_manager.dart';
@@ -17,14 +18,11 @@ import '../utils/platform_detector.dart';
 import 'app_session_models.dart';
 import 'app_session_store.dart';
 
-/// Owns the application's active dual-mode session (`offline` local scraping vs
-/// `selfHosted` ttplay-server), archiving/restoring local workspace tables when
-/// transitioning between modes.
+/// Binds an optional member identity to the device library.
 class AppSessionController extends ChangeNotifier {
   AppSessionController({
     required AppDatabase db,
     AppSessionStore? store,
-    LocalWorkspaceArchive? archive,
     this.mountManager,
     this.scanService,
     this.identityStore,
@@ -32,14 +30,15 @@ class AppSessionController extends ChangeNotifier {
     SelfHostedSession? initialSelfHostedSession,
     http.Client? httpClient,
   }) : _store = store ?? AppSessionStore(db),
-       _archive = archive ?? LocalWorkspaceArchive(db),
+       _libraryState = LibraryAccountState(db),
        _mode = initialMode,
        _selfHostedSession = initialSelfHostedSession,
        _httpClient = httpClient ?? http.Client(),
        _ownsHttpClient = httpClient == null;
 
   final AppSessionStore _store;
-  final LocalWorkspaceArchive _archive;
+  final LibraryAccountState _libraryState;
+  Future<void> Function()? beforeAccountChange;
   final MountManager? mountManager;
   final LibraryScanService? scanService;
   final LanIdentityStore? identityStore;
@@ -55,6 +54,8 @@ class AppSessionController extends ChangeNotifier {
   AppLoginMode? _mode;
   SelfHostedSession? _selfHostedSession;
   bool _explicitlyLoggedOut = false;
+  String? _renewalName;
+  String? get renewalName => _renewalName;
 
   AppLoginMode? get mode => _mode;
   SelfHostedSession? get selfHostedSession => _selfHostedSession;
@@ -66,8 +67,6 @@ class AppSessionController extends ChangeNotifier {
   bool get isBusy => _busy;
   String? get error => _error;
 
-  Future<bool> hasArchivedLocalWorkspace() => _archive.hasArchive();
-
   Future<void> initialize() {
     if (_initialized) return Future.value();
     return _initFuture ??= _initializeInternal();
@@ -76,8 +75,10 @@ class AppSessionController extends ChangeNotifier {
   Future<void> _initializeInternal() async {
     try {
       final loaded = await _store.load();
-      _mode = loaded.mode;
+      _mode = loaded.mode ?? AppLoginMode.offline;
+      if (loaded.mode == null) await _store.saveOfflineMode();
       _selfHostedSession = loaded.selfHosted;
+      _renewalName = await _store.renewalName();
       _explicitlyLoggedOut = loaded.explicitlyLoggedOut;
       _initialized = true;
       if (!_disposed) notifyListeners();
@@ -85,6 +86,48 @@ class AppSessionController extends ChangeNotifier {
       appLogger.e('AppSessionController initialization failed', error: e, stackTrace: st);
       _initialized = true;
       if (!_disposed) notifyListeners();
+    }
+  }
+
+  String? _profileTag;
+  DateTime? _profileChecked;
+  Future<void> refreshAccountProfile() async {
+    final current = _selfHostedSession;
+    if (current?.accountId == null || _busy || _disposed) return;
+    if (_profileChecked != null && DateTime.now().difference(_profileChecked!) < const Duration(minutes: 15)) return;
+    final member = current!;
+    _profileChecked = DateTime.now();
+    try {
+      final res = await _httpClient
+          .get(
+            Uri.parse('${member.serverUrl}/api/v1/auth/profile'),
+            headers: {
+              'authorization': 'Bearer ${member.accessToken}',
+              'if-none-match': ?_profileTag,
+              'x-ttplay-client': 'plezy/client/1',
+            },
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200 || _busy || _disposed || !identical(_selfHostedSession, member)) return;
+      final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+      final profile = body['account'] as Map;
+      if (profile['id'] != member.accountId) return;
+      _profileTag = res.headers['etag'];
+      if (profile['nickname'] == member.nickname && profile['avatar'] == member.avatar) return;
+      final next = SelfHostedSession.fromJson({
+        ...member.toJson(),
+        'nickname': profile['nickname'],
+        'avatar': profile['avatar'],
+      });
+      await _libraryState.db.transaction(() async {
+        if (!_busy && !_disposed && identical(_selfHostedSession, member)) await _store.saveSelfHostedSession(next);
+      });
+      if (!_busy && !_disposed && identical(_selfHostedSession, member)) {
+        _selfHostedSession = next;
+        notifyListeners();
+      }
+    } catch (_) {
+      /* Keep the last confirmed profile while offline. */
     }
   }
 
@@ -135,20 +178,21 @@ class AppSessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> selectOfflineMode() async {
+  Future<void> selectOfflineMode({bool requireRenewal = false}) async {
     if (_busy) return;
     _setBusy(true, error: null);
     try {
       final previousSession = _selfHostedSession;
-      await _cancelLocalActivity();
-
-      if (await _archive.hasArchive()) {
-        await _archive.restoreSnapshot();
-      } else if (previousSession != null) {
-        await _archive.clearLocalLibraryTables();
+      if (previousSession != null) {
+        await beforeAccountChange?.call();
+        await _cancelLocalActivity();
       }
-
-      await _store.saveOfflineMode();
+      await _libraryState.db.transaction(() async {
+        await _store.saveOfflineMode(
+          renewName: requireRenewal ? previousSession?.nickname ?? previousSession?.username : null,
+        );
+      });
+      _renewalName = requireRenewal ? previousSession?.nickname ?? previousSession?.username : null;
       _mode = AppLoginMode.offline;
       _selfHostedSession = null;
       _explicitlyLoggedOut = false;
@@ -160,6 +204,20 @@ class AppSessionController extends ChangeNotifier {
       appLogger.e('Failed to enter offline mode', error: e, stackTrace: st);
       _error = e.toString();
       rethrow;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<bool> completeQrLogin(SelfHostedSession session, {required bool Function() isCurrent}) async {
+    if (_busy || _disposed || !isCurrent()) {
+      await _bestEffortLogout(session);
+      return false;
+    }
+    _setBusy(true);
+    try {
+      await _activateSelfHostedSession(session);
+      return true;
     } finally {
       _setBusy(false);
     }
@@ -223,7 +281,7 @@ class AppSessionController extends ChangeNotifier {
       final wrapsRaw = body['key_wraps'];
       if (wrapsRaw is List) {
         for (final w in wrapsRaw) {
-          if (w is Map && (w['wrap_type'] == CloudKeyring.wrapTypeAccountPassword)) {
+          if (w is Map && w['wrap_type'] == CloudKeyring.wrapTypeAccountPassword) {
             try {
               final unwrapped = await CloudKeyring.unwrapMasterKey(
                 wrap: Map<String, dynamic>.from(w),
@@ -239,8 +297,7 @@ class AppSessionController extends ChangeNotifier {
         }
       }
 
-      final householdMap = body['household'] is Map ? Map<String, dynamic>.from(body['household'] as Map) : null;
-      final memberMap = body['member'] is Map ? Map<String, dynamic>.from(body['member'] as Map) : null;
+      final accountMap = body['account'] is Map ? Map<String, dynamic>.from(body['account'] as Map) : null;
       final principalMap = body['principal'] is Map ? Map<String, dynamic>.from(body['principal'] as Map) : null;
 
       final nextSession = SelfHostedSession(
@@ -250,11 +307,12 @@ class AppSessionController extends ChangeNotifier {
             : username.trim(),
         accessToken: token,
         tokenId: body['token_id'] as String?,
+        nickname: accountMap?['nickname'] as String?,
+        avatar: accountMap?['avatar'] as String?,
         serverName: probed.serverName.isNotEmpty ? probed.serverName : null,
         accentTheme: probed.accentTheme.isNotEmpty ? probed.accentTheme : null,
         expiresAt: (body['expires_at'] as num?)?.toInt(),
-        householdId: (householdMap?['id'] as String?) ?? (principalMap?['household_id'] as String?),
-        memberId: (memberMap?['id'] as String?) ?? (principalMap?['member_id'] as String?),
+        accountId: (accountMap?['id'] as String?) ?? (principalMap?['account_id'] as String?),
         deviceId: (principalMap?['device_id'] as String?) ?? device.deviceId,
         deviceClass: (principalMap?['device_class'] as String?) ?? device.deviceClass,
         masterKeyB64: masterKeyB64,
@@ -331,8 +389,7 @@ class AppSessionController extends ChangeNotifier {
         throw const SelfHostedAuthException(SelfHostedAuthErrorKind.serverError, 'Missing access token in response');
       }
 
-      final householdMap = body['household'] is Map ? Map<String, dynamic>.from(body['household'] as Map) : null;
-      final memberMap = body['member'] is Map ? Map<String, dynamic>.from(body['member'] as Map) : null;
+      final accountMap = body['account'] is Map ? Map<String, dynamic>.from(body['account'] as Map) : null;
       final principalMap = body['principal'] is Map ? Map<String, dynamic>.from(body['principal'] as Map) : null;
 
       final nextSession = SelfHostedSession(
@@ -340,11 +397,12 @@ class AppSessionController extends ChangeNotifier {
         username: username.trim(),
         accessToken: token,
         tokenId: body['token_id'] as String?,
+        nickname: accountMap?['nickname'] as String?,
+        avatar: accountMap?['avatar'] as String?,
         serverName: probed.serverName.isNotEmpty ? probed.serverName : null,
         accentTheme: probed.accentTheme.isNotEmpty ? probed.accentTheme : null,
         expiresAt: (body['expires_at'] as num?)?.toInt(),
-        householdId: (householdMap?['id'] as String?) ?? (principalMap?['household_id'] as String?),
-        memberId: (memberMap?['id'] as String?) ?? (principalMap?['member_id'] as String?),
+        accountId: (accountMap?['id'] as String?) ?? (principalMap?['account_id'] as String?),
         deviceId: (principalMap?['device_id'] as String?) ?? device.deviceId,
         deviceClass: (principalMap?['device_class'] as String?) ?? device.deviceClass,
         masterKeyB64: base64Encode(masterKey),
@@ -418,20 +476,64 @@ class AppSessionController extends ChangeNotifier {
 
   Future<void> _activateSelfHostedSession(SelfHostedSession nextSession) async {
     final previousSession = _selfHostedSession;
+    final activeRow = await _libraryState.db
+        .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
+        .getSingleOrNull();
+    final storedScope = activeRow?.read<String>('scope');
+    final currentScope = previousSession?.scopeKey ?? storedScope;
+    _profileTag = null;
+    _profileChecked = null;
+    if (previousSession != null) await beforeAccountChange?.call();
     await _cancelLocalActivity();
-
-    // Archive offline local library before clearing, preserving any existing
-    // snapshot if we are already in self-hosted mode or re-entering after logout.
-    final hasExistingArchive = await _archive.hasArchive();
-    final shouldArchive = _mode == AppLoginMode.offline || (!hasExistingArchive && await _archive.hasLocalLibraryData());
-    if (shouldArchive) {
-      await _archive.captureSnapshot();
-    }
-    await _archive.clearLocalLibraryTables();
-
-    await _store.saveSelfHostedSession(nextSession);
+    await _libraryState.db.transaction(() async {
+      if (currentScope == null) {
+        await _libraryState.save(LibraryAccountState.guest);
+      } else if (currentScope != nextSession.scopeKey) {
+        await _libraryState.save(currentScope);
+      }
+      final switchingScope = currentScope != nextSession.scopeKey;
+      if (switchingScope && currentScope != null) {
+        await _libraryState.removeCloudCatalog();
+      }
+      if (switchingScope) {
+        final known = await _libraryState.has(nextSession.scopeKey);
+        final hasPriorAccount =
+            await _libraryState.db
+                .customSelect("SELECT 1 FROM account_library_scopes WHERE scope != 'guest' LIMIT 1")
+                .getSingleOrNull() !=
+            null;
+        if (known || hasPriorAccount) await _libraryState.restore(nextSession.scopeKey);
+        await _libraryState.db.customStatement('INSERT OR IGNORE INTO guest_import_owner VALUES(1,?)', [
+          nextSession.scopeKey,
+        ]);
+        final importer = await _libraryState.db.customSelect('SELECT scope FROM guest_import_owner').getSingle();
+        await MemberSourceStore(
+          _libraryState.db,
+        ).importGuest(nextSession.scopeKey, includeUnowned: importer.read<String>('scope') == nextSession.scopeKey);
+        if (currentScope == null && importer.read<String>('scope') == nextSession.scopeKey) {
+          await _libraryState.db.customStatement("UPDATE library_items SET scope=? WHERE scope='guest'", [nextSession.scopeKey]);
+          await _libraryState.db.customStatement(
+            "INSERT OR IGNORE INTO member_sync_outbox(scope,kind,k,op,body,base_rev) SELECT ?,kind,k,op,body,0 FROM member_sync_outbox WHERE scope='guest'",
+            [nextSession.scopeKey],
+          );
+          await _libraryState.db.customStatement("DELETE FROM member_sync_outbox WHERE scope='guest'");
+          await _libraryState.db.customStatement(
+            "INSERT OR IGNORE INTO member_mount_owners(local_id,scope) SELECT id,? FROM mounts WHERE id NOT GLOB 'cloud:*' AND id NOT GLOB 'member:*'",
+            [nextSession.scopeKey],
+          );
+        }
+      }
+      await _libraryState.db.customStatement('UPDATE member_sync_outbox SET failure=NULL WHERE scope=?', [
+        nextSession.scopeKey,
+      ]);
+      await _libraryState.db.customStatement('INSERT OR REPLACE INTO member_sync_active VALUES(1,?)', [
+        nextSession.scopeKey,
+      ]);
+      await _store.saveSelfHostedSession(nextSession);
+    });
     _mode = AppLoginMode.selfHosted;
     _selfHostedSession = nextSession;
+    _renewalName = null;
     _explicitlyLoggedOut = false;
 
     if (previousSession != null && previousSession.accessToken != nextSession.accessToken) {
@@ -441,27 +543,7 @@ class AppSessionController extends ChangeNotifier {
 
   Future<void> switchToOfflineMode() => selectOfflineMode();
 
-  Future<void> logoutToModeSelection() async {
-    if (_busy) return;
-    _setBusy(true, error: null);
-    try {
-      final previousSession = _selfHostedSession;
-      final wasSelfHosted = isSelfHosted;
-      await _cancelLocalActivity();
-      if (wasSelfHosted) {
-        await _archive.clearLocalLibraryTables();
-      }
-      await _store.clearMode();
-      _mode = null;
-      _selfHostedSession = null;
-      _explicitlyLoggedOut = true;
-      if (previousSession != null) {
-        unawaited(_bestEffortLogout(previousSession));
-      }
-    } finally {
-      _setBusy(false);
-    }
-  }
+  Future<void> logoutToModeSelection() => selectOfflineMode();
 
   Future<void> _cancelLocalActivity() async {
     await scanService?.cancelAll();

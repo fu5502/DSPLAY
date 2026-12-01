@@ -3,21 +3,17 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
-  Cpu,
   Database,
   HardDrive,
   Layers,
-  Pause,
-  Play,
   RefreshCw,
-  RotateCcw,
   Smartphone,
   Users,
 } from 'lucide-react';
 import { api, formatBytes } from '../api/client';
 import { CardListSkeleton } from '../components/Skeletons';
 import { useApp } from '../contexts/AppContext';
-import type { CacheStats, IdentifyQueueStats, PlatformOverview } from '../types';
+import type { CacheStats, PlatformOverview } from '../types';
 
 const SOURCE_KIND_LABELS: Record<string, string> = {
   quark: '夸克网盘',
@@ -30,12 +26,10 @@ const SOURCE_KIND_LABELS: Record<string, string> = {
 };
 
 export const AdminOverviewPage: React.FC = () => {
-  const { toast, refreshQueue } = useApp();
+  const { toast } = useApp();
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
-  const [queue, setQueue] = useState<IdentifyQueueStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,7 +37,6 @@ export const AdminOverviewPage: React.FC = () => {
       const res = await api.overview();
       setOverview(res.overview);
       setCacheStats(res.cache_stats || null);
-      setQueue(res.identify_queue || null);
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -55,44 +48,8 @@ export const AdminOverviewPage: React.FC = () => {
     void load();
   }, [load]);
 
-  const togglePause = async () => {
-    if (!queue || busy) return;
-    setBusy(true);
-    try {
-      if (queue.paused) {
-        await api.identifyResume();
-        toast('已恢复全局识别队列', 'success');
-      } else {
-        await api.identifyPause();
-        toast('已暂停全局识别队列', 'info');
-      }
-      await Promise.all([load(), refreshQueue()]);
-    } catch (err) {
-      toast((err as Error).message, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const retryFailed = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const res = await api.identifyRetryFailed();
-      toast(`已重新入队 ${res.retried} 个失败任务`, 'success');
-      await Promise.all([load(), refreshQueue()]);
-    } catch (err) {
-      toast((err as Error).message, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const sourceEntries = Object.entries(overview?.sources_by_kind || {}).sort((a, b) => b[1] - a[1]);
   const totalSources = sourceEntries.reduce((sum, [, n]) => sum + n, 0) || overview?.sources_total || 0;
-
-  const qTotal = (queue?.done || 0) + (queue?.queued || 0) + (queue?.processing || 0) + (queue?.failed || 0);
-  const qDonePct = qTotal > 0 ? Math.min(100, Math.round(((queue?.done || 0) / qTotal) * 100)) : 100;
 
   return (
     <div className="page-stack">
@@ -100,7 +57,7 @@ export const AdminOverviewPage: React.FC = () => {
         <div>
           <h1 className="page-title">平台运行概览</h1>
           <p className="page-subtitle">
-            汇总全站账号规模、存储占用、公共元数据缓存与后台刮削队列状态（严格遵守零隐私聚合原则）。
+            查看账号数量、存储占用和公共元数据缓存。
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
@@ -268,110 +225,6 @@ export const AdminOverviewPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Identify queue card */}
-          {queue && (
-            <div className="card-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="card-title-row" style={{ marginBottom: 0 }}>
-                <div className="flex-row" style={{ gap: 10 }}>
-                  <h3 className="card-title">
-                    <Cpu size={16} style={{ color: 'var(--accent)' }} />
-                    全局识别与刮削队列
-                  </h3>
-                  <span className={`tag ${queue.paused ? 'gold' : queue.failed > 0 ? 'danger' : 'success'}`}>
-                    <span className={`status-dot ${queue.paused ? 'warn' : queue.failed > 0 ? 'danger' : 'live'}`} style={{ width: 6, height: 6 }} />
-                    {queue.paused ? '已暂停' : '运行中'}
-                  </span>
-                  <span className="tag">{queue.workers} 并发线程</span>
-                </div>
-
-                <div className="flex-row" style={{ gap: 8 }}>
-                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void togglePause()}>
-                    {queue.paused ? <><Play size={13} /> 恢复队列</> : <><Pause size={13} /> 暂停队列</>}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={busy || queue.failed === 0}
-                    onClick={() => void retryFailed()}
-                  >
-                    <RotateCcw size={13} /> 重试全部失败任务
-                  </button>
-                </div>
-              </div>
-
-              <div className="metric-strip">
-                <div className="metric-cell">
-                  <span className="metric-cell-label">排队等待</span>
-                  <span className="metric-cell-value" style={{ color: queue.queued > 0 ? 'var(--accent)' : undefined }}>
-                    {queue.queued}
-                  </span>
-                </div>
-                <div className="metric-cell">
-                  <span className="metric-cell-label">正在识别</span>
-                  <span className="metric-cell-value">{queue.processing}</span>
-                </div>
-                <div className="metric-cell">
-                  <span className="metric-cell-label">已完成</span>
-                  <span className="metric-cell-value" style={{ color: 'var(--success)' }}>
-                    {queue.done}
-                  </span>
-                </div>
-                <div className="metric-cell">
-                  <span className="metric-cell-label">识别失败</span>
-                  <span className="metric-cell-value" style={{ color: queue.failed > 0 ? 'var(--danger)' : undefined }}>
-                    {queue.failed}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex-row" style={{ justifyContent: 'space-between', marginBottom: 6, fontSize: 12 }}>
-                  <span className="muted-sm">队列总体完成进度</span>
-                  <span className="muted-sm">{qDonePct}%</span>
-                </div>
-                <div className="progress-track">
-                  <div className="progress-track-fill" style={{ width: `${qDonePct}%` }} />
-                </div>
-              </div>
-
-              {queue.by_household && queue.by_household.length > 0 && (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>匿名空间 ID</th>
-                        <th>排队</th>
-                        <th>处理中</th>
-                        <th>已完成</th>
-                        <th>失败</th>
-                        <th>最近错误码</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {queue.by_household.map((h) => (
-                        <tr key={h.household_id}>
-                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>
-                            {(h.household_id || '').slice(0, 14)}…
-                          </td>
-                          <td>{h.queued}</td>
-                          <td>{h.processing}</td>
-                          <td style={{ color: 'var(--success)' }}>{h.done}</td>
-                          <td style={{ color: h.failed > 0 ? 'var(--danger)' : undefined }}>{h.failed}</td>
-                          <td>
-                            {h.last_error_code ? (
-                              <span className="tag danger">{h.last_error_code}</span>
-                            ) : (
-                              <span className="muted-sm">-</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
         </>
       )}
     </div>

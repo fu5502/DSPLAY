@@ -1,15 +1,18 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/base_shared_preferences_service.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/device_channel.dart';
+import '../storage_driver.dart';
 import 'quark_pc_session.dart';
 
-/// Persists a single stable desktop device identity (`utdid` + `machine`) per
-/// Plezy installation so Quark PC mounts, re-scans, and mode switches keep
-/// presenting the same Windows client instead of minting new machine ids.
+/// Preserves the device already used by the installation or a signed-in mount.
+/// Fresh Windows installations derive their identity from the publisher system ID.
 class QuarkPcDeviceStore {
   QuarkPcDeviceStore._();
 
@@ -61,12 +64,26 @@ class QuarkPcDeviceStore {
       _cached = stored;
       return stored;
     }
-    final device = seed ?? QuarkPcDevice.generate();
+    final device = seed ?? await _newDevice();
     await store.setString(prefsKey, jsonEncode(device.toJson()));
     await _tryReload(store);
     final settled = _readDevice(store) ?? device;
     _cached = settled;
     return settled;
+  }
+
+  static Future<QuarkPcDevice> _newDevice() async {
+    if (!Platform.isWindows) return QuarkPcDevice.generate();
+    const unavailable = StorageException(StorageErrorKind.other, '无法读取 Windows 设备标识，请重试夸克 PC 登录。');
+    try {
+      final id = await deviceChannel.invokeMethod<Uint8List>('getPublisherSystemId');
+      if (id == null || id.isEmpty) throw unavailable;
+      return QuarkPcDevice.fromWindowsSystemId(id);
+    } on PlatformException {
+      throw unavailable;
+    } on MissingPluginException {
+      throw unavailable;
+    }
   }
 
   static Future<SharedPreferencesWithCache> _resolveStore(SharedPreferencesWithCache? prefs) async {

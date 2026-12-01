@@ -1,0 +1,501 @@
+import 'dart:convert';
+import 'dart:collection';
+
+import 'package:drift/drift.dart';
+import 'package:collection/collection.dart';
+import '../database/app_database.dart';
+import '../library/deterministic_keys.dart';
+import '../library/member_source_store.dart';
+import '../services/credential_vault.dart';
+import '../storage/drivers/quark_storage_driver.dart';
+import '../storage/mount_manager.dart';
+import '../storage/storage_mount.dart';
+import 'cloud_api_client.dart';
+import 'cloud_keyring.dart';
+
+part 'member_media_documents.dart';
+
+/// Account sources, credentials, and movie/show documents.
+/// A persisted digest suppresses unchanged uploads, including a retry whose
+/// acknowledgement was lost. Server revisions arbitrate competing edits.
+class MemberLibrarySync {
+  MemberLibrarySync(this.db, this.mounts, this.api, this.scope, this.device, this.key);
+  final AppDatabase db;
+  final MountManager mounts;
+  final CloudApiClient api;
+  final String scope, device;
+  final Uint8List key;
+  static const _equality = DeepCollectionEquality();
+  static const endpoint = '/api/v1/account/library';
+  Future<void>? _running;
+  bool _closed = false;
+  bool changed = false;
+  String? lastMatchConflict;
+
+  Future<void> run() => _running ??= _run().whenComplete(() => _running = null);
+  Future<void> close() async {
+    _closed = true;
+    try {
+      await _running;
+    } catch (_) {
+      /* A disconnected request can be retried on the next login. */
+    }
+  }
+
+  void _check() {
+    if (_closed) throw StateError('Account session closed');
+  }
+
+  String _hash(Object value) => CloudKeyring.computeIdentityKey(key, jsonEncode([scope, value]));
+  String _aad(String kind, String id) => 'account-library:v1:$scope:$kind:$id';
+  Future<List<QueryRow>> _rows(String sql, [List<String> args = const []]) =>
+      db.customSelect(sql, variables: args.map(Variable.withString).toList()).get();
+
+  Future<void> _run() async {
+    _check();
+    changed = false;
+    await db.customStatement('INSERT OR IGNORE INTO member_library_device VALUES(1,?)', [device]);
+    final originDevice = (await _rows(
+      'SELECT id FROM member_library_device WHERE singleton=1',
+    )).single.read<String>('id');
+    final owners = await _rows('SELECT * FROM member_mount_owners WHERE scope=? AND config_rev!=synced_config_rev', [
+      scope,
+    ]);
+    final edits = await _rows(
+      'SELECT range_key,body,op,base_rev FROM member_portable_credentials WHERE scope=? AND op IS NOT NULL',
+      [scope],
+    );
+    final cache = <String, QueryRow>{
+      if (owners.isNotEmpty || edits.isNotEmpty)
+        for (final row in await _rows(
+          "SELECT kind,k,rev,local_digest FROM member_sync_records WHERE scope=? AND kind IN ('mount','range','folder','credential')",
+          [scope],
+        ))
+          '${row.data['kind']}:${row.data['k']}': row,
+    };
+    await _pull();
+    final pending = <Map<String, dynamic>>[];
+    Future<void> offer(String kind, String id, Map<String, dynamic> payload, {String? edit, int? base}) async {
+      final digest = _hash([kind, id, payload]);
+      final row = cache['$kind:$id'];
+      if (edit == null && row?.data['local_digest'] == digest) return;
+      pending.add({
+        'kind': kind,
+        'key': id,
+        'digest': digest,
+        'revision': base ?? row?.data['rev'] ?? 0,
+        'ciphertext': await CloudKeyring.encryptCredentialJson(masterKey: key, payload: payload, aad: _aad(kind, id)),
+        '_edit': ?edit,
+      });
+    }
+
+    for (final edit in edits) {
+      final clear = await CredentialVault.reveal(edit.read<String>('body'));
+      if (clear == null) throw StateError('本机凭据修改无法解锁');
+      await offer(
+        'credential',
+        edit.read<String>('range_key'),
+        jsonDecode(clear) as Map<String, dynamic>,
+        edit: edit.read<String>('op'),
+        base: edit.read<int>('base_rev'),
+      );
+    }
+    for (final owner in owners) {
+      _check();
+      final m = await mounts.registry.get(owner.read<String>('local_id'));
+      if (m == null) continue;
+      var source = owner.readNullable<String>('source_key');
+      var authenticatedUid = m.secret('verifiedAccountUid');
+      if (m.kind == StorageKind.webdav || m.kind == StorageKind.smb) {
+        source = _hash(['source', DeterministicKeys.canonicalSourceKey(m)]);
+      }
+      if (m.kind == StorageKind.quark && authenticatedUid != null) {
+        source = _hash([
+          'source',
+          ['quark', authenticatedUid],
+        ]);
+      }
+      if (source == null) {
+        Object origin = [originDevice, m.id];
+        if (m.kind == StorageKind.quark) {
+          final verified = m.secret('verifiedAccountUid');
+          if (verified != null && verified.isNotEmpty) origin = ['quark', verified];
+          final driver = verified == null && m.secret(MountKeys.secretCookie) != null ? mounts.driverFor(m) : null;
+          if (driver is QuarkStorageDriver) {
+            try {
+              final uid = (await driver.accountInfo()).uid;
+              if (uid != null && uid.trim().isNotEmpty && uid != '0') {
+                authenticatedUid = uid;
+                origin = ['quark', uid];
+              }
+            } catch (_) {
+              /* Independent sources remain distinct without a verified account. */
+            }
+          }
+        }
+        source = _hash(['source', origin]);
+      }
+      final range = _hash([
+        'range',
+        source,
+        m.kind == StorageKind.quark
+            ? m.configString(MountKeys.rootFolderId) ?? '0'
+            : m.kind == StorageKind.smb
+            ? m.configString(MountKeys.rootPath) ?? '/'
+            : '/',
+      ]);
+      await db.customStatement('UPDATE member_mount_owners SET source_key=?,range_key=? WHERE local_id=? AND scope=?', [
+        source,
+        range,
+        m.id,
+        scope,
+      ]);
+      final restored = m.id.startsWith('member:');
+      if (!restored || m.config.containsKey('editedName')) {
+        await offer('mount', source, {
+          'kind': m.kind.id,
+          'name': m.displayName,
+          if (m.kind == StorageKind.local) 'origin_device': originDevice,
+          if (m.kind == StorageKind.quark) 'account_uid': ?authenticatedUid,
+        });
+      }
+      if (!restored) {
+        final config = <String, dynamic>{
+          for (final k in [MountKeys.rootFolderId, MountKeys.rootFolderPath, MountKeys.quarkMode])
+            if (m.kind == StorageKind.quark && m.config[k] != null) k: m.config[k],
+        };
+        await offer('range', range, {'source': source, 'kind': m.kind.id, 'config': config});
+      }
+      final contribution = m.config['reportedFolderSelection'] as Map?;
+      if (m.kind != StorageKind.local && (!restored || contribution != null)) {
+        final selection = contribution ?? m.folderSelection;
+        final includes = List<String>.from(selection['includes'] as List);
+        final excludes = List<String>.from(selection['excludes'] as List);
+        await offer('folder', _hash(['folders', range, originDevice]), {
+          'range': range,
+          'includes': includes.isEmpty ? ['/'] : (includes..sort()),
+          'excludes': excludes.isEmpty ? <String>[] : (excludes..sort()),
+        });
+      }
+      if (!restored && m.hasPortableCredentials) {
+        await offer('credential', range, m.portableCredentials());
+      }
+    }
+    for (var i = 0; i < pending.length; i += 100) {
+      _check();
+      final batch = pending.skip(i).take(100).toList();
+      final reply = await api.postJson(
+        endpoint,
+        body: {
+          'items': [for (final v in batch) Map.of(v)..remove('_edit')],
+        },
+      );
+      final acks = reply['acks'] as List;
+      if (acks.length != batch.length) throw const FormatException('Incomplete configuration acknowledgement');
+      _check();
+      await db.transaction(() async {
+        for (var j = 0; j < batch.length; j++) {
+          final v = batch[j];
+          if (v['_edit'] != null) {
+            await db.customStatement(
+              'UPDATE member_portable_credentials SET op=NULL WHERE scope=? AND range_key=? AND op=?',
+              [scope, v['key'], v['_edit']],
+            );
+          }
+          if (v['_edit'] != null) {
+            await db.customStatement(
+              "UPDATE member_sync_records SET dirty=1 WHERE scope=? AND kind='credential' AND k=?",
+              [scope, v['key']],
+            );
+          }
+          await db.customStatement(
+            'INSERT INTO member_sync_records(scope,kind,k,local_digest) VALUES(?,?,?,?) ON CONFLICT(scope,kind,k) DO UPDATE SET local_digest=excluded.local_digest',
+            [scope, v['kind'], v['key'], v['digest']],
+          );
+        }
+      });
+    }
+    for (final owner in owners) {
+      await db.customStatement('UPDATE member_mount_owners SET synced_config_rev=? WHERE scope=? AND local_id=?', [
+        owner.data['config_rev'],
+        scope,
+        owner.data['local_id'],
+      ]);
+    }
+    final sourcesUploaded = await _pushSourceEdits();
+    if (pending.isNotEmpty || sourcesUploaded) await _pull();
+    await _project();
+    await _syncDocuments();
+    await _projectMediaLinks();
+  }
+
+  Future<bool> _pull() async {
+    var cursor =
+        (await _rows('SELECT rev FROM member_sync_cursor WHERE scope=?', [scope])).firstOrNull?.read<int>('rev') ?? 0;
+    final initialCursor = cursor;
+    bool? hasScans;
+    while (true) {
+      _check();
+      final response = await api.getJson(endpoint, query: {'after': '$cursor'});
+      final page = response['items'] as List;
+      if (page.isEmpty) break;
+      _check();
+      await db.transaction(() async {
+        for (final r in page.cast<Map<String, dynamic>>()) {
+          final rev = r['revision'] as int;
+          if (rev <= cursor) throw const FormatException('Invalid library cursor');
+          cursor = rev;
+          if (r['kind'] == 'media') {
+            if (r['deleted'] != true) {
+              final doc = await CloudKeyring.decryptCredentialJson(
+                masterKey: key,
+                ciphertextB64: r['ciphertext'] as String,
+                aad: _aad('media', r['key'] as String),
+                compressed: true,
+              );
+              final media = _MediaDocument.decode(doc);
+              if (_hash(['media', media.id]) != r['key']) throw const FormatException('Invalid media identity');
+              hasScans ??= (await _rows('SELECT 1 FROM member_media_observed WHERE scope=? LIMIT 1', [
+                scope,
+              ])).isNotEmpty;
+              await _installDocument(media, rev, localScans: hasScans!);
+            }
+            continue;
+          }
+          await db.customStatement(
+            'INSERT INTO member_sync_records(scope,kind,k,rev,body,local_digest,dirty) VALUES(?,?,?,?,?,?,1) ON CONFLICT(scope,kind,k) DO UPDATE SET rev=excluded.rev,body=excluded.body,local_digest=COALESCE(member_sync_records.local_digest,excluded.local_digest),dirty=1',
+            [scope, r['kind'], r['key'], rev, r['deleted'] == true ? null : r['ciphertext'], r['digest']],
+          );
+        }
+        await db.customStatement('INSERT OR REPLACE INTO member_sync_cursor VALUES(?,?)', [scope, cursor]);
+      });
+      if (response['more'] != true && page.length < 100) break;
+    }
+    if (cursor != initialCursor) db.markTablesUpdated([db.libraryItems]);
+    return cursor != initialCursor;
+  }
+
+  Future<bool> _pushSourceEdits() async {
+    // Snapshot the pending operations. An edit made during a request retains
+    // its own op and will be sent against the revision received on this pull.
+    final edits = await _rows('SELECT * FROM member_source_configs WHERE scope=? AND op IS NOT NULL', [scope]);
+    for (var start = 0; start < edits.length; start += 32) {
+      _check();
+      final page = edits.skip(start).take(32).toList();
+      final items = <Map<String, dynamic>>[];
+      for (final row in page) {
+        final kind = row.read<String>('kind'), id = row.read<String>('id');
+        final k = _hash([kind, id]);
+        final sealed = row.readNullable<String>('body');
+        final clear = sealed == null ? null : await CredentialVault.reveal(sealed);
+        if (sealed != null && clear == null) throw StateError('媒体源配置无法解锁');
+        final payload = clear == null ? null : jsonDecode(clear) as Map<String, dynamic>;
+        final observed = row.read<int>('revision');
+        items.add({
+          'kind': kind,
+          'key': k,
+          'revision': observed,
+          'digest': _hash([kind, id, payload]),
+          if (payload == null)
+            'deleted': true
+          else
+            'ciphertext': await CloudKeyring.encryptCredentialJson(
+              masterKey: key,
+              payload: payload,
+              aad: _aad(kind, k),
+            ),
+        });
+      }
+      final response = await api.postJson(endpoint, body: {'items': items});
+      final receipts = response['acks'] as List;
+      if (receipts.length != page.length) throw const FormatException('Incomplete source acknowledgement');
+      _check();
+      await db.transaction(() async {
+        for (var i = 0; i < page.length; i++) {
+          final row = page[i], receipt = receipts[i];
+          if (receipt is! Map || receipt['applied'] is! bool || receipt['revision'] is! int) {
+            throw const FormatException('Invalid source acknowledgement');
+          }
+          await db.customStatement(
+            '''UPDATE member_source_configs SET server_key=?,
+            op=CASE WHEN op=? THEN NULL ELSE op END
+            WHERE scope=? AND kind=? AND id=?''',
+            [items[i]['key'], row.data['op'], scope, row.data['kind'], row.data['id']],
+          );
+          await db.customStatement('UPDATE member_sync_records SET dirty=1 WHERE scope=? AND kind=? AND k=?', [
+            scope,
+            row.data['kind'],
+            items[i]['key'],
+          ]);
+        }
+      });
+    }
+    return edits.isNotEmpty;
+  }
+
+  Future<void> _projectSources() async {
+    await db.transaction(() async {
+      for (final row in await _rows(
+        "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv') AND dirty=1",
+        [scope],
+      )) {
+        _check();
+        final kind = row.read<String>('kind'), k = row.read<String>('k'), rev = row.read<int>('rev');
+        if (row.data['body'] == null) {
+          await db.customStatement(
+            '''UPDATE member_source_configs SET revision=?,
+            body=CASE WHEN op IS NULL THEN NULL ELSE body END WHERE scope=? AND kind=? AND server_key=?''',
+            [rev, scope, kind, k],
+          );
+        } else {
+          final payload = await _open(row), id = payload['id'] as String;
+          if (_hash([kind, id]) != k) throw const FormatException('Invalid source identity');
+          final body = await CredentialVault.protect(jsonEncode(payload));
+          await db.customStatement(
+            '''INSERT INTO member_source_configs(scope,kind,id,body,server_key,revision)
+            VALUES(?,?,?,?,?,?) ON CONFLICT(scope,kind,id) DO UPDATE SET revision=excluded.revision,
+            server_key=excluded.server_key,body=CASE WHEN op IS NULL THEN excluded.body ELSE member_source_configs.body END''',
+            [scope, kind, id, body, k, rev],
+          );
+        }
+        await db.customStatement('UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind=? AND k=?', [
+          scope,
+          kind,
+          k,
+        ]);
+      }
+      MemberSourceStore(db).notify();
+    });
+  }
+
+  Future<Map<String, dynamic>> _open(QueryRow row) => CloudKeyring.decryptCredentialJson(
+    masterKey: key,
+    ciphertextB64: row.read<String>('body'),
+    aad: _aad(row.read<String>('kind'), row.read<String>('k')),
+  );
+  Future<void> _project() async {
+    final dirty = await _rows('SELECT kind FROM member_sync_records WHERE scope=? AND dirty=1 GROUP BY kind', [scope]);
+    if (dirty.isEmpty) return;
+    _check();
+    final kinds = dirty.map((r) => r.read<String>('kind')).toSet();
+    if (kinds.contains('iptv') || kinds.contains('connection')) await _projectSources();
+    if (kinds.any((k) => k == 'mount' || k == 'range' || k == 'folder' || k == 'credential')) {
+      final rows = await _rows(
+        "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('mount','range','folder','credential')",
+        [scope],
+      );
+      final byType = <String, Map<String, Map<String, dynamic>>>{};
+      for (final row in rows) {
+        if (row.data['body'] == null) continue;
+        (byType[row.read<String>('kind')] ??= {})[row.read<String>('k')] = await _open(row);
+      }
+      final activeRanges = {
+        for (final entry in (byType['range'] ?? {}).entries)
+          if (byType['mount']?.containsKey(entry.value['source']) == true) 'member:${entry.key}',
+      };
+      final existingMounts = await _rows("SELECT id FROM mounts WHERE id GLOB 'member:*'");
+      for (final previous in existingMounts) {
+        final id = previous.read<String>('id');
+        if (!activeRanges.contains(id)) {
+          await mounts.dropCachedDriver(id);
+          await mounts.registry.remove(id);
+        }
+      }
+      final owned = {
+        for (final r in await _rows(
+          "SELECT range_key,local_id FROM member_mount_owners WHERE scope=? AND local_id NOT GLOB 'member:*'",
+          [scope],
+        ))
+          r.data['range_key']: r.read<String>('local_id'),
+      };
+      for (final e in (byType['range'] ?? {}).entries) {
+        final range = e.value, source = byType['mount']?[range['source']];
+        if (source == null) continue;
+        final kind = StorageKind.fromId(source['kind'] as String);
+        if (kind == null) continue;
+        final credential = byType['credential']?[e.key];
+        final id = 'member:${e.key}';
+        final existing = await mounts.registry.get(id);
+        final original = owned[e.key] == null ? null : await mounts.registry.get(owned[e.key]!);
+        // Keep the original mounted source independent. On this device the
+        // account mirror only supplies versions absent from the local index.
+        if (original != null && kind == StorageKind.local) continue;
+        if (original != null && kind != StorageKind.quark) {
+          if (original.hasPortableCredentials &&
+              credential != null &&
+              !_equality.equals(original.portableCredentials(), credential)) {
+            final sealed = await CredentialVault.protect(jsonEncode(credential));
+            await db.customStatement(
+              'INSERT INTO member_portable_credentials(scope,range_key,body) VALUES(?,?,?) ON CONFLICT(scope,range_key) DO UPDATE SET body=excluded.body WHERE member_portable_credentials.op IS NULL',
+              [scope, e.key, sealed],
+            );
+            await mounts.dropCachedDriver(original.id);
+          }
+        }
+        final folders = byType['folder']?.values.where((f) => f['range'] == e.key).toList() ?? [];
+        final includes = {for (final f in folders) ...(f['includes'] as List).cast<String>()};
+        final excludes = folders.isEmpty
+            ? <String>{}
+            : folders.map((f) => (f['excludes'] as List).cast<String>().toSet()).reduce((a, b) => a.intersection(b));
+        final config = <String, Object?>{
+          'accountSourceKey': range['source'],
+          'reportedFolderSelection': ?existing?.config['reportedFolderSelection'],
+          if (original != null) 'originalMountId': original.id,
+          if (kind == StorageKind.local) 'originDevice': ?source['origin_device'],
+          if (kind == StorageKind.local) MountKeys.rootPath: ?existing?.config[MountKeys.rootPath],
+          if (kind == StorageKind.quark) 'linkedQuarkUid': ?source['account_uid'],
+          ...Map<String, dynamic>.from(range['config'] as Map),
+          if (includes.isNotEmpty && !includes.contains('/')) MountKeys.includePaths: includes.toList()..sort(),
+          if (excludes.isNotEmpty) MountKeys.excludePaths: excludes.toList()..sort(),
+          ...?(credential?['config'] as Map?)?.cast<String, Object?>(),
+        };
+        if (original != null) {
+          // Show the account union but report only the directories selected here.
+          final merged = original.copyWith(
+            displayName: source['name'] as String,
+            config: {
+              for (final entry in original.config.entries)
+                if (entry.key != MountKeys.includePaths &&
+                    entry.key != MountKeys.excludePaths &&
+                    entry.key != 'reportedFolderSelection')
+                  entry.key: entry.value,
+              'reportedDisplayName': original.config['reportedDisplayName'] ?? original.displayName,
+              'reportedFolderSelection': original.config['reportedFolderSelection'] ?? original.folderSelection,
+              MountKeys.includePaths: ?config[MountKeys.includePaths],
+              MountKeys.excludePaths: ?config[MountKeys.excludePaths],
+            },
+          );
+          if (original.displayName != merged.displayName || !_equality.equals(original.config, merged.config)) {
+            // Preserve the device-owned credential under the account overlay.
+            await mounts.registry.updateScanFolders(original.id, merged);
+          }
+        }
+        // A device may have independently authorized this cloud drive.
+        final deviceBound = kind == StorageKind.quark || kind == StorageKind.local;
+        final secrets = credential == null
+            ? (deviceBound ? original?.secrets ?? existing?.secrets ?? <String, String>{} : <String, String>{})
+            : Map<String, String>.from(credential['secrets'] as Map);
+        if (existing == null ||
+            existing.displayName != source['name'] ||
+            !_equality.equals(existing.config, config) ||
+            !_equality.equals(existing.secrets, secrets)) {
+          await mounts.dropCachedDriver(id);
+          await mounts.registry.upsert(
+            StorageMount(id: id, kind: kind, displayName: source['name'] as String, config: config, secrets: secrets),
+          );
+        }
+        // A downloaded file can be matched manually before this device scans the mount.
+        await db.customStatement(
+          'INSERT OR IGNORE INTO member_mount_owners(local_id,scope,source_key,range_key,synced_config_rev) VALUES(?,?,?,?,0)',
+          [id, scope, range['source'], e.key],
+        );
+      }
+      await db.customStatement(
+        "UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind IN ('mount','range','folder','credential')",
+        [scope],
+      );
+    }
+    changed = true;
+    db.markTablesUpdated([db.libraryItems, db.libraryFiles, db.mounts]);
+  }
+}

@@ -8,7 +8,6 @@ import '../../connection/connection.dart';
 import '../../connection/connection_registry.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/local_library_client.dart';
-import '../../library_cloud/source_repository.dart';
 import '../../media/ids.dart';
 import '../../media/library_genre.dart';
 import '../../media/media_backend.dart';
@@ -23,7 +22,6 @@ import '../../providers/hidden_libraries_provider.dart';
 import '../../providers/libraries_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../services/media_list_playback_launcher.dart';
-import '../../session/app_session_controller.dart';
 import '../../theme/mono_tokens.dart';
 import '../../ttplay/ttplay_external_server_client.dart';
 import '../../ttplay/ttplay_server_client.dart';
@@ -41,8 +39,7 @@ import '../libraries/tabs/library_playlists_tab.dart';
 import '../libraries/tabs/library_recommended_tab.dart';
 import '../profile/profile_detail_screen.dart';
 import '../settings/add_connection_screen.dart';
-import '../sources/cloud_source_edit_screen.dart';
-import '../sources/cloud_sources_screen.dart';
+import '../settings/restored_server_connections.dart';
 
 class _ServerEntry {
   final String serverId;
@@ -269,38 +266,11 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
   }
 
   Future<void> _openAddServer() async {
-    AppSessionController? appSession;
-    TtplaySessionBinder? binder;
     Profile? activeProfile;
-    try {
-      appSession = context.read<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    try {
-      binder = context.read<TtplaySessionBinder?>();
-    } on ProviderNotFoundException {
-      binder = null;
-    }
     try {
       activeProfile = context.read<ActiveProfileProvider?>()?.active;
     } on ProviderNotFoundException {
       activeProfile = null;
-    }
-
-    final repo = binder?.cloudSourceRepository;
-    if (appSession?.isSelfHosted == true && repo != null) {
-      final created = await Navigator.of(context).push<CloudSource>(
-        MaterialPageRoute<CloudSource>(
-          builder: (_) => CloudSourceEditScreen(repo: repo, allowedKinds: const ['emby', 'jellyfin']),
-        ),
-      );
-      if (!mounted || created == null) return;
-      binder!.markCloudSourceRecentlyVerified(sourceId: created.id);
-      await binder.syncFromSession(refreshExternalServers: true);
-      if (!mounted) return;
-      unawaited(context.read<LibrariesProvider>().refresh());
-      return;
     }
 
     final added = await Navigator.of(context).push<bool>(
@@ -314,44 +284,14 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
   }
 
   Future<void> _openManageServers() async {
-    AppSessionController? appSession;
-    TtplaySessionBinder? binder;
-    Profile? activeProfile;
-    try {
-      appSession = context.read<AppSessionController?>();
-    } on ProviderNotFoundException {
-      appSession = null;
-    }
-    try {
-      binder = context.read<TtplaySessionBinder?>();
-    } on ProviderNotFoundException {
-      binder = null;
-    }
-    try {
-      activeProfile = context.read<ActiveProfileProvider?>()?.active;
-    } on ProviderNotFoundException {
-      activeProfile = null;
-    }
-
-    if (appSession?.isSelfHosted == true && binder?.cloudSourceRepository != null) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSourcesScreen()));
-      if (mounted) unawaited(context.read<LibrariesProvider>().refresh());
-      return;
-    }
-
-    if (activeProfile != null) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => ProfileDetailScreen(profile: activeProfile!, mediaSourcesOnly: true)),
-      );
-      if (mounted) unawaited(context.read<LibrariesProvider>().refresh());
-      return;
-    }
-    await _openAddServer();
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerConnectionsScreen()));
+    if (mounted) unawaited(context.read<LibrariesProvider>().refresh());
   }
 
   @override
   Widget build(BuildContext context) {
     final servers = _resolveServers(context);
+    final restored = RestoredServerConnections(profile: context.watch<ActiveProfileProvider?>()?.active);
     final theme = Theme.of(context);
     final tTokens = tokens(context);
 
@@ -383,12 +323,18 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
         ],
       ),
       body: servers.isEmpty
-          ? _buildEmptyState(context, theme, tTokens)
+          ? CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: restored),
+                SliverFillRemaining(hasScrollBody: false, child: _buildEmptyState(context, theme, tTokens)),
+              ],
+            )
           : RefreshIndicator(
               onRefresh: manualRefresh,
               child: ListView(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + MediaQuery.paddingOf(context).bottom),
                 children: [
+                  restored,
                   for (var i = 0; i < servers.length; i++) ...[
                     if (i > 0) SizedBox(height: tTokens.groupGap),
                     _ServerCard(

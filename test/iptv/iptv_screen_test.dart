@@ -15,6 +15,7 @@ import 'package:ttplay/iptv/iptv_provider.dart';
 import 'package:ttplay/library/library_repository.dart';
 import 'package:ttplay/library/local_library_client.dart';
 import 'package:ttplay/library_cloud/cloud_keyring.dart';
+import 'package:ttplay/library/member_source_store.dart';
 import 'package:ttplay/navigation/main_screen_scope.dart';
 import 'package:ttplay/navigation/navigation_tabs.dart';
 import 'package:ttplay/providers/hidden_libraries_provider.dart';
@@ -242,7 +243,7 @@ https://live.example.com/hunan.m3u8
     expect(selectedTab, NavigationTabId.iptv);
   });
 
-  testWidgets('TV sync mode hides source management button and refreshes cloud projection plus playlist', (
+  testWidgets('Signed-in TV manages sources and refreshes its member subscription', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
@@ -276,7 +277,7 @@ https://live.example.com/dongfang.m3u8
       );
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('管理 IPTV 源'), findsNothing);
+      expect(find.byTooltip('管理 IPTV 源'), findsOneWidget);
       expect(find.byTooltip('同步并刷新频道列表'), findsOneWidget);
       expect(find.text('CCTV1综合'), findsOneWidget);
       expect(env.playlistCalls, 1);
@@ -294,7 +295,7 @@ https://live.example.com/dongfang.m3u8
     }
   });
 
-  testWidgets('TV sync mode empty state triggers immediate sync without source management button', (tester) async {
+  testWidgets('Signed-in TV can add a source or restore private subscriptions from the empty state', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -320,14 +321,14 @@ https://live.example.com/dongfang.m3u8
       );
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('管理 IPTV 源'), findsNothing);
+      expect(find.byTooltip('管理 IPTV 源'), findsOneWidget);
       expect(find.byTooltip('同步并刷新频道列表'), findsOneWidget);
-      expect(find.text('立即同步'), findsOneWidget);
-      expect(find.text('管理 IPTV 源'), findsNothing);
+      expect(find.text('立即同步'), findsNothing);
+      expect(find.text('管理 IPTV 源'), findsOneWidget);
 
       env.hasRemoteSource = true;
       env.emitSourceChangeOnPoll = true;
-      await tester.tap(find.text('立即同步'));
+      await tester.tap(find.byTooltip('同步并刷新频道列表'));
       await tester.pumpAndSettle();
 
       expect(find.text('CCTV1综合'), findsOneWidget);
@@ -398,11 +399,6 @@ class _TvSyncIptvHarness {
     CredentialVault.resetKeyForTesting();
 
     final hk = CloudKeyring.generateMasterKey();
-    final cipher = await CloudKeyring.encryptCredentialJson(
-      masterKey: hk,
-      payload: {'m3u_url': 'http://10.0.10.48:1905/interface.m3u'},
-    );
-
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final mounts = MountManager(MountRegistry(db));
     final localClient = LocalLibraryClient(repository: LibraryRepository(db), mounts: mounts);
@@ -410,33 +406,31 @@ class _TvSyncIptvHarness {
     final appSession = AppSessionController(db: db, mountManager: mounts);
     final session = SelfHostedSession(
       serverUrl: 'http://127.0.0.1:20001',
-      username: 'alice',
+      username: 'alice',deviceId:'tv',
       accessToken: 'tok',
-      householdId: 'hh1',
-      memberId: 'm1',
+
+      accountId: 'm1',
       masterKeyB64: base64Encode(hk),
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
 
+    final scope = session.scopeKey;
+    await db.customStatement('INSERT INTO member_sync_active VALUES(1,?)',[scope]);
+    const playlistUrl = 'http://10.0.10.48:1905/interface.m3u';
+    final id = MemberSourceStore.playlistId(playlistUrl);
+    final key = CloudKeyring.computeIdentityKey(hk,jsonEncode([scope,['iptv',id]]));
+    final cipher = await CloudKeyring.encryptCredentialJson(masterKey:hk,
+      payload:{'id':id,'name':'客厅电视','m3u_url':playlistUrl},aad:'account-library:v1:$scope:iptv:$key');
     late _TvSyncIptvHarness harness;
     final mockSyncClient = MockClient((req) async {
       final path = req.url.path;
-      if (req.method == 'GET' && path == '/api/v1/sources') {
-        return _jsonResponse({
-          'code': 0,
-          'sources': harness.hasRemoteSource
-              ? [
-                  {'id': 'src_0', 'kind': 'iptv', 'name': '客厅电视', 'identity_key': 'iptv:0', 'status': 'active'},
-                ]
-              : const [],
-        });
+      if (path == '/api/v1/account/library') {
+        return _jsonResponse({'code':0,'items':[
+          if (harness.hasRemoteSource && req.url.queryParameters['after']=='0')
+            {'kind':'iptv','key':key,'revision':1,'ciphertext':cipher},
+        ]});
       }
-      if (req.method == 'GET' && path == '/api/v1/sources/src_0/credential') {
-        return _jsonResponse({
-          'code': 0,
-          'credential': {'source_id': 'src_0', 'ciphertext': cipher, 'version': 1, 'key_epoch': 1, 'status': 'valid'},
-        });
-      }
+      if (path == '/api/v1/sources') return _jsonResponse({'code':0,'sources':[]});
       if (req.method == 'GET' && path == '/api/v1/library/snapshot') {
         return _jsonResponse({
           'code': 0,
@@ -471,7 +465,7 @@ class _TvSyncIptvHarness {
       return _jsonResponse({'code': 404, 'error': 'not found'}, 404);
     });
 
-    final iptvProvider = IptvProvider(
+    final iptvProvider = IptvProvider(sourceStore:MemberSourceStore(db),
       httpClientFactory: () => MockClient((_) async {
         harness.playlistCalls++;
         return http.Response.bytes(utf8.encode(harness.playlistBody), 200);

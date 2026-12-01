@@ -21,10 +21,9 @@ type adminChangePasswordBody struct {
 }
 
 type adminCreateAccountBody struct {
-	Username      string `json:"username"`
-	Email         string `json:"email,omitempty"`
-	Password      string `json:"password"`
-	HouseholdName string `json:"household_name,omitempty"`
+	Username string `json:"username"`
+	Email    string `json:"email,omitempty"`
+	Password string `json:"password"`
 }
 
 type adminAccountStatusBody struct {
@@ -36,9 +35,8 @@ type adminResetAccountPasswordBody struct {
 }
 
 type adminUpdateQuotasBody struct {
-	MaxSources      *int   `json:"max_sources,omitempty"`
-	MaxFiles        *int   `json:"max_files,omitempty"`
-	MaxSidecarBytes *int64 `json:"max_sidecar_bytes,omitempty"`
+	MaxSources *int `json:"max_sources,omitempty"`
+	MaxFiles   *int `json:"max_files,omitempty"`
 }
 
 type adminCreateInviteBody struct {
@@ -137,7 +135,7 @@ func (s *Server) handleAdminCreateAccount(w http.ResponseWriter, r *http.Request
 		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
 		return
 	}
-	acc, err := s.Plat.CreateAccountByAdmin(p.AdminID, body.Username, body.Email, body.Password, body.HouseholdName, s.clientIP(r))
+	acc, err := s.Plat.CreateAccountByAdmin(p.AdminID, body.Username, body.Email, body.Password, s.clientIP(r))
 	if err != nil {
 		writeMappedError(w, r, err)
 		return
@@ -177,7 +175,7 @@ func (s *Server) handleAdminResetAccountPassword(w http.ResponseWriter, r *http.
 		"code":                 0,
 		"must_change_password": true,
 		"key_wraps_wiped":      true,
-		"warning":              "E2EE household key wraps were wiped and saved source credentials were marked expired; the user must re-enter source credentials after logging in.",
+		"warning":              "Account key wraps were removed. Encrypted library data requires the original key.",
 	})
 }
 
@@ -222,7 +220,7 @@ func (s *Server) handleAdminUpdateQuotas(w http.ResponseWriter, r *http.Request)
 		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
 		return
 	}
-	if err := s.Plat.UpdateHouseholdQuotas(p.AdminID, r.PathValue("id"), body.MaxSources, body.MaxFiles, body.MaxSidecarBytes, s.clientIP(r)); err != nil {
+	if err := s.Plat.UpdateAccountQuotas(p.AdminID, r.PathValue("id"), body.MaxSources, body.MaxFiles, s.clientIP(r)); err != nil {
 		writeMappedError(w, r, err)
 		return
 	}
@@ -274,12 +272,12 @@ func (s *Server) handleAdminRevokeInvite(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleAdminListAuditLogs(w http.ResponseWriter, r *http.Request) {
 	actorType := r.URL.Query().Get("actor_type")
-	hhID := r.URL.Query().Get("household_id")
+	accountID := r.URL.Query().Get("account_id")
 	action := r.URL.Query().Get("action")
 	limit := parseIntQuery(r, "limit", 50)
 	offset := parseIntQuery(r, "offset", 0)
 
-	logs, total, err := s.Plat.ListAuditLogs(actorType, hhID, action, limit, offset)
+	logs, total, err := s.Plat.ListAuditLogs(actorType, accountID, action, limit, offset)
 	if err != nil {
 		writeMappedError(w, r, err)
 		return

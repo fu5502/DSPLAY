@@ -127,10 +127,11 @@ void main() {
     final queried = await repo.queryTitles(
       const LibraryQuery(libraryType: LibraryTypes.show, sort: LibrarySort.addedAt, descending: true),
     );
-    expect(
-      queried.items.map((view) => (view.item.title, view.item.sourceAddedAt)),
-      [('The Wire', 600), ('Severance', 500), ('Breaking Bad', 300)],
-    );
+    expect(queried.items.map((view) => (view.item.title, view.item.sourceAddedAt)), [
+      ('The Wire', 600),
+      ('Severance', 500),
+      ('Breaking Bad', 300),
+    ]);
 
     driver
       ..add('/The Wire/The.Wire.S01E03.mkv', modifiedAt: 6000)
@@ -149,14 +150,18 @@ void main() {
     final hubs = await client.fetchGlobalHubs(includePlaybackHubs: false);
     expect(hubs.map((h) => h.id), ['local.recent', 'local.recent.show']);
     final recentItems = hubs.first.items;
-    expect(
-      recentItems.map((item) => (item.title, item.addedAt)),
-      [('The Wire', 6), ('Severance', 0), ('Breaking Bad', 0), ('Zero', null)],
-    );
-    expect(
-      hubs.last.items.map((item) => (item.title, item.addedAt)),
-      [('The Wire', 6), ('Severance', 0), ('Breaking Bad', 0), ('Zero', null)],
-    );
+    expect(recentItems.map((item) => (item.title, item.addedAt)), [
+      ('The Wire', 6),
+      ('Severance', 0),
+      ('Breaking Bad', 0),
+      ('Zero', null),
+    ]);
+    expect(hubs.last.items.map((item) => (item.title, item.addedAt)), [
+      ('The Wire', 6),
+      ('Severance', 0),
+      ('Breaking Bad', 0),
+      ('Zero', null),
+    ]);
   });
 
   group('auto classification', () {
@@ -247,7 +252,7 @@ void main() {
       expect((await items(LibraryKinds.episode)).map((e) => e.libraryType).toSet(), {LibraryTypes.show});
     });
 
-    test('a renamed file is re-filed unless the user locked its match', () async {
+    test('an unverified rename keeps both paths and preserves existing matches', () async {
       driver
         ..add('/Show.S01E01.mkv')
         ..add('/Locked.S01E01.mkv');
@@ -260,7 +265,7 @@ void main() {
         ..add('/Other.S01E01.mkv')
         ..add('/Locked.S01E01.mkv');
       await scanner.scan(mount(), driver);
-      expect((await items(LibraryKinds.show)).map((s) => s.title).toSet(), {'Other', 'Locked'});
+      expect((await items(LibraryKinds.show)).map((s) => s.title).toSet(), {'Other', 'Locked', 'Show'});
     });
   });
 
@@ -357,7 +362,7 @@ void main() {
   });
 
   group('incremental and resumable', () {
-    test('a rescan keeps ids and matches, and drops what is gone', () async {
+    test('a rescan adds new files and preserves missing files, matches and watch state', () async {
       driver
         ..add('/A (2020).mkv')
         ..add('/B (2021).mkv');
@@ -365,15 +370,24 @@ void main() {
       final a = await fileAt('/A (2020).mkv');
       await repo.assignFile(a.id, a.itemId!);
 
+      final b = await fileAt('/B (2021).mkv');
+      await (db.update(db.libraryItems)..where((i) => i.id.equals(b.itemId!))).write(
+        const LibraryItemsCompanion(libraryType: Value(LibraryTypes.movie), scrapedAt: Value(1), tmdbId: Value('42')),
+      );
+      await repo.assignFile(b.id, b.itemId!, locked: true);
+      await repo.setProgress(b.itemId!, positionMs: 45678);
       driver.files.remove('/B (2021).mkv');
       driver.add('/C (2022).mkv');
       final result = await scanner.scan(mount(), driver);
 
-      expect(result.removed, 1);
+      expect(result.videos, 2);
+      final retained = await fileAt('/B (2021).mkv');
+      expect((retained.id, retained.itemId, retained.matchLocked), (b.id, b.itemId, true));
+      expect((await db.select(db.libraryUserStates).getSingle()).positionMs, 45678);
       final again = await fileAt('/A (2020).mkv');
       expect(again.id, a.id);
       expect(again.matchState, LibraryMatchStates.matched, reason: 'an unchanged file keeps its match');
-      expect((await items(LibraryKinds.movie)).map((m) => m.title).toSet(), {'A', 'C'});
+      expect((await items(LibraryKinds.movie)).map((m) => m.title).toSet(), {'A', 'B', 'C'});
     });
 
     test('a cancelled scan resumes without relisting finished directories', () async {
@@ -401,7 +415,6 @@ void main() {
       final listedBefore = driver.listed.length;
       final second = await scanner.scan(mount(), driver);
       expect(second.cancelled, isFalse);
-      expect(second.removed, 0, reason: 'files stamped before the cancel still count as seen');
       expect(driver.listed.length - listedBefore, 2, reason: 'only the two unvisited folders are listed');
       expect((await items(LibraryKinds.movie)).length, 3);
       expect((await db.select(db.libraryScanStates).getSingle()).status, 'idle');
@@ -422,7 +435,7 @@ void main() {
 
       driver.failAt = null;
       final resumed = await scanner.scan(mount(), driver);
-      expect(resumed.removed, 0);
+      expect(resumed.cancelled, isFalse);
       expect((await db.select(db.libraryScanStates).getSingle()).lastError, isNull);
     });
 

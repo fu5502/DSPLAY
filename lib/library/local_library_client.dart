@@ -94,10 +94,12 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     required lib.LibraryRepository repository,
     required MountManager mounts,
     this.scrapeRunner,
+    this.onPostersRestored,
     this.seekDebounceDuration = const Duration(seconds: 3),
   }) : _repo = repository,
        _mountManager = mounts;
 
+  final void Function()? onPostersRestored;
   static const String localServerId = 'local-library';
 
   /// Global key for the local library's unmatched (`pending`) shelf.
@@ -245,6 +247,19 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
       if (showId != null) ancestorIds.add(showId);
     }
     final ancestors = ancestorIds.isEmpty ? const <int, LibraryItemRow>{} : await _repo.getItemRowsByIds(ancestorIds);
+    final runner = scrapeRunner;
+    if (runner != null) {
+      unawaited(
+        runner
+            .hydrateRestoredPosters([...views.map((v) => v.item), ...ancestors.values])
+            .then((changed) {
+              if (changed && !_closed) onPostersRestored?.call();
+            })
+            .catchError((Object e) {
+              appLogger.d('Restored poster lookup deferred: $e');
+            }),
+      );
+    }
     return [for (final view in views) await _toItem(view, ancestors, withDetails: withDetails)];
   }
 
@@ -342,12 +357,24 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     );
   }
 
+  String? _unavailableOnDevice(LibraryFileRow file, StorageMount? mount) {
+    if (!file.mountId.startsWith('member:')) return null;
+    if (mount?.kind == StorageKind.local &&
+        file.path.startsWith('/device-file-') &&
+        file.fileKey?.startsWith('member:') == true) {
+      return '文件位于其他设备';
+    }
+    if (mount?.kind == StorageKind.quark && (mount?.secret(MountKeys.secretCookie) ?? '').isEmpty) return '需在本机授权网盘';
+    return null;
+  }
+
   MediaVersion _toVersion(LibraryFileRow file) {
     final extension = StoragePath.extension(file.path);
     final baseName = [?_mountsById[file.mountId]?.displayName, ?file.versionLabel].join(' · ');
-    final displayName = _mountManager.statusOf(file.mountId) == MountOnlineStatus.offline
-        ? (baseName.isEmpty ? offlineStatusLabel : '$baseName ($offlineStatusLabel)')
-        : baseName;
+    final status =
+        _unavailableOnDevice(file, _mountsById[file.mountId]) ??
+        (_mountManager.statusOf(file.mountId) == MountOnlineStatus.offline ? offlineStatusLabel : null);
+    final displayName = status == null ? baseName : (baseName.isEmpty ? status : '$baseName ($status)');
     return MediaVersion(
       id: '${file.id}',
       width: file.width,
@@ -540,7 +567,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final rows = await _repo.database
         .customSelect(
           "SELECT DISTINCT mount_id FROM library_files WHERE role = 'video' AND item_id IN "
-          '(SELECT id FROM library_items WHERE id = ? OR show_id = ?)',
+          '(SELECT id FROM library_catalog_entries WHERE id = ? OR show_id = ?)',
           variables: [Variable.withInt(root.id), Variable.withInt(root.id)],
         )
         .get();
@@ -558,7 +585,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   }
 
   Future<bool> _hydrateDetailOnOpen(int numericId) async {
-    final target = await _resolveCloudDetailTarget(numericId);
+    final target = await _repo.documents.contains(numericId) ? null : await _resolveCloudDetailTarget(numericId);
     if (target != null && target.isCloudOnly) {
       final bridge = cloudUserDataBridge;
       if (bridge == null || target.workKey.isEmpty) return false;
@@ -1112,6 +1139,14 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     required bool shared,
   }) async {
     final bridge = cloudUserDataBridge;
+    if (bridge?.usesDurableOutbox == true) {
+      try {
+        await bridge!.flushOutbox();
+      } catch (e) {
+        appLogger.d('Member list queued: $e');
+      }
+      return;
+    }
     if (bridge == null) return;
     try {
       final cloudId = await bridge
@@ -1127,6 +1162,14 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
 
   Future<void> _pushCloudAddListEntry(int localListId, int itemId) async {
     final bridge = cloudUserDataBridge;
+    if (bridge?.usesDurableOutbox == true) {
+      try {
+        await bridge!.flushOutbox();
+      } catch (e) {
+        appLogger.d('Member list queued: $e');
+      }
+      return;
+    }
     if (bridge == null) return;
     try {
       final cloudListId = await _cloudListIdForLocal(localListId);
@@ -1149,6 +1192,14 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
 
   Future<void> _pushCloudRemoveListEntry(int localListId, int itemId) async {
     final bridge = cloudUserDataBridge;
+    if (bridge?.usesDurableOutbox == true) {
+      try {
+        await bridge!.flushOutbox();
+      } catch (e) {
+        appLogger.d('Member list queued: $e');
+      }
+      return;
+    }
     if (bridge == null) return;
     try {
       final cloudListId = await _cloudListIdForLocal(localListId);
@@ -1169,6 +1220,14 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
 
   Future<void> _pushCloudDeleteList(String? cloudListId) async {
     final bridge = cloudUserDataBridge;
+    if (bridge?.usesDurableOutbox == true) {
+      try {
+        await bridge!.flushOutbox();
+      } catch (e) {
+        appLogger.d('Member list queued: $e');
+      }
+      return;
+    }
     if (bridge == null || cloudListId == null || cloudListId.isEmpty) return;
     try {
       await bridge.deleteCloudList(cloudListId).timeout(const Duration(seconds: 6));
@@ -1185,7 +1244,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     MediaKind? itemKind,
   }) async {
     final id = await _repo.createList(kind: lib.LibraryListKinds.collection, title: title);
-    await _pushCloudCreateList(id, kind: lib.LibraryListKinds.collection, title: title, shared: true);
+    await _pushCloudCreateList(id, kind: lib.LibraryListKinds.collection, title: title, shared: false);
     await addToCollection(collectionId: '$id', items: items);
     return '$_collectionPrefix$id';
   }
@@ -1332,13 +1391,15 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final sizedUrl = TmdbImageUrl.rewriteProxyArtworkSize(resolvedUrl, width: width, cover: cover);
     final uri = Uri.tryParse(sizedUrl);
     if (uri == null) return sizedUrl;
-    final isAuthArtwork = uri.path == '/api/v1/metadata/artwork' || uri.path.endsWith('/api/v1/metadata/artwork');
-    final sameOrigin = !uri.hasAuthority || (serverBase.isNotEmpty && sizedUrl.startsWith('$serverBase/'));
-    if (isAuthArtwork && token != null && token.isNotEmpty && !uri.queryParameters.containsKey('token') && sameOrigin) {
-      final params = Map<String, String>.from(uri.queryParameters)..['token'] = token;
-      return uri.replace(queryParameters: params).toString();
-    }
-    return sizedUrl;
+    const privatePath = '/api/v1/metadata/artwork';
+    const publicPath = ServerMetadataProvider.defaultArtworkProxyPath;
+    if (uri.path != privatePath && uri.path != publicPath) return sizedUrl;
+    final base = Uri.tryParse(serverBase);
+    if (base == null || !base.hasAuthority) return sizedUrl;
+    final params = Map<String, String>.from(uri.queryParameters)..remove('token');
+    final authenticated = uri.path == privatePath && token != null && token.isNotEmpty;
+    if (authenticated) params['token'] = token;
+    return base.replace(path: authenticated ? privatePath : publicPath, queryParameters: params).toString();
   }
 
   /// Resolves an artwork source to something an image widget can load:
@@ -1425,6 +1486,8 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
         reason: PlaybackFailureReason.localFileUnavailable,
       );
     }
+    final reason = _unavailableOnDevice(file, mount);
+    if (reason != null) throw PlaybackException(reason);
     return mount;
   }
 
@@ -1463,7 +1526,9 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final picked = _pickVersion(await _versions(item.id), 0, mediaSourceId);
     if (picked == null) return false;
     final mount = await _mountManager.registry.get(picked.file.mountId) ?? _mountsById[picked.file.mountId];
-    return mount != null && _mountManager.variantOrder(mount).isNotEmpty;
+    return mount != null &&
+        _unavailableOnDevice(picked.file, mount) == null &&
+        _mountManager.variantOrder(mount).isNotEmpty;
   }
 
   /// The renditions the selected file can play in, best first, asked of
@@ -1487,20 +1552,23 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
 
   Future<List<LibraryFileRow>> _orderedVersions(int itemId) async {
     final files = await _repo.versionsOf(itemId);
-    if (files.length <= 1) return files;
+    if (files.isEmpty) return files;
     if (_mountsById.isEmpty) {
       _mountsById = {for (final mount in await _mountManager.registry.list()) mount.id: mount};
     }
+    if (files.length == 1) return files;
     final sorted = List<LibraryFileRow>.from(files)
       ..sort((a, b) {
-        final priority = _mountPriority(a.mountId).compareTo(_mountPriority(b.mountId));
+        final priority = _mountPriority(a).compareTo(_mountPriority(b));
         if (priority != 0) return priority;
         return (b.size ?? 0).compareTo(a.size ?? 0);
       });
     return sorted;
   }
 
-  int _mountPriority(String mountId) {
+  int _mountPriority(LibraryFileRow file) {
+    final mountId = file.mountId;
+    if (_unavailableOnDevice(file, _mountsById[mountId]) != null) return 100;
     final status = _mountManager.statusOf(mountId);
     if (status == MountOnlineStatus.offline) return 99;
     if (status == MountOnlineStatus.unknown || status == MountOnlineStatus.probing) return 40;
@@ -1529,10 +1597,13 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     return (file: files[index], index: index);
   }
 
+  Future<List<LibraryFileRow>> _subtitlesOf(LibraryFileRow file) async =>
+      await _repo.documents.subtitlesFor(file) ?? await _repo.subtitlesOf(file.id);
+
   Future<List<SubtitleTrack>> _externalSubtitles(LibraryFileRow video) async {
     final mount = await _mountOf(video);
     final tracks = <SubtitleTrack>[];
-    for (final row in await _repo.subtitlesOf(video.id)) {
+    for (final row in await _subtitlesOf(video)) {
       final entry = _entryOf(row);
       try {
         final url = await _mountManager.streamUrl(mount, entry);
@@ -1563,7 +1634,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final driver = _mountManager.driverFor(mount);
     final directory = StoragePath.parent(picked.file.path);
     final entries = await driver.list(directory).timeout(_subtitleRefreshTimeout);
-    final existing = await _repo.subtitlesOf(picked.file.id);
+    final existing = await _subtitlesOf(picked.file);
     final existingPaths = {for (final row in existing) row.path};
     var added = 0;
     for (final match in LibraryScanner.matchSubtitles(entries)) {
@@ -1571,6 +1642,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
       if (!existingPaths.contains(match.subtitle.path)) {
         added++;
       }
+      if (picked.file.id < 0) continue;
       await _repo.upsertFile(
         mountId: mount.id,
         path: match.subtitle.path,
@@ -1582,6 +1654,13 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
         ownerFileId: picked.file.id,
         language: match.language,
       );
+    }
+    if (picked.file.id < 0) {
+      await _repo.documents.setLocalDetail(picked.file, 'subtitles', [
+        for (final m in LibraryScanner.matchSubtitles(entries))
+          if (m.owner.path == picked.file.path)
+            {'path': m.subtitle.path, 'remote': m.subtitle.id, 'size': m.subtitle.size, 'language': m.language},
+      ]);
     }
     return added;
   }
@@ -1787,7 +1866,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   Future<DownloadResolution> resolveDownload(MediaItem item, {int mediaIndex = 0, String? mediaSourceId}) async {
     final picked = _pickVersion(await _versions(item.id), mediaIndex, mediaSourceId, requireSourceId: true);
     if (picked == null) return const DownloadResolution(videoUrl: null);
-    final subtitles = await _repo.subtitlesOf(picked.file.id);
+    final subtitles = await _subtitlesOf(picked.file);
     final mount = await _mountOf(picked.file);
     if (!await _ensureMountReachable(mount, probeIfOffline: true, probeUnknownQuark: false)) {
       throw const PlaybackException(
@@ -1883,6 +1962,9 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
           return bytes.takeBytes();
         },
       ).timeout(_probeTimeout);
+      if (file.workKey != null && await _repo.documents.byKey(file.workKey!) != null) {
+        return await _repo.documents.saveProbe(file, media);
+      }
       await _repo.saveProbe(file.id, media);
       return await _repo.getFile(file.id) ?? file;
     } catch (e) {
@@ -1938,7 +2020,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
               isTextSubtitle: kind == MediaStreamKind.subtitle ? _isTextSubtitle(s.codec) : null,
             ),
           ),
-      for (final subtitle in await _repo.subtitlesOf(file.id))
+      for (final subtitle in await _subtitlesOf(file))
         details(
           MediaStreamKind.subtitle,
           (ordinal) => MediaStreamDetails(
@@ -2088,6 +2170,8 @@ class _NoLiveTv implements LiveTvSupport {
 /// Callback bridge used by [LocalLibraryClient] to mirror playback progress and
 /// favorites upstream to a `media_library` v1 server by `work_key`.
 abstract class LocalCloudUserDataBridge {
+  bool get usesDurableOutbox => false;
+  Future<void> flushOutbox() async {}
   Future<void> pushProgress({
     required String workKey,
     int seasonNumber = 0,

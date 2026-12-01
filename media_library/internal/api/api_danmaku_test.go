@@ -10,12 +10,10 @@ import (
 	"ttplay/media_library/internal/account"
 	"ttplay/media_library/internal/db"
 	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/ingest"
 	"ttplay/media_library/internal/library"
 	"ttplay/media_library/internal/metadata"
 	"ttplay/media_library/internal/platform"
 	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/source"
 	"ttplay/media_library/internal/vault"
 )
 
@@ -109,9 +107,7 @@ func TestDanmakuAPIEndpoints(t *testing.T) {
 	}
 
 	accSvc := account.NewService(store, limiter)
-	srcSvc := source.NewService(store, hub)
-	ingSvc := ingest.NewService(store, hub, limiter)
-	srv := NewServer(store, metaSvc, scraper, hub, platSvc, accSvc, srcSvc, ingSvc)
+	srv := NewServer(store, metaSvc, scraper, hub, platSvc, accSvc)
 	ts := httptest.NewServer(srv.Mux)
 	defer ts.Close()
 

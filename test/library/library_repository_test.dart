@@ -494,30 +494,6 @@ void main() {
       expect(await repo.countVideosInState(LibraryMatchStates.unmatched), 0);
     });
 
-    test('files a scan did not see are removed along with emptied titles', () async {
-      final gone = await addTitle('Gone');
-      final kept = await addTitle('Kept');
-      final pinned = await addTitle('Pinned', locked: true);
-      final show = await addShow();
-      await addVideo('/Movies/gone.mkv', itemId: gone);
-      await addVideo('/Movies/pinned.mkv', itemId: pinned);
-      await addVideo('/Movies/kept.mkv', itemId: kept);
-      for (final (index, episode) in show.episodes.indexed) {
-        await addVideo('/Shows/e$index.mkv', itemId: episode);
-      }
-      await addVideo('/Shows/special.mkv', itemId: show.special);
-
-      // Scan 2 sees only the kept movie and one episode of season 2.
-      await addVideo('/Movies/kept.mkv', scanId: 2);
-      await addVideo('/Shows/e3.mkv', scanId: 2);
-      final removed = await repo.removeFilesNotSeen('m1', 2);
-      expect(removed, 6);
-
-      final titles = (await db.select(db.libraryItems).get()).map((i) => i.title).toSet();
-      // A manual match does not keep a title whose file is gone.
-      expect(titles, {'Kept', 'The Expanse', 'Season 2', 'S2E2'});
-    });
-
     test('removing a mount removes its files but leaves titles for pruning', () async {
       final film = await addTitle('Film');
       final matched = await addTitle('Matched by hand', locked: true);
@@ -607,7 +583,7 @@ void main() {
         'library_genres',
         'library_user_states',
         'library_files',
-        'library_items',
+        'library_catalog_entries',
       ]) {
         await seeded.customStatement('DROP TABLE $table');
       }
@@ -723,7 +699,7 @@ void main() {
     await addVideo('/show_b/s01e02.mkv', itemId: bE2);
 
     // Count accuracy across show, season, movie, and episode (leaf short-circuit = 0).
-    expect((await repo.getItem(showA.show))!.episodeCount, 5);
+    expect((await repo.getItem(showA.show))!.episodeCount, 4); // Four episodes have a source.
     expect((await repo.getItem(showA.s1))!.episodeCount, 2);
     expect((await repo.getItem(movie))!.episodeCount, 0);
     expect((await repo.getItem(bE1))!.episodeCount, 0);

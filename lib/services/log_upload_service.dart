@@ -10,7 +10,7 @@ import 'ttplay_server.dart';
 /// `--dart-define=TTPLAY_LOG_UPLOAD_URL=...` or `--dart-define=TTPLAY_RELAY_BASE_URL=...`.
 const String defaultLogUploadBaseUrl = String.fromEnvironment(
   'TTPLAY_LOG_UPLOAD_URL',
-  defaultValue: 'http://123.57.195.60:20001',
+  defaultValue: ttplayOfficialBaseUrl,
 );
 
 /// TTPlay server endpoint that returns a short, quotable Log ID.

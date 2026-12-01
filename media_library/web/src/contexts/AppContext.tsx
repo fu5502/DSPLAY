@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getAdminToken, setAdminToken } from '../api/client';
-import type { AccentTheme, AdminPrincipal, BootstrapInfo, IdentifyQueueStats } from '../types';
+import type { AccentTheme, AdminPrincipal, BootstrapInfo } from '../types';
 
 export interface ToastItem {
   id: number;
@@ -21,8 +21,6 @@ interface AppContextValue {
   accentTheme: AccentTheme;
   setAccentTheme: (theme: AccentTheme) => void;
   setServerNameLocal: (name: string) => void;
-  identifyQueue: IdentifyQueueStats | null;
-  refreshQueue: () => Promise<void>;
   toasts: ToastItem[];
   toast: (message: string, kind?: 'info' | 'success' | 'error') => void;
   refreshAuth: () => Promise<void>;
@@ -35,7 +33,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [loading, setLoading] = useState(true);
   const [bootstrap, setBootstrap] = useState<BootstrapInfo | null>(null);
   const [admin, setAdmin] = useState<AdminPrincipal | null>(null);
-  const [identifyQueue, setIdentifyQueue] = useState<IdentifyQueueStats | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [accentTheme, setAccentThemeState] = useState<AccentTheme>(() => {
     const saved = localStorage.getItem(ACCENT_STORAGE_KEY);
@@ -64,19 +61,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 3600);
   }, []);
 
-  const refreshQueue = useCallback(async () => {
-    if (!getAdminToken()) {
-      setIdentifyQueue(null);
-      return;
-    }
-    try {
-      const res = await api.identifyStatus();
-      setIdentifyQueue(res.status || null);
-    } catch {
-      // ignore transient polling error
-    }
-  }, []);
-
   const refreshAuth = useCallback(async () => {
     try {
       const bs = await api.bootstrap();
@@ -89,34 +73,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (!getAdminToken()) {
       setAdmin(null);
-      setIdentifyQueue(null);
       setLoading(false);
       return;
     }
     try {
       const res = await api.me();
       setAdmin(res.admin);
-      if (!res.admin.must_change_password) {
-        void refreshQueue();
-      }
     } catch {
       setAdminToken('');
       setAdmin(null);
-      setIdentifyQueue(null);
     } finally {
       setLoading(false);
     }
-  }, [refreshQueue, setAccentTheme]);
+  }, [setAccentTheme]);
 
   useEffect(() => {
     void refreshAuth();
   }, [refreshAuth]);
-
-  useEffect(() => {
-    if (!admin || admin.must_change_password) return;
-    const timer = window.setInterval(() => void refreshQueue(), 15000);
-    return () => window.clearInterval(timer);
-  }, [admin, refreshQueue]);
 
   const logout = useCallback(async () => {
     try {
@@ -126,7 +99,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setAdminToken('');
     setAdmin(null);
-    setIdentifyQueue(null);
   }, []);
 
   return (
@@ -138,8 +110,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         accentTheme,
         setAccentTheme,
         setServerNameLocal,
-        identifyQueue,
-        refreshQueue,
         toasts,
         toast,
         refreshAuth,

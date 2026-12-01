@@ -93,7 +93,10 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _ensureLocalSessionReady({required bool includeLocalLibrary}) async {
     final ttplayBinder = _maybeTtplayBinder();
     if (ttplayBinder != null) {
-      await ttplayBinder.syncFromSession(refreshExternalServers: !includeLocalLibrary, awaitCloudSync: false);
+      await ttplayBinder.syncFromSession(
+        refreshExternalServers: _maybeSession()?.isSelfHosted == true,
+        awaitCloudSync: false,
+      );
       if (!mounted) return;
     } else {
       final local = context.read<LocalLibraryClient?>();
@@ -184,15 +187,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _openSelfHostedLogin() async {
     if (_busy || !await _prepareDatabaseRecoveryForSignIn() || !mounted) return;
-    final existingUrl = _maybeSession()?.selfHostedSession?.serverUrl;
-    final signedIn = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => SelfHostedLoginScreen(initialServerUrl: existingUrl)),
-    );
+    final signedIn = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute<bool>(builder: (_) => const SelfHostedLoginScreen()));
     if (!mounted) return;
     if (signedIn == true || _maybeSession()?.isSelfHosted == true) {
       setState(() => _busy = true);
       try {
-        await _enterProfileSession(includeLocalLibrary: false);
+        await _enterProfileSession(includeLocalLibrary: true);
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -218,7 +220,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       Expanded(child: _buildBrandColumn(context)),
                       const SizedBox(width: 48),
                       Expanded(
-                        child: Center(child: SingleChildScrollView(child: _buildModeChoices(context))),
+                        child: Center(child: SingleChildScrollView(child: _buildEntryActions(context))),
                       ),
                     ],
                   )
@@ -226,7 +228,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [_buildBrandColumn(context), const SizedBox(height: 36), _buildModeChoices(context)],
+                      children: [_buildBrandColumn(context), const SizedBox(height: 36), _buildEntryActions(context)],
                     ),
                   ),
           ),
@@ -249,7 +251,7 @@ class _AuthScreenState extends State<AuthScreen> {
     ],
   );
 
-  Widget _buildModeChoices(BuildContext context) {
+  Widget _buildEntryActions(BuildContext context) {
     final theme = Theme.of(context);
 
     return Column(
@@ -264,12 +266,12 @@ class _AuthScreenState extends State<AuthScreen> {
             onPressed: _busy ? null : () => unawaited(_selectOfflineMode()),
             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16)),
             icon: const AppIcon(Symbols.devices_rounded, size: 20),
-            label: Text(t.session.modeOfflineTitle),
+            label: const Text('进入本机媒体库'),
           ),
         ),
         const SizedBox(height: 6),
         Text(
-          t.session.modeOfflineDesc,
+          '添加媒体源、刮削和播放。',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           textAlign: TextAlign.center,
         ),
@@ -280,12 +282,12 @@ class _AuthScreenState extends State<AuthScreen> {
             onPressed: _busy ? null : () => unawaited(_openSelfHostedLogin()),
             style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16)),
             icon: const AppIcon(Symbols.dns_rounded, size: 20),
-            label: Text(t.session.modeSelfHostedTitle),
+            label: const Text('登录并同步'),
           ),
         ),
         const SizedBox(height: 6),
         Text(
-          t.session.modeSelfHostedDesc,
+          '登录后在其他设备恢复片库和观看记录。',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           textAlign: TextAlign.center,
         ),

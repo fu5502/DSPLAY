@@ -4,18 +4,37 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../storage/drivers/quark_pc_device_store.dart';
 import '../../storage/drivers/quark_pc_qr_login.dart';
 import '../../storage/drivers/quark_pc_session.dart';
 import '../../storage/drivers/quark_qr_login.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/storage_driver.dart';
+import '../../utils/snackbar_helper.dart';
 
 /// Shows a Quark login QR code and resolves with the mount's stored secret
 /// once the user confirms on their phone — a cookie in web mode, the desktop
 /// session string in PC mode. In PC mode [device], when given, is reused so a
 /// re-scan keeps the mount's existing machine identity. Resolves with null
 /// when dismissed.
-Future<String?> showQuarkQrLoginDialog(BuildContext context, {QuarkMode mode = QuarkMode.web, QuarkPcDevice? device}) {
+Future<String?> showQuarkQrLoginDialog(
+  BuildContext context, {
+  QuarkMode mode = QuarkMode.web,
+  QuarkPcDevice? device,
+}) async {
+  if (mode == QuarkMode.pc) {
+    if (device != null) {
+      unawaited(QuarkPcDeviceStore.adoptIfAbsent(device));
+    } else {
+      try {
+        device = await QuarkPcDeviceStore.getOrCreate();
+      } on StorageException catch (e) {
+        if (context.mounted) showErrorSnackBar(context, e.message);
+        return null;
+      }
+      if (!context.mounted) return null;
+    }
+  }
   return showDialog<String>(context: context, builder: (_) => _QuarkQrLoginDialog(mode: mode, device: device));
 }
 
@@ -34,7 +53,7 @@ class _QuarkQrLoginDialogState extends State<_QuarkQrLoginDialog> {
   static const double _qrSize = 220;
 
   late final QuarkQrAuthenticator _login = widget.mode == QuarkMode.pc
-      ? QuarkPcQrLogin(device: widget.device)
+      ? QuarkPcQrLogin(device: widget.device!)
       : QuarkQrLogin();
   QuarkQrTicket? _ticket;
   bool _expired = false;

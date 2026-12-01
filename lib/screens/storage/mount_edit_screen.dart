@@ -13,7 +13,6 @@ import '../../library/library_scan_service.dart';
 import '../../library/deterministic_keys.dart';
 import '../../services/file_picker_service.dart';
 import '../../services/settings_service.dart';
-import '../../storage/drivers/quark_pc_device_store.dart';
 import '../../storage/drivers/quark_pc_session.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/drivers/smb_storage_driver.dart';
@@ -39,9 +38,11 @@ import 'storage_folder_picker.dart';
 /// Saving first connects with the entered settings, so a mount that cannot be
 /// reached is never stored.
 class MountEditScreen extends StatefulWidget {
-  const MountEditScreen({super.key, this.mount});
+  const MountEditScreen({super.key, this.mount}) : _fromHome = false;
+  const MountEditScreen.fromHome({super.key}) : mount = null, _fromHome = true;
 
   final StorageMount? mount;
+  final bool _fromHome;
 
   @override
   State<MountEditScreen> createState() => _MountEditScreenState();
@@ -65,7 +66,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
   late final TextEditingController _name;
   late final TextEditingController _rootPath;
   late final TextEditingController _baseUrl;
-  late final TextEditingController _fallbackUrl;
+  late final TextEditingController _fallbackUrls;
   late final TextEditingController _username;
   late final TextEditingController _password;
   late final TextEditingController _cookie;
@@ -75,6 +76,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
   /// Scan root subfolders stored in `MountKeys.includePaths`.
   late List<String> _selectedDirs;
   late QuarkMode _quarkMode;
+  String? _verifiedCookie, _verifiedUid;
   late int _downloadConnections;
   late int _downloadChunkMiB;
   late bool _playbackAcceleration;
@@ -100,7 +102,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
     super.initState();
     final mount = widget.mount;
     // Offline/local mode supports all standalone storage kinds (Local, WebDAV,
-    // SMB, Quark). Sync mode manages cloud sources in CloudSourcesScreen.
+    // SMB, Quark).
     _kind = mount?.kind;
     _allowInsecureTls = mount?.configBool(MountKeys.allowInsecureTls) ?? false;
     _autoIncrementalScan = mount?.configBool(MountKeys.autoIncrementalScan) ?? false;
@@ -109,10 +111,12 @@ class _MountEditScreenState extends State<MountEditScreen> {
       text: mount?.kind == StorageKind.local ? mount?.configString(MountKeys.rootPath) ?? '' : '',
     );
     _baseUrl = TextEditingController(text: mount?.configString(MountKeys.baseUrl) ?? '');
-    _fallbackUrl = TextEditingController(text: mount?.configString(MountKeys.fallbackUrl) ?? '');
+    _fallbackUrls = TextEditingController(text: mount?.fallbackAddresses.join('\n') ?? '');
     _username = TextEditingController(text: mount?.configString(MountKeys.username) ?? '');
     _password = TextEditingController(text: mount?.secret(MountKeys.secretPassword) ?? '');
     _cookie = TextEditingController(text: mount?.secret(MountKeys.secretCookie) ?? '');
+    _verifiedCookie = _cookie.text;
+    _verifiedUid = mount?.secret('verifiedAccountUid');
     final initialIncludes = [
       for (final p in mount?.configStringList(MountKeys.includePaths) ?? const <String>[]) StoragePath.normalize(p),
     ];
@@ -182,7 +186,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       _name,
       _rootPath,
       _baseUrl,
-      _fallbackUrl,
+      _fallbackUrls,
       _username,
       _password,
       _cookie,
@@ -210,8 +214,20 @@ class _MountEditScreenState extends State<MountEditScreen> {
     return paths;
   }
 
+  static List<String> _parseFallbackAddresses(String raw) => [
+    ...{
+      for (final value in raw.split(RegExp(r'[\r\n]+')))
+        if (value.trim().isNotEmpty) value.trim(),
+    },
+  ];
+
+  static bool _validWebDavAddress(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+  }
+
   StorageMount _buildMount(StorageKind kind) {
-    final fallback = _fallbackUrl.text.trim();
+    final fallbacks = _parseFallbackAddresses(_fallbackUrls.text);
     final includes = _parsePaths(_includePaths.text);
     final excludes = _parsePaths(_excludePaths.text);
     final filterConfig = <String, Object?>{
@@ -226,7 +242,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       StorageKind.webdav => (
         {
           MountKeys.baseUrl: _baseUrl.text.trim(),
-          if (fallback.isNotEmpty) MountKeys.fallbackUrl: fallback,
+          if (fallbacks.isNotEmpty) MountKeys.fallbackUrls: fallbacks,
           MountKeys.username: _username.text.trim(),
           MountKeys.allowInsecureTls: _allowInsecureTls,
           ...filterConfig,
@@ -245,12 +261,15 @@ class _MountEditScreenState extends State<MountEditScreen> {
               int.tryParse(_requestInterval.text.trim()) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds,
           ...filterConfig,
         },
-        {MountKeys.secretCookie: _cookie.text.trim()},
+        {
+          MountKeys.secretCookie: _cookie.text.trim(),
+          if (_cookie.text.trim() == _verifiedCookie) 'verifiedAccountUid': ?_verifiedUid,
+        },
       ),
       StorageKind.smb => (
         {
           MountKeys.host: _host.text.trim(),
-          if (fallback.isNotEmpty) MountKeys.fallbackUrl: fallback,
+          if (fallbacks.isNotEmpty) MountKeys.fallbackUrls: fallbacks,
           MountKeys.share: _share.text.trim(),
           MountKeys.username: _username.text.trim(),
           MountKeys.domain: _domain.text.trim(),
@@ -268,11 +287,21 @@ class _MountEditScreenState extends State<MountEditScreen> {
       secrets: secrets,
       createdAt: widget.mount?.createdAt,
     );
+    final previous = widget.mount;
+    final newSource =
+        previous != null &&
+        draft.hasPortableCredentials &&
+        DeterministicKeys.canonicalSourceKey(draft) != DeterministicKeys.canonicalSourceKey(previous);
     return StorageMount(
-      id: widget.mount?.id ?? DeterministicKeys.deterministicSourceId(draft),
+      id: previous == null || newSource ? DeterministicKeys.deterministicSourceId(draft) : previous.id,
       kind: kind,
       displayName: draft.displayName,
-      config: config,
+      config: {
+        ...config,
+        if (!newSource)
+          for (final k in ['linkedQuarkUid', 'originDevice', 'originalMountId', 'accountSourceKey'])
+            k: ?widget.mount?.config[k],
+      },
       secrets: secrets,
       createdAt: widget.mount?.createdAt,
     );
@@ -307,10 +336,15 @@ class _MountEditScreenState extends State<MountEditScreen> {
           playbackAcceleration: _playbackAcceleration,
         );
       } else {
-        final resolvedStatus = await _probeOnSave(manager, mount);
+        final resolved = await _probeOnSave(manager, mount);
         await scans.cancelAndAwaitMount(mount.id);
-        await manager.save(mount);
-        manager.setStatus(mount.id, resolvedStatus);
+        await manager.save(kind == StorageKind.quark ? _buildMount(kind) : mount);
+        await manager.applyProbeStatus(
+          mount.id,
+          resolved.status,
+          kind: mount.kind,
+          endpointIndex: resolved.endpointIndex,
+        );
         if (mount.kind == StorageKind.quark) {
           unawaited(
             manager.probeMount(mount).then((status) => manager.applyProbeStatus(mount.id, status, kind: mount.kind)),
@@ -326,11 +360,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
     if (!mounted) return;
     if (error == null) {
-      if (route.isCurrent) {
-        route.navigator!.pop();
-      } else if (route.isActive) {
-        route.navigator!.removeRoute(route);
-      }
+      _finishSave(route);
     } else {
       setState(() {
         _saving = false;
@@ -339,25 +369,68 @@ class _MountEditScreenState extends State<MountEditScreen> {
     }
   }
 
-  Future<MountOnlineStatus> _probeOnSave(MountManager manager, StorageMount mount) async {
+  void _finishSave(ModalRoute<dynamic> editor) {
+    if (!editor.isActive) return;
+    final navigator = editor.navigator!;
+    if (widget._fromHome) {
+      final list = MaterialPageRoute<void>(builder: (_) => const MountsScreen());
+      if (editor.isCurrent) {
+        navigator.pushReplacement(list);
+      } else {
+        navigator.replace(oldRoute: editor, newRoute: list);
+      }
+    } else if (editor.isCurrent) {
+      navigator.pop();
+    } else {
+      navigator.removeRoute(editor);
+    }
+  }
+
+  Future<({MountOnlineStatus status, int endpointIndex})> _probeOnSave(MountManager manager, StorageMount mount) async {
     final primary = manager.createDriver(mount, useFallback: false);
     try {
       await primary.check();
-      return MountOnlineStatus.onlinePrimary;
+      if (primary is QuarkStorageDriver) {
+        final restored = mount.id.startsWith('member:');
+        final expected = mount.configString('linkedQuarkUid');
+        final cookie = _cookie.text.trim();
+        var uid = _verifiedCookie == cookie ? _verifiedUid : null;
+        if (uid == null) {
+          try {
+            uid = (await primary.accountInfo()).uid;
+          } on StorageException {
+            if (restored) rethrow;
+          }
+        }
+        if (restored && (expected == null || uid == null || uid != expected)) {
+          throw StorageException(
+            StorageErrorKind.other,
+            expected == null ? '请先在原设备验证此网盘账号，或在本机单独添加网盘。' : '当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。',
+          );
+        }
+        _verifiedCookie = cookie;
+        _verifiedUid = uid == null || uid.trim().isEmpty || uid == '0' ? null : uid;
+      }
+      return (status: MountOnlineStatus.onlinePrimary, endpointIndex: 0);
     } on StorageException {
-      final fallbackUrl = mount.configString(MountKeys.fallbackUrl);
-      if (fallbackUrl == null || (mount.kind != StorageKind.webdav && mount.kind != StorageKind.smb)) {
+      final fallbacks = mount.fallbackAddresses;
+      if (fallbacks.isEmpty || (mount.kind != StorageKind.webdav && mount.kind != StorageKind.smb)) {
         rethrow;
       }
-      final fallback = manager.createDriver(mount, useFallback: true);
-      try {
-        await fallback.check();
-        return MountOnlineStatus.onlineFallback;
-      } catch (_) {
-        rethrow;
-      } finally {
-        await fallback.close();
+      Object? lastError;
+      for (var index = 1; index <= fallbacks.length; index++) {
+        final fallback = manager.createDriver(mount, endpointIndex: index);
+        try {
+          await fallback.check();
+          return (status: MountOnlineStatus.onlineFallback, endpointIndex: index);
+        } catch (error) {
+          lastError = error;
+        } finally {
+          await fallback.close();
+        }
       }
+      if (lastError is StorageException) throw lastError;
+      rethrow;
     } finally {
       await primary.close();
     }
@@ -385,23 +458,13 @@ class _MountEditScreenState extends State<MountEditScreen> {
   }
 
   Future<void> _scanQuark() async {
-    // Keep one stable desktop device across mounts, re-scans, and mode
-    // switches so Quark keeps seeing the same Windows machine.
-    QuarkPcDevice? device;
-    if (_quarkMode == QuarkMode.pc) {
-      final existing = QuarkPcSession.tryParseDevice(_cookie.text.trim());
-      if (existing != null) {
-        unawaited(QuarkPcDeviceStore.adoptIfAbsent(existing));
-        device = existing;
-      } else {
-        device = await QuarkPcDeviceStore.getOrCreate();
-      }
-    }
-    if (!mounted) return;
+    final device = _quarkMode == QuarkMode.pc ? QuarkPcSession.tryParseDevice(_cookie.text.trim()) : null;
     final cookie = await showQuarkQrLoginDialog(context, mode: _quarkMode, device: device);
     if (cookie != null && mounted) {
       setState(() {
         _cookie.text = cookie;
+        _verifiedCookie = cookie;
+        _verifiedUid = _quarkMode == QuarkMode.pc ? QuarkPcSession.parse(cookie).uid : null;
         _error = null;
       });
     }
@@ -553,28 +616,24 @@ class _MountEditScreenState extends State<MountEditScreen> {
             keyboardType: TextInputType.url,
             autocorrect: false,
             validator: (value) {
-              final uri = Uri.tryParse(value?.trim() ?? '');
-              final valid = uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
-              return valid ? null : t.storage.urlInvalid;
+              return _validWebDavAddress(value ?? '') ? null : t.storage.urlInvalid;
             },
           ),
           const SizedBox(height: _fieldGap),
           FocusableTextFormField(
             tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
-            controller: _fallbackUrl,
+            controller: _fallbackUrls,
+            maxLines: 3,
             decoration: _decoration(
               t.storage.fallbackUrl,
               hint: 'https://ddns.example:5244/dav/media',
               helper: t.storage.fallbackUrlHelp,
             ),
-            keyboardType: TextInputType.url,
+            keyboardType: TextInputType.multiline,
             autocorrect: false,
             validator: (value) {
-              final raw = value?.trim() ?? '';
-              if (raw.isEmpty) return null;
-              final uri = Uri.tryParse(raw);
-              final valid = uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
-              return valid ? null : t.storage.urlInvalid;
+              final addresses = _parseFallbackAddresses(value ?? '');
+              return addresses.every(_validWebDavAddress) ? null : t.storage.urlInvalid;
             },
           ),
           const SizedBox(height: _fieldGap),
@@ -614,7 +673,8 @@ class _MountEditScreenState extends State<MountEditScreen> {
           const SizedBox(height: _fieldGap),
           FocusableTextFormField(
             tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
-            controller: _fallbackUrl,
+            controller: _fallbackUrls,
+            maxLines: 3,
             decoration: _decoration(
               t.storage.smbFallbackHost,
               hint: 'ddns.example.com',

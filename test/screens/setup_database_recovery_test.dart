@@ -64,8 +64,8 @@ void main() {
 
     expect(find.text(t.auth.localDataRecoveryRequired), findsOneWidget);
     expect(find.text(t.auth.signInWithPlex), findsNothing);
-    expect(find.text(t.session.modeOfflineTitle), findsOneWidget);
-    expect(find.text(t.session.modeSelfHostedTitle), findsOneWidget);
+    expect(find.text('进入本机媒体库'), findsOneWidget);
+    expect(find.text('登录并同步'), findsOneWidget);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Jellyfin')), findsNothing);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Emby')), findsNothing);
     expect(find.text(t.storage.title), findsNothing);
@@ -77,8 +77,8 @@ void main() {
 
     expect(find.text(t.auth.localDataRecoveryRequired), findsNothing);
     expect(find.text(t.auth.signInWithPlex), findsNothing);
-    expect(find.text(t.session.modeOfflineTitle), findsOneWidget);
-    expect(find.text(t.session.modeSelfHostedTitle), findsOneWidget);
+    expect(find.text('进入本机媒体库'), findsOneWidget);
+    expect(find.text('登录并同步'), findsOneWidget);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Jellyfin')), findsNothing);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Emby')), findsNothing);
     expect(find.text(t.storage.title), findsNothing);

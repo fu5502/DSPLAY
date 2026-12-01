@@ -22,12 +22,12 @@ import (
 	"ttplay/media_library/internal/danmaku"
 	"ttplay/media_library/internal/db"
 	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/ingest"
+
 	"ttplay/media_library/internal/library"
 	"ttplay/media_library/internal/metadata"
 	"ttplay/media_library/internal/platform"
 	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/source"
+
 	"ttplay/media_library/internal/subtitles"
 	"ttplay/media_library/internal/vault"
 )
@@ -130,21 +130,12 @@ func main() {
 	hub := events.NewHub()
 	metaSvc := metadata.NewService(store)
 	scraper := library.NewScraper(store, metaSvc)
-	srcSvc := source.NewService(store, hub)
-	ingSvc := ingest.NewService(store, hub, limiter)
-	scraper.SetSidecarReader(ingSvc)
-
-	srvHandler := api.NewServer(store, metaSvc, scraper, hub, platSvc, accSvc, srcSvc, ingSvc)
+	srvHandler := api.NewServer(store, metaSvc, scraper, hub, platSvc, accSvc)
 	srvHandler.SetWebDir(*webDir)
 	srvHandler.SetAllowInsecureCredentials(*allowInsecureCredentials)
 	if err := srvHandler.SetTrustedProxies(*trustedProxies); err != nil {
 		log.Fatalf("invalid -trusted-proxies: %v", err)
 	}
-	if srvHandler.Idf != nil {
-		srvHandler.Idf.Start()
-		defer srvHandler.Idf.Stop()
-	}
-
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatalf("listen %s: %v", *addr, err)
@@ -165,7 +156,7 @@ func main() {
 	bgWG.Add(1)
 	go func() {
 		defer bgWG.Done()
-		runPeriodicCleanup(ctx, accSvc, platSvc, srcSvc, ingSvc, srvHandler.Sub, srvHandler.Danmu)
+		runPeriodicCleanup(ctx, accSvc, platSvc, srvHandler.Sub, srvHandler.Danmu)
 	}()
 
 	fmt.Printf("LISTENING http://%s\n", ln.Addr().String())
@@ -197,7 +188,7 @@ func main() {
 	applog.Infof("system", "服务已关闭")
 }
 
-func runPeriodicCleanup(ctx context.Context, accSvc *account.Service, platSvc *platform.Service, srcSvc *source.Service, ingSvc *ingest.Service, subSvc *subtitles.Service, danmuSvc *danmaku.Service) {
+func runPeriodicCleanup(ctx context.Context, accSvc *account.Service, platSvc *platform.Service, subSvc *subtitles.Service, danmuSvc *danmaku.Service) {
 	ticker := time.NewTicker(10 * time.Minute)
 	defer ticker.Stop()
 	for {
@@ -226,16 +217,7 @@ func runPeriodicCleanup(ctx context.Context, accSvc *account.Service, platSvc *p
 			} else if purged > 0 {
 				applog.Infof("cleanup", "purged %d expired deleted accounts", purged)
 			}
-			if purgedSrc, err := srcSvc.PurgeExpiredDeletedSources(); err != nil {
-				applog.Warnf("cleanup", "purge expired sources error: %v", err)
-			} else if purgedSrc > 0 {
-				applog.Infof("cleanup", "purged %d expired deleted sources", purgedSrc)
-			}
-			if stale, err := ingSvc.MarkStaleSessions(); err != nil {
-				applog.Warnf("cleanup", "mark stale scan sessions error: %v", err)
-			} else if stale > 0 {
-				applog.Infof("cleanup", "marked %d stale scan sessions", stale)
-			}
+
 		}
 	}
 }
