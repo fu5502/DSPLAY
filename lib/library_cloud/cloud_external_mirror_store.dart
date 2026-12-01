@@ -57,8 +57,8 @@ class CloudExternalMirrorStore {
     };
 
     final protected = await CredentialVault.protect(jsonEncode(payload));
-    await db.userDb
-        .into(db.userDb.syncMetadata)
+    await db
+        .into(db.syncMetadata)
         .insertOnConflictUpdate(SyncMetadataCompanion.insert(key: keyForScope(normalizedScope), value: protected));
   }
 
@@ -67,7 +67,7 @@ class CloudExternalMirrorStore {
     if (normalizedScope.isEmpty) return null;
 
     try {
-      final row = await (db.userDb.select(db.userDb.syncMetadata)
+      final row = await (db.select(db.syncMetadata)
             ..where((t) => t.key.equals(keyForScope(normalizedScope))))
           .getSingleOrNull();
       final raw = row?.value;
@@ -136,6 +136,6 @@ class CloudExternalMirrorStore {
   Future<void> delete(String accountScopeKey) async {
     final normalizedScope = accountScopeKey.trim();
     if (normalizedScope.isEmpty) return;
-    await (db.userDb.delete(db.userDb.syncMetadata)..where((t) => t.key.equals(keyForScope(normalizedScope)))).go();
+    await (db.delete(db.syncMetadata)..where((t) => t.key.equals(keyForScope(normalizedScope)))).go();
   }
 }

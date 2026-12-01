@@ -454,10 +454,10 @@ func (s *Service) CleanupExpiredCache() error {
 		return nil
 	}
 	now := s.nowFn()
-	if _, err := s.store.CacheDB().Exec(`DELETE FROM subtitle_search_cache WHERE expires_at <= ?`, now); err != nil {
+	if _, err := s.store.DB().Exec(`DELETE FROM subtitle_search_cache WHERE expires_at <= ?`, now); err != nil {
 		return err
 	}
-	if _, err := s.store.CacheDB().Exec(`DELETE FROM subtitle_file_cache WHERE expires_at <= ?`, now); err != nil {
+	if _, err := s.store.DB().Exec(`DELETE FROM subtitle_file_cache WHERE expires_at <= ?`, now); err != nil {
 		return err
 	}
 	return nil
@@ -495,7 +495,7 @@ func (s *Service) loadSearchCache(key string) (SearchResult, bool) {
 	}
 	var payload string
 	var exp int64
-	err := s.store.CacheReadDB().QueryRow(
+	err := s.store.ReadDB().QueryRow(
 		`SELECT payload_json, expires_at FROM subtitle_search_cache WHERE cache_key = ?`,
 		key,
 	).Scan(&payload, &exp)
@@ -518,7 +518,7 @@ func (s *Service) saveSearchCache(key string, res SearchResult) {
 		return
 	}
 	now := s.nowFn()
-	_, _ = s.store.CacheDB().Exec(
+	_, _ = s.store.DB().Exec(
 		`INSERT OR REPLACE INTO subtitle_search_cache(cache_key, payload_json, fetched_at, expires_at) VALUES (?, ?, ?, ?)`,
 		key, string(raw), now, now+searchCacheTTLMs,
 	)
@@ -530,7 +530,7 @@ func (s *Service) loadFileCache(key string) (DownloadedSubtitle, bool) {
 	}
 	var out DownloadedSubtitle
 	var exp int64
-	err := s.store.CacheReadDB().QueryRow(
+	err := s.store.ReadDB().QueryRow(
 		`SELECT provider, filename, format, language, sha256, content_utf8, expires_at FROM subtitle_file_cache WHERE cache_key = ?`,
 		key,
 	).Scan(&out.Provider, &out.Filename, &out.Format, &out.Language, &out.SHA256, &out.Content, &exp)
@@ -545,7 +545,7 @@ func (s *Service) saveFileCache(key string, sub DownloadedSubtitle) {
 		return
 	}
 	now := s.nowFn()
-	_, _ = s.store.CacheDB().Exec(
+	_, _ = s.store.DB().Exec(
 		`INSERT OR REPLACE INTO subtitle_file_cache(cache_key, provider, filename, format, language, sha256, content_utf8, fetched_at, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		key, sub.Provider, sub.Filename, sub.Format, sub.Language, sub.SHA256, sub.Content, now, now+fileCacheTTLMs,

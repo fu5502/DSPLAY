@@ -13,7 +13,7 @@ func TestMetadataInspectSummaryAndDeferredJSON(t *testing.T) {
 	token := mustLoginReadyAdmin(t, srv)
 	const key = "episode/1?source=a&b"
 	body := `[{"text":"` + strings.Repeat("x", 1<<20) + `"}]`
-	if _, err := store.CacheDB().Exec(`INSERT INTO danmaku_comment_cache
+	if _, err := store.DB().Exec(`INSERT INTO danmaku_comment_cache
 		(cache_key, episode_id, comment_count, fetched_at, expires_at, payload_json)
 		VALUES (?, 'e1', 1000, 2, 10, ?), ('empty', 'e2', 0, 1, 10, '')`, key, body); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestMetadataInspectSummaryAndDeferredJSON(t *testing.T) {
 	get(list+"/row?column=episode_id&cache_key=empty", http.StatusBadRequest)
 	get(base+"accounts/row?column=payload_json&cache_key=empty", http.StatusBadRequest)
 
-	if _, err := store.CacheDB().Exec(`INSERT INTO meta_seasons_cache
+	if _, err := store.DB().Exec(`INSERT INTO meta_seasons_cache
 		(provider,external_id,season_number,lang,payload_json,fetched_at,expires_at)
 		VALUES ('tmdb','124',2,'en','{"season":2}',1,10)`); err != nil {
 		t.Fatal(err)

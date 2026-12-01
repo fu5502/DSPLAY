@@ -1,9 +1,7 @@
 import 'package:drift/drift.dart';
 
-// The local media library catalog and read projections. Durable watch states,
-// user lists, KV preferences, and sync outbox live in the independent
-// `UserDatabase` (`ttplay_user.db`); `LibraryUserStates` and projected user
-// `LibraryLists` mirror them onto the current scanned catalog item ids.
+// The local media library. WorkWatchStates survives index rebuilding;
+// LibraryUserStates projects it onto the current scanned item ids.
 
 /// Titles in the library: movies, shows, seasons and episodes in one table.
 ///
@@ -207,6 +205,29 @@ class LibraryUserStates extends Table {
   Set<Column> get primaryKey => {itemId};
 }
 
+/// Durable watch state, independent of the disposable file/title index.
+@DataClassName('WorkWatchStateRow')
+class WorkWatchStates extends Table {
+  TextColumn get stateKey => text()();
+  TextColumn get source => text()();
+  TextColumn get kind => text()();
+  TextColumn get provider => text()();
+  TextColumn get externalId => text()();
+  IntColumn get seasonNumber => integer().withDefault(const Constant(-1))();
+  IntColumn get episodeNumber => integer().withDefault(const Constant(-1))();
+  IntColumn get positionMs => integer().withDefault(const Constant(0))();
+  IntColumn get durationMs => integer().nullable()();
+  BoolColumn get watched => boolean().withDefault(const Constant(false))();
+  IntColumn get playCount => integer().withDefault(const Constant(0))();
+  IntColumn get lastPlayedAt => integer().nullable()();
+  BoolColumn get favorite => boolean().withDefault(const Constant(false))();
+  BoolColumn get hiddenFromContinue => boolean().withDefault(const Constant(false))();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {stateKey};
+}
+
 /// Remembers which work owns an item's projected state, including across
 /// metadata corrections. Deleting an index item only removes this binding.
 @DataClassName('LibraryWorkBindingRow')
@@ -261,10 +282,9 @@ class LibraryCredits extends Table {
   Set<Column> get primaryKey => {itemId, personId, job};
 }
 
-/// Collections (film series from the scraper, or projected from user-owned
-/// `user_lists`) and playlists. They differ only in [kind].
+/// Collections (film series from the scraper, or made by the user) and
+/// playlists. They differ only in [kind].
 @DataClassName('LibraryListRow')
-@TableIndex(name: 'idx_library_lists_user_list_id', columns: {#userListId}, unique: true)
 class LibraryLists extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -274,12 +294,8 @@ class LibraryLists extends Table {
   TextColumn get summary => text().nullable()();
   TextColumn get posterSource => text().nullable()();
 
-  /// TMDB collection id when the scraper created it; null for user-created lists.
+  /// TMDB collection id when the scraper created it; null for the user's own.
   TextColumn get tmdbId => text().nullable()();
-
-  /// Stable UUID linking back to `UserDatabase.user_lists(id)` for user-owned
-  /// playlists/collections; null for scraper-generated TMDB collections.
-  TextColumn get userListId => text().nullable()();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
 }
@@ -320,11 +336,39 @@ class LibraryScanStates extends Table {
   Set<Column> get primaryKey => {mountId};
 }
 
-/// Settings of the local library — scraper keys, hosts, language, naming
-/// version — as plain key/value rows. Secret values are encrypted by
-/// `CredentialVault`.
+/// Settings of the local library — scraper keys, hosts, language — as plain
+/// key/value rows. Secret values are encrypted by `CredentialVault`.
 @DataClassName('LibrarySettingRow')
 class LibrarySettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+/// Pending local mutations queued for incremental cloud synchronization.
+///
+/// Keyed by `(entityType, entityKey)` so repeated offline updates collapse to
+/// the latest snapshot, while [opId] rotates on each write so acknowledging an
+/// older in-flight push never deletes a newer local change.
+@DataClassName('SyncOutboxRow')
+@TableIndex(name: 'idx_sync_outbox_updated', columns: {#clientUpdatedAt})
+class SyncOutbox extends Table {
+  TextColumn get entityType => text()();
+  TextColumn get entityKey => text()();
+  TextColumn get opId => text()();
+  TextColumn get payloadJson => text()();
+  IntColumn get clientUpdatedAt => integer()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {entityType, entityKey};
+}
+
+/// Key-value state for sync cursors, calibrated clock offset, and device identity.
+@DataClassName('SyncMetadataRow')
+class SyncMetadata extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
 

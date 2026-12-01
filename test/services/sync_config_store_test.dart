@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/database/app_database.dart';
@@ -106,7 +105,7 @@ void main() {
   });
 
   test('initial pull preserves an offline edit and a pending delete until acknowledgement', () async {
-    await db.setActiveScope('alice');
+    await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
     const key = 'tmdb:show:1';
     final remote = {
       'scope': 'account',
@@ -121,9 +120,7 @@ void main() {
     await store.delete(scope: speedSpec.scope, namespace: speedSpec.namespace, itemKey: key);
     expect(await store.applyRemoteEntry(remote), isFalse);
     expect(await store.read(speedSpec, key), isNull);
-    await (db.userDb.delete(
-      db.userDb.userSyncOutbox,
-    )..where((t) => t.scope.equals('alice') & t.kind.equals('kv'))).go();
+    await db.customStatement("DELETE FROM member_sync_outbox WHERE scope='alice' AND kind='kv'");
     expect(await store.applyRemoteEntry(remote), isTrue);
     expect(await store.read(speedSpec, key), 1.0);
   });

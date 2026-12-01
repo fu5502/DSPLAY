@@ -611,7 +611,7 @@ void main() {
     AppDatabase? resultDatabase;
 
     try {
-      seeded = AppDatabase.forTestingFile(file);
+      seeded = AppDatabase.forTesting(NativeDatabase(file));
       await seeded.insertDownload(
         serverId: ServerId('srv'),
         ratingKey: 'active',
@@ -688,7 +688,7 @@ void main() {
     AppDatabase? seeded;
 
     try {
-      seeded = AppDatabase.forTestingFile(file);
+      seeded = AppDatabase.forTesting(NativeDatabase(file));
       await seeded.insertDownload(
         serverId: ServerId('srv'),
         ratingKey: 'active',

@@ -172,9 +172,9 @@ extension DownloadDatabaseOperations on AppDatabase {
         .toList(growable: false);
     if (candidates.isEmpty) return const [];
 
-    final localProfileRows = await userDb.select(userDb.profiles).get();
+    final localProfileRows = await select(profiles).get();
     final localProfileIds = localProfileRows.map((row) => row.id).toSet();
-    final connectionRows = await userDb.select(userDb.connections).get();
+    final connectionRows = await select(connections).get();
     final connectionIds = connectionRows.map((row) => row.id).toSet();
     return candidates
         .where((row) => _isValidDownloadOwner(row, localProfileIds: localProfileIds, connectionIds: connectionIds))
@@ -195,8 +195,8 @@ extension DownloadDatabaseOperations on AppDatabase {
     if (rows.isEmpty) return;
 
     final owners = await select(downloadOwners).get();
-    final localProfileIds = (await userDb.select(userDb.profiles).get()).map((row) => row.id).toSet();
-    final connectionRows = await userDb.select(userDb.connections).get();
+    final localProfileIds = (await select(profiles).get()).map((row) => row.id).toSet();
+    final connectionRows = await select(connections).get();
     final connectionIds = connectionRows.map((row) => row.id).toSet();
     final connectionKindsById = {for (final row in connectionRows) row.id: row.kind};
     final mediaBrowserIdentities = <String, ({String machineId, String? userId, String backendId})>{};
@@ -215,7 +215,7 @@ extension DownloadDatabaseOperations on AppDatabase {
       mediaBrowserMachineIds.add(identity.machineId);
     }
     final mediaBrowserScopesByProfileAndMachine = <String, Map<String, Set<({String scopeId, String backendId})>>>{};
-    for (final binding in await userDb.select(userDb.profileConnections).get()) {
+    for (final binding in await select(profileConnections).get()) {
       if (binding.userIdentifier.isEmpty) continue;
       final identity = mediaBrowserIdentities[binding.connectionId];
       if (identity == null || identity.userId != null && identity.userId != binding.userIdentifier) continue;

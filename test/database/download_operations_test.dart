@@ -28,7 +28,7 @@ void main() {
       final tempDir = await Directory.systemTemp.createTemp('plezy_atomic_queue_');
       final databaseFile = File(path.join(tempDir.path, 'downloads.sqlite'));
       try {
-        db = AppDatabase.forTestingFile(databaseFile);
+        db = AppDatabase.forTesting(NativeDatabase(databaseFile));
         final outcome = await db.insertQueuedDownload(
           serverId: ServerId('srv'),
           clientScopeId: 'srv/user-a',
@@ -45,7 +45,7 @@ void main() {
         );
         expect(outcome, QueueDownloadOutcome.admitted);
         await db.close();
-        db = AppDatabase.forTestingFile(databaseFile);
+        db = AppDatabase.forTesting(NativeDatabase(databaseFile));
 
         final media = (await db.select(db.downloadedMedia).get()).single;
         final queued = (await db.select(db.downloadQueue).get()).single;
@@ -322,7 +322,7 @@ void main() {
       final tempDir = await Directory.systemTemp.createTemp('plezy_atomic_rollback_');
       final databaseFile = File(path.join(tempDir.path, 'downloads.sqlite'));
       try {
-        db = AppDatabase.forTestingFile(databaseFile);
+        db = AppDatabase.forTesting(NativeDatabase(databaseFile));
         await db.insertDownload(
           serverId: ServerId('srv'),
           ratingKey: 'existing',
@@ -359,7 +359,7 @@ void main() {
           throwsA(anything),
         );
         await db.close();
-        db = AppDatabase.forTestingFile(databaseFile);
+        db = AppDatabase.forTesting(NativeDatabase(databaseFile));
         expect(await db.getDownloadedMedia('srv:new'), isNull);
         expect(
           await (db.select(db.downloadQueue)..where((row) => row.mediaGlobalKey.equals('srv:new'))).get(),
@@ -957,14 +957,14 @@ void main() {
 
   group('download owners', () {
     Future<void> insertProfile(String id) async {
-      await db.userDb
-          .into(db.userDb.profiles)
+      await db
+          .into(db.profiles)
           .insert(ProfilesCompanion.insert(id: id, kind: 'local', displayName: id, configJson: '{}', createdAt: 0));
     }
 
     Future<void> insertPlexConnection(String id) async {
-      await db.userDb
-          .into(db.userDb.connections)
+      await db
+          .into(db.connections)
           .insert(ConnectionsCompanion.insert(id: id, kind: 'plex', displayName: id, configJson: '{}', createdAt: 0));
     }
 

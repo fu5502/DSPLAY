@@ -97,7 +97,7 @@ void main() {
     Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       final mounts = MountManager(MountRegistry(db));
-      await db.setActiveScope('alice');
+      await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
       final sync = MemberLibrarySync(db, mounts, api, 'alice', id, key);
       addTearDown(() async {
         await sync.close();
@@ -187,7 +187,7 @@ void main() {
     await repo.setProgress(movie, positionMs: 20000);
     await repo.setProgress(movie, positionMs: 35000);
     await expectLater(outbox.drain(), throwsA(isA<CloudApiException>()));
-    expect(await a.db.userDb.select(a.db.userDb.userSyncOutbox).get(), hasLength(1));
+    expect(await a.db.customSelect('SELECT * FROM member_sync_outbox').get(), hasLength(1));
     offline = false;
     await outbox.drain();
     await outbox.drain();

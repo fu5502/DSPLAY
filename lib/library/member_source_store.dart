@@ -24,7 +24,9 @@ class MemberSourceStore {
 
   static String playlistId(String url) => 'iptv-${sha256.convert(utf8.encode(url.trim()))}';
 
-  Future<String> activeScope() => db.userDb.activeScope();
+  Future<String> activeScope() async =>
+      (await db.customSelect('SELECT scope FROM member_sync_active').getSingleOrNull())?.read<String>('scope') ??
+      'guest';
 
   Stream<Set<TableUpdate>> get changes => db.tableUpdates(const TableUpdateQuery.onTableName(table));
   void notify() => db.notifyUpdates({const TableUpdate(table)});
@@ -73,48 +75,46 @@ class MemberSourceStore {
     Map<String, dynamic>? payload, {
     String? expectedScope,
     bool acquireOnDevice = false,
-  }) async {
+  }) => db.transaction(() async {
     final scope = await activeScope();
     if (expectedScope != null && scope != expectedScope) throw StateError('账号已切换');
-    await db.transaction(() async {
-      final clear = payload == null ? null : jsonEncode(payload);
-      final previous = await db
-          .customSelect(
-            'SELECT body FROM member_source_configs WHERE scope=? AND kind=? AND id=?',
-            variables: [Variable.withString(scope), Variable.withString(kind), Variable.withString(id)],
-          )
-          .getSingleOrNull();
+    final clear = payload == null ? null : jsonEncode(payload);
+    final previous = await db
+        .customSelect(
+          'SELECT body FROM member_source_configs WHERE scope=? AND kind=? AND id=?',
+          variables: [Variable.withString(scope), Variable.withString(kind), Variable.withString(id)],
+        )
+        .getSingleOrNull();
 
-      final oldBody = previous?.readNullable<String>('body');
-      if (previous != null &&
-          ((clear == null && oldBody == null) ||
-              (clear != null && oldBody != null && await CredentialVault.reveal(oldBody) == clear))) {
-        return;
-      }
-      final body = clear == null ? null : await CredentialVault.protect(clear);
+    final oldBody = previous?.readNullable<String>('body');
+    if (previous != null &&
+        ((clear == null && oldBody == null) ||
+            (clear != null && oldBody != null && await CredentialVault.reveal(oldBody) == clear))) {
+      return;
+    }
+    final body = clear == null ? null : await CredentialVault.protect(clear);
 
-      await db.customStatement(
-        '''INSERT INTO member_source_configs(scope,kind,id,body,op) VALUES(?,?,?,?,?)
-        ON CONFLICT(scope,kind,id) DO UPDATE SET body=excluded.body,op=excluded.op''',
-        [scope, kind, id, body, const Uuid().v4()],
-      );
-      if (scope != 'guest') {
-        if (acquireOnDevice && body != null) {
-          await db.customStatement(
-            """INSERT INTO member_source_configs(scope,kind,id,body,origin_scope) VALUES('guest',?,?,?,?)
-                ON CONFLICT(scope,kind,id) DO UPDATE SET body=excluded.body WHERE origin_scope=excluded.origin_scope""",
-            [kind, id, body, scope],
-          );
-        } else {
-          await db.customStatement(
-            "UPDATE member_source_configs SET body=? WHERE scope='guest' AND origin_scope=? AND kind=? AND id=?",
-            [body, scope, kind, id],
-          );
-        }
+    await db.customStatement(
+      '''INSERT INTO member_source_configs(scope,kind,id,body,op) VALUES(?,?,?,?,?)
+      ON CONFLICT(scope,kind,id) DO UPDATE SET body=excluded.body,op=excluded.op''',
+      [scope, kind, id, body, const Uuid().v4()],
+    );
+    if (scope != 'guest') {
+      if (acquireOnDevice && body != null) {
+        await db.customStatement(
+          """INSERT INTO member_source_configs(scope,kind,id,body,origin_scope) VALUES('guest',?,?,?,?)
+              ON CONFLICT(scope,kind,id) DO UPDATE SET body=excluded.body WHERE origin_scope=excluded.origin_scope""",
+          [kind, id, body, scope],
+        );
+      } else {
+        await db.customStatement(
+          "UPDATE member_source_configs SET body=? WHERE scope='guest' AND origin_scope=? AND kind=? AND id=?",
+          [body, scope, kind, id],
+        );
       }
-      notify();
-    });
-  }
+    }
+    notify();
+  });
 
   Future<void> importGuest(String scope, {required bool includeUnowned}) async {
     await db.customStatement(

@@ -1,27 +1,18 @@
 import 'dart:convert';
-import 'dart:math' as math;
-
 import 'package:drift/drift.dart';
-
 import '../database/app_database.dart';
 import '../library/library_watch_state_store.dart';
-import '../media/work_identity.dart';
 import 'cloud_api_client.dart';
 
-/// One outstanding revision per work/episode and operation. Durable writes stage
-/// entries atomically inside [UserDatabase] transactions before any network call.
+/// One outstanding revision per work/episode and operation. The player stages
+/// this inside its local write transaction, before any network request.
 class MemberSyncOutbox {
   MemberSyncOutbox(this.db, this.api, this.scope);
-
   final AppDatabase db;
   final CloudApiClient api;
   final String scope;
-
-  UserDatabase get _userDb => db.userDb;
-
   Future<void>? _pending;
   bool _closed = false;
-
   Future<void> close() async {
     _closed = true;
     try {
@@ -31,123 +22,48 @@ class MemberSyncOutbox {
 
   Future<void> drain() => _pending ??= _drain().whenComplete(() => _pending = null);
 
-  static String _newOpId() {
-    final rand = math.Random.secure();
-    final buf = StringBuffer();
-    for (var i = 0; i < 16; i++) {
-      buf.write(rand.nextInt(256).toRadixString(16).padLeft(2, '0'));
-    }
-    return buf.toString();
-  }
+  static Future<void> put(AppDatabase db, String kind, String id, Map<String, dynamic> body) => db.customStatement(
+    """INSERT INTO member_sync_outbox(scope,kind,k,op,body,base_rev)
+      VALUES(COALESCE((SELECT scope FROM member_sync_active),'guest'),?,?,lower(hex(randomblob(16))),?,0)
+      ON CONFLICT(scope,kind,k) DO UPDATE SET op=excluded.op,body=excluded.body,failure=NULL""",
+    [kind, id, jsonEncode(body)],
+  );
 
-  static Future<void> put(
-    AppDatabase db,
-    String kind,
-    String id,
-    Map<String, dynamic> body, {
-    String? scope,
-  }) => putInUserDb(db.userDb, kind, id, body, scope: scope);
+  static Future<bool> hasPending(AppDatabase db, String kind, String key) async =>
+      await db
+          .customSelect(
+            "SELECT 1 FROM member_sync_outbox WHERE scope=(SELECT scope FROM member_sync_active) AND kind=? AND k=?",
+            variables: [Variable.withString(kind), Variable.withString(key)],
+          )
+          .getSingleOrNull() !=
+      null;
 
-  static Future<void> putInUserDb(
-    UserDatabase userDb,
-    String kind,
-    String id,
-    Map<String, dynamic> body, {
-    String? scope,
-  }) async {
-    final effectiveScope = scope ?? await userDb.activeScope();
-    await userDb.customStatement(
-      '''INSERT INTO user_sync_outbox(scope,kind,k,op,body,base_rev,failure)
-        VALUES(?,?,?,?,?,0,NULL)
-        ON CONFLICT(scope,kind,k) DO UPDATE SET op=excluded.op,body=excluded.body,failure=NULL''',
-      [effectiveScope, kind, id, _newOpId(), jsonEncode(body)],
-    );
-  }
+  static Future<String?> listKey(AppDatabase db, int id) async =>
+      (await (db.select(db.librarySettings)..where((t) => t.key.equals('cloud-list-id:$id'))).getSingleOrNull())?.value;
 
-  static Future<bool> hasPending(AppDatabase db, String kind, String key, {String? scope}) =>
-      hasPendingInUserDb(db.userDb, kind, key, scope: scope);
-
-  static Future<bool> hasPendingInUserDb(UserDatabase userDb, String kind, String key, {String? scope}) async {
-    final effectiveScope = scope ?? await userDb.activeMemberScope();
-    if (effectiveScope == null) return false;
-    final row = await userDb
+  static Future<void> stageEntry(AppDatabase db, int listId, int itemId, {required bool remove}) async {
+    final list = await listKey(db, listId);
+    if (list == null) return;
+    final row = await db
         .customSelect(
-          'SELECT 1 FROM user_sync_outbox WHERE scope=? AND kind=? AND k=? LIMIT 1',
-          variables: [Variable.withString(effectiveScope), Variable.withString(kind), Variable.withString(key)],
+          """SELECT COALESCE(s.work_key,i.work_key) wk,i.kind,i.season_number,i.episode_number,l.sort_order
+      FROM library_catalog_entries i LEFT JOIN library_catalog_entries s ON s.id=i.show_id LEFT JOIN library_list_items l ON l.item_id=i.id AND l.list_id=? WHERE i.id=?""",
+          variables: [Variable.withInt(listId), Variable.withInt(itemId)],
         )
         .getSingleOrNull();
-    return row != null;
-  }
-
-  static Future<String?> listKey(AppDatabase db, int id) async {
-    final row = await (db.select(db.libraryLists)..where((t) => t.id.equals(id))).getSingleOrNull();
-    return row?.userListId;
-  }
-
-  static Future<void> stageWatchStateInUserDb(
-    UserDatabase userDb, {
-    required String scope,
-    required WorkIdentity work,
-    required int seasonNumber,
-    required int episodeNumber,
-    required UserWatchStateRow state,
-    required bool favorite,
-  }) async {
-    final wk = work.cloudWorkKey;
-    if (wk.isEmpty || wk.startsWith('cloud:')) return;
-    final ep = episodeNumber >= 0;
-    final coordsKey = jsonEncode([wk, ep ? seasonNumber : -1, ep ? episodeNumber : -1]);
-    final payload = <String, dynamic>{
+    final wk = row?.readNullable<String>('wk');
+    if (row == null || wk == null) return;
+    final ep = row.data['kind'] == 'episode';
+    final entry = ep ? '$wk:s${row.data['season_number']}:e${row.data['episode_number']}' : wk;
+    await put(db, 'entry', jsonEncode([list, entry]), {
+      'list': list,
+      'entry': entry,
+      'remove': remove,
       'work_key': wk,
-      if (ep) 'season_number': seasonNumber,
-      if (ep) 'episode_number': episodeNumber,
-      if (favorite)
-        'favorite': state.favorite
-      else ...{
-        'position_ms': state.positionMs,
-        'duration_ms': ?state.durationMs,
-        'watched': state.watched,
-        'play_count': state.playCount,
-        'hidden_from_continue': state.hiddenFromContinue,
-      },
-    };
-    await userDb.customStatement(
-      '''INSERT INTO user_sync_outbox(scope,kind,k,op,body,base_rev,failure)
-      VALUES(?,?,?,?,?,
-        COALESCE((SELECT rev FROM user_watch_revisions WHERE scope=? AND k=?),0),
-        NULL)
-      ON CONFLICT(scope,kind,k) DO UPDATE SET op=excluded.op,body=excluded.body,failure=NULL''',
-      [scope, favorite ? 'favorite' : 'progress', coordsKey, _newOpId(), jsonEncode(payload), scope, coordsKey],
-    );
-  }
-
-  static Future<void> stageEntryInUserDb(
-    UserDatabase userDb, {
-    required String scope,
-    required String listId,
-    required String entryKey,
-    required String workKey,
-    required int seasonNumber,
-    required int episodeNumber,
-    int? sortOrder,
-    required bool remove,
-  }) async {
-    final ep = episodeNumber >= 0;
-    await putInUserDb(
-      userDb,
-      'entry',
-      jsonEncode([listId, entryKey]),
-      {
-        'list': listId,
-        'entry': entryKey,
-        'remove': remove,
-        'work_key': workKey,
-        if (ep) 'season_number': seasonNumber,
-        if (ep) 'episode_number': episodeNumber,
-        'sort_order': ?sortOrder,
-      },
-      scope: scope,
-    );
+      if (ep) 'season_number': row.data['season_number'],
+      if (ep) 'episode_number': row.data['episode_number'],
+      'sort_order': ?row.data['sort_order'],
+    });
   }
 
   Future<void> _send(String kind, Map<String, dynamic> body) async {
@@ -186,23 +102,56 @@ class MemberSyncOutbox {
     }
   }
 
+  static Future<void> stage(AppDatabase db, int item, bool favorite) async {
+    final row = await db
+        .customSelect(
+          """SELECT COALESCE(s.work_key,i.work_key) AS wk,i.kind,i.season_number,i.episode_number,
+      u.* FROM library_catalog_entries i JOIN library_user_states u ON i.id=u.item_id LEFT JOIN library_catalog_entries s ON s.id=i.show_id WHERE i.id=?""",
+          variables: [Variable.withInt(item)],
+        )
+        .getSingleOrNull();
+    if (row == null) return;
+    final wk = row.readNullable<String>('wk');
+    if (wk == null || wk.startsWith('cloud:')) return;
+    final ep = row.data['kind'] == 'episode';
+    final coords = [wk, ep ? row.data['season_number'] ?? -1 : -1, ep ? row.data['episode_number'] ?? -1 : -1];
+    final payload = <String, dynamic>{
+      'work_key': wk,
+      if (ep) 'season_number': coords[1],
+      if (ep) 'episode_number': coords[2],
+      if (favorite)
+        'favorite': row.data['favorite'] == 1
+      else ...{
+        'position_ms': row.data['position_ms'],
+        'duration_ms': ?row.data['duration_ms'],
+        'watched': row.data['watched'] == 1,
+        'play_count': row.data['play_count'],
+        'hidden_from_continue': row.data['hidden_from_continue'] == 1,
+      },
+    };
+    await db.customStatement(
+      """INSERT INTO member_sync_outbox(scope,kind,k,op,body,base_rev)
+      SELECT COALESCE((SELECT scope FROM member_sync_active),'guest'),?,?,lower(hex(randomblob(16))),?,
+        COALESCE((SELECT rev FROM member_watch_revisions WHERE scope=(SELECT scope FROM member_sync_active) AND k=?),0)
+      ON CONFLICT(scope,kind,k) DO UPDATE SET op=excluded.op,body=excluded.body,failure=NULL""",
+      [favorite ? 'favorite' : 'progress', jsonEncode(coords), jsonEncode(payload), jsonEncode(coords)],
+    );
+  }
+
   static String coords(Map p) => jsonEncode([p['work_key'], p['season_number'] ?? -1, p['episode_number'] ?? -1]);
-
-  static Future<void> observe(AppDatabase db, String? scope, Map p) => observeInUserDb(db.userDb, scope, p);
-
-  static Future<void> observeInUserDb(UserDatabase userDb, String? scope, Map p) async {
+  static Future<void> observe(AppDatabase db, String? scope, Map p) async {
     if (scope == null || p['work_key'] == null || p['updated_at'] == null) return;
-    await userDb.customStatement(
-      'INSERT INTO user_watch_revisions(scope,k,rev) VALUES(?,?,?) ON CONFLICT(scope,k) DO UPDATE SET rev=MAX(rev,excluded.rev)',
+    await db.customStatement(
+      'INSERT INTO member_watch_revisions VALUES(?,?,?) ON CONFLICT(scope,k) DO UPDATE SET rev=MAX(rev,excluded.rev)',
       [scope, coords(p), p['updated_at']],
     );
   }
 
   Future<void> _drain() async {
     while (!_closed) {
-      final rows = await _userDb
+      final rows = await db
           .customSelect(
-            "SELECT * FROM user_sync_outbox WHERE scope=? AND failure IS NULL ORDER BY CASE kind WHEN 'list' THEN 0 ELSE 1 END,rowid LIMIT 50",
+            "SELECT * FROM member_sync_outbox WHERE scope=? AND failure IS NULL ORDER BY CASE kind WHEN 'list' THEN 0 ELSE 1 END,rowid LIMIT 50",
             variables: [Variable.withString(scope)],
           )
           .get();
@@ -231,52 +180,48 @@ class MemberSyncOutbox {
           }
         } on CloudApiException catch (error) {
           if (error.statusCode != 400 && !error.isForbidden) rethrow;
-          await _userDb.customStatement(
-            'UPDATE user_sync_outbox SET failure=? WHERE scope=? AND kind=? AND k=? AND op=?',
+          await db.customStatement(
+            'UPDATE member_sync_outbox SET failure=? WHERE scope=? AND kind=? AND k=? AND op=?',
             [error.errorCode, scope, kind, k, op],
           );
           continue;
         }
         if (_closed) return;
-        final ackedProgress = await _userDb.transaction<Map<String, dynamic>?>(() async {
-          final count = await _userDb.customUpdate(
-            'DELETE FROM user_sync_outbox WHERE scope=? AND kind=? AND k=? AND op=?',
+        await db.transaction(() async {
+          final count = await db.customUpdate(
+            'DELETE FROM member_sync_outbox WHERE scope=? AND kind=? AND k=? AND op=?',
             variables: [scope, kind, k, op].map(Variable.withString).toList(),
-            updates: {_userDb.userSyncOutbox},
           );
           final p = record;
-          if (p == null) return null;
-          await observeInUserDb(_userDb, scope, p);
+          if (p == null) return;
+          await observe(db, scope, p);
           if (count == 0) {
-            if (p['applied'] == false) return null;
-            await _userDb.customStatement(
-              'UPDATE user_sync_outbox SET base_rev=? WHERE scope=? AND kind=? AND k=? AND base_rev=?',
+            if (p['applied'] == false) return;
+            await db.customStatement(
+              'UPDATE member_sync_outbox SET base_rev=? WHERE scope=? AND kind=? AND k=? AND base_rev=?',
               [p['updated_at'], scope, kind, k, row.data['base_rev']],
             );
-            return null;
+            return;
           }
-          return p;
-        });
-
-        if (ackedProgress != null && !_closed) {
           final wk = body['work_key'] as String;
-          final seasonNum = body.containsKey('episode_number') ? (body['season_number'] as num?)?.toInt() ?? -1 : -1;
-          final episodeNum = body.containsKey('episode_number') ? (body['episode_number'] as num?)?.toInt() ?? -1 : -1;
-          await LibraryWatchStateStore(db).applyRemoteProgressByKey(
-            workKey: wk,
-            seasonNumber: seasonNum,
-            episodeNumber: episodeNum,
-            positionMs: ackedProgress['position_ms'] as int,
-            durationMs: ackedProgress['duration_ms'] as int?,
-            watched: ackedProgress['watched'] == true,
-            playCount: ackedProgress['play_count'] as int? ?? 0,
-            lastPlayedAt: ackedProgress['last_played_at'] as int?,
-            hiddenFromContinue: ackedProgress['hidden_from_continue'] == true,
-            updatedAt: ackedProgress['updated_at'] as int,
-            scope: scope,
-            acceptAcknowledgement: true,
-          );
-        }
+          final itemKey = body.containsKey('episode_number')
+              ? '$wk:s${body['season_number']}:e${body['episode_number']}'
+              : wk;
+          final item = await (db.select(db.libraryItems)..where((t) => t.workKey.equals(itemKey))).getSingleOrNull();
+          if (item != null) {
+            await LibraryWatchStateStore(db).applyRemoteProgress(
+              item: item,
+              positionMs: p['position_ms'] as int,
+              durationMs: p['duration_ms'] as int?,
+              watched: p['watched'] == true,
+              playCount: p['play_count'] as int? ?? 0,
+              lastPlayedAt: p['last_played_at'] as int?,
+              hiddenFromContinue: p['hidden_from_continue'] == true,
+              updatedAt: p['updated_at'] as int,
+              acceptAcknowledgement: true,
+            );
+          }
+        });
       }
     }
   }

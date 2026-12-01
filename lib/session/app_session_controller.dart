@@ -119,7 +119,7 @@ class AppSessionController extends ChangeNotifier {
         'nickname': profile['nickname'],
         'avatar': profile['avatar'],
       });
-      await _libraryState.db.userDb.transaction(() async {
+      await _libraryState.db.transaction(() async {
         if (!_busy && !_disposed && identical(_selfHostedSession, member)) await _store.saveSelfHostedSession(next);
       });
       if (!_busy && !_disposed && identical(_selfHostedSession, member)) {
@@ -187,7 +187,7 @@ class AppSessionController extends ChangeNotifier {
         await beforeAccountChange?.call();
         await _cancelLocalActivity();
       }
-      await _libraryState.db.userDb.transaction(() async {
+      await _libraryState.db.transaction(() async {
         await _store.saveOfflineMode(
           renewName: requireRenewal ? previousSession?.nickname ?? previousSession?.username : null,
         );
@@ -476,59 +476,61 @@ class AppSessionController extends ChangeNotifier {
 
   Future<void> _activateSelfHostedSession(SelfHostedSession nextSession) async {
     final previousSession = _selfHostedSession;
-    final db = _libraryState.db;
-    final userDb = db.userDb;
-    final storedScope = await userDb.activeMemberScope();
+    final activeRow = await _libraryState.db
+        .customSelect('SELECT scope FROM member_sync_active WHERE singleton=1')
+        .getSingleOrNull();
+    final storedScope = activeRow?.read<String>('scope');
     final currentScope = previousSession?.scopeKey ?? storedScope;
     _profileTag = null;
     _profileChecked = null;
     if (previousSession != null) await beforeAccountChange?.call();
     await _cancelLocalActivity();
-
-    final switchingScope = currentScope != nextSession.scopeKey;
-    var firstGuestImport = false;
-    await userDb.transaction(() async {
+    await _libraryState.db.transaction(() async {
       if (currentScope == null) {
-        await userDb.markScopeKnown(LibraryAccountState.guest);
-      } else if (switchingScope) {
-        await userDb.protectPendingOutbox(currentScope, lock: true);
-        await userDb.markScopeKnown(currentScope);
+        await _libraryState.save(LibraryAccountState.guest);
+      } else if (currentScope != nextSession.scopeKey) {
+        await _libraryState.save(currentScope);
       }
-      if (switchingScope) {
-        final owner = await userDb.claimGuestImportOwner(nextSession.scopeKey);
-        firstGuestImport = currentScope == null && owner == nextSession.scopeKey;
-        if (firstGuestImport) {
-          await userDb.importGuestToMember(nextSession.scopeKey);
-        } else {
-          await userDb.protectPendingOutbox(nextSession.scopeKey, lock: false);
-        }
-      }
-      await userDb.customStatement('UPDATE user_sync_outbox SET failure=NULL WHERE scope=?', [nextSession.scopeKey]);
-      await userDb.setActiveScope(nextSession.scopeKey);
-      await _store.saveSelfHostedSession(nextSession);
-    });
-
-    await db.transaction(() async {
+      final switchingScope = currentScope != nextSession.scopeKey;
       if (switchingScope && currentScope != null) {
         await _libraryState.removeCloudCatalog();
       }
       if (switchingScope) {
-        await MemberSourceStore(db).importGuest(nextSession.scopeKey, includeUnowned: firstGuestImport);
-        if (firstGuestImport) {
-          await db.customStatement("UPDATE library_items SET scope=? WHERE scope='guest'", [nextSession.scopeKey]);
-          await db.customStatement(
+        final known = await _libraryState.has(nextSession.scopeKey);
+        final hasPriorAccount =
+            await _libraryState.db
+                .customSelect("SELECT 1 FROM account_library_scopes WHERE scope != 'guest' LIMIT 1")
+                .getSingleOrNull() !=
+            null;
+        if (known || hasPriorAccount) await _libraryState.restore(nextSession.scopeKey);
+        await _libraryState.db.customStatement('INSERT OR IGNORE INTO guest_import_owner VALUES(1,?)', [
+          nextSession.scopeKey,
+        ]);
+        final importer = await _libraryState.db.customSelect('SELECT scope FROM guest_import_owner').getSingle();
+        await MemberSourceStore(
+          _libraryState.db,
+        ).importGuest(nextSession.scopeKey, includeUnowned: importer.read<String>('scope') == nextSession.scopeKey);
+        if (currentScope == null && importer.read<String>('scope') == nextSession.scopeKey) {
+          await _libraryState.db.customStatement("UPDATE library_items SET scope=? WHERE scope='guest'", [nextSession.scopeKey]);
+          await _libraryState.db.customStatement(
+            "INSERT OR IGNORE INTO member_sync_outbox(scope,kind,k,op,body,base_rev) SELECT ?,kind,k,op,body,0 FROM member_sync_outbox WHERE scope='guest'",
+            [nextSession.scopeKey],
+          );
+          await _libraryState.db.customStatement("DELETE FROM member_sync_outbox WHERE scope='guest'");
+          await _libraryState.db.customStatement(
             "INSERT OR IGNORE INTO member_mount_owners(local_id,scope) SELECT id,? FROM mounts WHERE id NOT GLOB 'cloud:*' AND id NOT GLOB 'member:*'",
             [nextSession.scopeKey],
           );
         }
       }
-      await db.syncActiveScopeMirrorFromUserDb();
+      await _libraryState.db.customStatement('UPDATE member_sync_outbox SET failure=NULL WHERE scope=?', [
+        nextSession.scopeKey,
+      ]);
+      await _libraryState.db.customStatement('INSERT OR REPLACE INTO member_sync_active VALUES(1,?)', [
+        nextSession.scopeKey,
+      ]);
+      await _store.saveSelfHostedSession(nextSession);
     });
-
-    if (switchingScope) {
-      await _libraryState.restore(nextSession.scopeKey);
-    }
-
     _mode = AppLoginMode.selfHosted;
     _selfHostedSession = nextSession;
     _renewalName = null;

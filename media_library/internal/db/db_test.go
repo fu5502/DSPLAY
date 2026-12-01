@@ -33,15 +33,13 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first open: %v", err)
 	}
-	for _, file := range []string{"library.db", "cache.db", "logs.db"} {
-		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
-			t.Fatalf("expected %s file: %v", file, err)
-		}
+	if _, err := os.Stat(filepath.Join(dir, "library.db")); err != nil {
+		t.Fatalf("expected library.db file: %v", err)
 	}
 	ver, err := s1.SchemaVersion()
-	if err != nil || ver != CoreSchemaVersion {
+	if err != nil || ver != 11 {
 		_ = s1.Close()
-		t.Fatalf("schema version = %d, err = %v, want %d", ver, err, CoreSchemaVersion)
+		t.Fatalf("schema version = %d, err = %v, want 11", ver, err)
 	}
 	_ = s1.Close()
 
@@ -52,48 +50,28 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	}
 	defer s2.Close()
 	ver2, err := s2.SchemaVersion()
-	if err != nil || ver2 != CoreSchemaVersion {
-		t.Fatalf("schema version on reopen = %d, err = %v, want %d", ver2, err, CoreSchemaVersion)
+	if err != nil || ver2 != 11 {
+		t.Fatalf("schema version on reopen = %d, err = %v, want 11", ver2, err)
 	}
 
-	coreTables := []string{
+	expectedTables := []string{
 		"schema_migrations",
 		"platform_admins", "admin_sessions", "server_settings", "invite_codes", "audit_logs",
-		"accounts", "account_key_wraps", "devices", "sessions", "qr_login_sessions",
-		"account_library_records", "watch_progress", "favorites",
-		"sync_kv", "lists", "list_entries", "change_log",
-	}
-	cacheTables := []string{
-		"schema_migrations",
 		"meta_works_cache", "meta_seasons_cache", "meta_people_cache", "meta_search_cache",
-		"work_id_links",
 		"subtitle_search_cache", "subtitle_file_cache",
 		"danmaku_search_cache", "danmaku_comment_cache",
-	}
-	logsTables := []string{
-		"schema_migrations",
 		"client_logs",
+		"work_id_links", "accounts", "account_key_wraps", "devices", "sessions", "qr_login_sessions", "account_library_records", "watch_progress", "favorites",
+		"sync_kv", "lists", "list_entries", "change_log",
 	}
 	var stale int
-	if err := s2.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('sources','media_items','identify_queue','account_login_tickets','meta_works_cache','client_logs')").Scan(&stale); err != nil || stale != 0 {
-		t.Fatal("obsolete or misplaced core schema", stale, err)
+	if err := s2.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('sources','media_items','identify_queue','account_login_tickets')").Scan(&stale); err != nil || stale != 0 {
+		t.Fatal("obsolete schema", stale, err)
 	}
-	for _, tbl := range coreTables {
+	for _, tbl := range expectedTables {
 		var name string
 		if err := s2.ReadDB().QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`, tbl).Scan(&name); err != nil {
-			t.Fatalf("missing core table %s: %v", tbl, err)
-		}
-	}
-	for _, tbl := range cacheTables {
-		var name string
-		if err := s2.CacheReadDB().QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`, tbl).Scan(&name); err != nil {
-			t.Fatalf("missing cache table %s: %v", tbl, err)
-		}
-	}
-	for _, tbl := range logsTables {
-		var name string
-		if err := s2.LogsReadDB().QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`, tbl).Scan(&name); err != nil {
-			t.Fatalf("missing logs table %s: %v", tbl, err)
+			t.Fatalf("missing table %s: %v", tbl, err)
 		}
 	}
 
@@ -163,53 +141,5 @@ func TestSettingsEncryptionAndInspectableTablesAllowlist(t *testing.T) {
 		if _, err := s.QueryInspectableTable(t.Context(), forbidden, "", 10, 0, false); err == nil {
 			t.Fatalf("querying private table %q must fail", forbidden)
 		}
-	}
-}
-
-func TestDisposableCacheAndLogsRebuildPreservesCore(t *testing.T) {
-	dir := t.TempDir()
-	v, err := vault.Open(dir, "")
-	if err != nil {
-		t.Fatalf("open vault: %v", err)
-	}
-	s1, err := Open(dir, v)
-	if err != nil {
-		t.Fatalf("first open: %v", err)
-	}
-	if err := s1.SetSetting("server_name", "TTPlay Split Test"); err != nil {
-		t.Fatalf("set core setting: %v", err)
-	}
-	if _, err := s1.CacheDB().Exec(`INSERT INTO meta_search_cache(cache_key,provider,kind,query,year,lang,payload_json,fetched_at,expires_at) VALUES ('k1','tmdb','movie','test',2024,'zh-CN','[]',1,100)`); err != nil {
-		t.Fatalf("insert cache row: %v", err)
-	}
-	if _, err := s1.LogsDB().Exec(`INSERT INTO client_logs(id,content,created_date,created_at) VALUES ('log1','hello','2026-12-01',1)`); err != nil {
-		t.Fatalf("insert log row: %v", err)
-	}
-	if err := s1.Close(); err != nil {
-		t.Fatalf("close s1: %v", err)
-	}
-
-	// Remove disposable cache and logs databases completely; core library.db must reopen cleanly.
-	for _, base := range []string{"cache.db", "logs.db"} {
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			_ = os.Remove(filepath.Join(dir, base+suffix))
-		}
-	}
-
-	s2, err := Open(dir, v)
-	if err != nil {
-		t.Fatalf("reopen after cache/logs wipe: %v", err)
-	}
-	defer s2.Close()
-
-	if got := s2.GetSetting("server_name", ""); got != "TTPlay Split Test" {
-		t.Fatalf("core setting lost after cache/logs wipe: got %q", got)
-	}
-	var cacheCnt, logsCnt int
-	if err := s2.CacheReadDB().QueryRow(`SELECT COUNT(*) FROM meta_search_cache`).Scan(&cacheCnt); err != nil || cacheCnt != 0 {
-		t.Fatalf("expected recreated empty cache.db, cnt=%d err=%v", cacheCnt, err)
-	}
-	if err := s2.LogsReadDB().QueryRow(`SELECT COUNT(*) FROM client_logs`).Scan(&logsCnt); err != nil || logsCnt != 0 {
-		t.Fatalf("expected recreated empty logs.db, cnt=%d err=%v", logsCnt, err)
 	}
 }

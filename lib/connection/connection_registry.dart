@@ -19,7 +19,6 @@ class ConnectionRegistry {
   ConnectionRegistry(this._db, {this._includePlex = true});
 
   final AppDatabase _db;
-  UserDatabase get _userDb => _db.userDb;
   final bool _includePlex;
   static const DeepCollectionEquality _configEquality = DeepCollectionEquality();
 
@@ -38,20 +37,20 @@ class ConnectionRegistry {
   /// Emits the current set of connections after every mutation. Drift's
   /// `watch()` provides this for free.
   Stream<List<Connection>> watchConnections() {
-    return (_userDb.select(_userDb.connections)..orderBy([(t) => OrderingTerm.asc(t.createdAt)])).watch().asyncMap(
+    return (_db.select(_db.connections)..orderBy([(t) => OrderingTerm.asc(t.createdAt)])).watch().asyncMap(
       (rows) async => (await Future.wait(rows.map(_rowToConnection))).whereType<Connection>().toList(),
     );
   }
 
   /// One-shot fetch of all stored connections.
   Future<List<Connection>> list() async {
-    final rows = await (_userDb.select(_userDb.connections)..orderBy([(t) => OrderingTerm.asc(t.createdAt)])).get();
+    final rows = await (_db.select(_db.connections)..orderBy([(t) => OrderingTerm.asc(t.createdAt)])).get();
     return (await Future.wait(rows.map(_rowToConnection))).whereType<Connection>().toList();
   }
 
   /// Lookup a connection by id.
   Future<Connection?> get(String id) async {
-    final row = await (_userDb.select(_userDb.connections)..where((t) => t.id.equals(id))).getSingleOrNull();
+    final row = await (_db.select(_db.connections)..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null) return null;
     return _rowToConnection(row);
   }
@@ -66,8 +65,8 @@ class ConnectionRegistry {
   /// this the originally-first connection would jump to last on every
   /// re-sign-in.
   Future<void> upsert(Connection connection, {Connection? expected, void Function()? checkCurrent}) async {
-    await _userDb.runIdentityMutation(() async {
-      final existing = await (_userDb.select(_userDb.connections)..where((t) => t.id.equals(connection.id))).getSingleOrNull();
+    await _db.runIdentityMutation(() async {
+      final existing = await (_db.select(_db.connections)..where((t) => t.id.equals(connection.id))).getSingleOrNull();
       checkCurrent?.call();
       if (expected != null) {
         final current = existing == null ? null : await _rowToConnection(existing);
@@ -91,11 +90,13 @@ class ConnectionRegistry {
       );
       checkCurrent?.call();
 
-      await _userDb.into(_userDb.connections).insertOnConflictUpdate(row);
+      await _db.transaction(() async {
+        await _db.into(_db.connections).insertOnConflictUpdate(row);
+        if (connection is JellyfinConnection && connection.accessToken.isNotEmpty) {
+          await MemberSourceStore(_db).putConnection(connection);
+        }
+      });
     });
-    if (connection is JellyfinConnection && connection.accessToken.isNotEmpty) {
-      await _userDb.runAfterCommit(() => MemberSourceStore(_db).putConnection(connection));
-    }
     appLogger.d('ConnectionRegistry: upserted ${connection.kind.id}/${connection.id}');
   }
 
@@ -118,20 +119,19 @@ class ConnectionRegistry {
   }
 
   Future<void> remove(String id) async {
-    final row = await _userDb.runIdentityMutation(() async {
-      final existing = await (_userDb.select(_userDb.connections)..where((t) => t.id.equals(id))).getSingleOrNull();
-      await (_userDb.delete(_userDb.connections)..where((t) => t.id.equals(id))).go();
-      return existing;
+    await _db.runIdentityMutation(() async {
+      await _db.transaction(() async {
+        final row = await (_db.select(_db.connections)..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row != null && row.kind != MediaBackend.plex.id) await MemberSourceStore(_db).put('connection', id, null);
+        await (_db.delete(_db.connections)..where((t) => t.id.equals(id))).go();
+      });
     });
-    if (row != null && row.kind != MediaBackend.plex.id) {
-      await _userDb.runAfterCommit(() => MemberSourceStore(_db).put('connection', id, null));
-    }
     appLogger.d('ConnectionRegistry: removed $id');
   }
 
   Future<void> clear() async {
-    await _userDb.runIdentityMutation(() async {
-      await _userDb.delete(_userDb.connections).go();
+    await _db.runIdentityMutation(() async {
+      await _db.delete(_db.connections).go();
     });
   }
 

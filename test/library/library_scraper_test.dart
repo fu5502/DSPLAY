@@ -543,7 +543,7 @@ void main() {
 
     await repo.setProgress(title.id, positionMs: 60000, durationMs: 3600000);
     expect(await repo.continueWatching(), isEmpty);
-    expect(await db.userDb.select(db.userDb.userWatchStates).get(), isEmpty);
+    expect(await db.select(db.workWatchStates).get(), isEmpty);
   });
 
   test('a missing and returning file keeps its scraped identity and resume position', () async {
@@ -560,7 +560,7 @@ void main() {
     await scan();
     expect((await items(LibraryKinds.movie)).single.id, old.id);
     expect((await repo.continueWatching()).single.state!.positionMs, 600000);
-    expect(await db.userDb.select(db.userDb.userWatchStates).get(), hasLength(1));
+    expect(await db.select(db.workWatchStates).get(), hasLength(1));
     final searches = tmdb.calls.length;
     driver.files.add(path);
     await scan();
@@ -608,7 +608,7 @@ void main() {
     await scraper.scrapePending();
     final episode = (await repo.episodesOfShow(movie.id)).single;
     expect(episode.state, isNull);
-    expect(await db.userDb.select(db.userDb.userWatchStates).get(), isEmpty);
+    expect(await db.select(db.workWatchStates).get(), isEmpty);
   });
 
   test('NfoReader ignores documents that are not titles', () {

@@ -15,9 +15,9 @@ import 'profile.dart';
 /// both this registry and [PlexHomeService] (typically via
 /// [ActiveProfileProvider]) to render the merged picker list.
 class ProfileRegistry {
-  ProfileRegistry(AppDatabase db) : _db = db.userDb;
+  ProfileRegistry(this._db);
 
-  final UserDatabase _db;
+  final AppDatabase _db;
 
   Stream<List<Profile>> watchProfiles() {
     return (_db.select(_db.profiles)

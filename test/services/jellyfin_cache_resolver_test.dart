@@ -8,26 +8,21 @@ import 'package:ttplay/services/jellyfin_cache_resolver.dart';
 
 void main() {
   late AppDatabase db;
-  late UserDatabase userDb;
   late JellyfinCacheResolver resolver;
   late _SelectCounter selectCounter;
 
   setUp(() {
     selectCounter = _SelectCounter();
-    userDb = UserDatabase.forTesting(NativeDatabase.memory().interceptWith(selectCounter));
-    db = AppDatabase.forTesting(NativeDatabase.memory().interceptWith(selectCounter), userDb: userDb);
+    db = AppDatabase.forTesting(NativeDatabase.memory().interceptWith(selectCounter));
     resolver = JellyfinCacheResolver(db);
   });
 
-  tearDown(() async {
-    await db.close();
-    await userDb.close();
-  });
+  tearDown(() => db.close());
 
   Future<void> insertConnection(String machineId, String userId, {String? profileId}) async {
     final connectionId = '$machineId/$userId';
-    await db.userDb
-        .into(db.userDb.connections)
+    await db
+        .into(db.connections)
         .insert(
           ConnectionsCompanion.insert(
             id: connectionId,
@@ -38,8 +33,8 @@ void main() {
           ),
         );
     if (profileId != null) {
-      await db.userDb
-          .into(db.userDb.profileConnections)
+      await db
+          .into(db.profileConnections)
           .insert(
             ProfileConnectionsCompanion.insert(
               profileId: profileId,
@@ -122,8 +117,8 @@ void main() {
 
   test('rejects a connection bound to a different Jellyfin user', () async {
     await insertConnection('server', 'user-a');
-    await db.userDb
-        .into(db.userDb.profileConnections)
+    await db
+        .into(db.profileConnections)
         .insert(
           ProfileConnectionsCompanion.insert(
             profileId: 'profile-b',

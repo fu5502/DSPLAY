@@ -416,7 +416,7 @@ func (s *Service) Create(in UploadInput) (*RecordSummary, error) {
 		if insertErr != nil {
 			return nil, fmt.Errorf("generate log id: %w", insertErr)
 		}
-		_, insertErr = s.store.LogsDB().Exec(`
+		_, insertErr = s.store.DB().Exec(`
 			INSERT INTO client_logs (
 				id, device_name, platform, os_version, app_version, is_tv,
 				source, client_ip, size_bytes, line_count, preview, content,
@@ -459,10 +459,10 @@ func (s *Service) Create(in UploadInput) (*RecordSummary, error) {
 
 func (s *Service) enforceRetention(nowMs int64) error {
 	cutoffMs := nowMs - int64(RetentionDays)*24*60*60*1000
-	if _, err := s.store.LogsDB().Exec(`DELETE FROM client_logs WHERE created_at < ?`, cutoffMs); err != nil {
+	if _, err := s.store.DB().Exec(`DELETE FROM client_logs WHERE created_at < ?`, cutoffMs); err != nil {
 		return err
 	}
-	if _, err := s.store.LogsDB().Exec(`
+	if _, err := s.store.DB().Exec(`
 		DELETE FROM client_logs
 		WHERE id IN (
 			SELECT id FROM client_logs ORDER BY created_at DESC LIMIT -1 OFFSET ?
@@ -548,7 +548,7 @@ func (s *Service) List(f ListFilter) (*ListResult, error) {
 		whereSQL = "WHERE " + strings.Join(clauses, " AND ")
 	}
 
-	rdb := s.store.LogsReadDB()
+	rdb := s.store.ReadDB()
 	var total int
 	var totalBytes int64
 	countSQL := `SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM client_logs ` + whereSQL
@@ -603,7 +603,7 @@ func (s *Service) List(f ListFilter) (*ListResult, error) {
 }
 
 func (s *Service) queryDistinctStrings(query string) ([]string, error) {
-	rows, err := s.store.LogsReadDB().Query(query)
+	rows, err := s.store.ReadDB().Query(query)
 	if err != nil {
 		return nil, err
 	}
@@ -632,7 +632,7 @@ func (s *Service) Get(id string) (*RecordDetail, error) {
 
 	var rec RecordDetail
 	var isTVInt int
-	err := s.store.LogsReadDB().QueryRow(`
+	err := s.store.ReadDB().QueryRow(`
 		SELECT id, device_name, platform, os_version, app_version, is_tv,
 		       source, client_ip, size_bytes, line_count, preview, content, created_date, created_at
 		FROM client_logs
@@ -660,7 +660,7 @@ func (s *Service) Delete(id string) error {
 	if trimmed == "" {
 		return fmt.Errorf("%w: log id is required", db.ErrInvalidInput)
 	}
-	res, err := s.store.LogsDB().Exec(`DELETE FROM client_logs WHERE LOWER(id) = LOWER(?)`, trimmed)
+	res, err := s.store.DB().Exec(`DELETE FROM client_logs WHERE LOWER(id) = LOWER(?)`, trimmed)
 	if err != nil {
 		return fmt.Errorf("delete client log: %w", err)
 	}
@@ -684,7 +684,7 @@ func (s *Service) Prune(olderThanDays int, device string, all bool) (int64, erro
 	var res sql.Result
 	var err error
 	if all {
-		res, err = s.store.LogsDB().Exec(`DELETE FROM client_logs`)
+		res, err = s.store.DB().Exec(`DELETE FROM client_logs`)
 	} else {
 		var clauses []string
 		var args []any
@@ -697,7 +697,7 @@ func (s *Service) Prune(olderThanDays int, device string, all bool) (int64, erro
 			clauses = append(clauses, `device_name = ?`)
 			args = append(args, dev)
 		}
-		res, err = s.store.LogsDB().Exec(`DELETE FROM client_logs WHERE `+strings.Join(clauses, " AND "), args...)
+		res, err = s.store.DB().Exec(`DELETE FROM client_logs WHERE `+strings.Join(clauses, " AND "), args...)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("prune client logs: %w", err)

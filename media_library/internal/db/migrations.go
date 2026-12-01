@@ -1,41 +1,15 @@
 package db
 
 import (
-	"database/sql"
 	_ "embed"
 	"fmt"
-)
-
-const (
-	CoreSchemaVersion  = 12
-	CacheSchemaVersion = 1
-	LogsSchemaVersion  = 1
 )
 
 //go:embed account_schema.sql
 var accountSchema string
 
-//go:embed cache_schema.sql
-var cacheSchema string
-
-//go:embed logs_schema.sql
-var logsSchema string
-
 func (s *Store) runMigrations() error {
-	if err := s.initDatabaseSchema(s.db, "library.db", CoreSchemaVersion, "account_split_stores", accountSchema); err != nil {
-		return err
-	}
-	if err := s.initDatabaseSchema(s.cacheDB, "cache.db", CacheSchemaVersion, "public_cache", cacheSchema); err != nil {
-		return err
-	}
-	if err := s.initDatabaseSchema(s.logsDB, "logs.db", LogsSchemaVersion, "client_logs", logsSchema); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (s *Store) initDatabaseSchema(conn *sql.DB, label string, targetVersion int, name, ddl string) error {
-	tx, err := conn.Begin()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -48,22 +22,22 @@ func (s *Store) initDatabaseSchema(conn *sql.DB, label string, targetVersion int
 		return err
 	}
 	switch version {
-	case targetVersion:
+	case 11:
 		return tx.Commit()
 	case 0:
 	default:
-		return fmt.Errorf("%s schema v%d requires a separate fresh data directory (expected v%d)", label, version, targetVersion)
+		return fmt.Errorf("schema v%d requires a separate fresh data directory for the account server", version)
 	}
-	if _, err = tx.Exec(ddl); err != nil {
-		return fmt.Errorf("apply %s schema: %w", label, err)
+	if _, err = tx.Exec(accountSchema); err != nil {
+		return err
 	}
-	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (?,?,?)", targetVersion, name, s.NowMs()); err != nil {
+	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (11,'account_local_first',?)", s.NowMs()); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// SchemaVersion returns the highest applied migration version for the core database, or 0 if none.
+// SchemaVersion returns the highest applied migration version, or 0 if none.
 func (s *Store) SchemaVersion() (int, error) {
 	var v int
 	if err := s.ReadDB().QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&v); err != nil {

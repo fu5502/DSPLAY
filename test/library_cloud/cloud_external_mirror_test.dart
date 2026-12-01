@@ -82,8 +82,8 @@ https://live.example.com/cctv1.m3u8
     await store.save('scope_b', snapshotB);
 
     // Raw DB value must be encrypted via CredentialVault without plaintext tokens or URLs.
-    final rawRowA = await (db.userDb.select(
-      db.userDb.syncMetadata,
+    final rawRowA = await (db.select(
+      db.syncMetadata,
     )..where((t) => t.key.equals(CloudExternalMirrorStore.keyForScope('scope_a')))).getSingleOrNull();
     expect(rawRowA, isNotNull);
     expect(CredentialVault.isProtected(rawRowA!.value), isTrue);
@@ -127,7 +127,7 @@ https://live.example.com/cctv1.m3u8
     });
     final cache = IptvChannelCache(directoryProvider: () async => cacheDir);
     const source = IptvSource(id: 'restored', name: 'TV', m3uUrl: 'https://tv.invalid/list.m3u');
-    await db.setActiveScope('alice');
+    await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
     await store.put('iptv', source.id, source.toJson(), expectedScope: 'alice');
     final warm = IptvProvider(
       sourceStore: store,

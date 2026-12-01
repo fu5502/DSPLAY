@@ -4,19 +4,18 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
-import '../library/local_library_client.dart';
 import '../library_cloud/member_sync_outbox.dart';
+import '../library/local_library_client.dart';
 import '../models/sync_config_entry.dart';
 import '../utils/app_logger.dart';
 
-/// Unified local + cloud-synced key-value configuration store backed by
-/// [UserDatabase.userKvEntries], natively partitioned by account scope and
-/// committed atomically alongside [UserDatabase.userSyncOutbox].
+/// Unified local + cloud-synced key-value configuration store backed by Drift's
+/// `library_settings` table so offline/cloud workspace isolation works with zero
+/// schema migrations.
 class SyncConfigStore {
   SyncConfigStore(this.db, {this.cloudBridge});
 
   final AppDatabase db;
-  UserDatabase get _userDb => db.userDb;
   LocalCloudUserDataBridge? cloudBridge;
 
   final StreamController<SyncConfigChange> _changes = StreamController<SyncConfigChange>.broadcast();
@@ -30,21 +29,18 @@ class SyncConfigStore {
   static String namespacePrefix(SyncConfigScope scope, String namespace) => 'kv:${scope.wireName}:$namespace:';
 
   Future<Map<String, dynamic>?> readRaw(SyncConfigScope scope, String namespace, String itemKey) async {
-    final activeScope = await _userDb.activeScope();
-    final row =
-        await (_userDb.select(_userDb.userKvEntries)..where(
-              (t) =>
-                  t.scope.equals(activeScope) &
-                  t.syncScope.equals(scope.wireName) &
-                  t.namespace.equals(namespace) &
-                  t.itemKey.equals(itemKey),
-            ))
-            .getSingleOrNull();
+    final row = await (db.select(
+      db.librarySettings,
+    )..where((t) => t.key.equals(storageKey(scope, namespace, itemKey)))).getSingleOrNull();
     if (row == null) return null;
     try {
-      final decoded = jsonDecode(row.valueJson);
+      final decoded = jsonDecode(row.value);
       if (decoded is Map) {
-        return Map<String, dynamic>.from(decoded);
+        final envelope = Map<String, dynamic>.from(decoded);
+        final inner = envelope['v'];
+        if (inner is Map) {
+          return Map<String, dynamic>.from(inner);
+        }
       }
     } catch (_) {}
     return null;
@@ -62,42 +58,30 @@ class SyncConfigStore {
   }
 
   Future<Map<String, Map<String, dynamic>>> listRawByNamespace(SyncConfigScope scope, String namespace) async {
-    final activeScope = await _userDb.activeScope();
-    final rows =
-        await (_userDb.select(_userDb.userKvEntries)..where(
-              (t) =>
-                  t.scope.equals(activeScope) &
-                  t.syncScope.equals(scope.wireName) &
-                  t.namespace.equals(namespace),
-            ))
-            .get();
+    final prefix = namespacePrefix(scope, namespace);
+    final rows = await (db.select(db.librarySettings)..where((t) => t.key.like('$prefix%'))).get();
     final out = <String, Map<String, dynamic>>{};
     for (final row in rows) {
-      if (row.itemKey.isEmpty) continue;
+      if (!row.key.startsWith(prefix)) continue;
+      final itemKey = row.key.substring(prefix.length);
+      if (itemKey.isEmpty) continue;
       try {
-        final decoded = jsonDecode(row.valueJson);
-        if (decoded is Map) {
-          out[row.itemKey] = Map<String, dynamic>.from(decoded);
+        final decoded = jsonDecode(row.value);
+        if (decoded is Map && decoded['v'] is Map) {
+          out[itemKey] = Map<String, dynamic>.from(decoded['v'] as Map);
         }
       } catch (_) {}
     }
     return out;
   }
 
-  Future<void> _stage(
-    String activeScope,
-    SyncConfigScope scope,
-    String key,
-    String namespace,
-    Map<String, dynamic> data,
-  ) async {
-    await MemberSyncOutbox.putInUserDb(
-      _userDb,
-      'kv',
-      storageKey(scope, namespace, key),
-      {'scope': scope.wireName, 'namespace': namespace, 'key': key, ...data},
-      scope: activeScope,
-    );
+  Future<void> _stage(SyncConfigScope scope, String key, String namespace, Map<String, dynamic> data) async {
+    await MemberSyncOutbox.put(db, 'kv', storageKey(scope, namespace, key), {
+      'scope': scope.wireName,
+      'namespace': namespace,
+      'key': key,
+      ...data,
+    });
   }
 
   Future<void> writeRaw({
@@ -110,32 +94,25 @@ class SyncConfigStore {
   }) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final cleanWorkKey = workKey?.trim();
-    final normalizedWorkKey = (cleanWorkKey != null && cleanWorkKey.isNotEmpty) ? cleanWorkKey : null;
-    await _userDb.transaction(() async {
-      final activeScope = await _userDb.activeScope();
-      await _userDb
-          .into(_userDb.userKvEntries)
+    final payload = <String, dynamic>{
+      'v': value,
+      't': nowMs,
+      if (cleanWorkKey != null && cleanWorkKey.isNotEmpty) 'wk': cleanWorkKey,
+    };
+    await db.transaction(() async {
+      await db
+          .into(db.librarySettings)
           .insertOnConflictUpdate(
-            UserKvEntriesCompanion.insert(
-              scope: Value(activeScope),
-              syncScope: scope.wireName,
-              namespace: namespace,
-              itemKey: itemKey,
-              workKey: Value(normalizedWorkKey),
-              valueJson: jsonEncode(value),
-              updatedAt: nowMs,
-            ),
+            LibrarySettingsCompanion.insert(key: storageKey(scope, namespace, itemKey), value: jsonEncode(payload)),
           );
-      if (syncToCloud) {
-        await _stage(activeScope, scope, itemKey, namespace, {'value': value, 'work_key': ?normalizedWorkKey});
-      }
+      if (syncToCloud) await _stage(scope, itemKey, namespace, {'value': value, 'work_key': ?cleanWorkKey});
     });
     _emit(
       SyncConfigChange(
         scope: scope,
         namespace: namespace,
         itemKey: itemKey,
-        workKey: normalizedWorkKey,
+        workKey: cleanWorkKey,
         value: Map<String, dynamic>.from(value),
         deleted: false,
         updatedAt: nowMs,
@@ -151,13 +128,7 @@ class SyncConfigStore {
           return;
         }
         await bridge
-            .putCloudKv(
-              scope: scope.wireName,
-              namespace: namespace,
-              key: itemKey,
-              value: value,
-              workKey: normalizedWorkKey,
-            )
+            .putCloudKv(scope: scope.wireName, namespace: namespace, key: itemKey, value: value, workKey: cleanWorkKey)
             .timeout(const Duration(seconds: 6));
       } catch (e) {
         appLogger.d('Cloud KV sync skipped for ${scope.wireName}/$namespace/$itemKey: $e');
@@ -186,17 +157,9 @@ class SyncConfigStore {
     bool syncToCloud = true,
   }) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    await _userDb.transaction(() async {
-      final activeScope = await _userDb.activeScope();
-      await (_userDb.delete(_userDb.userKvEntries)..where(
-            (t) =>
-                t.scope.equals(activeScope) &
-                t.syncScope.equals(scope.wireName) &
-                t.namespace.equals(namespace) &
-                t.itemKey.equals(itemKey),
-          ))
-          .go();
-      if (syncToCloud) await _stage(activeScope, scope, itemKey, namespace, {'remove': true});
+    await db.transaction(() async {
+      await (db.delete(db.librarySettings)..where((t) => t.key.equals(storageKey(scope, namespace, itemKey)))).go();
+      if (syncToCloud) await _stage(scope, itemKey, namespace, {'remove': true});
     });
     _emit(
       SyncConfigChange(
@@ -239,28 +202,19 @@ class SyncConfigStore {
     if (rawVal is! Map) return false;
     final valueMap = Map<String, dynamic>.from(rawVal);
     final updatedAt = (raw['updated_at'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch;
-    final rawWorkKey = (raw['work_key'] as String?)?.trim();
-    final workKey = (rawWorkKey != null && rawWorkKey.isNotEmpty) ? rawWorkKey : null;
+    final workKey = (raw['work_key'] as String?)?.trim();
 
-    final outboxKey = storageKey(scope, namespace, itemKey);
-    final applied = await _userDb.transaction(() async {
-      final activeScope = await _userDb.activeScope();
-      if (await MemberSyncOutbox.hasPendingInUserDb(_userDb, 'kv', outboxKey, scope: activeScope)) {
-        return false;
-      }
-      await _userDb
-          .into(_userDb.userKvEntries)
-          .insertOnConflictUpdate(
-            UserKvEntriesCompanion.insert(
-              scope: Value(activeScope),
-              syncScope: scope.wireName,
-              namespace: namespace,
-              itemKey: itemKey,
-              workKey: Value(workKey),
-              valueJson: jsonEncode(valueMap),
-              updatedAt: updatedAt,
-            ),
-          );
+    final payload = <String, dynamic>{
+      'v': valueMap,
+      't': updatedAt,
+      if (workKey != null && workKey.isNotEmpty) 'wk': workKey,
+    };
+    final key = storageKey(scope, namespace, itemKey);
+    final applied = await db.transaction(() async {
+      if (await MemberSyncOutbox.hasPending(db, 'kv', key)) return false;
+      await db
+          .into(db.librarySettings)
+          .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: key, value: jsonEncode(payload)));
       return true;
     });
     if (!applied) return false;
@@ -284,20 +238,10 @@ class SyncConfigStore {
     required String namespace,
     required String itemKey,
   }) async {
-    final outboxKey = storageKey(scope, namespace, itemKey);
-    final deletedCount = await _userDb.transaction(() async {
-      final activeScope = await _userDb.activeScope();
-      if (await MemberSyncOutbox.hasPendingInUserDb(_userDb, 'kv', outboxKey, scope: activeScope)) {
-        return null;
-      }
-      return (_userDb.delete(_userDb.userKvEntries)..where(
-            (t) =>
-                t.scope.equals(activeScope) &
-                t.syncScope.equals(scope.wireName) &
-                t.namespace.equals(namespace) &
-                t.itemKey.equals(itemKey),
-          ))
-          .go();
+    final key = storageKey(scope, namespace, itemKey);
+    final deletedCount = await db.transaction(() async {
+      if (await MemberSyncOutbox.hasPending(db, 'kv', key)) return null;
+      return (db.delete(db.librarySettings)..where((t) => t.key.equals(key))).go();
     });
     if (deletedCount == null) return false;
     _emit(
@@ -313,11 +257,12 @@ class SyncConfigStore {
     return deletedCount > 0;
   }
 
-  /// Removes all KV entries for the active scope (used only by explicit tests/resets).
-  Future<int> clearAllLocalKv() async {
-    final activeScope = await _userDb.activeScope();
-    return (_userDb.delete(_userDb.userKvEntries)..where((t) => t.scope.equals(activeScope))).go();
-  }
+  /// Removes all KV entries from `library_settings` (used only by explicit tests/resets).
+  Future<int> clearAllLocalKv() => db.customUpdate(
+    "DELETE FROM library_settings WHERE key LIKE 'kv:%'",
+    updates: {db.librarySettings},
+    variables: const <Variable<Object>>[],
+  );
 
   void _emit(SyncConfigChange change) {
     if (!_disposed && !_changes.isClosed) {

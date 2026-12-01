@@ -1,23 +1,12 @@
 part of 'app_database.dart';
 
 const _libraryDatabaseName = 'ttplay_library.db';
-const _userDatabaseName = 'ttplay_user.db';
 
 File _scanFileFor(File library) {
   final name = p.basename(library.path);
   final companion = name == _libraryDatabaseName
       ? 'ttplay_scan.db'
       : '${p.basenameWithoutExtension(name)}.scan${p.extension(name)}';
-  return File(p.join(library.parent.path, companion));
-}
-
-/// Companion path for the independent user database (`ttplay_user.db` for the
-/// production library file, or `<stem>.user<ext>` for custom test paths).
-File userDatabaseFileFor(File library) {
-  final name = p.basename(library.path);
-  final companion = name == _libraryDatabaseName
-      ? _userDatabaseName
-      : '${p.basenameWithoutExtension(name)}.user${p.extension(name)}';
   return File(p.join(library.parent.path, companion));
 }
 
@@ -86,7 +75,7 @@ extension _DatabaseStorage on AppDatabase {
         }
       }
       await LibraryAccountState.createSchema(this);
-      await _ensureProjectionStateSchema();
+      await _ensureSyncJournalSchema();
       await _ensureWorkspaceArchiveSchema();
       for (final schema in ['main', 'scan']) {
         await customStatement(

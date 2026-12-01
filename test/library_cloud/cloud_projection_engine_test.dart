@@ -1671,7 +1671,7 @@ void main() {
       if (await dir.exists()) await dir.delete(recursive: true);
     });
     final dbFile = File('${dir.path}/library.db');
-    final db = AppDatabase.forTestingFile(dbFile);
+    final db = AppDatabase.forTesting(NativeDatabase(dbFile));
     var dbClosed = false;
     addTearDown(() async {
       if (!dbClosed) await db.close();
@@ -1822,13 +1822,13 @@ void main() {
     );
 
     await engine.syncFullSnapshot();
-    expect(await db.userDb.select(db.userDb.userWatchStates).get(), hasLength(2));
+    expect(await db.select(db.workWatchStates).get(), hasLength(2));
     expect((await LibraryRepository(db).continueWatching()).single.state!.positionMs, 450000);
 
     // Reopen DB (triggers beforeOpen -> LibraryWatchStateStore.restoreAll) without any cloud sync.
     await db.close();
     dbClosed = true;
-    final reopened = AppDatabase.forTestingFile(dbFile);
+    final reopened = AppDatabase.forTesting(NativeDatabase(dbFile));
     addTearDown(reopened.close);
 
     final repoAfterReopen = LibraryRepository(reopened);
@@ -1855,7 +1855,7 @@ void main() {
         if (await dir.exists()) await dir.delete(recursive: true);
       });
       final dbFile = File('${dir.path}/library.db');
-      final db = AppDatabase.forTestingFile(dbFile);
+      final db = AppDatabase.forTesting(NativeDatabase(dbFile));
       var dbClosed = false;
       addTearDown(() async {
         if (!dbClosed) await db.close();
@@ -2069,7 +2069,7 @@ void main() {
       // Reopening DB immediately preserves both episodes in Continue Watching.
       await db.close();
       dbClosed = true;
-      final reopened = AppDatabase.forTestingFile(dbFile);
+      final reopened = AppDatabase.forTesting(NativeDatabase(dbFile));
       addTearDown(reopened.close);
       final cw = await LibraryRepository(reopened).continueWatching();
       expect(cw.map((e) => e.item.title).toSet(), {'TVDB Ep 1', 'TMDB Ep 1'});
@@ -2685,11 +2685,10 @@ void main() {
               updatedAt: nowMs,
             ),
           );
-      await db.userDb
-          .into(db.userDb.userWatchStates)
+      await db
+          .into(db.workWatchStates)
           .insert(
-            UserWatchStatesCompanion.insert(
-              scope: const Value(UserDatabase.guestScope),
+            WorkWatchStatesCompanion.insert(
               stateKey: '["local-library","movie","tmdb","999",-1,-1]',
               source: 'local-library',
               kind: 'movie',
@@ -2700,7 +2699,9 @@ void main() {
               updatedAt: nowMs,
             ),
           );
-      await db.userDb.setMeta('${UserDatabase.metaCloudSeqPrefix}scope_prog', '10');
+      await db
+          .into(db.librarySettings)
+          .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: 'cloud-projection-seq:scope_prog', value: '10'));
 
       var latestSeq = 11;
       var deltaUpdatedAt = nowMs + 1000;

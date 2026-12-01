@@ -179,7 +179,7 @@ func (s *Store) ListInspectableTables() ([]InspectTableInfo, ImageCacheSummary, 
 	out := make([]InspectTableInfo, 0, len(inspectableTables))
 	for _, spec := range inspectableTables {
 		var cnt int64
-		_ = s.CacheReadDB().QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, spec.Name)).Scan(&cnt)
+		_ = s.ReadDB().QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, spec.Name)).Scan(&cnt)
 		out = append(out, s.toInspectTableInfo(spec, cnt))
 	}
 
@@ -227,7 +227,7 @@ func (s *Store) QueryInspectableTable(ctx context.Context, tableName, q string, 
 	}
 
 	var total int64
-	if err := s.CacheReadDB().QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s %s`, spec.Name, whereSQL), args...).Scan(&total); err != nil {
+	if err := s.ReadDB().QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s %s`, spec.Name, whereSQL), args...).Scan(&total); err != nil {
 		return InspectTablePage{}, err
 	}
 
@@ -248,7 +248,7 @@ func (s *Store) QueryInspectableTable(ctx context.Context, tableName, q string, 
 		whereSQL,
 		spec.OrderBy,
 	)
-	rows, err := s.CacheReadDB().QueryContext(ctx, sqlStr, queryArgs...)
+	rows, err := s.ReadDB().QueryContext(ctx, sqlStr, queryArgs...)
 	if err != nil {
 		return InspectTablePage{}, err
 	}
@@ -299,7 +299,7 @@ func (s *Store) InspectJSONValue(ctx context.Context, tableName, column string, 
 		return nil, err
 	}
 	var value *string
-	err = s.CacheReadDB().QueryRowContext(ctx, fmt.Sprintf("SELECT %s FROM %s WHERE %s", column, spec.Name, predicate), args...).Scan(&value)
+	err = s.ReadDB().QueryRowContext(ctx, fmt.Sprintf("SELECT %s FROM %s WHERE %s", column, spec.Name, predicate), args...).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -315,7 +315,7 @@ func (s *Store) DeleteMetaCacheRow(tableName string, pk map[string]string) (int6
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.CacheDB().Exec(fmt.Sprintf(`DELETE FROM %s WHERE %s`, spec.Name, predicate), args...)
+	res, err := s.db.Exec(fmt.Sprintf(`DELETE FROM %s WHERE %s`, spec.Name, predicate), args...)
 	if err != nil {
 		return 0, err
 	}
