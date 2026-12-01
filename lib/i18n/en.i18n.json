@@ -2845,6 +2845,7 @@
     "statusFallback": "Fallback online",
     "statusOffline": "Offline",
     "statusAuthExpired": "Sign-in expired",
+    "statusProbeFailed": "Verification failed",
     "offlineMountsHidden": "Hidden ${count} offline mount(s)",
     "offlineMountsShown": "Showing ${count} offline mount(s)",
     "showOffline": "Show all",

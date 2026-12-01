@@ -6946,6 +6946,9 @@ class Translations$storage$en {
 	/// en: 'Sign-in expired'
 	String get statusAuthExpired => 'Sign-in expired';
 
+	/// en: 'Verification failed'
+	String get statusProbeFailed => 'Verification failed';
+
 	/// en: 'Hidden ${count} offline mount(s)'
 	String offlineMountsHidden({required Object count}) => 'Hidden ${count} offline mount(s)';
 
@@ -12695,6 +12698,7 @@ extension on Translations {
 			'storage.statusFallback' => 'Fallback online',
 			'storage.statusOffline' => 'Offline',
 			'storage.statusAuthExpired' => 'Sign-in expired',
+			'storage.statusProbeFailed' => 'Verification failed',
 			'storage.offlineMountsHidden' => ({required Object count}) => 'Hidden ${count} offline mount(s)',
 			'storage.offlineMountsShown' => ({required Object count}) => 'Showing ${count} offline mount(s)',
 			'storage.showOffline' => 'Show all',

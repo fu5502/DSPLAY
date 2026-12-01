@@ -299,6 +299,11 @@ class _MountReachabilityBadge extends StatelessWidget {
             scheme.onSecondaryContainer,
           ),
           MountOnlineStatus.offline => (t.storage.statusOffline, scheme.errorContainer, scheme.onErrorContainer),
+          MountOnlineStatus.probeFailed => (
+            t.storage.statusProbeFailed,
+            scheme.errorContainer,
+            scheme.onErrorContainer,
+          ),
           MountOnlineStatus.authExpired => (
             t.storage.statusAuthExpired,
             scheme.errorContainer,

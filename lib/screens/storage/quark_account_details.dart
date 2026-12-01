@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../i18n/strings.g.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/mount_manager.dart';
+import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/app_icon.dart';
@@ -65,6 +66,14 @@ class _QuarkAccountLoaderState extends State<QuarkAccountLoader> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<QuarkAccountInfo?>(future: _account, builder: widget.builder);
+}
+
+String? quarkAccountErrorLabel(AsyncSnapshot<QuarkAccountInfo?>? snapshot) {
+  if (snapshot == null || snapshot.connectionState != ConnectionState.done || !snapshot.hasError) return null;
+  return switch (snapshot.error) {
+    StorageException(kind: StorageErrorKind.unauthorized) => t.storage.statusAuthExpired,
+    _ => t.storage.statusProbeFailed,
+  };
 }
 
 class QuarkAccountDetails extends StatelessWidget {

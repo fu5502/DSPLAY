@@ -713,10 +713,10 @@ void main() {
       },
     );
 
-    test('AccountProbeSource probe caches tier snapshot, seeds live driver, and detects authExpired', () async {
+    test('Quark caches verified accounts and publishes failed probes until a successful retry', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
-      var unauthorized = false;
+      Object? failure;
       final created = <_AccountProbeTestDriver>[];
       final mounts = MountManager(
         MountRegistry(db),
@@ -725,9 +725,7 @@ void main() {
           final d = _AccountProbeTestDriver(
             kind: mount.kind,
             onProbe: () async {
-              if (unauthorized) {
-                throw const StorageException(StorageErrorKind.unauthorized, 'expired cookie');
-              }
+              if (failure case final error?) throw error;
               return const DriveAccountSnapshot(memberTier: 'SUPER_VIP', usedBytes: 10, totalBytes: 100);
             },
           );
@@ -753,10 +751,24 @@ void main() {
       final liveDriver = mounts.driverFor(mount) as _AccountProbeTestDriver;
       expect(liveDriver.seededTier, 'SUPER_VIP');
 
-      unauthorized = true;
-      final expired = await mounts.probeMount(mount);
-      expect(expired, MountOnlineStatus.authExpired);
-      expect(mounts.accountSnapshotOf(mount.id), isNull);
+      for (final (error, expected) in [
+        (const StorageException(StorageErrorKind.unauthorized, 'require login'), MountOnlineStatus.authExpired),
+        (const StorageException(StorageErrorKind.network, 'unreachable'), MountOnlineStatus.offline),
+        (TimeoutException('timeout'), MountOnlineStatus.offline),
+        (const StorageException(StorageErrorKind.rateLimited, 'HTTP 429'), MountOnlineStatus.probeFailed),
+        (const StorageException(StorageErrorKind.other, 'HTTP 500'), MountOnlineStatus.probeFailed),
+        (const FormatException('invalid response'), MountOnlineStatus.probeFailed),
+      ]) {
+        failure = error;
+        await mounts.probeAll(force: true);
+        expect(mounts.statusOf(mount.id), expected);
+        expect(mounts.isMountVerifiedOnline(mount.id), isFalse);
+        if (expected == MountOnlineStatus.authExpired) expect(mounts.accountSnapshotOf(mount.id), isNull);
+
+        failure = null;
+        await mounts.probeAll();
+        expect(mounts.statusOf(mount.id), MountOnlineStatus.onlinePrimary);
+      }
     });
 
     test(

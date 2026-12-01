@@ -2676,6 +2676,7 @@ class _Translations$storage$zh_Hant extends Translations$storage$zh {
 	@override String get noMatchResults => '沒有結果';
 	@override String get mediaSources => '本地掛載';
 	@override String get scraperSettingsDescription => '官方中繼資料服務與刮削語言偏好';
+	@override String get statusProbeFailed => '驗證失敗';
 	@override String get addScanFolder => '新增目錄';
 	@override String get allFolders => '全部目錄（掃描整盤）';
 }
@@ -6241,6 +6242,7 @@ extension on TranslationsZhHant {
 			'storage.noMatchResults' => '沒有結果',
 			'storage.mediaSources' => '本地掛載',
 			'storage.scraperSettingsDescription' => '官方中繼資料服務與刮削語言偏好',
+			'storage.statusProbeFailed' => '驗證失敗',
 			'storage.addScanFolder' => '新增目錄',
 			'storage.allFolders' => '全部目錄（掃描整盤）',
 			'streamQuality.preferred' => '偏好畫質',

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/focus/input_mode_tracker.dart';
@@ -12,12 +13,15 @@ import 'package:ttplay/library/library_scan_service.dart';
 import 'package:ttplay/library/library_scanner.dart';
 import 'package:ttplay/screens/storage/mount_edit_screen.dart';
 import 'package:ttplay/screens/storage/mounts_screen.dart';
+import 'package:ttplay/screens/storage/quark_mode_picker.dart';
 import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_driver.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/theme/mono_theme.dart';
+import 'package:ttplay/utils/platform_detector.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/prefs.dart';
@@ -179,6 +183,139 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Quark login radios keep the current session and require login after switching modes', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final manager = MountManager(
+      MountRegistry(db),
+      driverFactory: (_, {bool useFallback = false}) => _ClosingRaceDriver(),
+    );
+    addTearDown(() async {
+      await manager.dispose();
+      await db.close();
+    });
+    const mount = StorageMount(
+      id: 'quark',
+      kind: StorageKind.quark,
+      displayName: 'Quark',
+      config: {MountKeys.quarkMode: 'web'},
+      secrets: {MountKeys.secretCookie: '__pus=test-cookie'},
+    );
+    await tester.pumpWidget(
+      Provider<MountManager>.value(
+        value: manager,
+        child: const InputModeTracker(
+          child: MaterialApp(home: MountEditScreen(mount: mount)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final group = find.byType(RadioGroup<QuarkMode>);
+    expect(find.byType(RadioListTile<QuarkMode>), findsNWidgets(2));
+    expect(tester.widget<RadioGroup<QuarkMode>>(group).groupValue, QuarkMode.web);
+    await tester.tap(find.text(t.storage.quarkModeWeb));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.quarkSignedIn), findsOneWidget);
+
+    await tester.tap(find.text(t.storage.quarkModePc));
+    await tester.pumpAndSettle();
+    expect(tester.widget<RadioGroup<QuarkMode>>(group).groupValue, QuarkMode.pc);
+    expect(find.text(t.storage.quarkSignedOut), findsOneWidget);
+    await tester.tap(find.text(t.storage.testAndSave));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.quarkLoginRequired), findsOneWidget);
+  });
+
+  testWidgets('Quark shows a failed check in red in the mount list and the login editor', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    const mount = StorageMount(
+      id: 'quark',
+      kind: StorageKind.quark,
+      displayName: 'My drive',
+      secrets: {MountKeys.secretCookie: '__pus=test'},
+    );
+    await registry.upsert(mount);
+    final manager = MountManager(
+      registry,
+      driverFactory: (_, {bool useFallback = false}) =>
+          throw const StorageException(StorageErrorKind.other, 'HTTP 500'),
+    );
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: manager);
+    addTearDown(() async {
+      scans.dispose();
+      await manager.dispose();
+      await db.close();
+    });
+
+    await manager.probeAll(force: true);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: manager),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final label = find.text(t.storage.statusProbeFailed);
+    final scheme = Theme.of(tester.element(label)).colorScheme;
+    expect(tester.widget<Text>(label).style?.color, scheme.onErrorContainer);
+    expect(find.text(t.storage.statusAuthExpired), findsNothing);
+    await tester.tap(find.text('My drive'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(label).style?.color, scheme.error);
+    expect(find.text(t.storage.quarkSignedIn), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('TV remote can move through the login radios without changing mode until Select', (tester) async {
+    TvDetectionService.debugSetAppleTVOverride(true);
+    addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
+    final first = FocusNode();
+    final next = FocusNode();
+    addTearDown(first.dispose);
+    addTearDown(next.dispose);
+    var mode = QuarkMode.web;
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                StatefulBuilder(
+                  builder: (_, setState) => QuarkModePicker(
+                    mode: mode,
+                    firstFocus: first,
+                    onChanged: (value) => setState(() => mode = value),
+                  ),
+                ),
+                TextButton(focusNode: next, onPressed: () {}, child: const Text('Next')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    first.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(mode, QuarkMode.web);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(mode, QuarkMode.pc);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(next.hasFocus, isTrue);
   });
 
   testWidgets('saving a Quark mount from MountEditScreen does not close the newly created scan driver', (tester) async {

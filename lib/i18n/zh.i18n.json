@@ -2833,6 +2833,7 @@
     "statusFallback": "备用线路在线",
     "statusOffline": "离线",
     "statusAuthExpired": "登录已过期",
+    "statusProbeFailed": "验证失败",
     "offlineMountsHidden": "已隐藏 ${count} 个离线挂载源",
     "offlineMountsShown": "已显示 ${count} 个离线挂载源",
     "showOffline": "显示全部",

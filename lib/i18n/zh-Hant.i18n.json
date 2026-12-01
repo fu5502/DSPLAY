@@ -2833,6 +2833,7 @@
     "statusFallback": "",
     "statusOffline": "",
     "statusAuthExpired": "",
+    "statusProbeFailed": "驗證失敗",
     "offlineMountsHidden": "",
     "offlineMountsShown": "",
     "showOffline": "",

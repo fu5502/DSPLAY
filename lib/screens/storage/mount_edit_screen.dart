@@ -30,6 +30,7 @@ import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/settings_section.dart';
 import 'mounts_screen.dart';
 import 'quark_account_details.dart';
+import 'quark_mode_picker.dart';
 import 'quark_qr_login_dialog.dart';
 import 'storage_folder_picker.dart';
 
@@ -692,13 +693,12 @@ class _MountEditScreenState extends State<MountEditScreen> {
         ];
       case StorageKind.quark:
         return [
-          _QuarkModePicker(
+          QuarkModePicker(
             mode: _quarkMode,
-            focusNode: _firstFocus,
+            firstFocus: _firstFocus,
             onChanged: _saving
                 ? null
                 : (mode) => setState(() {
-                    if (mode == _quarkMode) return;
                     // Each mode signs in its own way; the old login is of no use.
                     _quarkMode = mode;
                     _cookie.clear();
@@ -724,11 +724,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _QuarkLoginTile(
-            signedIn: cookie.isNotEmpty,
-            onScan: _saving ? null : _scanQuark,
-            account: snapshot == null ? null : QuarkAccountDetails(snapshot: snapshot),
-          ),
+          _QuarkLoginTile(signedIn: cookie.isNotEmpty, onScan: _saving ? null : _scanQuark, snapshot: snapshot),
           const SizedBox(height: _fieldGap),
           _scanFoldersTile(StorageKind.quark),
           const SizedBox(height: _fieldGap),
@@ -1251,89 +1247,24 @@ class _ScanFoldersTile extends StatelessWidget {
   }
 }
 
-/// Which Quark client the mount signs in as.
-class _QuarkModePicker extends StatelessWidget {
-  const _QuarkModePicker({required this.mode, required this.onChanged, this.focusNode});
-
-  final QuarkMode mode;
-  final FocusNode? focusNode;
-  final ValueChanged<QuarkMode>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    String label(QuarkMode mode) => switch (mode) {
-      QuarkMode.web => t.storage.quarkModeWeb,
-      QuarkMode.pc => t.storage.quarkModePc,
-      QuarkMode.tv => t.storage.quarkModeTv,
-    };
-    final help = Text(
-      t.storage.quarkModeHelp,
-      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-    );
-    if (PlatformDetector.isDesktop(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FocusableListTile(
-            focusNode: focusNode,
-            contentPadding: EdgeInsets.zero,
-            dense: false,
-            enabled: onChanged != null,
-            leading: const AppIcon(Symbols.devices_rounded),
-            title: Text(t.storage.quarkMode),
-            subtitle: Text(label(mode)),
-            trailing: const AppIcon(Symbols.chevron_right_rounded),
-            onTap: () async {
-              final picked = await showOptionPickerDialog<QuarkMode>(
-                context,
-                title: t.storage.quarkMode,
-                options: [
-                  for (final value in QuarkMode.values)
-                    if (QuarkMode.supported.contains(value))
-                      (icon: value == mode ? Symbols.check_rounded : null, label: label(value), value: value),
-                ],
-              );
-              if (context.mounted && picked != null) onChanged?.call(picked);
-            },
-          ),
-          help,
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(t.storage.quarkMode, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        SegmentedButton<QuarkMode>(
-          segments: [
-            for (final value in QuarkMode.values)
-              ButtonSegment(value: value, label: Text(label(value)), enabled: QuarkMode.supported.contains(value)),
-          ],
-          selected: {mode},
-          showSelectedIcon: false,
-          onSelectionChanged: onChanged == null ? null : (selected) => onChanged!(selected.first),
-        ),
-        const SizedBox(height: 4),
-        help,
-      ],
-    );
-  }
-}
-
 /// Sign-in state for a Quark mount with the button that starts a QR login.
 class _QuarkLoginTile extends StatelessWidget {
-  const _QuarkLoginTile({required this.signedIn, required this.onScan, this.account});
+  const _QuarkLoginTile({required this.signedIn, required this.onScan, this.snapshot});
 
   final bool signedIn;
   final VoidCallback? onScan;
-  final Widget? account;
+  final AsyncSnapshot<QuarkAccountInfo?>? snapshot;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final errorLabel = quarkAccountErrorLabel(snapshot);
+    final (title, icon, iconColor) = switch (errorLabel) {
+      final error? => (error, Symbols.error_rounded, scheme.error),
+      _ when signedIn => (t.storage.quarkSignedIn, Symbols.check_circle_rounded, scheme.primary),
+      _ => (t.storage.quarkSignedOut, Symbols.account_circle_rounded, scheme.outline),
+    };
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.fromBorderSide(BorderSide(color: scheme.outlineVariant)),
@@ -1343,21 +1274,20 @@ class _QuarkLoginTile extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            AppIcon(
-              signedIn ? Symbols.check_circle_rounded : Symbols.account_circle_rounded,
-              color: signedIn ? scheme.primary : scheme.outline,
-              size: 28,
-            ),
+            AppIcon(icon, color: iconColor, size: 28),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    signedIn ? t.storage.quarkSignedIn : t.storage.quarkSignedOut,
-                    style: theme.textTheme.titleSmall,
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(color: errorLabel != null ? scheme.error : null),
                   ),
-                  if (account != null) ...[const SizedBox(height: 4), account!],
+                  if (errorLabel == null && snapshot != null) ...[
+                    const SizedBox(height: 4),
+                    QuarkAccountDetails(snapshot: snapshot!),
+                  ],
                 ],
               ),
             ),

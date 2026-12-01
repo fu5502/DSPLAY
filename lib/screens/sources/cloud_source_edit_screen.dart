@@ -27,6 +27,7 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../storage/mounts_screen.dart';
 import '../storage/quark_account_details.dart';
+import '../storage/quark_mode_picker.dart';
 import '../storage/quark_qr_login_dialog.dart';
 import '../storage/storage_folder_picker.dart';
 
@@ -874,9 +875,10 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
 
   List<Widget> _buildQuarkFields(BuildContext context) {
     final cookie = _cookieCtrl.text.trim();
-    final supportedModes = QuarkMode.supported;
 
     Widget loginContent([AsyncSnapshot<QuarkAccountInfo?>? snapshot]) {
+      final errorLabel = quarkAccountErrorLabel(snapshot);
+      final theme = Theme.of(context);
       final account = snapshot?.connectionState == ConnectionState.done ? snapshot?.data : null;
       final tier = account != null ? QuarkDownloadTier.forAccount(account) : null;
       final knownNonVip = account != null && !account.supportsMultiConnectionPlayback;
@@ -894,12 +896,19 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(cookie.isEmpty ? '扫码登录夸克账号' : '已获取夸克登录会话', style: Theme.of(context).textTheme.titleSmall),
-                        const SizedBox(height: 2),
-                        if (snapshot != null)
-                          QuarkAccountDetails(snapshot: snapshot)
-                        else
-                          Text('使用手机夸克 App 扫码授权，凭据仅在本地加密后上传服务器', style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          errorLabel ?? (cookie.isEmpty ? '扫码登录夸克账号' : '已获取夸克登录会话'),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: errorLabel != null ? theme.colorScheme.error : null,
+                          ),
+                        ),
+                        if (errorLabel == null) ...[
+                          const SizedBox(height: 2),
+                          if (snapshot != null)
+                            QuarkAccountDetails(snapshot: snapshot)
+                          else
+                            Text('使用手机夸克 App 扫码授权，凭据仅在本地加密后上传服务器', style: theme.textTheme.bodySmall),
+                        ],
                       ],
                     ),
                   ),
@@ -935,23 +944,16 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
     }
 
     return [
-      if (supportedModes.length > 1) ...[
-        SegmentedButton<QuarkMode>(
-          segments: [
-            for (final mode in supportedModes)
-              ButtonSegment<QuarkMode>(value: mode, label: Text(mode == QuarkMode.pc ? 'PC 客户端模式（推荐）' : '网页模式')),
-          ],
-          selected: {_quarkMode},
-          onSelectionChanged: _saving
+      if (QuarkMode.supported.length > 1) ...[
+        QuarkModePicker(
+          mode: _quarkMode,
+          pcLabel: 'PC 客户端模式（推荐）',
+          onChanged: _saving
               ? null
-              : (next) {
-                  final mode = next.first;
-                  if (mode == _quarkMode) return;
-                  setState(() {
-                    _quarkMode = mode;
-                    _cookieCtrl.clear();
-                  });
-                },
+              : (mode) => setState(() {
+                  _quarkMode = mode;
+                  _cookieCtrl.clear();
+                }),
         ),
         const SizedBox(height: _fieldGap),
       ],

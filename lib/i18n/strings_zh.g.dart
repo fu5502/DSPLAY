@@ -2745,6 +2745,7 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get statusFallback => '备用线路在线';
 	@override String get statusOffline => '离线';
 	@override String get statusAuthExpired => '登录已过期';
+	@override String get statusProbeFailed => '验证失败';
 	@override String offlineMountsHidden({required Object count}) => '已隐藏 ${count} 个离线挂载源';
 	@override String offlineMountsShown({required Object count}) => '已显示 ${count} 个离线挂载源';
 	@override String get showOffline => '显示全部';
@@ -6736,6 +6737,7 @@ extension on TranslationsZh {
 			'storage.statusFallback' => '备用线路在线',
 			'storage.statusOffline' => '离线',
 			'storage.statusAuthExpired' => '登录已过期',
+			'storage.statusProbeFailed' => '验证失败',
 			'storage.offlineMountsHidden' => ({required Object count}) => '已隐藏 ${count} 个离线挂载源',
 			'storage.offlineMountsShown' => ({required Object count}) => '已显示 ${count} 个离线挂载源',
 			'storage.showOffline' => '显示全部',

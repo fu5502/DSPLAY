@@ -19,7 +19,17 @@ import 'storage_mount.dart';
 import 'stream_proxy.dart';
 import 'stream_variant.dart';
 
-enum MountOnlineStatus { unknown, probing, onlinePrimary, onlineFallback, authExpired, offline }
+enum MountOnlineStatus {
+  unknown,
+  probing,
+  onlinePrimary,
+  onlineFallback,
+  authExpired,
+  offline,
+  probeFailed;
+
+  bool get isFailure => this == authExpired || this == offline || this == probeFailed;
+}
 
 typedef MountDriverFactory = StorageDriver Function(StorageMount mount, {bool useFallback});
 
@@ -92,7 +102,7 @@ class MountManager {
 
   void setStatus(String mountId, MountOnlineStatus status, {StorageKind? kind}) {
     if (_disposed) return;
-    if (status == MountOnlineStatus.offline || status == MountOnlineStatus.authExpired) {
+    if (status.isFailure) {
       _lastQuarkOnlineAt.remove(mountId);
     }
     if (statusOf(mountId) == status) return;
@@ -133,7 +143,7 @@ class MountManager {
     }
     if (status == MountOnlineStatus.onlinePrimary && kind == StorageKind.quark) {
       _lastQuarkOnlineAt[mountId] = clock.now();
-    } else if (status == MountOnlineStatus.offline || status == MountOnlineStatus.authExpired) {
+    } else if (status.isFailure) {
       _lastQuarkOnlineAt.remove(mountId);
     }
     final prevHidden = Set<String>.from(hiddenOfflineMountIds);
@@ -327,9 +337,9 @@ class MountManager {
         }
       case StorageKind.quark:
         StorageDriver? driver;
+        bool isCurrent() => !_disposed && _generationOf(mount.id) == generation;
         try {
           driver = createDriver(mount, useFallback: false);
-          bool isCurrent() => !_disposed && _generationOf(mount.id) == generation;
           if (driver case final AccountProbeSource accountProbe) {
             final snapshot = await accountProbe.probeAccount().timeout(timeout);
             if (isCurrent()) {
@@ -349,22 +359,22 @@ class MountManager {
             }
           }
           return MountOnlineStatus.onlinePrimary;
-        } on TimeoutException {
-          return MountOnlineStatus.offline;
-        } on SocketException {
-          return MountOnlineStatus.offline;
-        } on StorageException catch (e) {
-          if (e.kind == StorageErrorKind.unauthorized) {
-            if (!_disposed && _generationOf(mount.id) == generation) {
+        } catch (error) {
+          final status = switch (error) {
+            StorageException(kind: StorageErrorKind.unauthorized) => MountOnlineStatus.authExpired,
+            StorageException(kind: StorageErrorKind.network) ||
+            TimeoutException() ||
+            SocketException() => MountOnlineStatus.offline,
+            _ => MountOnlineStatus.probeFailed,
+          };
+          if (isCurrent()) {
+            _lastQuarkOnlineAt.remove(mount.id);
+            if (status == MountOnlineStatus.authExpired) {
               _accountSnapshots.remove(mount.id);
-              _lastQuarkOnlineAt.remove(mount.id);
+              appLogger.w('Mount credentials expired: mount=${mount.id} kind=${mount.kind.name}');
             }
-            appLogger.w('Mount credentials expired: mount=${mount.id} kind=${mount.kind.name}');
-            return MountOnlineStatus.authExpired;
           }
-          return e.kind == StorageErrorKind.network ? MountOnlineStatus.offline : MountOnlineStatus.onlinePrimary;
-        } catch (_) {
-          return MountOnlineStatus.onlinePrimary;
+          return status;
         } finally {
           await driver?.close();
         }
@@ -519,7 +529,7 @@ class MountManager {
       if (mount.kind == StorageKind.quark) {
         if (didProbe && status == MountOnlineStatus.onlinePrimary) {
           _lastQuarkOnlineAt[id] = clock.now();
-        } else if (status == MountOnlineStatus.offline || status == MountOnlineStatus.authExpired) {
+        } else if (status.isFailure) {
           _lastQuarkOnlineAt.remove(id);
         }
       }

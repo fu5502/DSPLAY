@@ -5,12 +5,14 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../storage/drivers/quark_storage_driver.dart';
 import '../../ttplay/ttplay_admin_service.dart';
 import '../../ttplay/ttplay_api_client.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
+import '../storage/quark_mode_picker.dart';
 import 'ttplay_admin_guard.dart';
 
 /// Server-authoritative mount configuration screen for self-hosted `ttplay-server`
@@ -400,7 +402,8 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
   late final bool _isEditing = widget.existing != null;
   late String _kind = widget.existing?.kind ?? 'local';
   late bool _enabled = widget.existing?.enabled ?? true;
-  late String _quarkMode = ttplayString(widget.existing?.config['quarkMode']) ?? 'pc';
+  late final String _initialQuarkMode = ttplayString(widget.existing?.config['quarkMode']) ?? 'pc';
+  late String _quarkMode = _initialQuarkMode;
 
   late final TextEditingController _name = TextEditingController(text: widget.existing?.name ?? '');
   late final TextEditingController _rootPath = TextEditingController(
@@ -507,7 +510,19 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
     }
   }
 
+  bool get _changedQuarkMode => _kind == 'quark' && _isEditing && _quarkMode != _initialQuarkMode;
+
+  bool _validateQuarkLogin() {
+    if (!_changedQuarkMode || _secret.text.trim().isNotEmpty) return true;
+    setState(() {
+      _statusMessage = t.storage.quarkLoginRequired;
+      _statusIsError = true;
+    });
+    return false;
+  }
+
   Future<void> _test() async {
+    if (!_validateQuarkLogin()) return;
     setState(() {
       _busy = true;
       _statusMessage = null;
@@ -536,6 +551,7 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
   }
 
   Future<void> _save() async {
+    if (!_validateQuarkLogin()) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() {
@@ -723,13 +739,15 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
                 ),
               ],
               if (_kind == 'quark') ...[
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'pc', label: Text('PC')),
-                    ButtonSegment(value: 'web', label: Text('Web')),
-                  ],
-                  selected: {_quarkMode},
-                  onSelectionChanged: (v) => setState(() => _quarkMode = v.first),
+                QuarkModePicker(
+                  mode: QuarkMode.values.asNameMap()[_quarkMode],
+                  onChanged: _busy
+                      ? null
+                      : (mode) => setState(() {
+                          _quarkMode = mode.name;
+                          _secret.clear();
+                          _statusMessage = null;
+                        }),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -737,7 +755,7 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
                   maxLines: 2,
                   decoration: InputDecoration(
                     labelText: t.serverAdmin.quarkCookie,
-                    hintText: _isEditing ? t.serverAdmin.keepSecretHint : null,
+                    hintText: _isEditing && !_changedQuarkMode ? t.serverAdmin.keepSecretHint : null,
                     border: const OutlineInputBorder(),
                   ),
                 ),

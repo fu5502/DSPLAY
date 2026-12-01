@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../i18n/strings.g.dart';
 import '../../library_cloud/cloud_api_client.dart';
 import '../../library_cloud/cloud_mount_mirror.dart';
 import '../../library_cloud/scan_session_runner.dart';
@@ -753,6 +754,12 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
             MountOnlineStatus.authExpired => _buildReachabilityPill(
               context,
               '登录已过期',
+              scheme.errorContainer,
+              scheme.onErrorContainer,
+            ),
+            MountOnlineStatus.probeFailed => _buildReachabilityPill(
+              context,
+              t.storage.statusProbeFailed,
               scheme.errorContainer,
               scheme.onErrorContainer,
             ),
