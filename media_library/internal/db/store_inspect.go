@@ -1,9 +1,13 @@
 package db
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -194,7 +198,7 @@ func (s *Store) ListInspectableTables() ([]InspectTableInfo, ImageCacheSummary, 
 	return out, imgSum, nil
 }
 
-func (s *Store) QueryInspectableTable(tableName, q string, limit, offset int) (InspectTablePage, error) {
+func (s *Store) QueryInspectableTable(ctx context.Context, tableName, q string, limit, offset int, summary bool) (InspectTablePage, error) {
 	spec, ok := findInspectSpec(tableName)
 	if !ok {
 		return InspectTablePage{}, fmt.Errorf("%w: unknown or restricted table %q", ErrInvalidInput, tableName)
@@ -223,19 +227,28 @@ func (s *Store) QueryInspectableTable(tableName, q string, limit, offset int) (I
 	}
 
 	var total int64
-	if err := s.ReadDB().QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s %s`, spec.Name, whereSQL), args...).Scan(&total); err != nil {
+	if err := s.ReadDB().QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s %s`, spec.Name, whereSQL), args...).Scan(&total); err != nil {
 		return InspectTablePage{}, err
 	}
 
+	projection := slices.Clone(spec.Columns)
+	if summary {
+		for i, col := range spec.Columns {
+			if slices.Contains(spec.JSONCols, col) {
+				// SQLite reads octet_length from the record header without loading the JSON text.
+				projection[i] = fmt.Sprintf("COALESCE(octet_length(%s), 0) > 0", col)
+			}
+		}
+	}
 	queryArgs := append(append([]any{}, args...), limit, offset)
 	sqlStr := fmt.Sprintf(
 		`SELECT %s FROM %s %s ORDER BY %s LIMIT ? OFFSET ?`,
-		strings.Join(spec.Columns, ", "),
+		strings.Join(projection, ", "),
 		spec.Name,
 		whereSQL,
 		spec.OrderBy,
 	)
-	rows, err := s.ReadDB().Query(sqlStr, queryArgs...)
+	rows, err := s.ReadDB().QueryContext(ctx, sqlStr, queryArgs...)
 	if err != nil {
 		return InspectTablePage{}, err
 	}
@@ -249,17 +262,22 @@ func (s *Store) QueryInspectableTable(tableName, q string, limit, offset int) (I
 			ptrs[i] = &vals[i]
 		}
 		if err := rows.Scan(ptrs...); err != nil {
-			continue
+			return InspectTablePage{}, err
 		}
 		rowMap := make(map[string]any, len(spec.Columns))
 		for i, col := range spec.Columns {
-			if b, isBytes := vals[i].([]byte); isBytes {
+			if summary && slices.Contains(spec.JSONCols, col) {
+				rowMap[col] = vals[i] == int64(1)
+			} else if b, isBytes := vals[i].([]byte); isBytes {
 				rowMap[col] = string(b)
 			} else {
 				rowMap[col] = vals[i]
 			}
 		}
 		resultRows = append(resultRows, rowMap)
+	}
+	if err := rows.Err(); err != nil {
+		return InspectTablePage{}, err
 	}
 
 	return InspectTablePage{
@@ -271,25 +289,50 @@ func (s *Store) QueryInspectableTable(tableName, q string, limit, offset int) (I
 	}, nil
 }
 
+func (s *Store) InspectJSONValue(ctx context.Context, tableName, column string, pk map[string]string) (*string, error) {
+	spec, ok := findInspectSpec(tableName)
+	if !ok || !slices.Contains(spec.JSONCols, column) || len(spec.PKCols) == 0 {
+		return nil, fmt.Errorf("%w: unknown or restricted JSON column", ErrInvalidInput)
+	}
+	predicate, args, err := inspectPKPredicate(spec, pk, "%s = ?")
+	if err != nil {
+		return nil, err
+	}
+	var value *string
+	err = s.ReadDB().QueryRowContext(ctx, fmt.Sprintf("SELECT %s FROM %s WHERE %s", column, spec.Name, predicate), args...).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return value, err
+}
+
 func (s *Store) DeleteMetaCacheRow(tableName string, pk map[string]string) (int64, error) {
 	spec, ok := findInspectSpec(tableName)
 	if !ok || spec.Group != "cache" || len(spec.PKCols) == 0 {
 		return 0, fmt.Errorf("%w: table %q does not support single-row deletion", ErrInvalidInput, tableName)
 	}
-	clauses := make([]string, 0, len(spec.PKCols))
-	args := make([]any, 0, len(spec.PKCols))
-	for _, col := range spec.PKCols {
-		v, exists := pk[col]
-		if !exists {
-			return 0, fmt.Errorf("%w: missing primary key field %s", ErrInvalidInput, col)
-		}
-		clauses = append(clauses, fmt.Sprintf(`CAST(%s AS TEXT) = ?`, col))
-		args = append(args, v)
+	predicate, args, err := inspectPKPredicate(spec, pk, "CAST(%s AS TEXT) = ?")
+	if err != nil {
+		return 0, err
 	}
-	res, err := s.db.Exec(fmt.Sprintf(`DELETE FROM %s WHERE %s`, spec.Name, strings.Join(clauses, " AND ")), args...)
+	res, err := s.db.Exec(fmt.Sprintf(`DELETE FROM %s WHERE %s`, spec.Name, predicate), args...)
 	if err != nil {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
 	return n, nil
+}
+
+func inspectPKPredicate(spec inspectTableSpec, pk map[string]string, comparison string) (string, []any, error) {
+	clauses := make([]string, 0, len(spec.PKCols))
+	args := make([]any, 0, len(spec.PKCols))
+	for _, col := range spec.PKCols {
+		v, exists := pk[col]
+		if !exists {
+			return "", nil, fmt.Errorf("%w: missing primary key field %s", ErrInvalidInput, col)
+		}
+		clauses = append(clauses, fmt.Sprintf(comparison, col))
+		args = append(args, v)
+	}
+	return strings.Join(clauses, " AND "), args, nil
 }

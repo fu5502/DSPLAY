@@ -181,6 +181,7 @@ export interface InspectTableInfo {
   description: string;
   row_count: number;
   columns: string[];
+  json_cols?: string[];
   pk_cols?: string[];
   deletable: boolean;
 }

@@ -241,7 +241,8 @@ func (s *Server) handleAdminQueryMetadataTable(w http.ResponseWriter, r *http.Re
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 
-	page, err := s.Store.QueryInspectableTable(tableName, q, limit, offset)
+	summary := r.URL.Query().Get("view") == "summary"
+	page, err := s.Store.QueryInspectableTable(r.Context(), tableName, q, limit, offset, summary)
 	if err != nil {
 		writeMappedError(w, r, err)
 		return
@@ -254,6 +255,22 @@ func (s *Server) handleAdminQueryMetadataTable(w http.ResponseWriter, r *http.Re
 		"limit":  page.Limit,
 		"rows":   page.Rows,
 	})
+}
+
+func (s *Server) handleAdminGetMetadataJSON(w http.ResponseWriter, r *http.Request) {
+	params := r.URL.Query()
+	column := params.Get("column")
+	params.Del("column")
+	pk := make(map[string]string, len(params))
+	for key := range params {
+		pk[key] = params.Get(key)
+	}
+	value, err := s.Store.InspectJSONValue(r.Context(), r.PathValue("table"), column, pk)
+	if err != nil {
+		writeMappedError(w, r, err)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, map[string]any{"code": 0, "value": value})
 }
 
 func (s *Server) handleAdminDeleteMetadataCacheRow(w http.ResponseWriter, r *http.Request) {

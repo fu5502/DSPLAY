@@ -58,13 +58,13 @@ type HouseholdQueueStats struct {
 }
 
 type QueueStats struct {
-	Paused       bool                  `json:"paused"`
-	Workers      int                   `json:"workers"`
-	Queued       int                   `json:"queued"`
-	Processing   int                   `json:"processing"`
-	Done         int                   `json:"done"`
-	Failed       int                   `json:"failed"`
-	ByHousehold  []HouseholdQueueStats `json:"by_household"`
+	Paused      bool                  `json:"paused"`
+	Workers     int                   `json:"workers"`
+	Queued      int                   `json:"queued"`
+	Processing  int                   `json:"processing"`
+	Done        int                   `json:"done"`
+	Failed      int                   `json:"failed"`
+	ByHousehold []HouseholdQueueStats `json:"by_household"`
 }
 
 type Option func(*Queue)
@@ -390,6 +390,16 @@ func (q *Queue) ProcessOne(ctx context.Context) (bool, error) {
 	}
 
 	errCode := classifyErrorCode(identErr)
+	if retryAt, cooling := metadata.UpstreamRetryAt(identErr); cooling {
+		// A blocked request has not tried the upstream and keeps its retry budget.
+		_, err := q.store.DB().Exec(`
+			UPDATE identify_queue
+			SET status = 'queued', not_before = ?, last_error_code = ?, updated_at = ?
+			WHERE id = ? AND status = 'processing'`,
+			retryAt.UnixMilli(), errCode, nowMs, job.ID,
+		)
+		return true, err
+	}
 	nextAttempts := job.Attempts + 1
 	if nextAttempts >= q.maxAttempts {
 		if _, err := q.store.DB().Exec(`

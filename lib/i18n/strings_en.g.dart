@@ -6724,8 +6724,8 @@ class Translations$storage$en {
 	/// en: 'Re-scrape'
 	String get rescrape => 'Re-scrape';
 
-	/// en: 'Looking up ${done} / ${total}…'
-	String scrapingProgress({required Object done, required Object total}) => 'Looking up ${done} / ${total}…';
+	/// en: 'Looking up ${done} / ${total}'
+	String scrapingProgress({required Object done, required Object total}) => 'Looking up ${done} / ${total}';
 
 	/// en: '${n} waiting'
 	String scrapeQueued({required Object n}) => '${n} waiting';
@@ -12622,7 +12622,7 @@ extension on Translations {
 			'storage.scrapeTitle' => 'Metadata',
 			'storage.scrapeStart' => 'Start lookup',
 			'storage.rescrape' => 'Re-scrape',
-			'storage.scrapingProgress' => ({required Object done, required Object total}) => 'Looking up ${done} / ${total}…',
+			'storage.scrapingProgress' => ({required Object done, required Object total}) => 'Looking up ${done} / ${total}',
 			'storage.scrapeQueued' => ({required Object n}) => '${n} waiting',
 			'storage.scrapeUnmatched' => ({required Object n}) => '${n} not found',
 			'storage.scrapeAllDone' => 'Every title has metadata',

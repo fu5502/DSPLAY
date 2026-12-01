@@ -39,6 +39,7 @@ class LibraryStatusIndicator extends StatelessWidget {
 
     final theme = Theme.of(context);
     final color = status.failed ? theme.colorScheme.error : theme.colorScheme.onSurface;
+    final style = theme.textTheme.labelMedium?.copyWith(color: color);
     final canOpenSettings = status.isNoTmdbKey && Provider.of<LibrarySettingsStore?>(context, listen: false) != null;
     final canOpenCloudSources = status.openCloudSources && !PlatformDetector.isTV();
 
@@ -53,12 +54,27 @@ class LibraryStatusIndicator extends StatelessWidget {
             const SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 2)),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(
-              status.inlineText,
-              style: theme.textTheme.labelMedium?.copyWith(color: color),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: status.scrapeCount == null
+                ? Text(status.inlineText, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textWidth = TextPainter.computeWidth(
+                        text: TextSpan(text: status.inlineText, style: DefaultTextStyle.of(context).style.merge(style)),
+                        textDirection: Directionality.of(context),
+                        textScaler: MediaQuery.textScalerOf(context),
+                        locale: Localizations.maybeLocaleOf(context),
+                        maxLines: 1,
+                      );
+                      if (textWidth <= constraints.maxWidth) {
+                        return Text(status.inlineText, style: style, maxLines: 1, softWrap: false);
+                      }
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(status.scrapeCount!, style: style, maxLines: 1, softWrap: false),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -84,7 +100,7 @@ class LibraryStatusIndicator extends StatelessWidget {
     return Tooltip(message: status.tooltip, child: content);
   }
 
-  static ({String inlineText, String tooltip, bool failed, bool isNoTmdbKey, bool openCloudSources})? _resolveStatus(
+  static _LibraryStatus? _resolveStatus(
     LibraryScanService? scans,
     TtplaySessionBinder? binder,
   ) {
@@ -144,12 +160,10 @@ class LibraryStatusIndicator extends StatelessWidget {
         inlineText = t.storage.waitingToUpdate(mode: scanLabel);
       }
 
-      return (
+      return _LibraryStatus(
         inlineText: inlineText,
         tooltip: line2 == null ? line1 : '$line1\n$line2',
-        failed: false,
-        isNoTmdbKey: false,
-        openCloudSources: false,
+        scrapeCount: !isCancelled && isScraping && total > 0 ? '$done / $total' : null,
       );
     }
 
@@ -157,12 +171,10 @@ class LibraryStatusIndicator extends StatelessWidget {
       final detail = scrapeStatus.total > 0
           ? t.storage.scrapingProgress(done: scrapeStatus.done, total: scrapeStatus.total)
           : t.storage.scraping;
-      return (
+      return _LibraryStatus(
         inlineText: detail,
         tooltip: '${t.storage.scrapeTitle} · $detail',
-        failed: false,
-        isNoTmdbKey: false,
-        openCloudSources: false,
+        scrapeCount: scrapeStatus.total > 0 ? '${scrapeStatus.done} / ${scrapeStatus.total}' : null,
       );
     }
 
@@ -173,11 +185,9 @@ class LibraryStatusIndicator extends StatelessWidget {
     }
 
     if (binder?.isCloudProjectionSyncing == true) {
-      return (
+      return _LibraryStatus(
         inlineText: '同步云端片库中...',
         tooltip: '正在从服务端同步最新片库与元数据',
-        failed: false,
-        isNoTmdbKey: false,
         openCloudSources: true,
       );
     }
@@ -188,12 +198,11 @@ class LibraryStatusIndicator extends StatelessWidget {
           : t.storage.fullUpdate;
       final isNoKey = scanError.message == LibraryScrapeRunner.noTmdbKey;
       final detail = isNoKey ? t.storage.scrapeNoKey : scanError.message;
-      return (
+      return _LibraryStatus(
         inlineText: '$label · ${isNoKey ? t.storage.tmdbTestNoKey : t.common.error}',
         tooltip: '$label\n$detail',
         failed: true,
         isNoTmdbKey: isNoKey,
-        openCloudSources: false,
       );
     }
 
@@ -201,22 +210,20 @@ class LibraryStatusIndicator extends StatelessWidget {
     if (scrapeNote != null) {
       final isNoKey = scrapeNote == LibraryScrapeRunner.noTmdbKey;
       final detail = isNoKey ? t.storage.scrapeNoKey : t.storage.scrapeStopped(message: scrapeNote);
-      return (
+      return _LibraryStatus(
         inlineText: '${t.storage.scrapeTitle} · ${isNoKey ? t.storage.tmdbTestNoKey : t.common.error}',
         tooltip: '${t.storage.scrapeTitle}\n$detail',
         failed: true,
         isNoTmdbKey: isNoKey,
-        openCloudSources: false,
       );
     }
 
     final cloudError = cloudRunner?.latestError;
     if (cloudError != null) {
-      return (
+      return _LibraryStatus(
         inlineText: '云端扫描失败',
         tooltip: '云端扫描失败\n${cloudError.message}',
         failed: true,
-        isNoTmdbKey: false,
         openCloudSources: true,
       );
     }
@@ -224,8 +231,7 @@ class LibraryStatusIndicator extends StatelessWidget {
     return null;
   }
 
-  static ({String inlineText, String tooltip, bool failed, bool isNoTmdbKey, bool openCloudSources})
-      _resolveCloudScanStatus(
+  static _LibraryStatus _resolveCloudScanStatus(
     List<CloudScanProgress> active, {
     required bool syncingProjection,
   }) {
@@ -266,12 +272,28 @@ class LibraryStatusIndicator extends StatelessWidget {
       inlineText = '$prefix · 已遍历 $totalDirs 目录';
     }
 
-    return (
+    return _LibraryStatus(
       inlineText: inlineText,
       tooltip: lines.isEmpty ? inlineText : lines.join('\n'),
-      failed: false,
-      isNoTmdbKey: false,
       openCloudSources: true,
     );
   }
+}
+
+class _LibraryStatus {
+  const _LibraryStatus({
+    required this.inlineText,
+    required this.tooltip,
+    this.scrapeCount,
+    this.failed = false,
+    this.isNoTmdbKey = false,
+    this.openCloudSources = false,
+  });
+
+  final String inlineText;
+  final String tooltip;
+  final String? scrapeCount;
+  final bool failed;
+  final bool isNoTmdbKey;
+  final bool openCloudSources;
 }

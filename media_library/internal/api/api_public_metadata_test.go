@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"ttplay/media_library/internal/account"
 	"ttplay/media_library/internal/db"
@@ -21,6 +23,67 @@ import (
 	"ttplay/media_library/internal/source"
 	"ttplay/media_library/internal/vault"
 )
+
+func TestMultiSourceSearchDuringBangumiCooldown(t *testing.T) {
+	s, store, _ := newTestAPIServer(t, "")
+	var limited atomic.Bool
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tmdb/search/movie":
+			if strings.HasPrefix(r.URL.Query().Get("query"), "tmdb") {
+				io.WriteString(w, `{"results":[{"id":1,"title":"TMDB movie"}]}`)
+			} else {
+				io.WriteString(w, `{"results":[]}`)
+			}
+		case "/bg/v0/search/subjects":
+			calls.Add(1)
+			if limited.Load() {
+				w.Header().Set("Retry-After", "120")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			io.WriteString(w, `{"data":[{"id":2,"name":"Anime"}]}`)
+		default:
+			t.Errorf("unexpected upstream path %s", r.URL.Path)
+		}
+	}))
+	defer upstream.Close()
+	key, tmdb, bg := "test", upstream.URL+"/tmdb", upstream.URL+"/bg"
+	on, off := true, false
+	_, err := store.UpdateServerSettings(db.ServerSettingsUpdate{
+		TmdbAPIKey: &key, TmdbAPIBase: &tmdb, BangumiEnabled: &on, BangumiAPIBase: &bg,
+		DoubanEnabled: &off, ImdbEnabled: &off, AniListEnabled: &off, AllowPublicMetadata: &on,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var now atomic.Int64
+	now.Store(time.Now().UnixMilli())
+	s.Meta.SetNowFunc(now.Load)
+	check := func(q, source string, status int, wantCalls int32) {
+		t.Helper()
+		resp := doJSONReq(s, http.MethodGet, "/api/v1/public/metadata/search?provider=all&kind=movie&q="+q, "", "", nil, nil)
+		var body struct{ Results []metadata.Candidate }
+		if resp.Code != status || json.Unmarshal(resp.Body.Bytes(), &body) != nil || calls.Load() != wantCalls {
+			t.Fatalf("%s: status=%d upstream calls=%d body=%s", q, resp.Code, calls.Load(), resp.Body)
+		}
+		if source != "" && (len(body.Results) != 1 || body.Results[0].Source != source) {
+			t.Fatalf("%s: expected %s, got %+v", q, source, body.Results)
+		}
+	}
+	check("anime", "bangumi", 200, 1)
+	limited.Store(true)
+	check("tmdb1", "tmdb", 200, 2) // a 429 from the second source still returns TMDB
+	now.Add(time.Minute.Milliseconds())
+	check("tmdb2", "tmdb", 200, 2)
+	check("anime", "bangumi", 200, 2) // cached candidates remain available
+	check("unknown", "", 502, 2)      // an unavailable source is not a confirmed miss
+	now.Add(time.Minute.Milliseconds())
+	limited.Store(false)
+	check("unknown", "bangumi", 200, 3)
+	check("another-anime", "bangumi", 200, 4)
+}
 
 func TestPublicMetadataEndpointsAndRouteAllowlist(t *testing.T) {
 	tmdbDown := false

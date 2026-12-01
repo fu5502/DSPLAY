@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,73 +24,80 @@ const PAGE_SIZE_OPTIONS = [
   { value: 100, label: '100 条 / 页' },
 ];
 
+type CacheRow = Record<string, unknown>;
+const JSON_PREVIEW_LENGTH = 32_000;
+
+function primaryKey(table: InspectTableInfo, row: CacheRow) {
+  return Object.fromEntries((table.pk_cols ?? []).map((column) => [column, String(row[column])]));
+}
+
 export const MetadataManagePage: React.FC = () => {
   const { toast } = useApp();
   const [tables, setTables] = useState<InspectTableInfo[]>([]);
   const [imgCache, setImgCache] = useState<ImageCacheSummary>({ files: 0, bytes: 0 });
-  const [selected, setSelected] = useState('');
+  const [selectedName, setSelectedName] = useState('');
+  const activeTable = tables.find((t) => t.name === selectedName) ?? tables[0];
+  const selected = activeTable?.name ?? '';
   const [searchInput, setSearchInput] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
-  const [limit, setLimit] = useState(30);
+  const [limit, setLimit] = useState(50);
   const [offset, setOffset] = useState(0);
-  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision((previous) => previous + 1);
+  const [tablesLoading, setTablesLoading] = useState(true);
+  const [page, setPage] = useState<{ key: string; rows: CacheRow[]; total: number } | null>(null);
+  const pageKey = JSON.stringify([selected, activeQuery, limit, offset, revision]);
+  const current = page?.key === pageKey ? page : null;
+  const rows = current?.rows ?? [];
+  const total = current?.total ?? (activeQuery ? 0 : activeTable?.row_count ?? 0);
+  const loading = selected ? !current : tablesLoading;
 
-  const [jsonModal, setJsonModal] = useState<{ title: string; content: string } | null>(null);
+  const [jsonModal, setJsonModal] = useState<{ title: string; content: string | null; expanded: boolean } | null>(null);
+  const jsonRequest = useRef<AbortController | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
 
-  const loadRows = useCallback(
-    async (table: string, query: string, pageLimit: number, pageOffset: number) => {
-      if (!table) return;
-      setLoading(true);
-      try {
-        const res = await api.queryMetadataTable(table, query, pageLimit, pageOffset);
-        setRows(res.rows || []);
-        setTotal(res.total || 0);
-      } catch (err) {
-        toast((err as Error).message, 'error');
-      } finally {
-        setLoading(false);
-      }
-    },
-    [toast]
-  );
-
-  const loadTables = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.listMetadataTables();
-      setTables(res.tables || []);
-      setImgCache(res.image_cache || { files: 0, bytes: 0 });
-      const target =
-        selected && res.tables.some((t) => t.name === selected)
-          ? selected
-          : res.tables[0]?.name || '';
-      setSelected(target);
-      if (target) {
-        await loadRows(target, activeQuery, limit, offset);
-      } else {
-        setLoading(false);
-      }
-    } catch (err) {
-      toast((err as Error).message, 'error');
-      setLoading(false);
-    }
-  }, [activeQuery, limit, loadRows, offset, selected, toast]);
+  useEffect(() => {
+    const request = new AbortController();
+    setTablesLoading(true);
+    void api.listMetadataTables(request.signal).then((res) => {
+      if (request.signal.aborted) return;
+      setTables(res.tables);
+      setImgCache(res.image_cache);
+    }).catch((err: Error) => {
+      if (!request.signal.aborted) toast(err.message, 'error');
+    }).finally(() => {
+      if (!request.signal.aborted) setTablesLoading(false);
+    });
+    return () => request.abort();
+  }, [revision, toast]);
 
   useEffect(() => {
-    void loadTables();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!selected) return;
+    const request = new AbortController();
+    void api.queryMetadataTable(selected, activeQuery, limit, offset, request.signal).then((res) => {
+      if (request.signal.aborted) return;
+      if (offset > 0 && offset >= res.total) {
+        setOffset(Math.max(0, Math.ceil(res.total / limit) - 1) * limit);
+        return;
+      }
+      setPage({ key: pageKey, rows: res.rows ?? [], total: res.total });
+    }).catch((err: Error) => {
+      if (request.signal.aborted) return;
+      toast(err.message, 'error');
+      setPage({ key: pageKey, rows: [], total: 0 });
+    });
+    return () => request.abort();
+  }, [selected, activeQuery, limit, offset, pageKey, toast]);
+
+  useEffect(() => () => jsonRequest.current?.abort(), []);
 
   const handleSelectTable = (name: string) => {
-    setSelected(name);
+    if (selected === name) return;
+    setSelectedName(name);
     setSearchInput('');
     setActiveQuery('');
     setOffset(0);
-    void loadRows(name, '', limit, 0);
   };
 
   const handleSearch = (e: React.FormEvent) => {
@@ -98,13 +105,11 @@ export const MetadataManagePage: React.FC = () => {
     const trimmed = searchInput.trim();
     setActiveQuery(trimmed);
     setOffset(0);
-    void loadRows(selected, trimmed, limit, 0);
   };
 
   const handlePageSize = (nextLimit: number) => {
     setLimit(nextLimit);
     setOffset(0);
-    void loadRows(selected, activeQuery, nextLimit, 0);
   };
 
   const handleClearAll = async () => {
@@ -115,7 +120,7 @@ export const MetadataManagePage: React.FC = () => {
       toast(`已清理 ${res.deleted} 条公共元数据缓存记录`, 'success');
       setClearModalOpen(false);
       setOffset(0);
-      await loadTables();
+      refresh();
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -123,37 +128,48 @@ export const MetadataManagePage: React.FC = () => {
     }
   };
 
-  const activeTable = tables.find((t) => t.name === selected) || null;
-
-  const deleteRow = async (row: Record<string, unknown>) => {
+  const deleteRow = async (row: CacheRow) => {
     if (!activeTable || !activeTable.pk_cols?.length) return;
-    const pk: Record<string, string> = {};
-    for (const col of activeTable.pk_cols) {
-      if (row[col] !== undefined && row[col] !== null) {
-        pk[col] = String(row[col]);
-      }
-    }
     try {
-      await api.deleteMetadataRow(activeTable.name, pk);
+      await api.deleteMetadataRow(activeTable.name, primaryKey(activeTable, row));
       toast('已删除该条缓存记录', 'success');
-      await loadTables();
+      refresh();
     } catch (err) {
       toast((err as Error).message, 'error');
     }
   };
 
-  const openJson = (col: string, raw: unknown) => {
-    const str = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
-    let formatted = str;
-    try {
-      formatted = JSON.stringify(JSON.parse(str), null, 2);
-    } catch {
-      // keep raw
-    }
-    setJsonModal({ title: `${activeTable?.label || selected} · ${col}`, content: formatted });
+  const closeJson = () => {
+    jsonRequest.current?.abort();
+    setJsonModal(null);
   };
 
-  const visibleCols = (activeTable?.columns || (rows[0] ? Object.keys(rows[0]) : [])).slice(0, 7);
+  const openJson = async (col: string, row: CacheRow) => {
+    if (!activeTable) return;
+    jsonRequest.current?.abort();
+    const request = new AbortController();
+    jsonRequest.current = request;
+    const title = `${activeTable.label} · ${col}`;
+    setJsonModal({ title, content: null, expanded: false });
+    try {
+      const value = row[col] === true
+        ? (await api.getMetadataJson(activeTable.name, primaryKey(activeTable, row), col, request.signal)).value
+        : row[col];
+      if (request.signal.aborted) return;
+      let content = typeof value === 'string' ? value : JSON.stringify(value ?? null);
+      if (content.length <= JSON_PREVIEW_LENGTH) {
+        try { content = JSON.stringify(JSON.parse(content), null, 2); } catch { /* display raw content */ }
+      }
+      setJsonModal({ title, content, expanded: false });
+    } catch (err) {
+      if (!request.signal.aborted) {
+        setJsonModal(null);
+        toast((err as Error).message, 'error');
+      }
+    }
+  };
+
+  const visibleCols = activeTable?.columns ?? [];
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const currentPage = Math.floor(offset / limit) + 1;
 
@@ -172,8 +188,8 @@ export const MetadataManagePage: React.FC = () => {
             <HardDrive size={13} />
             海报缓存：{imgCache.files} 张 · {formatBytes(imgCache.bytes)}
           </span>
-          <button type="button" className="btn" onClick={() => void loadTables()} disabled={loading}>
-            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+          <button type="button" className="btn" onClick={refresh} disabled={tablesLoading}>
+            <RefreshCw size={15} className={tablesLoading ? 'spin' : ''} />
             刷新
           </button>
           <button type="button" className="btn btn-danger" onClick={() => setClearModalOpen(true)}>
@@ -225,7 +241,7 @@ export const MetadataManagePage: React.FC = () => {
             <span className="muted-sm">共 {(total ?? 0).toLocaleString()} 条</span>
             <CustomSelect
               compact
-              value={limit === 30 ? 50 : limit}
+              value={limit}
               onChange={handlePageSize}
               options={PAGE_SIZE_OPTIONS}
               style={{ width: 116 }}
@@ -257,21 +273,22 @@ export const MetadataManagePage: React.FC = () => {
                   <tr key={idx}>
                     {visibleCols.map((col) => {
                       const val = row[col];
-                      if (val === null || val === undefined || val === '') {
+                      const isJson = activeTable?.json_cols?.includes(col) ?? col.endsWith('_json');
+                      if (val === null || val === undefined || val === '' || (isJson && val === false)) {
                         return (
                           <td key={col}>
                             <span className="muted-sm">-</span>
                           </td>
                         );
                       }
-                      if (col.endsWith('_json') || col === 'payload_json' || col === 'data_json') {
+                      if (isJson) {
                         return (
                           <td key={col}>
                             <button
                               type="button"
                               className="code-pill"
                               style={{ fontSize: 11.5, padding: '2px 8px' }}
-                              onClick={() => openJson(col, val)}
+                              onClick={() => void openJson(col, row)}
                             >
                               查看 JSON
                             </button>
@@ -330,7 +347,6 @@ export const MetadataManagePage: React.FC = () => {
                 onClick={() => {
                   const next = Math.max(0, offset - limit);
                   setOffset(next);
-                  void loadRows(selected, activeQuery, limit, next);
                 }}
               >
                 <ChevronLeft size={14} /> 上一页
@@ -342,7 +358,6 @@ export const MetadataManagePage: React.FC = () => {
                 onClick={() => {
                   const next = offset + limit;
                   setOffset(next);
-                  void loadRows(selected, activeQuery, limit, next);
                 }}
               >
                 下一页 <ChevronRight size={14} />
@@ -354,7 +369,7 @@ export const MetadataManagePage: React.FC = () => {
 
       {/* JSON Preview Modal */}
       {jsonModal && (
-        <ModalBackdrop onClose={() => setJsonModal(null)}>
+        <ModalBackdrop onClose={closeJson}>
           <div className="modal-panel" style={{ maxWidth: 740 }}>
             <div className="modal-header">
               <h3>{jsonModal.title}</h3>
@@ -362,21 +377,35 @@ export const MetadataManagePage: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-sm"
+                  disabled={jsonModal.content === null}
                   onClick={() =>
                     void navigator.clipboard
-                      .writeText(jsonModal.content)
+                      .writeText(jsonModal.content ?? '')
                       .then(() => toast('已复制 JSON 内容', 'success'))
                   }
                 >
                   <Copy size={13} /> 复制
                 </button>
-                <button type="button" className="btn btn-icon btn-sm" onClick={() => setJsonModal(null)}>
+                <button type="button" className="btn btn-icon btn-sm" onClick={closeJson}>
                   <X size={15} />
                 </button>
               </div>
             </div>
             <div className="modal-body">
-              <pre className="json-pre">{jsonModal.content}</pre>
+              {jsonModal.content === null ? (
+                <span className="muted-sm" role="status"><Loader2 size={14} className="spin" /> 正在加载正文…</span>
+              ) : (
+                <>
+                  <pre className="json-pre">
+                    {jsonModal.expanded ? jsonModal.content : jsonModal.content.slice(0, JSON_PREVIEW_LENGTH)}
+                  </pre>
+                  {!jsonModal.expanded && jsonModal.content.length > JSON_PREVIEW_LENGTH && (
+                    <button type="button" className="btn btn-sm" onClick={() => setJsonModal({ ...jsonModal, expanded: true })}>
+                      显示完整正文
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </ModalBackdrop>

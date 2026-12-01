@@ -207,7 +207,7 @@ func TestSettingsEncryptionAndInspectableTablesAllowlist(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{"media_items", "media_files", "accounts", "sources", "source_credentials"} {
-		if _, err := s.QueryInspectableTable(forbidden, "", 10, 0); err == nil {
+		if _, err := s.QueryInspectableTable(t.Context(), forbidden, "", 10, 0, false); err == nil {
 			t.Fatalf("querying private table %q must fail", forbidden)
 		}
 	}

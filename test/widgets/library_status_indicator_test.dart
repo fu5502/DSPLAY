@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -113,7 +114,7 @@ void main() {
     await db.close();
   });
 
-  Future<void> pumpIndicator(WidgetTester tester, {bool includeSettingsStore = true}) async {
+  Future<void> pumpIndicator(WidgetTester tester, {bool includeSettingsStore = true, double maxWidth = 260}) async {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -125,7 +126,7 @@ void main() {
             home: Scaffold(
               body: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 260),
+                  constraints: BoxConstraints(maxWidth: maxWidth),
                   child: const LibraryStatusIndicator(),
                 ),
               ),
@@ -149,7 +150,7 @@ void main() {
       scrapeStatus: const LibraryScrapeStatus(running: true, done: 3, total: 10),
     );
 
-    await pumpIndicator(tester);
+    await pumpIndicator(tester, maxWidth: 400);
 
     expect(find.text('${t.storage.scanShort(files: 12)} · ${t.storage.scrapeShort(done: 3, total: 10)}'), findsOneWidget);
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
@@ -210,6 +211,46 @@ void main() {
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
     expect(tooltip.message, '${t.storage.scrapeTitle} · ${t.storage.scrapingProgress(done: 2, total: 5)}');
   });
+
+  for (final scanning in [false, true]) {
+    testWidgets('narrow toolbar paints the full scrape count with scanning=$scanning', (tester) async {
+      final previousLocale = LocaleSettings.currentLocale;
+      await tester.runAsync(() => LocaleSettings.setLocale(AppLocale.zh));
+      addTearDown(() => LocaleSettings.setLocaleSync(previousLocale));
+
+      final done = scanning ? 12345 : 0;
+      const total = 67890;
+      if (scanning) {
+        scans.setStatus(
+          update: LibraryUpdate(LibraryUpdateMode.full, {'m1'})
+            ..scanning = true
+            ..scraping = true
+            ..filesSeen = 4321
+            ..scraped = done
+            ..scrapeTotal = total,
+        );
+      } else {
+        scans.setStatus(
+          scrapeStatus: LibraryScrapeStatus(running: true, done: done, total: total),
+        );
+      }
+
+      await pumpIndicator(tester, maxWidth: 96);
+
+      final count = '$done / $total';
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(count));
+      expect(paragraph.didExceedMaxLines, isFalse);
+      final lastDigit = paragraph
+          .getBoxesForSelection(TextSelection(baseOffset: count.length - 1, extentOffset: count.length))
+          .single;
+      final digitEnd = paragraph.localToGlobal(lastDigit.toRect().centerRight);
+      expect(tester.getRect(find.byType(LibraryStatusIndicator)).contains(digitEnd), isTrue);
+      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+      expect(tooltip.message, endsWith(count));
+      if (scanning) expect(tooltip.message, contains(t.storage.scanning(files: 4321)));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('surfaces standalone noTmdbKey note and opens ScraperSettingsScreen on tap', (tester) async {
     scans.setStatus(scrapeStatus: const LibraryScrapeStatus(note: LibraryScrapeRunner.noTmdbKey));

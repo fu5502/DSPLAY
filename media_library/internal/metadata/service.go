@@ -31,6 +31,9 @@ var (
 )
 
 const (
+	upstreamRequestTimeout  = 6 * time.Second
+	AuxiliaryRequestTimeout = 4 * time.Second
+
 	metaSearchTTLMs int64 = 24 * 60 * 60 * 1000
 	metaShortTTLMs  int64 = 24 * 60 * 60 * 1000
 	metaLongTTLMs   int64 = 30 * 24 * 60 * 60 * 1000
@@ -189,6 +192,7 @@ func IsBangumiNoiseTag(raw string) bool {
 type Service struct {
 	store        *db.Store
 	flight       *sfGroup
+	cooldowns    upstreamCooldowns
 	httpMu       sync.Mutex
 	httpClients  map[string]*http.Client
 	nowFn        func() int64
@@ -229,6 +233,7 @@ func (s *Service) HTTPClientForProxy(proxyRaw string) (*http.Client, error) {
 		tr.Proxy = http.ProxyURL(proxyURL)
 	}
 	cli := &http.Client{
+		// Artwork uses this limit. Metadata API calls set shorter deadlines below.
 		Timeout:   20 * time.Second,
 		Transport: tr,
 	}
@@ -407,7 +412,13 @@ func (s *Service) doUpstreamBytes(
 	headers map[string]string,
 	reqBody any,
 	service string,
-) ([]byte, int, error) {
+) (data []byte, status int, resultErr error) {
+	timeout := upstreamRequestTimeout
+	if service != "TMDB" {
+		timeout = AuxiliaryRequestTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	cli, err := s.HTTPClientForProxy(proxyRaw)
 	if err != nil {
 		return nil, 0, err
@@ -433,14 +444,31 @@ func (s *Service) doUpstreamBytes(
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	start := time.Now()
-	resp, err := cli.Do(req)
+	if err := ctx.Err(); err != nil {
+		return nil, 0, fmt.Errorf("%w: %w", ErrUpstream, err)
+	}
+	key := metadataUpstream(service, req.URL.Host)
+	ticket, err := s.cooldowns.acquire(key, time.UnixMilli(s.nowFn()))
 	if err != nil {
-		redacted := applog.RedactURL(err.Error())
+		return nil, 0, err
+	}
+	var retryAfter string
+	var transportErr error
+	defer func() {
+		if transportErr != nil && ctx.Err() != nil {
+			transportErr = ctx.Err()
+		}
+		s.cooldowns.record(key, ticket, time.UnixMilli(s.nowFn()), status, retryAfter, transportErr)
+	}()
+	start := time.Now()
+	resp, transportErr := cli.Do(req)
+	if transportErr != nil {
+		redacted := applog.RedactURL(transportErr.Error())
 		applog.Warnf("metadata", "%s HTTP 请求失败 (%dms): %s -> %s", service, time.Since(start).Milliseconds(), applog.RedactURL(rawURL), redacted)
 		return nil, 0, fmt.Errorf("%w: %s request failed: %s", ErrUpstream, service, redacted)
 	}
 	defer resp.Body.Close()
+	retryAfter = resp.Header.Get("Retry-After")
 	elapsedMs := time.Since(start).Milliseconds()
 
 	if resp.StatusCode == http.StatusNotFound {
@@ -460,9 +488,9 @@ func (s *Service) doUpstreamBytes(
 		return nil, resp.StatusCode, fmt.Errorf("%w: %s returned HTTP %d", ErrUpstream, service, resp.StatusCode)
 	}
 
-	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, metaUpstreamBodyLimit))
-	if err != nil {
-		return nil, resp.StatusCode, fmt.Errorf("%w: read %s response failed: %v", ErrUpstream, service, err)
+	rawBytes, transportErr := io.ReadAll(io.LimitReader(resp.Body, metaUpstreamBodyLimit))
+	if transportErr != nil {
+		return nil, resp.StatusCode, fmt.Errorf("%w: read %s response failed: %v", ErrUpstream, service, transportErr)
 	}
 	applog.Debugf("metadata", "HTTP %s %s -> %d (%dms)", method, applog.RedactURL(rawURL), resp.StatusCode, elapsedMs)
 	return rawBytes, resp.StatusCode, nil
@@ -806,7 +834,6 @@ func (s *Service) Search(ctx context.Context, provider, kind, query string, year
 	now := s.nowFn()
 	ck := searchCacheKey(prov, k, q, year, effectiveLang)
 	var stale []Candidate
-	var hasStale bool
 
 	var payloadJSON string
 	var expiresAt int64
@@ -817,7 +844,6 @@ func (s *Service) Search(ctx context.Context, provider, kind, query string, year
 		var cached []Candidate
 		if json.Unmarshal([]byte(payloadJSON), &cached) == nil {
 			stale = cached
-			hasStale = true
 			if !refresh && expiresAt > now {
 				applog.Debugf("metadata", "搜索缓存命中 [%s/%s] year=%d -> %d 条候选", prov, k, year, len(cached))
 				return cached, nil
@@ -847,7 +873,9 @@ func (s *Service) Search(ctx context.Context, provider, kind, query string, year
 			fErr = fmt.Errorf("%w: unsupported provider %q", ErrInvalidInput, prov)
 		}
 		if fErr != nil {
-			applog.Errorf("metadata", "上游搜索失败 [%s/%s] year=%d (%dms): %s", prov, k, year, time.Since(start).Milliseconds(), applog.RedactURL(fErr.Error()))
+			if !errors.Is(fErr, errUpstreamCooling) {
+				applog.Errorf("metadata", "上游搜索失败 [%s/%s] year=%d (%dms): %s", prov, k, year, time.Since(start).Milliseconds(), applog.RedactURL(fErr.Error()))
+			}
 			return nil, fErr
 		}
 		if fetched == nil {
@@ -864,7 +892,7 @@ func (s *Service) Search(ctx context.Context, provider, kind, query string, year
 		return fetched, nil
 	})
 	if sfErr != nil {
-		if prov != "tmdb" && !refresh && hasStale && errors.Is(sfErr, ErrUpstream) {
+		if prov != "tmdb" && !refresh && len(stale) > 0 && errors.Is(sfErr, ErrUpstream) {
 			return stale, nil
 		}
 		return nil, sfErr
@@ -937,7 +965,9 @@ func (s *Service) GetWork(ctx context.Context, provider, kind, externalID, lang 
 			fErr = fmt.Errorf("%w: unsupported provider %q", ErrInvalidInput, prov)
 		}
 		if fErr != nil {
-			applog.Errorf("metadata", "拉取作品详情失败 [%s/%s:%s] (%dms): %s", prov, k, id, time.Since(start).Milliseconds(), applog.RedactURL(fErr.Error()))
+			if !errors.Is(fErr, errUpstreamCooling) {
+				applog.Errorf("metadata", "拉取作品详情失败 [%s/%s:%s] (%dms): %s", prov, k, id, time.Since(start).Milliseconds(), applog.RedactURL(fErr.Error()))
+			}
 			return nil, fErr
 		}
 		applog.Infof("metadata", "拉取作品详情 [%s/%s:%s] (%dms)", prov, k, id, time.Since(start).Milliseconds())

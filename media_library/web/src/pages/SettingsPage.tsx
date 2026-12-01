@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  MessageSquareText,
   Palette,
   Save,
   SlidersHorizontal,
@@ -35,7 +36,7 @@ const ToggleSwitch: React.FC<{ checked: boolean; onChange: (next: boolean) => vo
 
 export const SettingsPage: React.FC = () => {
   const { accentTheme, setAccentTheme, setServerNameLocal, toast } = useApp();
-  const [tab, setTab] = useState<'scraper' | 'recognition' | 'appearance'>('scraper');
+  const [tab, setTab] = useState<'scraper' | 'danmaku' | 'recognition' | 'appearance'>('scraper');
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -563,7 +564,7 @@ export const SettingsPage: React.FC = () => {
         <div>
           <h1 className="page-title">刮削与平台设置</h1>
           <p className="page-subtitle">
-            配置 TMDB 与多元数据提供商、公共识别策略、自定义词库及站点外观主题。
+            配置影视刮削、字幕与弹幕服务、识别词库及站点外观。
           </p>
         </div>
         <button type="submit" className="btn btn-primary" disabled={saving || loading}>
@@ -577,6 +578,9 @@ export const SettingsPage: React.FC = () => {
         <div className="tab-bar">
           <button type="button" className={`tab-btn ${tab === 'scraper' ? 'active' : ''}`} onClick={() => setTab('scraper')}>
             <Sparkles size={14} /> 刮削与数据源
+          </button>
+          <button type="button" className={`tab-btn ${tab === 'danmaku' ? 'active' : ''}`} onClick={() => setTab('danmaku')}>
+            <MessageSquareText size={14} /> 弹幕聚合服务
           </button>
           <button type="button" className={`tab-btn ${tab === 'recognition' ? 'active' : ''}`} onClick={() => setTab('recognition')}>
             <SlidersHorizontal size={14} /> 识别词库与策略
@@ -826,7 +830,11 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Danmaku Provider Card */}
+            </div>
+          )}
+
+          {tab === 'danmaku' && (
+            <div className="page-stack">
               <div className="card-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div className="card-title-row" style={{ marginBottom: 0 }}>
                   <div>

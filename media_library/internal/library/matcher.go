@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -252,7 +251,7 @@ func (sc *Scraper) lookupAuxCandidateWorkWithKindPolicy(
 	forceSearch bool,
 	allowKindChange bool,
 ) (*bestMatchResult, string, metadata.Work, bool) {
-	auxCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	auxCtx, cancel := context.WithTimeout(ctx, metadata.AuxiliaryRequestTimeout)
 	defer cancel()
 
 	auxMatch, auxKind, aErr := sc.matchOnProviderWithKindPolicy(auxCtx, auxProv, item, rawTitles, nil, lang, forceSearch, allowKindChange)

@@ -2671,7 +2671,7 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get scrapeTitle => '刮削';
 	@override String get scrapeStart => '开始刮削';
 	@override String get rescrape => '重新刮削';
-	@override String scrapingProgress({required Object done, required Object total}) => '正在刮削 ${done} / ${total}…';
+	@override String scrapingProgress({required Object done, required Object total}) => '正在刮削 ${done} / ${total}';
 	@override String scrapeQueued({required Object n}) => '${n} 个待刮削';
 	@override String scrapeUnmatched({required Object n}) => '${n} 个未匹配';
 	@override String get scrapeAllDone => '所有条目都已刮削';
@@ -6661,7 +6661,7 @@ extension on TranslationsZh {
 			'storage.scrapeTitle' => '刮削',
 			'storage.scrapeStart' => '开始刮削',
 			'storage.rescrape' => '重新刮削',
-			'storage.scrapingProgress' => ({required Object done, required Object total}) => '正在刮削 ${done} / ${total}…',
+			'storage.scrapingProgress' => ({required Object done, required Object total}) => '正在刮削 ${done} / ${total}',
 			'storage.scrapeQueued' => ({required Object n}) => '${n} 个待刮削',
 			'storage.scrapeUnmatched' => ({required Object n}) => '${n} 个未匹配',
 			'storage.scrapeAllDone' => '所有条目都已刮削',

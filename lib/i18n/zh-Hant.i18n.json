@@ -2759,7 +2759,7 @@
     "scrapeTitle": "刮削",
     "scrapeStart": "開始刮削",
     "rescrape": "重新刮削",
-    "scrapingProgress": "正在刮削 ${done} / ${total}…",
+    "scrapingProgress": "正在刮削 ${done} / ${total}",
     "scrapeQueued": "${n} 個待刮削",
     "scrapeUnmatched": "${n} 個未匹配",
     "scrapeAllDone": "所有條目都已刮削",

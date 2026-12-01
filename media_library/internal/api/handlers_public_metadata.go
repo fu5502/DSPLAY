@@ -480,7 +480,7 @@ func (s *Server) searchMetadataCandidates(
 			searchCtx := ctx
 			if prov != "tmdb" {
 				var cancel context.CancelFunc
-				searchCtx, cancel = context.WithTimeout(searchCtx, 8*time.Second)
+				searchCtx, cancel = context.WithTimeout(searchCtx, metadata.AuxiliaryRequestTimeout)
 				defer cancel()
 			}
 			cands, err := s.Meta.Search(searchCtx, prov, kind, q, year, lang, refresh)

@@ -341,6 +341,7 @@ func (s *Server) buildMux() http.Handler {
 
 	mux.HandleFunc("GET /api/admin/metadata/tables", s.requireAdminReady(s.handleAdminListMetadataTables))
 	mux.HandleFunc("GET /api/admin/metadata/tables/{table}", s.requireAdminReady(s.handleAdminQueryMetadataTable))
+	mux.HandleFunc("GET /api/admin/metadata/tables/{table}/row", s.requireAdminReady(s.handleAdminGetMetadataJSON))
 	mux.HandleFunc("DELETE /api/admin/metadata/tables/{table}/row", s.requireAdminReady(s.handleAdminDeleteMetadataCacheRow))
 
 	mux.HandleFunc("GET /api/admin/identify/status", s.requireAdminReady(s.handleAdminIdentifyStatus))

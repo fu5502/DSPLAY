@@ -208,16 +208,21 @@ export const api = {
       body: JSON.stringify({ scope }),
     }),
 
-  listMetadataTables: () =>
-    request<{ tables: InspectTableInfo[]; image_cache: ImageCacheSummary }>('/api/admin/metadata/tables'),
+  listMetadataTables: (signal?: AbortSignal) =>
+    request<{ tables: InspectTableInfo[]; image_cache: ImageCacheSummary }>('/api/admin/metadata/tables', { signal }),
 
-  queryMetadataTable: (table: string, q = '', limit = 50, offset = 0) => {
-    const sp = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  queryMetadataTable: (table: string, q = '', limit = 50, offset = 0, signal?: AbortSignal) => {
+    const sp = new URLSearchParams({ view: 'summary', limit: String(limit), offset: String(offset) });
     if (q) sp.set('q', q);
     return request<{ table: InspectTableInfo; total: number; rows: Record<string, unknown>[] }>(
-      `/api/admin/metadata/tables/${encodeURIComponent(table)}?${sp.toString()}`
+      `/api/admin/metadata/tables/${encodeURIComponent(table)}?${sp.toString()}`, { signal }
     );
   },
+
+  getMetadataJson: (table: string, pk: Record<string, string>, column: string, signal: AbortSignal) =>
+    request<{ value: string | null }>(
+      `/api/admin/metadata/tables/${encodeURIComponent(table)}/row?${new URLSearchParams({ ...pk, column })}`, { signal }
+    ),
 
   deleteMetadataRow: (table: string, pk: Record<string, string>) =>
     request<{ deleted: number }>(`/api/admin/metadata/tables/${encodeURIComponent(table)}/row`, {

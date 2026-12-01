@@ -272,10 +272,8 @@ func extractJSONStringArray(m map[string]any, key string) []string {
 }
 
 func (s *Service) scrapeDoubanWebImdb(ctx context.Context, cfg db.ServerSettings, subjectID string) string {
-	subCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
 	pageURL := fmt.Sprintf("https://movie.douban.com/subject/%s/", url.PathEscape(subjectID))
-	rawBytes, status, err := s.doUpstreamBytes(subCtx, http.MethodGet, pageURL, cfg.MetadataProxy, doubanHeaders(cfg, "https://movie.douban.com/"), nil, "DoubanWeb")
+	rawBytes, status, err := s.doUpstreamBytes(ctx, http.MethodGet, pageURL, cfg.MetadataProxy, doubanHeaders(cfg, "https://movie.douban.com/"), nil, "DoubanWeb")
 	if err != nil || status != http.StatusOK || len(rawBytes) == 0 {
 		return ""
 	}

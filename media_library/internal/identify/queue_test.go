@@ -42,6 +42,7 @@ func seedQueueHouseholdAndFile(t *testing.T, store *db.Store, hhID, srcID, path 
 
 func TestRoundRobinFairnessBackoffAndRetry(t *testing.T) {
 	var tmdbDown atomic.Bool
+	var failedRequests atomic.Int32
 	var mu sync.Mutex
 	var queryOrder []string
 
@@ -52,6 +53,7 @@ func TestRoundRobinFairnessBackoffAndRetry(t *testing.T) {
 			queryOrder = append(queryOrder, q)
 			mu.Unlock()
 			if tmdbDown.Load() {
+				failedRequests.Add(1)
 				w.WriteHeader(http.StatusBadGateway)
 				return
 			}
@@ -109,6 +111,7 @@ func TestRoundRobinFairnessBackoffAndRetry(t *testing.T) {
 	}
 
 	metaSvc := metadata.NewService(store)
+	metaSvc.SetNowFunc(func() int64 { return clockFn().UnixMilli() })
 	sc := library.NewScraper(store, metaSvc)
 	hub := events.NewHub()
 	q := NewQueue(store, sc, hub, WithClock(clockFn), WithMaxAttempts(3), WithBaseBackoff(5*time.Second))
@@ -152,21 +155,49 @@ func TestRoundRobinFairnessBackoffAndRetry(t *testing.T) {
 	_, _, gkFail := library.ParseAndGroup("src-c", "/Movies/OutageFilm.2010.mkv")
 	_ = q.Enqueue("hh-c", gkFail, "new", 0)
 
-	// Attempt 1 fails -> backoff 5s.
-	_, _ = q.ProcessOne(context.Background())
-	if did, _ := q.ProcessOne(context.Background()); did {
-		t.Fatalf("job should be backed off before 5s")
+	processOne := func(wantWork bool) {
+		t.Helper()
+		did, err := q.ProcessOne(context.Background())
+		if err != nil || did != wantWork {
+			t.Fatalf("ProcessOne at %v: did=%v want=%v err=%v", clockFn(), did, wantWork, err)
+		}
 	}
-	advanceTime(6 * time.Second)
-	// Attempt 2 fails -> backoff 10s.
-	_, _ = q.ProcessOne(context.Background())
-	advanceTime(6 * time.Second)
-	if did, _ := q.ProcessOne(context.Background()); did {
-		t.Fatalf("job should still be backed off at +6s (needs 10s)")
+	assertDeferred := func(wantAttempts int, wantRetryAt time.Time) {
+		t.Helper()
+		var status string
+		var attempts int
+		var notBefore int64
+		err := store.ReadDB().QueryRow(`SELECT status, attempts, not_before FROM identify_queue WHERE household_id = 'hh-c' AND group_key = ?`, gkFail).Scan(&status, &attempts, &notBefore)
+		if err != nil || status != "queued" || attempts != wantAttempts || notBefore != wantRetryAt.UnixMilli() {
+			t.Fatalf("expected queued with attempts=%d until %v, got status=%q attempts=%d until %v err=%v", wantAttempts, wantRetryAt, status, attempts, time.UnixMilli(notBefore), err)
+		}
 	}
-	advanceTime(5 * time.Second)
-	// Attempt 3 fails -> status='failed' & file marked unmatched.
-	_, _ = q.ProcessOne(context.Background())
+
+	// Two real 502s use two attempts. The second opens a one-minute cooldown.
+	processOne(true)
+	assertDeferred(1, clockFn().Add(5*time.Second))
+	advanceTime(5*time.Second - time.Millisecond)
+	processOne(false)
+	advanceTime(time.Millisecond)
+	processOne(true)
+	assertDeferred(2, clockFn().Add(10*time.Second))
+	retryAt := clockFn().Add(time.Minute)
+	advanceTime(10*time.Second - time.Millisecond)
+	processOne(false)
+	advanceTime(time.Millisecond)
+	processOne(true)
+	assertDeferred(2, retryAt)
+	if failedRequests.Load() != 2 {
+		t.Fatalf("cooldown should have blocked the third request, got %d HTTP failures", failedRequests.Load())
+	}
+	advanceTime(retryAt.Sub(clockFn()) - time.Millisecond)
+	processOne(false)
+	advanceTime(time.Millisecond)
+	// The recovery probe fails upstream and uses the third attempt.
+	processOne(true)
+	if failedRequests.Load() != 3 {
+		t.Fatalf("expected 3 real HTTP failures, got %d", failedRequests.Load())
+	}
 
 	var mfState, qStatus, qErrCode string
 	_ = store.ReadDB().QueryRow(`SELECT match_state FROM media_files WHERE id = ?`, failFileID).Scan(&mfState)
@@ -189,9 +220,11 @@ func TestRoundRobinFairnessBackoffAndRetry(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("RetryFailed expected 1 row, got n=%d err=%v", n, err)
 	}
-	if did, err := q.ProcessOne(context.Background()); err != nil || !did {
-		t.Fatalf("retry ProcessOne failed: did=%v err=%v", did, err)
-	}
+	// An admin retry during the new cooldown keeps its fresh retry budget.
+	processOne(true)
+	assertDeferred(0, clockFn().Add(2*time.Minute))
+	advanceTime(2 * time.Minute)
+	processOne(true)
 	_ = store.ReadDB().QueryRow(`SELECT match_state FROM media_files WHERE id = ?`, failFileID).Scan(&mfState)
 	if mfState != db.MatchMatched {
 		t.Fatalf("expected file matched after recovery retry, got %s", mfState)

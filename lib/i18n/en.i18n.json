@@ -2771,7 +2771,7 @@
     "scrapeTitle": "Metadata",
     "scrapeStart": "Start lookup",
     "rescrape": "Re-scrape",
-    "scrapingProgress": "Looking up ${done} / ${total}…",
+    "scrapingProgress": "Looking up ${done} / ${total}",
     "scrapeQueued": "${n} waiting",
     "scrapeUnmatched": "${n} not found",
     "scrapeAllDone": "Every title has metadata",
