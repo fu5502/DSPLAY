@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"ttplay/media_library/internal/account"
 )
 
@@ -52,7 +53,38 @@ func (s *Service) AccountLibraryPageWithLimit(p *account.Principal, after int64)
 		size += len(item.Ciphertext)
 		out = append(out, item)
 	}
-	return out, len(out) == 100, rows.Err()
+	if rows.Err() != nil {
+		return nil, false, rows.Err()
+	}
+	more := len(out) == 100
+	if devID := strings.TrimSpace(p.DeviceID); devID != "" {
+		nowMs := s.nowFn().UnixMilli()
+		syncedRev := int64(0)
+		if len(out) > 0 {
+			syncedRev = out[len(out)-1].Revision
+		} else if after > 0 {
+			var headRev int64
+			if qErr := s.store.ReadDB().QueryRow(
+				`SELECT COALESCE(MAX(revision), 0) FROM account_library_records WHERE account_id = ?`,
+				p.AccountID,
+			).Scan(&headRev); qErr == nil {
+				if after < headRev {
+					syncedRev = after
+				} else {
+					syncedRev = headRev
+				}
+			}
+		}
+		_, _ = s.store.DB().Exec(`
+			UPDATE devices
+			SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
+			    last_library_pull_at = MAX(COALESCE(last_library_pull_at, 0), ?),
+			    last_library_revision = MAX(last_library_revision, ?)
+			WHERE id = ? AND account_id = ?`,
+			nowMs, nowMs, syncedRev, devID, p.AccountID,
+		)
+	}
+	return out, more, nil
 }
 
 var ErrLibraryAdvanced = errors.New("account library advanced")
@@ -98,21 +130,27 @@ func (s *Service) MergeAccountLibrary(p *account.Principal, items []LibraryRecor
 			}
 		}
 	}
+	nowMs := s.nowFn().UnixMilli()
+	devID := strings.TrimSpace(p.DeviceID)
 	tx, err := s.store.DB().Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	var prevHead int64
+	if err := tx.QueryRow("SELECT COALESCE(MAX(revision),0) FROM account_library_records WHERE account_id=?", p.AccountID).Scan(&prevHead); err != nil {
+		return nil, err
+	}
+	hasAfterCursor := 0
 	if len(after) > 0 {
-		var head int64
-		if err := tx.QueryRow("SELECT COALESCE(MAX(revision),0) FROM account_library_records WHERE account_id=?", p.AccountID).Scan(&head); err != nil {
-			return nil, err
-		}
-		if head != after[0] {
+		hasAfterCursor = 1
+		if prevHead != after[0] {
 			return nil, ErrLibraryAdvanced
 		}
 	}
 	changed := false
+	anyApplied := false
+	var maxAppliedRev int64
 	acks := make([]LibraryAck, 0, len(items))
 	for _, v := range items {
 		var rev int64
@@ -124,6 +162,10 @@ func (s *Service) MergeAccountLibrary(p *account.Principal, items []LibraryRecor
 		}
 		if rev > 0 && digest == v.Digest && deleted == v.Deleted {
 			acks = append(acks, LibraryAck{rev, true})
+			anyApplied = true
+			if rev > maxAppliedRev {
+				maxAppliedRev = rev
+			}
 			continue
 		}
 		if rev != v.Revision {
@@ -133,16 +175,47 @@ func (s *Service) MergeAccountLibrary(p *account.Principal, items []LibraryRecor
 			acks = append(acks, LibraryAck{rev, false})
 			continue
 		}
-		result, err := tx.Exec("INSERT OR REPLACE INTO account_library_records (account_id,kind,entity_key,digest,ciphertext,deleted,source_count) VALUES (?,?,?,?,?,?,?)", p.AccountID, v.Kind, v.Key, v.Digest, v.Ciphertext, v.Deleted, v.SourceCount)
+		result, err := tx.Exec("INSERT OR REPLACE INTO account_library_records (account_id,kind,entity_key,digest,ciphertext,deleted,source_count,updated_at,updated_by_device_id) VALUES (?,?,?,?,?,?,?,?,?)", p.AccountID, v.Kind, v.Key, v.Digest, v.Ciphertext, v.Deleted, v.SourceCount, nowMs, devID)
 		if err != nil {
 			return nil, err
 		}
 		changed = true
+		anyApplied = true
 		rev, err = result.LastInsertId()
 		if err != nil {
 			return nil, err
 		}
+		if rev > maxAppliedRev {
+			maxAppliedRev = rev
+		}
 		acks = append(acks, LibraryAck{rev, true})
+	}
+	if devID != "" {
+		if changed || anyApplied {
+			if _, err := tx.Exec(`
+				UPDATE devices
+				SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
+				    last_library_push_at = MAX(COALESCE(last_library_push_at, 0), ?),
+				    last_library_revision = CASE
+				        WHEN ? > 0 AND (? = 1 OR last_library_revision >= ?)
+				        THEN MAX(last_library_revision, ?)
+				        ELSE last_library_revision
+				    END
+				WHERE id = ? AND account_id = ?`,
+				nowMs, nowMs, maxAppliedRev, hasAfterCursor, prevHead, maxAppliedRev, devID, p.AccountID,
+			); err != nil {
+				return nil, err
+			}
+		} else {
+			if _, err := tx.Exec(`
+				UPDATE devices
+				SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?)
+				WHERE id = ? AND account_id = ?`,
+				nowMs, devID, p.AccountID,
+			); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

@@ -49,6 +49,7 @@ class TtplaySessionBinder extends ChangeNotifier {
     this.onLocalLibraryMutated,
   }) : _isTv = isTv ?? PlatformDetector.isTV {
     sessionController.beforeAccountChange = _detachAccount;
+    localLibraryClient.scrapeRunner?.hydrationProgress.addListener(_handleHydrationProgressChanged);
   }
 
   Future<void> _detachAccount() async {
@@ -119,7 +120,7 @@ class TtplaySessionBinder extends ChangeNotifier {
 
   String get syncStatus {
     if (needsReauthentication) return '需要重新登录';
-    if (_activeSync != null || isCloudProjectionSyncing) return '正在同步';
+    if (isCloudProjectionSyncing) return '正在同步';
     if (_syncError is SocketException || _syncError is TimeoutException || _syncError is http.ClientException) {
       return '等待联网';
     }
@@ -129,6 +130,19 @@ class TtplaySessionBinder extends ChangeNotifier {
     final last = _lastCompletedSync;
     if (last == null) return '等待同步';
     return '上次同步 ${last.hour.toString().padLeft(2, '0')}:${last.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// Active restored-catalog poster/title hydration progress, if any.
+  ({int completed, int total})? get catalogHydrationProgress {
+    final hp = localLibraryClient.scrapeRunner?.hydrationProgress.value;
+    if (hp != null && hp.active && hp.total > 0) {
+      return (completed: hp.completed, total: hp.total);
+    }
+    return null;
+  }
+
+  void _handleHydrationProgressChanged() {
+    if (!_disposed) notifyListeners();
   }
 
   Future<({int records, int mounts, int rejected})> pendingSummary() async {
@@ -172,7 +186,7 @@ class TtplaySessionBinder extends ChangeNotifier {
   List<TtplayExternalServerSummary> get externalServerSummaries => List.unmodifiable(_externalSummaries);
   bool get isSelfHostedActive => _primaryClient != null || _cloudProjectionEngine != null;
   bool get isMediaLibraryV1Active => _cloudProjectionEngine != null && _primaryClient == null;
-  bool get isCloudProjectionSyncing => _cloudProjectionEngine?.isSyncing == true;
+  bool get isCloudProjectionSyncing => _activeSync != null || _cloudProjectionEngine?.isSyncing == true;
   Object? get lastExternalRefreshError => _lastExternalRefreshError;
 
   static bool _isMediaLibraryV1(SelfHostedSession session) =>
@@ -522,6 +536,19 @@ class TtplaySessionBinder extends ChangeNotifier {
         }
         notifyListeners();
       }
+      if (libraryChanged || full) {
+        final runner = localLibraryClient.scrapeRunner;
+        if (runner != null) {
+          unawaited(
+            runner
+                .hydratePendingRestoredCatalog(onBatchApplied: () => localLibraryClient.onPostersRestored?.call())
+                .catchError((Object e) {
+                  appLogger.d('Proactive restored poster hydration deferred: $e');
+                  return false;
+                }),
+          );
+        }
+      }
     }
     appLogger.d(
       'TtplayBinder timing (syncCloudProjection): full=$full total=${totalSw.elapsedMilliseconds}ms '
@@ -852,6 +879,7 @@ class TtplaySessionBinder extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     if (sessionController.beforeAccountChange == _detachAccount) sessionController.beforeAccountChange = null;
+    localLibraryClient.scrapeRunner?.hydrationProgress.removeListener(_handleHydrationProgressChanged);
     _disposed = true;
     _multiServerProvider = null;
     _iptvProvider = null;

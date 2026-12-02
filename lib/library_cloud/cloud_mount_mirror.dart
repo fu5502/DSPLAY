@@ -314,14 +314,14 @@ class CloudMountMirror {
     if (src.kind == 'quark') {
       final cookie = (cred['cookie'] as String? ?? '').trim();
       if (cookie.isEmpty) return null;
-      final quarkMode = (cred['quark_mode'] as String? ?? QuarkMode.web.name).trim();
+      final quarkMode = (cred['quark_mode'] as String? ?? QuarkMode.pc.name).trim();
       final requestIntervalMs = (cred['request_interval_ms'] as num?)?.toInt();
       return StorageMount(
         id: mountId,
         kind: StorageKind.quark,
         displayName: src.name,
         config: {
-          MountKeys.quarkMode: quarkMode.isEmpty ? QuarkMode.web.name : quarkMode,
+          MountKeys.quarkMode: quarkMode.isEmpty ? QuarkMode.pc.name : quarkMode,
           MountKeys.rootFolderId:
               (cred['root_folder_id'] as String?)?.trim().isNotEmpty == true
                   ? (cred['root_folder_id'] as String).trim()

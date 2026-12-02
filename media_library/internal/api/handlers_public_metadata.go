@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -359,10 +361,65 @@ func (s *Server) handlePublicMetadataArtwork(w http.ResponseWriter, r *http.Requ
 	s.serveRemoteArtwork(w, r)
 }
 
+func ifNoneMatchMatches(headerVal, etag string) bool {
+	if headerVal == "" || etag == "" {
+		return false
+	}
+	for _, part := range strings.Split(headerVal, ",") {
+		cand := strings.TrimSpace(part)
+		cand = strings.TrimPrefix(cand, "W/")
+		if cand == "*" || cand == etag {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) serveRemoteArtwork(w http.ResponseWriter, r *http.Request) {
-	src := strings.TrimSpace(r.URL.Query().Get("src"))
-	size := strings.TrimSpace(r.URL.Query().Get("size"))
+	q := r.URL.Query()
+	src := strings.TrimSpace(q.Get("src"))
+	workKey := strings.TrimSpace(q.Get("work_key"))
+	artType := strings.TrimSpace(q.Get("type"))
+	fallback := strings.TrimSpace(q.Get("fallback"))
+	lang := strings.TrimSpace(q.Get("lang"))
+	size := strings.TrimSpace(q.Get("size"))
 	cfg := s.Store.GetServerSettings()
+	maxAgeSec := 2592000
+
+	if src == "" && workKey != "" {
+		res, err := s.Meta.ResolveWorkArtwork(r.Context(), workKey, artType, fallback, lang)
+		if err != nil {
+			if errors.Is(err, metadata.ErrNotFound) {
+				w.Header().Set("Cache-Control", "public, max-age=3600")
+			}
+			writeMappedError(w, r, err)
+			return
+		}
+		src = res.Src
+		if res.MaxAgeSec > 0 {
+			maxAgeSec = res.MaxAgeSec
+		}
+		if size == "" && strings.HasPrefix(src, "/") && !strings.HasPrefix(src, "//") {
+			switch strings.ToLower(artType) {
+			case "backdrop":
+				size = "w1280"
+			case "logo":
+				size = "w500"
+			default:
+				size = "w780"
+			}
+		}
+	}
+
+	sum := sha256.Sum256([]byte(src + "|" + size))
+	etag := fmt.Sprintf("\"%x\"", sum[:8])
+	cacheControl := fmt.Sprintf("public, max-age=%d", maxAgeSec)
+	if workKey != "" && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", cacheControl)
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 
 	if !cfg.ProxyImages {
 		resolved, err := s.Meta.ResolveRemoteImageURL(src, size)
@@ -370,6 +427,8 @@ func (s *Server) serveRemoteArtwork(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", cacheControl)
 		http.Redirect(w, r, resolved, http.StatusFound)
 		return
 	}
@@ -380,7 +439,8 @@ func (s *Server) serveRemoteArtwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", img.ContentType)
-	w.Header().Set("Cache-Control", "public, max-age=2592000")
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", cacheControl)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(img.Data)
 }

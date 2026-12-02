@@ -296,6 +296,19 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleAccountOverview(w http.ResponseWriter, r *http.Request) {
+	p := UserPrincipalFromContext(r.Context())
+	ov, err := s.Acc.GetAccountOverview(p)
+	if err != nil {
+		writeMappedError(w, r, err)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, map[string]any{
+		"code":     0,
+		"overview": ov,
+	})
+}
+
 func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 	p := UserPrincipalFromContext(r.Context())
 	if err := s.Acc.RevokeDevice(p, r.PathValue("id"), s.clientIP(r)); err != nil {

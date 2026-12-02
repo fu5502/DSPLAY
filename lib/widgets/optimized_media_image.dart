@@ -61,7 +61,10 @@ class OptimizedMediaImage extends StatefulWidget {
 
   /// Clears cached error state on image tiles that failed to load over the
   /// network so they re-request without causing healthy images to flicker.
-  static void retryFailedImages() => _failedRetryEpoch.value++;
+  static void retryFailedImages() {
+    ClearLogoImage._missingLogoKeys.clear();
+    _failedRetryEpoch.value++;
+  }
 
   final MediaServerClient? client;
   final String? imagePath;
@@ -696,6 +699,9 @@ class _OptimizedMediaImageState extends State<OptimizedMediaImage> {
 /// out of room (#1796). Both share [height], so a caller's hero height budget
 /// is the same whichever renders.
 class ClearLogoImage extends StatelessWidget {
+  static final Set<String> _missingLogoKeys = <String>{};
+  static const int _maxMissingLogoKeys = 512;
+
   const ClearLogoImage({
     super.key,
     required this.client,
@@ -740,10 +746,11 @@ class ClearLogoImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final path = logoPath;
+    final logoKey = path == null || path.isEmpty ? null : '${client?.serverId ?? ''}|$path';
     return SizedBox(
       width: fallbackWidth,
       height: height,
-      child: path == null || path.isEmpty
+      child: path == null || path.isEmpty || (logoKey != null && _missingLogoKeys.contains(logoKey))
           ? fallbackBuilder(context)
           : Align(
               alignment: alignment,
@@ -763,7 +770,19 @@ class ClearLogoImage extends StatelessWidget {
                 placeholder: (context, _) => const SizedBox.shrink(),
                 // Replaces the image under Align's loose constraints, so it can
                 // take the whole title slot rather than the logo's.
-                errorWidget: (context, _, _) => SizedBox.expand(child: fallbackBuilder(context)),
+                errorWidget: (context, _, error) {
+                  if (logoKey != null &&
+                      error is! UnresolvedImageUrl &&
+                      error is! SocketException &&
+                      error is! TimeoutException &&
+                      error.toString().contains('404')) {
+                    if (_missingLogoKeys.length >= _maxMissingLogoKeys) {
+                      _missingLogoKeys.remove(_missingLogoKeys.first);
+                    }
+                    _missingLogoKeys.add(logoKey);
+                  }
+                  return SizedBox.expand(child: fallbackBuilder(context));
+                },
               ),
             ),
     );

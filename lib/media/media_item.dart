@@ -540,7 +540,7 @@ sealed class MediaItem with _$MediaItem {
     if (kind == MediaKind.episode) {
       switch (mode) {
         case EpisodePosterMode.episodeThumbnail:
-          return thumbPath;
+          return thumbPath ?? artPath ?? grandparentArtPath ?? grandparentThumbPath;
         case EpisodePosterMode.seasonPoster:
           return parentThumbPath ?? grandparentThumbPath ?? thumbPath;
         case EpisodePosterMode.seriesPoster:

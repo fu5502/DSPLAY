@@ -90,6 +90,19 @@ abstract final class TmdbImageUrl {
     if (!isArtworkProxy) return url;
 
     final params = Map<String, String>.from(uri.queryParameters);
+    final workKey = params['work_key']?.trim();
+    if (workKey != null && workKey.isNotEmpty) {
+      final artType = (params['type'] ?? '').trim().toLowerCase();
+      final existingSize = params['size']?.trim() ?? '';
+      if (width != null || existingSize.isEmpty) {
+        params['size'] = artType == 'logo'
+            ? sizeForWidth(width, path: '/logo.png', cover: cover)
+            : sizeForWidth(width, cover: cover);
+        return uri.replace(queryParameters: params).toString();
+      }
+      return url;
+    }
+
     final src = params['src']?.trim();
     if (!isRelativePath(src)) return url;
 

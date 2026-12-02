@@ -21,7 +21,6 @@ class SourceSettingsPage extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.isLoading = false,
-    this.alignToolbarWithList = false,
     this.actions = const [],
   });
 
@@ -36,7 +35,6 @@ class SourceSettingsPage extends StatelessWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final bool isLoading;
-  final bool alignToolbarWithList;
   final List<Widget> actions;
 
   Widget _padToContent(Widget sliver, {double vertical = 0}) {
@@ -75,7 +73,7 @@ class SourceSettingsPage extends StatelessWidget {
           bottom: false,
           child: CustomScrollView(
             slivers: [
-              alignToolbarWithList ? _padToContent(toolbar) : toolbar,
+              toolbar,
               if (itemCount > 0)
                 _padToContent(
                   SliverList.separated(

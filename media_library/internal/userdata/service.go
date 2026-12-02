@@ -58,6 +58,76 @@ func (s *Service) SetClock(fn func() time.Time) {
 	}
 }
 
+func (s *Service) appendChangeAndTouchDeviceTx(tx *sql.Tx, p *account.Principal, entity, entityID, op string, nowMs int64) (int64, error) {
+	devID := ""
+	if p != nil {
+		devID = strings.TrimSpace(p.DeviceID)
+	}
+	seq, err := db.AppendAccountChangeWithDeviceTx(tx, p.AccountID, devID, entity, entityID, op, nowMs)
+	if err != nil {
+		return 0, err
+	}
+	if devID != "" {
+		if _, err := tx.Exec(`
+			UPDATE devices
+			SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
+			    last_state_sync_at = MAX(COALESCE(last_state_sync_at, 0), ?),
+			    last_change_seq = CASE
+			        WHEN last_change_seq >= ? - 1 THEN MAX(last_change_seq, ?)
+			        ELSE last_change_seq
+			    END
+			WHERE id = ? AND account_id = ?`,
+			nowMs, nowMs, seq, seq, devID, p.AccountID,
+		); err != nil {
+			return 0, err
+		}
+	}
+	return seq, nil
+}
+
+// CurrentChangeSeq returns the account's current change_log head sequence number.
+func (s *Service) CurrentChangeSeq(accountID string) int64 {
+	id := strings.TrimSpace(accountID)
+	if id == "" || s.store == nil {
+		return 0
+	}
+	var seq int64
+	if err := s.store.ReadDB().QueryRow(`SELECT next_change_seq FROM accounts WHERE id = ?`, id).Scan(&seq); err != nil {
+		return 0
+	}
+	return seq
+}
+
+// RecordDeviceStatePull updates device personal-state sync timestamps and, when
+// syncedSeq > 0, advances last_change_seq (capped at the account's current head).
+func (s *Service) RecordDeviceStatePull(p *account.Principal, syncedSeq int64) {
+	if s.store == nil || p == nil || p.AccountID == "" {
+		return
+	}
+	devID := strings.TrimSpace(p.DeviceID)
+	if devID == "" {
+		return
+	}
+	nowMs := s.nowFn().UnixMilli()
+	if syncedSeq > 0 {
+		headSeq := s.CurrentChangeSeq(p.AccountID)
+		if syncedSeq > headSeq {
+			syncedSeq = headSeq
+		}
+	}
+	if syncedSeq < 0 {
+		syncedSeq = 0
+	}
+	_, _ = s.store.DB().Exec(`
+		UPDATE devices
+		SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
+		    last_state_sync_at = MAX(COALESCE(last_state_sync_at, 0), ?),
+		    last_change_seq = CASE WHEN ? > 0 THEN MAX(last_change_seq, ?) ELSE last_change_seq END
+		WHERE id = ? AND account_id = ?`,
+		nowMs, nowMs, syncedSeq, syncedSeq, devID, p.AccountID,
+	)
+}
+
 type WatchProgressView struct {
 	Applied            *bool  `json:"applied,omitempty"`
 	ProgressKey        string `json:"progress_key"`
@@ -280,7 +350,7 @@ func (s *Service) UpsertProgress(p *account.Principal, req UpsertProgressRequest
 		return WatchProgressView{}, err
 	}
 
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "progress", progressKey, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "progress", progressKey, "upsert", nowMs); err != nil {
 		return WatchProgressView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -494,7 +564,7 @@ func (s *Service) HideFromContinue(p *account.Principal, progressKey string) err
 			return err
 		}
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "progress", key, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "progress", key, "upsert", nowMs); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -536,7 +606,7 @@ func (s *Service) DeleteProgress(p *account.Principal, progressKey string) error
 	if n == 0 {
 		return ErrNotFound
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "progress", key, "delete", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "progress", key, "delete", nowMs); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -596,7 +666,7 @@ func (s *Service) AddFavorite(p *account.Principal, workKey string) (FavoriteVie
 	if err := tx.QueryRow(`SELECT created_at FROM favorites WHERE account_id = ? AND work_key = ?`, p.AccountID, wk).Scan(&createdAt); err != nil {
 		return FavoriteView{}, err
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "favorite", wk, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "favorite", wk, "upsert", nowMs); err != nil {
 		return FavoriteView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -632,7 +702,7 @@ func (s *Service) RemoveFavorite(p *account.Principal, workKey string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n > 0 {
-		if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "favorite", wk, "delete", nowMs); err != nil {
+		if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "favorite", wk, "delete", nowMs); err != nil {
 			return err
 		}
 	}
@@ -799,7 +869,7 @@ func (s *Service) CreateList(p *account.Principal, req CreateListRequest) (ListV
 	); err != nil {
 		return ListView{}, err
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "list", listID, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "list", listID, "upsert", nowMs); err != nil {
 		return ListView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -905,7 +975,7 @@ func (s *Service) UpdateList(p *account.Principal, listID string, req UpdateList
 	); err != nil {
 		return ListView{}, err
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "list", listID, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "list", listID, "upsert", nowMs); err != nil {
 		return ListView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -939,7 +1009,7 @@ func (s *Service) DeleteList(p *account.Principal, listID string) error {
 	if _, err := tx.Exec(`DELETE FROM lists WHERE id = ? AND account_id = ?`, listID, p.AccountID); err != nil {
 		return err
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "list", listID, "delete", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "list", listID, "delete", nowMs); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1002,7 +1072,7 @@ func (s *Service) AddListEntry(p *account.Principal, listID string, req AddListE
 	if _, err := tx.Exec(`UPDATE lists SET updated_at = ? WHERE id = ?`, nowMs, listID); err != nil {
 		return ListEntryView{}, err
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "list", listID, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "list", listID, "upsert", nowMs); err != nil {
 		return ListEntryView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1055,7 +1125,7 @@ func (s *Service) RemoveListEntry(p *account.Principal, listID, entryKey string)
 	if _, err := tx.Exec(`UPDATE lists SET updated_at = ? WHERE id = ?`, nowMs, listID); err != nil {
 		return err
 	}
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "list", listID, "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "list", listID, "upsert", nowMs); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

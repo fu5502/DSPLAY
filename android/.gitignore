@@ -9,3 +9,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Generated Rust native stream engine libraries (built by scripts/build_native_stream.ps1 or CI)
+app/src/main/jniLibs/*/libttplay_stream.so

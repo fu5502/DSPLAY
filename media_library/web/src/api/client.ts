@@ -47,6 +47,20 @@ export function formatDateTime(ms?: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+export function formatRelativeTime(ms?: number): string {
+  if (!ms || ms <= 0) return '-';
+  const diffSec = Math.floor((Date.now() - ms) / 1000);
+  if (diffSec < 0) return formatDateTime(ms);
+  if (diffSec < 60) return '刚刚';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} 分钟前`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} 小时前`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 30) return `${diffDay} 天前`;
+  return formatDateTime(ms);
+}
+
 export class ApiError extends Error {
   status: number;
   errorCode: string;

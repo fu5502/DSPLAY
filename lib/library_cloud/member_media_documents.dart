@@ -304,8 +304,11 @@ extension _MediaSync on MemberLibrarySync {
                   (remoteEdit != null ? differentBase : (observed?.data['match_rev'] ?? 0) != known?['match_rev']));
           var target = id, result = incoming;
           if (prior != null) {
-            final keepRemote = !sameTarget && (!localLocked || staleManual);
-            if (staleManual && localLocked) lastMatchConflict = '「${raw['path']}」有两个人工匹配，已采用先同步的匹配。';
+            final upgradesNfo = previousId != null && previousId.startsWith('nfo:') && !id.startsWith('nfo:');
+            final keepRemote = !upgradesNfo && !sameTarget && (!localLocked || staleManual);
+            if (!upgradesNfo && staleManual && localLocked) {
+              lastMatchConflict = '「${raw['path']}」有两个人工匹配，已采用先同步的匹配。';
+            }
             final unchangedFacts =
                 observed != null &&
                 MemberLibrarySync._equality.equals(jsonDecode(observed.read<String>('facts')), facts);
@@ -462,8 +465,8 @@ extension _MediaSync on MemberLibrarySync {
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.customStatement(
       '''INSERT INTO library_catalog_entries(work_key,kind,library_type,title,sort_title,
-      parent_id,show_id,season_number,episode_number,tmdb_id,bangumi_id,imdb_id,tvdb_id,metadata_source,locked,added_at,updated_at,scraped_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+      parent_id,show_id,season_number,episode_number,tmdb_id,bangumi_id,douban_id,imdb_id,tvdb_id,metadata_source,locked,added_at,updated_at,scraped_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
       [
         wk,
         kind,
@@ -476,6 +479,7 @@ extension _MediaSync on MemberLibrarySync {
         episode,
         if (provider == 'tmdb') external else null,
         if (provider == 'bangumi') external else null,
+        if (provider == 'douban') external else null,
         if (provider == 'imdb') external else null,
         if (provider == 'tvdb') external else null,
         provider,

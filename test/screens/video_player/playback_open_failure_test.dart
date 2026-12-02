@@ -30,6 +30,7 @@ import 'package:ttplay/services/playback_initialization_types.dart';
 import 'package:ttplay/services/playback_launch_observer.dart';
 import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/utils/video_player_navigation.dart';
+import 'package:ttplay/widgets/app_bar_back_button.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/hdr_startup.dart';
@@ -198,6 +199,22 @@ void main() {
         expect(key.currentState, isNotNull);
         final retry = find.widgetWithText(FilledButton, t.common.retry);
         expect(retry, findsOneWidget);
+        final backAction = find.widgetWithText(OutlinedButton, t.common.back);
+        expect(backAction, findsOneWidget);
+        final filledWidget = tester.widget<FilledButton>(retry);
+        expect(filledWidget.style?.backgroundColor?.resolve(const {}), Colors.white);
+        expect(filledWidget.style?.foregroundColor?.resolve(const {}), Colors.black);
+        final outlinedWidget = tester.widget<OutlinedButton>(backAction);
+        expect(outlinedWidget.style?.foregroundColor?.resolve(const {}), Colors.white);
+
+        final topLeftBack = find.byWidgetPredicate(
+          (w) => w is AppBarBackButton && w.style == BackButtonStyle.video,
+        );
+        expect(topLeftBack, findsOneWidget);
+        final topLeftPos = tester.getTopLeft(topLeftBack);
+        expect(topLeftPos.dx, lessThan(80));
+        expect(topLeftPos.dy, lessThan(80));
+
         await tester.pump();
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
@@ -240,6 +257,28 @@ void main() {
           () => key.currentState!.debugMediaControlsActiveForTesting,
           describe: () => 'the recovered playback never brought the OS media session up',
         );
+
+        // Trigger a subsequent fatal playback error and verify the top-left back button exits to Browse.
+        final activePlayer = key.currentState!.player! as PlayerBase;
+        activePlayer.handlePlayerEvent('end-file', {
+          'sourceId': 2,
+          'reason': 4,
+          'message': 'Failed after retry',
+        });
+        await pumpUntil(
+          tester,
+          () => find.byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video).evaluate().isNotEmpty,
+          describe: () => 'failure view did not reappear after subsequent playback error',
+        );
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video),
+        );
+        await pumpUntil(
+          tester,
+          () => find.text('Browse').evaluate().isNotEmpty,
+          describe: () => 'tapping the top-left failure back button did not pop to Browse',
+        );
+        expect(find.text('Browse'), findsOneWidget);
 
         var shutdownDone = false;
         final shutdown = PlaybackCoordinator.instance.shutdownVideo().whenComplete(() => shutdownDone = true);

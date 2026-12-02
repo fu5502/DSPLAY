@@ -495,7 +495,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
         kind: StorageKind.quark,
         displayName: source.name,
         config: {
-          MountKeys.quarkMode: cred['quark_mode'] ?? QuarkMode.web.name,
+          MountKeys.quarkMode: cred['quark_mode'] ?? QuarkMode.pc.name,
           MountKeys.rootFolderId: cred['root_folder_id'] ?? QuarkStorageDriver.defaultRootFolderId,
           MountKeys.rootPath: cred['root_path'] ?? '/',
           if (cred['request_interval_ms'] is num)

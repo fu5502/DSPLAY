@@ -113,6 +113,7 @@ import '../services/companion_remote/remote_playback_launcher.dart';
 import '../services/work_skip_settings_store.dart';
 import '../storage/mount_manager.dart';
 import '../utils/track_label_builder.dart';
+import '../widgets/app_bar_back_button.dart';
 import '../widgets/companion_remote/remote_device_menu.dart';
 import '../widgets/video_controls/helpers/track_filter_helper.dart';
 import '../utils/video_player_navigation.dart';

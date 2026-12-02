@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Variable;
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../database/app_database.dart';
 import '../storage/mount_manager.dart';
 import '../storage/storage_driver.dart';
@@ -13,6 +16,14 @@ import 'library_settings.dart';
 import 'scrapers/server_metadata_provider.dart';
 
 typedef MetadataEndpointResolver = Future<({String serverUrl, String? accessToken, bool isOfficial})?> Function();
+
+class PosterHydrationProgress {
+  const PosterHydrationProgress({this.completed = 0, this.total = 0, this.active = false});
+
+  final int completed;
+  final int total;
+  final bool active;
+}
 
 /// Builds a [LibraryScraper] routed through `media_server` public metadata
 /// endpoints and runs library/manual matching and lazy detail hydration.
@@ -34,19 +45,164 @@ class LibraryScrapeRunner {
   final MetadataEndpointResolver? resolveMetadataEndpoint;
   final void Function(String imageBase)? onImageBaseUpdated;
   final Map<int, Future<bool>> _inFlightHydrations = {};
-  final _loadingPosters = <int>{};
+  final Map<int, Future<bool>> _loadingPosters = <int, Future<bool>>{};
+  final Set<String> _unresolvableWorkKeys = <String>{};
+  final Set<String> _attemptedContinueWatchingKeys = <String>{};
+  final ValueNotifier<PosterHydrationProgress> hydrationProgress = ValueNotifier(const PosterHydrationProgress());
+  Future<bool>? _catalogHydrationInFlight;
+  Future<bool>? _continueWatchingHydrationInFlight;
+
+  Future<bool> hydrateContinueWatchingDetails(List<LibraryItemView> views) {
+    if (views.isEmpty) return Future.value(false);
+    final existing = _continueWatchingHydrationInFlight;
+    if (existing != null) return existing;
+    final future = withScraper(
+      (scraper, _) => scraper.hydrateContinueWatchingDetails(views, attemptedKeys: _attemptedContinueWatchingKeys),
+    ).whenComplete(() {
+      _continueWatchingHydrationInFlight = null;
+    });
+    return _continueWatchingHydrationInFlight = future;
+  }
+
+  Future<bool> _runPosterHydrationBatch(List<LibraryItemRow> roots) async {
+    if (roots.isEmpty) return false;
+    final changed = await withScraper((scraper, _) => scraper.hydrateRestoredPosters(roots));
+    final keys = [
+      for (final r in roots)
+        if (r.workKey != null) r.workKey!,
+    ];
+    if (keys.isNotEmpty) {
+      final hydratedRows = await (_db.select(_db.libraryItems)..where((t) => t.workKey.isIn(keys))).get();
+      final hydratedKeys = {
+        for (final row in hydratedRows)
+          if (row.workKey != null && row.title != row.workKey) row.workKey!,
+      };
+      for (final key in keys) {
+        if (!hydratedKeys.contains(key)) {
+          _unresolvableWorkKeys.add(key);
+        }
+      }
+    }
+    return changed;
+  }
 
   Future<bool> hydrateRestoredPosters(Iterable<LibraryItemRow> visible) async {
     final roots = visible
-        .where((r) => r.title == r.workKey && (r.kind == 'show' || r.kind == 'movie') && _loadingPosters.add(r.id))
+        .where(
+          (r) =>
+              r.title == r.workKey &&
+              r.workKey != null &&
+              !r.workKey!.startsWith('nfo:') &&
+              !_unresolvableWorkKeys.contains(r.workKey) &&
+              (r.kind == 'show' || r.kind == 'movie') &&
+              !_loadingPosters.containsKey(r.id),
+        )
         .take(40)
         .toList();
     if (roots.isEmpty) return false;
-    try {
-      return await withScraper((scraper, _) => scraper.hydrateRestoredPosters(roots));
-    } finally {
-      _loadingPosters.removeAll(roots.map((r) => r.id));
+    final ids = [for (final r in roots) r.id];
+    final future = _runPosterHydrationBatch(roots);
+    for (final id in ids) {
+      _loadingPosters[id] = future;
     }
+    try {
+      return await future;
+    } finally {
+      for (final id in ids) {
+        if (identical(_loadingPosters[id], future)) {
+          unawaited(_loadingPosters.remove(id));
+        }
+      }
+    }
+  }
+
+  /// Proactively hydrates titles/posters for restored cloud documents that have
+  /// not yet been anchored into [LibraryItems], updating [hydrationProgress] so
+  /// the Discover UI can show progress instead of leaving placeholders unpopulated.
+  Future<bool> hydratePendingRestoredCatalog({int maxItems = 200, void Function()? onBatchApplied}) {
+    final existing = _catalogHydrationInFlight;
+    if (existing != null) return existing;
+    late final Future<bool> future;
+    future = () async {
+      try {
+        final rows = await _db
+            .customSelect(
+              '''SELECT d.media_id FROM library_items d
+                 LEFT JOIN library_catalog_entries c ON c.work_key=d.media_id
+                 WHERE d.scope=COALESCE((SELECT scope FROM member_sync_active WHERE singleton=1),'guest')
+                   AND d.source_count>0
+                   AND (d.media_id GLOB 'tmdb:*' OR d.media_id GLOB 'douban:*' OR d.media_id GLOB 'bangumi:*')
+                   AND (c.id IS NULL OR c.title=c.work_key)
+                 ORDER BY COALESCE(NULLIF(d.changed_at,0),d.rowid) DESC
+                 LIMIT ?''',
+              variables: [Variable.withInt(maxItems)],
+            )
+            .get();
+        final pendingKeys = [
+          for (final r in rows)
+            if (r.read<String>('media_id') case final wk when !_unresolvableWorkKeys.contains(wk)) wk,
+        ];
+        if (pendingKeys.isEmpty) return false;
+
+        var anyChanged = false;
+        var completed = 0;
+        final total = pendingKeys.length;
+        hydrationProgress.value = PosterHydrationProgress(completed: 0, total: total, active: true);
+        for (var i = 0; i < pendingKeys.length; i += 40) {
+          final slice = pendingKeys.sublist(i, (i + 40).clamp(0, pendingKeys.length));
+          final batch = <LibraryItemRow>[];
+          final awaitedInFlight = <Future<bool>>{};
+          for (final wk in slice) {
+            final view = await _repo.documents.byKey(wk);
+            final item = view?.item;
+            if (item == null || item.title != item.workKey) continue;
+            final inFlight = _loadingPosters[item.id];
+            if (inFlight != null) {
+              awaitedInFlight.add(inFlight);
+            } else {
+              batch.add(item);
+            }
+          }
+          if (batch.isNotEmpty) {
+            final batchIds = [for (final r in batch) r.id];
+            final batchFuture = _runPosterHydrationBatch(batch);
+            for (final id in batchIds) {
+              _loadingPosters[id] = batchFuture;
+            }
+            try {
+              final changed = await batchFuture;
+              if (changed) {
+                anyChanged = true;
+                onBatchApplied?.call();
+              }
+            } finally {
+              for (final id in batchIds) {
+                if (identical(_loadingPosters[id], batchFuture)) {
+                  unawaited(_loadingPosters.remove(id));
+                }
+              }
+            }
+          }
+          for (final inFlight in awaitedInFlight) {
+            try {
+              if (await inFlight) {
+                anyChanged = true;
+                onBatchApplied?.call();
+              }
+            } catch (_) {}
+          }
+          completed += slice.length;
+          hydrationProgress.value = PosterHydrationProgress(completed: completed, total: total, active: true);
+        }
+        return anyChanged;
+      } finally {
+        hydrationProgress.value = const PosterHydrationProgress(active: false);
+        if (identical(_catalogHydrationInFlight, future)) {
+          _catalogHydrationInFlight = null;
+        }
+      }
+    }();
+    return _catalogHydrationInFlight = future;
   }
 
   /// Returned by [scrapePending] when titles were left waiting because no

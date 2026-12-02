@@ -18,10 +18,16 @@ func (s *Server) handleListProgress(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if q.Has("after_key") {
+		seqBefore := s.UserData.CurrentChangeSeq(p.AccountID)
 		items, next, err := s.UserData.ProgressPage(p, q.Get("after_key"), limit)
 		if err != nil {
 			writeMappedError(w, r, err)
 			return
+		}
+		if next == "" {
+			s.UserData.RecordDeviceStatePull(p, seqBefore)
+		} else {
+			s.UserData.RecordDeviceStatePull(p, 0)
 		}
 		writeJSON(w, r, http.StatusOK, map[string]any{"code": 0, "items": items, "next_key": next})
 		return
@@ -33,6 +39,7 @@ func (s *Server) handleListProgress(w http.ResponseWriter, r *http.Request) {
 		writeMappedError(w, r, err)
 		return
 	}
+	s.UserData.RecordDeviceStatePull(p, 0)
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code":  0,
 		"items": items,
@@ -122,6 +129,7 @@ func (s *Server) handleListFavorites(w http.ResponseWriter, r *http.Request) {
 		writeMappedError(w, r, err)
 		return
 	}
+	s.UserData.RecordDeviceStatePull(p, 0)
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code":  0,
 		"items": items,
@@ -171,11 +179,13 @@ func (s *Server) handleListLists(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	incRaw := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("include_entries")))
 	if incRaw == "1" || incRaw == "true" {
+		seqBefore := s.UserData.CurrentChangeSeq(p.AccountID)
 		lists, err := s.UserData.ListListsWithEntries(p, kind)
 		if err != nil {
 			writeMappedError(w, r, err)
 			return
 		}
+		s.UserData.RecordDeviceStatePull(p, seqBefore)
 		writeJSON(w, r, http.StatusOK, map[string]any{
 			"code":  0,
 			"lists": lists,
@@ -187,6 +197,7 @@ func (s *Server) handleListLists(w http.ResponseWriter, r *http.Request) {
 		writeMappedError(w, r, err)
 		return
 	}
+	s.UserData.RecordDeviceStatePull(p, 0)
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code":  0,
 		"lists": lists,

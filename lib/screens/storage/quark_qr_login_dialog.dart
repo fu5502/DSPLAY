@@ -12,16 +12,28 @@ import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/storage_driver.dart';
 import '../../utils/snackbar_helper.dart';
 
+typedef QuarkQrLoginLauncher = Future<String?> Function(BuildContext context, {QuarkMode mode, QuarkPcDevice? device});
+
+@visibleForTesting
+QuarkQrLoginLauncher? debugQuarkQrLoginOverride;
+
 /// Shows a Quark login QR code and resolves with the mount's stored secret
-/// once the user confirms on their phone — a cookie in web mode, the desktop
-/// session string in PC mode. In PC mode [device], when given, is reused so a
-/// re-scan keeps the mount's existing machine identity. Resolves with null
-/// when dismissed.
+/// once the user confirms on their phone — the desktop session string in PC
+/// mode. In PC mode [device], when given, is reused so a re-scan keeps the
+/// mount's existing machine identity. Resolves with null when dismissed.
 Future<String?> showQuarkQrLoginDialog(
   BuildContext context, {
-  QuarkMode mode = QuarkMode.web,
+  QuarkMode mode = QuarkMode.pc,
   QuarkPcDevice? device,
 }) async {
+  final override = debugQuarkQrLoginOverride;
+  if (override != null) {
+    return override(context, mode: mode, device: device);
+  }
+  if (!QuarkMode.supported.contains(mode)) {
+    if (context.mounted) showErrorSnackBar(context, '网页版已停用，请使用 PC 客户端扫码登录');
+    return null;
+  }
   if (mode == QuarkMode.pc) {
     if (device != null) {
       unawaited(QuarkPcDeviceStore.adoptIfAbsent(device));

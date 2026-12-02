@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -213,4 +215,169 @@ func (s *Service) FetchRemoteImage(ctx context.Context, src, size string) (Cache
 		return CachedImage{}, errors.New("unexpected image cache result")
 	}
 	return img, nil
+}
+
+// ParsedArtworkWorkKey holds components extracted from a canonical public work/season/episode work_key.
+type ParsedArtworkWorkKey struct {
+	Provider   string
+	Kind       string
+	ExternalID string
+	Season     int
+	Episode    int
+	HasSeason  bool
+	HasEpisode bool
+}
+
+// ResolvedWorkArtwork carries the upstream image source path/URL resolved for a work_key
+// along with an HTTP Cache-Control max-age aligned with server metadata freshness.
+type ResolvedWorkArtwork struct {
+	Src       string
+	MaxAgeSec int
+}
+
+var artworkWorkKeyPattern = regexp.MustCompile(`(?i)^(tmdb|douban|bangumi|anilist|imdb|tvdb):(movie|show):([^:]+?)(?::s(\d+)(?::e(\d+))?)?$`)
+
+// ParseArtworkWorkKey parses `<provider>:<kind>:<id>[:s<season>[:e<episode>]]` into structured fields.
+func ParseArtworkWorkKey(raw string) (ParsedArtworkWorkKey, error) {
+	trimmed := strings.TrimSpace(raw)
+	m := artworkWorkKeyPattern.FindStringSubmatch(trimmed)
+	if m == nil {
+		return ParsedArtworkWorkKey{}, fmt.Errorf("%w: invalid artwork work_key %q", ErrInvalidInput, raw)
+	}
+	out := ParsedArtworkWorkKey{
+		Provider:   strings.ToLower(m[1]),
+		Kind:       strings.ToLower(m[2]),
+		ExternalID: strings.TrimSpace(m[3]),
+	}
+	if out.ExternalID == "" {
+		return ParsedArtworkWorkKey{}, fmt.Errorf("%w: empty work_key external id", ErrInvalidInput)
+	}
+	if m[4] != "" {
+		if out.Kind != "show" {
+			return ParsedArtworkWorkKey{}, fmt.Errorf("%w: movie work_key cannot specify season", ErrInvalidInput)
+		}
+		sn, err := strconv.Atoi(m[4])
+		if err != nil || sn < 0 {
+			return ParsedArtworkWorkKey{}, fmt.Errorf("%w: invalid work_key season", ErrInvalidInput)
+		}
+		out.Season = sn
+		out.HasSeason = true
+	}
+	if m[5] != "" {
+		en, err := strconv.Atoi(m[5])
+		if err != nil || en < 0 {
+			return ParsedArtworkWorkKey{}, fmt.Errorf("%w: invalid work_key episode", ErrInvalidInput)
+		}
+		out.Episode = en
+		out.HasEpisode = true
+	}
+	return out, nil
+}
+
+func trimArtworkPtr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(*p)
+}
+
+func maxAgeForTTL(ttlMs int64) int {
+	if ttlMs <= metaShortTTLMs {
+		return 24 * 60 * 60
+	}
+	return 7 * 24 * 60 * 60
+}
+
+// ResolveWorkArtwork dynamically resolves a poster/backdrop/logo/still source path
+// from server metadata caches (fetching upstream transparently when cold/expired).
+func (s *Service) ResolveWorkArtwork(ctx context.Context, workKey, artType, fallback, lang string) (ResolvedWorkArtwork, error) {
+	parsed, err := ParseArtworkWorkKey(workKey)
+	if err != nil {
+		return ResolvedWorkArtwork{}, err
+	}
+	kindType := strings.ToLower(strings.TrimSpace(artType))
+	if kindType == "" {
+		kindType = "poster"
+	}
+	switch kindType {
+	case "poster", "backdrop", "logo", "still":
+	default:
+		return ResolvedWorkArtwork{}, fmt.Errorf("%w: invalid artwork type %q", ErrInvalidInput, artType)
+	}
+	fb := strings.ToLower(strings.TrimSpace(fallback))
+	switch fb {
+	case "", "auto", "backdrop", "none":
+	default:
+		return ResolvedWorkArtwork{}, fmt.Errorf("%w: invalid artwork fallback %q", ErrInvalidInput, fallback)
+	}
+	if fb == "" {
+		fb = "auto"
+	}
+
+	now := s.nowFn()
+
+	if kindType == "still" {
+		if parsed.HasEpisode {
+			season, sErr := s.GetSeason(ctx, parsed.Provider, parsed.ExternalID, parsed.Season, lang, false)
+			if sErr == nil {
+				for _, ep := range season.Episodes {
+					if ep.Number == parsed.Episode {
+						if src := trimArtworkPtr(ep.StillPath); src != "" {
+							ttl := computeWorkSeasonTTLMs("", trimArtworkPtr(ep.AirDate), now)
+							return ResolvedWorkArtwork{Src: src, MaxAgeSec: maxAgeForTTL(ttl)}, nil
+						}
+						break
+					}
+				}
+			} else if !errors.Is(sErr, ErrNotFound) && fb == "none" {
+				return ResolvedWorkArtwork{}, sErr
+			}
+			if fb == "none" {
+				return ResolvedWorkArtwork{}, ErrNotFound
+			}
+		}
+		work, wErr := s.GetWork(ctx, parsed.Provider, parsed.Kind, parsed.ExternalID, lang, false)
+		if wErr != nil {
+			return ResolvedWorkArtwork{}, wErr
+		}
+		src := trimArtworkPtr(work.BackdropPath)
+		if src == "" && fb != "backdrop" {
+			src = trimArtworkPtr(work.PosterPath)
+		}
+		if src == "" {
+			return ResolvedWorkArtwork{}, ErrNotFound
+		}
+		ttl := computeWorkSeasonTTLMs(work.Status, trimArtworkPtr(work.ReleaseDate), now)
+		return ResolvedWorkArtwork{Src: src, MaxAgeSec: maxAgeForTTL(ttl)}, nil
+	}
+
+	if kindType == "poster" && parsed.HasSeason && !parsed.HasEpisode {
+		season, sErr := s.GetSeason(ctx, parsed.Provider, parsed.ExternalID, parsed.Season, lang, false)
+		if sErr == nil {
+			if src := trimArtworkPtr(season.PosterPath); src != "" {
+				return ResolvedWorkArtwork{Src: src, MaxAgeSec: 24 * 60 * 60}, nil
+			}
+		} else if fb == "none" {
+			return ResolvedWorkArtwork{}, sErr
+		}
+	}
+
+	work, wErr := s.GetWork(ctx, parsed.Provider, parsed.Kind, parsed.ExternalID, lang, false)
+	if wErr != nil {
+		return ResolvedWorkArtwork{}, wErr
+	}
+	var src string
+	switch kindType {
+	case "poster":
+		src = trimArtworkPtr(work.PosterPath)
+	case "backdrop":
+		src = trimArtworkPtr(work.BackdropPath)
+	case "logo":
+		src = trimArtworkPtr(work.LogoPath)
+	}
+	if src == "" {
+		return ResolvedWorkArtwork{}, ErrNotFound
+	}
+	ttl := computeWorkSeasonTTLMs(work.Status, trimArtworkPtr(work.ReleaseDate), now)
+	return ResolvedWorkArtwork{Src: src, MaxAgeSec: maxAgeForTTL(ttl)}, nil
 }

@@ -49,6 +49,7 @@ import '../utils/app_logger.dart';
 import '../utils/external_ids.dart';
 import '../utils/global_key_utils.dart';
 import '../utils/media_server_http_client.dart' show AbortController;
+import 'deterministic_keys.dart';
 import 'library_repository.dart' as lib;
 import 'library_scanner.dart';
 import 'library_scrape_runner.dart';
@@ -263,6 +264,29 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     return [for (final view in views) await _toItem(view, ancestors, withDetails: withDetails)];
   }
 
+  static ({String title, int? year}) _presentRowTitle(LibraryItemRow row) {
+    if (row.workKey != null && row.title == row.workKey) {
+      final nfo = DeterministicKeys.parseNfoWorkKey(row.workKey);
+      if (nfo != null) return (title: nfo.title, year: row.year ?? nfo.year);
+      if (DeterministicKeys.isRawProviderWorkKey(row.workKey)) {
+        return (title: '正在加载片名…', year: row.year);
+      }
+    }
+    return (title: row.title, year: row.year);
+  }
+
+  static String? _artworkPathFor(LibraryItemRow? target, String? workKey, String type) {
+    final stored = switch (type) {
+      'backdrop' => target?.backdropSource,
+      'logo' => target?.logoSource,
+      _ => target?.posterSource,
+    };
+    if (stored != null && stored.startsWith('mount:')) return stored;
+    final dynamicPath = DeterministicKeys.workArtworkPath(workKey, type);
+    if (dynamicPath != null) return dynamicPath;
+    return stored;
+  }
+
   Future<MediaItem> _toItem(
     lib.LibraryItemView view,
     Map<int, LibraryItemRow> ancestors, {
@@ -274,6 +298,20 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final show = row.showId == null ? null : ancestors[row.showId];
     final isEpisode = row.kind == lib.LibraryKinds.episode;
     final isSeason = row.kind == lib.LibraryKinds.season;
+    final showKey = show?.workKey;
+    final parentKey =
+        parent?.workKey ??
+        (isEpisode && showKey != null && row.seasonNumber != null ? '$showKey:s${row.seasonNumber}' : null);
+    final rowKey =
+        row.workKey ??
+        (isEpisode && showKey != null && row.seasonNumber != null && row.episodeNumber != null
+            ? '$showKey:s${row.seasonNumber}:e${row.episodeNumber}'
+            : isSeason && showKey != null && row.seasonNumber != null
+            ? '$showKey:s${row.seasonNumber}'
+            : null);
+    final presentedRow = _presentRowTitle(row);
+    final presentedParent = parent == null ? null : _presentRowTitle(parent);
+    final presentedShow = show == null ? null : _presentRowTitle(show);
 
     List<String>? genres;
     List<MediaRole>? roles;
@@ -309,27 +347,36 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     return MediaItem.jellyfin(
       id: '${row.id}',
       kind: _kindOf(row.kind),
-      title: row.title,
-      titleSort: row.sortTitle,
+      title: presentedRow.title,
+      titleSort: presentedRow.title.toLowerCase(),
       originalTitle: row.originalTitle,
       summary: row.summary,
       tagline: row.tagline,
       studio: row.studio,
-      year: row.year,
+      year: presentedRow.year,
       originallyAvailableAt: row.releaseDate,
       contentRating: row.contentRating,
       parentId: parent == null ? null : '${parent.id}',
-      parentTitle: parent?.title,
-      parentThumbPath: parent?.posterSource,
+      parentTitle: presentedParent?.title,
+      parentThumbPath: _artworkPathFor(parent, parentKey, 'poster'),
       parentIndex: isEpisode ? row.seasonNumber : null,
       index: isEpisode ? row.episodeNumber : (isSeason ? row.seasonNumber : null),
       grandparentId: isEpisode && show != null ? '${show.id}' : null,
-      grandparentTitle: isEpisode ? show?.title : null,
-      grandparentThumbPath: isEpisode ? show?.posterSource : null,
-      grandparentArtPath: isEpisode ? show?.backdropSource : null,
-      thumbPath: row.posterSource ?? (isSeason ? parent?.posterSource : null),
-      artPath: row.backdropSource ?? show?.backdropSource ?? parent?.backdropSource,
-      clearLogoPath: row.logoSource ?? show?.logoSource,
+      grandparentTitle: isEpisode ? presentedShow?.title : null,
+      grandparentThumbPath: isEpisode ? _artworkPathFor(show, showKey, 'poster') : null,
+      grandparentArtPath: isEpisode ? _artworkPathFor(show, showKey, 'backdrop') : null,
+      thumbPath: isEpisode
+          ? _artworkPathFor(row, rowKey, 'still')
+          : (_artworkPathFor(row, rowKey, 'poster') ??
+                (isSeason ? _artworkPathFor(parent, parentKey, 'poster') : null)),
+      artPath: isEpisode
+          ? (_artworkPathFor(show, showKey, 'backdrop') ?? _artworkPathFor(parent, parentKey, 'backdrop'))
+          : (_artworkPathFor(row, rowKey, 'backdrop') ??
+                _artworkPathFor(show, showKey, 'backdrop') ??
+                _artworkPathFor(parent, parentKey, 'backdrop')),
+      clearLogoPath: isEpisode
+          ? _artworkPathFor(show, showKey, 'logo')
+          : (_artworkPathFor(row, rowKey, 'logo') ?? _artworkPathFor(show, showKey, 'logo')),
       durationMs: row.runtimeMs ?? state?.durationMs,
       viewOffsetMs: (state?.positionMs ?? 0) > 0 ? state!.positionMs : null,
       viewCount: view.isContainer
@@ -358,6 +405,10 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   }
 
   String? _unavailableOnDevice(LibraryFileRow file, StorageMount? mount) {
+    if (mount?.kind == StorageKind.quark &&
+        !QuarkMode.supported.contains(QuarkMode.parse(mount!.configString(MountKeys.quarkMode)))) {
+      return '网页版已停用，请使用 PC 客户端重新扫码登录';
+    }
     if (!file.mountId.startsWith('member:')) return null;
     if (mount?.kind == StorageKind.local &&
         file.path.startsWith('/device-file-') &&
@@ -747,6 +798,19 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final toItemsSw = Stopwatch()..start();
     final items = await _toItems(rows);
     final toItemsMs = toItemsSw.elapsedMilliseconds;
+    final runner = scrapeRunner;
+    if (runner != null && rows.isNotEmpty) {
+      unawaited(
+        runner
+            .hydrateContinueWatchingDetails(rows)
+            .then((changed) {
+              if (changed && !_closed) onPostersRestored?.call();
+            })
+            .catchError((Object e) {
+              appLogger.d('Continue watching hydration deferred: $e');
+            }),
+      );
+    }
     appLogger.d(
       'LocalLibrary timing (onDeck): total=${totalSw.elapsedMilliseconds}ms '
       'query=${queryMs}ms toItems=${toItemsMs}ms rows=${rows.length}',

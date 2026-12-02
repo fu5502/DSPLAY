@@ -9,6 +9,7 @@ import '../database/app_database.dart';
 import '../library/deterministic_keys.dart';
 import '../services/credential_vault.dart';
 import '../utils/app_logger.dart';
+import 'drivers/quark_storage_driver.dart';
 import 'storage_mount.dart';
 
 /// CRUD over the persisted [Mounts] table. Secrets are encrypted with
@@ -38,8 +39,13 @@ class MountRegistry {
   /// (ignoring [ignoreId] when editing an existing mount), or null if none collides.
   Future<StorageMount?> findDuplicate(StorageMount candidate, {String? ignoreId}) async {
     final targetKey = DeterministicKeys.canonicalSourceKey(candidate);
+    if (targetKey == 'quark:anonymous') return null;
+    final candidateOriginalId = candidate.configString('originalMountId');
     for (final existing in await list()) {
-      if (ignoreId != null && (existing.id == ignoreId || existing.configString('originalMountId') == ignoreId)) {
+      if (ignoreId != null &&
+          (existing.id == ignoreId ||
+              existing.configString('originalMountId') == ignoreId ||
+              existing.id == candidateOriginalId)) {
         continue;
       }
       if (DeterministicKeys.sameCanonicalSourceKey(DeterministicKeys.canonicalSourceKey(existing), targetKey)) {
@@ -73,7 +79,15 @@ class MountRegistry {
   Future<void> saveUserEdit(StorageMount mount) => _db.transaction(() async {
     final prior = await get(mount.id);
     if (prior != null) {
-      if (mount.hasPortableCredentials &&
+      if (mount.kind == StorageKind.quark) {
+        final replacingUnsupportedQuark =
+            !QuarkMode.supported.contains(QuarkMode.parse(prior.configString(MountKeys.quarkMode)));
+        final priorUid = DeterministicKeys.extractQuarkUid(prior);
+        final nextUid = DeterministicKeys.extractQuarkUid(mount);
+        if (!replacingUnsupportedQuark && priorUid != null && nextUid != null && priorUid != nextUid) {
+          throw StateError('当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。');
+        }
+      } else if (mount.hasPortableCredentials &&
           DeterministicKeys.canonicalSourceKey(mount) != DeterministicKeys.canonicalSourceKey(prior)) {
         throw StateError('主地址或用户名已更改，请保存为新来源。');
       }
@@ -98,23 +112,35 @@ class MountRegistry {
       if (changedFolders || mount.config.containsKey('editedName')) await registerScan(mount);
     }
     await upsert(mount);
-    if (!mount.hasPortableCredentials ||
+    if (!mount.hasSyncableCredentials ||
         prior == null ||
         jsonEncode(prior.portableCredentials()) == jsonEncode(mount.portableCredentials())) {
       return;
     }
     final row = await _db
         .customSelect(
-          """SELECT a.scope,r.k,r.rev FROM member_sync_active a JOIN member_sync_records r ON r.scope=a.scope AND r.kind='credential'
-         WHERE ('member:' || r.k)=? OR r.k IN (SELECT range_key FROM member_mount_owners WHERE scope=a.scope AND local_id=?)""",
-          variables: [Variable.withString(mount.id), Variable.withString(mount.id)],
+          """SELECT a.scope,
+                    COALESCE(o.range_key, CASE WHEN ? GLOB 'member:*' THEN substr(?, 8) END) AS k,
+                    COALESCE(r.rev, 0) AS rev
+             FROM member_sync_active a
+             LEFT JOIN member_mount_owners o ON o.scope=a.scope AND o.local_id=?
+             LEFT JOIN member_sync_records r ON r.scope=a.scope AND r.kind='credential'
+               AND r.k=COALESCE(o.range_key, CASE WHEN ? GLOB 'member:*' THEN substr(?, 8) END)""",
+          variables: [
+            Variable.withString(mount.id),
+            Variable.withString(mount.id),
+            Variable.withString(mount.id),
+            Variable.withString(mount.id),
+            Variable.withString(mount.id),
+          ],
         )
         .getSingleOrNull();
-    if (row == null) return;
+    final rangeKey = row?.readNullable<String>('k');
+    if (row == null || rangeKey == null || rangeKey.isEmpty) return;
     final body = await CredentialVault.protect(jsonEncode(mount.portableCredentials()));
     await _db.customStatement(
       'INSERT INTO member_portable_credentials(scope,range_key,body,op,base_rev) VALUES(?,?,?,?,?) ON CONFLICT(scope,range_key) DO UPDATE SET body=excluded.body,op=excluded.op,base_rev=excluded.base_rev',
-      [row.read<String>('scope'), row.read<String>('k'), body, newId(), row.read<int>('rev')],
+      [row.read<String>('scope'), rangeKey, body, newId(), row.read<int>('rev')],
     );
   });
 

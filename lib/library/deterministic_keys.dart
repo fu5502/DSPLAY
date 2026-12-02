@@ -10,7 +10,23 @@ import '../storage/storage_mount.dart';
 /// Generates normalized paths and deterministic identifiers shared across
 /// devices so local Drift rows can be mapped cleanly onto sync entities.
 abstract final class DeterministicKeys {
-  static final RegExp _cookieUidPattern = RegExp(r'(?:^|[;&\s])uid=([^;&\s]+)');
+  static final RegExp _cookieUidPattern = RegExp(r'(?:^|[;&\s])(?:__uid|uid|puid)=([^;&\s]+)');
+
+  /// Extracts a stable Quark account UID from verified metadata or a stored
+  /// PC session / cookie secret, returning null when none is known.
+  static String? extractQuarkUid(StorageMount mount) {
+    for (final candidate in [mount.secret('verifiedAccountUid'), mount.configString('linkedQuarkUid')]) {
+      final trimmed = candidate?.trim();
+      if (trimmed != null && trimmed.isNotEmpty && trimmed != '0') return trimmed;
+    }
+    final rawSecret = mount.secret(MountKeys.secretCookie)?.trim();
+    if (rawSecret == null || rawSecret.isEmpty) return null;
+    final sessionUid = QuarkPcSession.parse(rawSecret).uid.trim();
+    if (sessionUid.isNotEmpty && sessionUid != '0') return sessionUid;
+    final cookieUid = _cookieUidPattern.firstMatch(rawSecret)?.group(1)?.trim() ?? '';
+    if (cookieUid.isNotEmpty && cookieUid != '0') return cookieUid;
+    return null;
+  }
 
   /// Normalizes a mount-relative path with URL decoding, POSIX separators,
   /// `.`/`..` clamping at root, and Unicode NFC normalization so macOS/iOS NFD
@@ -50,7 +66,7 @@ abstract final class DeterministicKeys {
         final root = normalizeMountPath(mount.configString(MountKeys.rootPath) ?? '/');
         return 'local:$root';
       case StorageKind.quark:
-        final uid = _extractQuarkUid(mount.secret(MountKeys.secretCookie));
+        final uid = extractQuarkUid(mount) ?? _extractQuarkUid(mount.secret(MountKeys.secretCookie));
         return 'quark:$uid';
       case StorageKind.smb:
         final host = (mount.configString(MountKeys.host) ?? '').trim().toLowerCase();
@@ -112,7 +128,7 @@ abstract final class DeterministicKeys {
     final hash = sha256.convert(utf8.encode(canonicalKey)).toString().substring(0, 24);
     switch (mount.kind) {
       case StorageKind.quark:
-        final uid = _extractQuarkUid(mount.secret(MountKeys.secretCookie));
+        final uid = extractQuarkUid(mount) ?? _extractQuarkUid(mount.secret(MountKeys.secretCookie));
         if (uid != 'anonymous' && RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(uid)) {
           return 'quark_$uid';
         }
@@ -151,6 +167,7 @@ abstract final class DeterministicKeys {
     required String kind,
     String? tmdbId,
     String? bangumiId,
+    String? doubanId,
     String? imdbId,
     String? tvdbId,
     String? metadataSource,
@@ -163,6 +180,8 @@ abstract final class DeterministicKeys {
     if (cleanTmdb.isNotEmpty) return 'tmdb:$kind:$cleanTmdb';
     final cleanBangumi = bangumiId?.trim() ?? '';
     if (cleanBangumi.isNotEmpty) return 'bangumi:$kind:$cleanBangumi';
+    final cleanDouban = doubanId?.trim() ?? '';
+    if (cleanDouban.isNotEmpty) return 'douban:$kind:$cleanDouban';
     final cleanImdb = imdbId?.trim() ?? '';
     if (cleanImdb.isNotEmpty) return 'imdb:$kind:$cleanImdb';
     final cleanTvdb = tvdbId?.trim() ?? '';
@@ -170,6 +189,54 @@ abstract final class DeterministicKeys {
     final cleanSource = metadataSource?.trim() ?? '';
     if (cleanSource.isEmpty) return null;
     return 'nfo:$kind:$sortTitle:${year ?? 0}';
+  }
+
+  static final RegExp _nfoSuffixPattern = RegExp(r':s\d+(?::e\d+)?$');
+  static final RegExp _rawProviderWorkKeyPattern = RegExp(
+    r'^(tmdb|douban|bangumi|imdb|tvdb|nfo):(movie|show):',
+    caseSensitive: false,
+  );
+  static final RegExp _publicArtworkWorkKeyPattern = RegExp(
+    r'^(tmdb|douban|bangumi|anilist|imdb|tvdb):(movie|show):[^:]+(?::s\d+(?::e\d+)?)?$',
+    caseSensitive: false,
+  );
+
+  /// Whether [workKey] identifies a public metadata work, season, or episode
+  /// whose artwork can be resolved dynamically via `/api/v1/metadata/artwork?work_key=...`.
+  static bool isPublicArtworkWorkKey(String? workKey) {
+    final trimmed = workKey?.trim();
+    if (trimmed == null || trimmed.isEmpty) return false;
+    return _publicArtworkWorkKeyPattern.hasMatch(trimmed);
+  }
+
+  /// Builds a deterministic server-relative artwork path for [workKey] and [type]
+  /// (`poster`, `backdrop`, `logo`, `still`), or `null` for non-public keys (e.g. `nfo:`).
+  static String? workArtworkPath(String? workKey, String type) {
+    final trimmed = workKey?.trim();
+    if (trimmed == null || !isPublicArtworkWorkKey(trimmed)) return null;
+    return '/api/v1/metadata/artwork?work_key=${Uri.encodeQueryComponent(trimmed)}&type=$type';
+  }
+
+  /// Extracts a human-readable title and optional year from an `nfo:<kind>:<title>:<year>` key.
+  static ({String title, int? year})? parseNfoWorkKey(String? workKey) {
+    final trimmed = workKey?.trim();
+    if (trimmed == null || !trimmed.startsWith('nfo:')) return null;
+    final base = trimmed.replaceFirst(_nfoSuffixPattern, '');
+    final secondColon = base.indexOf(':', 4);
+    if (secondColon < 0) return null;
+    final lastColon = base.lastIndexOf(':');
+    if (lastColon <= secondColon) return null;
+    final title = base.substring(secondColon + 1, lastColon).trim();
+    if (title.isEmpty) return null;
+    final parsedYear = int.tryParse(base.substring(lastColon + 1).trim());
+    return (title: title, year: (parsedYear != null && parsedYear > 0) ? parsedYear : null);
+  }
+
+  /// Whether [value] looks like an internal `provider:kind:id` placeholder key.
+  static bool isRawProviderWorkKey(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return false;
+    return _rawProviderWorkKeyPattern.hasMatch(trimmed);
   }
 
   static String _extractQuarkUid(String? secret) {

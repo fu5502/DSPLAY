@@ -402,8 +402,10 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
   late final bool _isEditing = widget.existing != null;
   late String _kind = widget.existing?.kind ?? 'local';
   late bool _enabled = widget.existing?.enabled ?? true;
-  late final String _initialQuarkMode = ttplayString(widget.existing?.config['quarkMode']) ?? 'pc';
-  late String _quarkMode = _initialQuarkMode;
+  late final String _initialQuarkMode = ttplayString(widget.existing?.config['quarkMode']) ?? QuarkMode.pc.name;
+  late String _quarkMode = QuarkMode.supported.contains(QuarkMode.parse(_initialQuarkMode))
+      ? _initialQuarkMode
+      : QuarkMode.pc.name;
 
   late final TextEditingController _name = TextEditingController(text: widget.existing?.name ?? '');
   late final TextEditingController _rootPath = TextEditingController(

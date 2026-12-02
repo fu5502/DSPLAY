@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -239,10 +238,14 @@ void main() {
 
     expect(find.byType(PlayerLoadingIndicator), findsOneWidget);
     expect(find.text('450 KB/s'), findsOneWidget);
+    expect(find.textContaining('Connections'), findsNothing);
+    expect(find.textContaining('拉流连接'), findsNothing);
     expect(reads, 1);
 
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('1.5 MB/s'), findsOneWidget);
+    expect(find.textContaining('Connections'), findsNothing);
+    expect(find.textContaining('拉流连接'), findsNothing);
     expect(reads, 2);
 
     await tester.pump(const Duration(milliseconds: 100));
@@ -258,48 +261,6 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 500));
     expect(reads, 3);
-  });
-
-  testWidgets('buffering shows current stream connections even while a speed read is pending', (tester) async {
-    PipService().isPipActive.value = false;
-    final buffering = ValueNotifier(true);
-    final hasFrame = ValueNotifier(true);
-    final exiting = ValueNotifier(false);
-    addTearDown(buffering.dispose);
-    addTearDown(hasFrame.dispose);
-    addTearDown(exiting.dispose);
-    final speed = Completer<double?>();
-    ({int active, int? max})? sample = (active: 2, max: 5);
-    var reads = 0;
-    await tester.pumpWidget(
-      _wrapPrompt(
-        VideoPlayerBufferingOverlay(
-          isBuffering: buffering,
-          hasFirstFrame: hasFrame,
-          isExiting: exiting,
-          speedReader: () => speed.future,
-          connectionsReader: () {
-            reads++;
-            return sample;
-          },
-        ),
-      ),
-    );
-    expect(find.text('Connections 2/5'), findsOneWidget);
-    sample = (active: 0, max: null);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Connections 0'), findsOneWidget);
-    speed.complete(1024);
-    await tester.pump();
-    expect(find.text('1 KB/s · Connections 0'), findsOneWidget);
-    sample = null;
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('1 KB/s'), findsOneWidget);
-    buffering.value = false;
-    await tester.pump();
-    final readsAtEnd = reads;
-    await tester.pump(const Duration(seconds: 1));
-    expect(reads, readsAtEnd);
   });
 
   testWidgets('buffering overlay hides speed pill when showSpeed is false or speedReader returns null', (tester) async {

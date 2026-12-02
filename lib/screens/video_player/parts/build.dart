@@ -89,9 +89,6 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
     );
   }
 
-  ({int active, int? max})? _readBufferingConnections() =>
-      _tryReadMountManager()?.proxy.peekPlaybackConnections(_currentMediaInfo?.videoUrl);
-
   Widget _buildLoadingSpinner() {
     return const Scaffold(
       backgroundColor: Colors.black,
@@ -108,44 +105,71 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
   Widget _buildPlaybackFailure(String message, {required VoidCallback onRetry}) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: .min,
-              children: [
-                const AppIcon(Symbols.error_rounded, color: Colors.white70, size: 44, fill: 1),
-                const SizedBox(height: 16),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 16),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: .center,
+      body: Stack(
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: .min,
                   children: [
-                    FocusableButton(
-                      focusNode: _initializationErrorFocusNode,
-                      onPressed: onRetry,
-                      child: FilledButton(onPressed: onRetry, child: Text(t.common.retry)),
+                    const AppIcon(Symbols.error_rounded, color: Colors.white70, size: 44, fill: 1),
+                    const SizedBox(height: 16),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 16),
                     ),
-                    const SizedBox(width: 12),
-                    FocusableButton(
-                      onPressed: () => unawaited(_handleBackButton()),
-                      child: OutlinedButton(
-                        onPressed: () => unawaited(_handleBackButton()),
-                        child: Text(t.common.back),
-                      ),
+                    const SizedBox(height: 24),
+                    Row(
+                      mainAxisAlignment: .center,
+                      children: [
+                        FocusableButton(
+                          focusNode: _initializationErrorFocusNode,
+                          onPressed: onRetry,
+                          child: FilledButton(
+                            onPressed: onRetry,
+                            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+                            child: Text(t.common.retry),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        FocusableButton(
+                          onPressed: () => unawaited(_handleBackButton()),
+                          child: OutlinedButton(
+                            onPressed: () => unawaited(_handleBackButton()),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                            ),
+                            child: Text(t.common.back),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+          Positioned(
+            top: 0,
+            left: 0,
+            child: SafeArea(
+              bottom: false,
+              right: false,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8, top: 8),
+                child: AppBarBackButton(
+                  style: BackButtonStyle.video,
+                  onPressed: () => unawaited(_handleBackButton()),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -392,7 +416,6 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
               // Hidden in PiP mode
               VideoPlayerBufferingOverlay(
                 key: ValueKey(_currentMediaInfo?.videoUrl),
-                connectionsReader: _readBufferingConnections,
                 isBuffering: _isBuffering,
                 hasFirstFrame: _firstFrame.uiReady,
                 isExiting: _isExiting,

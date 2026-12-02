@@ -27,11 +27,11 @@ enum QuarkMode {
   tv;
 
   /// The modes a mount can be set up with today.
-  static const Set<QuarkMode> supported = {web, pc};
+  static const Set<QuarkMode> supported = {pc};
 
-  bool get supportsIncremental => this == web || this == pc;
+  bool get supportsIncremental => this == pc;
 
-  static QuarkMode parse(String? name) => values.firstWhere((m) => m.name == name, orElse: () => web);
+  static QuarkMode parse(String? name) => values.firstWhere((m) => m.name == name, orElse: () => pc);
 }
 
 class QuarkAccountInfo {
@@ -134,7 +134,10 @@ class QuarkStorageDriver
   }) {
     final mode = QuarkMode.parse(mount.configString(MountKeys.quarkMode));
     if (!QuarkMode.supported.contains(mode)) {
-      throw StorageException(StorageErrorKind.unsupported, 'Quark ${mode.name} sign-in is not supported yet');
+      throw StorageException(
+        StorageErrorKind.unsupported,
+        mode == QuarkMode.web ? '网页版已停用，请使用 PC 客户端重新扫码登录' : '当前仅支持夸克 PC 客户端模式，请使用 PC 客户端重新扫码登录',
+      );
     }
     final cookie = mount.secret(MountKeys.secretCookie);
     if (cookie == null) {
@@ -217,9 +220,15 @@ class QuarkStorageDriver
       _lastMemberType = memberType;
       final used = data['use_capacity'];
       final total = data['total_capacity'];
+      final transportUid = switch (_transport) {
+        QuarkPcTransport(:final session) when session.uid.trim().isNotEmpty => session.uid.trim(),
+        _ => null,
+      };
+      final apiUid = (data['uid'] ?? data['user_id'])?.toString().trim();
+      final uid = (apiUid != null && apiUid.isNotEmpty && apiUid != '0') ? apiUid : transportUid;
       _accountInfoExpiresAt = clock.now().add(const Duration(minutes: 2));
       return QuarkAccountInfo(
-        uid: (data['uid'] ?? data['user_id'])?.toString(),
+        uid: uid,
         memberType: memberType,
         usedBytes: used is int && used >= 0 ? used : null,
         totalBytes: total is int && total > 0 ? total : null,

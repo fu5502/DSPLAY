@@ -34,6 +34,7 @@ class StreamProxy {
     this._hlsPrefetcher,
     this.statsLogInterval = defaultStatsLogInterval,
     this._nativeEngine,
+    @visibleForTesting this._nativeEngineFactory,
   }) : _random = random ?? Random.secure(),
        _bulkOptions = bulkOptions ?? (() => BulkReadOptions.defaults);
 
@@ -42,6 +43,7 @@ class StreamProxy {
 
   /// Read per bulk request, so a changed setting applies to the next one.
   final BulkReadOptions Function() _bulkOptions;
+  final NativeStreamEngine Function({Duration statsLogInterval})? _nativeEngineFactory;
   final Map<String, _Source> _sources = {};
   final Map<String, _VariantSource> _variants = {};
   final Map<String, String> _tokensByKey = {};
@@ -50,10 +52,26 @@ class StreamProxy {
   HttpClient? _upstream;
   HlsSegmentPrefetcher? _hlsPrefetcher;
   NativeStreamEngine? _nativeEngine;
+  bool _nativeUnavailable = false;
   bool _stopped = false;
 
-  NativeStreamEngine _requireNativeEngine() {
-    return _nativeEngine ??= NativeStreamEngine.create(statsLogInterval: statsLogInterval);
+  NativeStreamEngine? _tryNativeEngine() {
+    final existing = _nativeEngine;
+    if (existing != null) return existing;
+    if (_nativeUnavailable) return null;
+    try {
+      final factory = _nativeEngineFactory;
+      return _nativeEngine = factory != null
+          ? factory(statsLogInterval: statsLogInterval)
+          : NativeStreamEngine.create(statsLogInterval: statsLogInterval);
+    } on Object catch (e) {
+      if (e is StateError || e is ArgumentError || e is UnsupportedError) {
+        _nativeUnavailable = true;
+        appLogger.w('Stream proxy: NativeStreamEngine unavailable, falling back to Dart proxy: $e');
+        return null;
+      }
+      rethrow;
+    }
   }
 
   HttpClient get _upstreamClient => _upstream ??= HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -134,34 +152,36 @@ class StreamProxy {
           if (resolved.totalSize <= 0) {
             throw const StorageException(StorageErrorKind.other, 'Direct playback source returned invalid totalSize');
           }
-          final nativeEngine = _requireNativeEngine();
-          _nativeStreamSizes[token] = resolved.totalSize;
-          final pendingTag = resolved.profile.allowRuntimeMaxUpgrade ? '(pending-tier)' : '';
-          appLogger.d(
-            'Stream proxy /s: driver=${driver.kind.name} route=native-rust '
-            'size=${_formatMiB(resolved.totalSize)} maxConn=${resolved.profile.maxConnections}$pendingTag',
-          );
-          final registeredUrl = nativeEngine.registerStream(
-            token: token,
-            source: resolved,
-            fileName: entry.name,
-            onRefresh: ({required forceRefresh}) =>
-                directSource.resolveDirectPlayback(entry, forceRefresh: forceRefresh),
-          );
-          final defer = resolved.resolveDeferredMaxConnections;
-          if (resolved.profile.allowRuntimeMaxUpgrade && defer != null) {
-            unawaited(() async {
-              try {
-                final nextMax = await defer();
-                if (_stopped || nextMax == null || nextMax <= resolved.profile.maxConnections) return;
-                nativeEngine.updateDemand(token: token, maxConnections: nextMax);
-                appLogger.d('Stream proxy /s: driver=${driver.kind.name} deferred tier resolved maxConn=$nextMax');
-              } catch (_) {
-                // Tier lookup failed or timed out; keep single-connection safely.
-              }
-            }());
+          final nativeEngine = _tryNativeEngine();
+          if (nativeEngine != null) {
+            _nativeStreamSizes[token] = resolved.totalSize;
+            final pendingTag = resolved.profile.allowRuntimeMaxUpgrade ? '(pending-tier)' : '';
+            appLogger.d(
+              'Stream proxy /s: driver=${driver.kind.name} route=native-rust '
+              'size=${_formatMiB(resolved.totalSize)} maxConn=${resolved.profile.maxConnections}$pendingTag',
+            );
+            final registeredUrl = nativeEngine.registerStream(
+              token: token,
+              source: resolved,
+              fileName: entry.name,
+              onRefresh: ({required forceRefresh}) =>
+                  directSource.resolveDirectPlayback(entry, forceRefresh: forceRefresh),
+            );
+            final defer = resolved.resolveDeferredMaxConnections;
+            if (resolved.profile.allowRuntimeMaxUpgrade && defer != null) {
+              unawaited(() async {
+                try {
+                  final nextMax = await defer();
+                  if (_stopped || nextMax == null || nextMax <= resolved.profile.maxConnections) return;
+                  nativeEngine.updateDemand(token: token, maxConnections: nextMax);
+                  appLogger.d('Stream proxy /s: driver=${driver.kind.name} deferred tier resolved maxConn=$nextMax');
+                } catch (_) {
+                  // Tier lookup failed or timed out; keep single-connection safely.
+                }
+              }());
+            }
+            return registeredUrl;
           }
-          return registeredUrl;
         }
       }
     }

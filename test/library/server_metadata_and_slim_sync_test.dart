@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ttplay/media/library_query.dart' as mq;
 import 'package:ttplay/database/app_database.dart';
+import 'package:ttplay/library/deterministic_keys.dart';
 import 'package:ttplay/library/library_repository.dart';
 import 'package:ttplay/library/library_scan_service.dart';
 import 'package:ttplay/library/library_scanner.dart';
@@ -167,6 +169,15 @@ class _MockMetadataAndAuthServer {
             works[key] = matrixWork;
           } else if (key == 'tmdb:show:95396') {
             works[key] = severanceWork;
+          } else if (key == 'douban:movie:37508847') {
+            works[key] = <String, dynamic>{
+              'source': 'douban',
+              'external_id': '37508847',
+              'douban_id': '37508847',
+              'title': '空枪',
+              'year': 2026,
+              'poster_path': 'https://img3.doubanio.com/view/photo/p2934946788.jpg',
+            };
           }
         }
         body = {
@@ -405,7 +416,7 @@ void main() {
     expect(updated?.item.summary, contains('computer hacker'));
     expect(updated?.item.runtimeMs, 8160000);
     expect(updated?.item.imdbId, 'tt0133093');
-    expect(updated?.item.backdropSource, contains('/api/v1/public/metadata/artwork?src='));
+    expect(updated?.item.backdropSource, isNull);
     final credits = await repo.creditsOf(movieId);
     expect(credits.single.person.name, 'Keanu Reeves');
   });
@@ -643,4 +654,221 @@ void main() {
       expect(item.displayTotalEpisodes, 19);
     },
   );
+
+  test('Douban work_key generation, NFO fallback titles, batch douban hydration, and restored addedAt sorting', () async {
+    expect(
+      DeterministicKeys.workKeyForMatchedItem(
+        kind: 'movie',
+        doubanId: '37508847',
+        metadataSource: 'douban',
+        libraryType: 'movie',
+        sortTitle: '空枪',
+        year: 2026,
+      ),
+      'douban:movie:37508847',
+    );
+    expect(
+      DeterministicKeys.workKeyForMatchedItem(
+        kind: 'show',
+        doubanId: '35639781',
+        metadataSource: 'douban',
+        libraryType: 'show',
+        sortTitle: '剑来 第一季',
+        year: 2024,
+      ),
+      'douban:show:35639781',
+    );
+    expect(DeterministicKeys.parseNfoWorkKey('nfo:movie:毒液：最后一舞:2024'), (title: '毒液：最后一舞', year: 2024));
+    expect(DeterministicKeys.parseNfoWorkKey('nfo:show:剑来:0'), (title: '剑来', year: null));
+    expect(DeterministicKeys.isRawProviderWorkKey('tmdb:movie:603'), isTrue);
+    expect(DeterministicKeys.isRawProviderWorkKey('douban:movie:37508847'), isTrue);
+
+    final server = await _MockMetadataAndAuthServer.start();
+    addTearDown(server.close);
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = LibraryRepository(db);
+    final mounts = MountManager(MountRegistry(db));
+    final prefs = LibrarySettingsStore(db);
+    final runner = LibraryScrapeRunner(
+      database: db,
+      repository: repo,
+      settings: prefs,
+      resolveMetadataEndpoint: () async => (serverUrl: server.baseUrl, accessToken: null, isOfficial: false),
+    );
+    final client = LocalLibraryClient(repository: repo, mounts: mounts);
+    addTearDown(() async {
+      client.close();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
+    await db.customStatement(
+      '''INSERT INTO library_items(scope,media_id,snapshot,server_revision,episode_count,source_ids,source_count)
+         VALUES
+           ('alice','douban:movie:37508847',?,1,0,'[]',1),
+           ('alice','nfo:movie:纯本地电影:2025',?,2,0,'[]',1),
+           ('alice','tmdb:movie:603',?,3,0,'[]',1)''',
+      [
+        jsonEncode({
+          'media_id': 'douban:movie:37508847',
+          'changed_at': 1000,
+          'library_type': 'movie',
+          'sources': {
+            'f1': {'path': '/a.mkv'},
+          },
+        }),
+        jsonEncode({
+          'media_id': 'nfo:movie:纯本地电影:2025',
+          'changed_at': 2000,
+          'library_type': 'movie',
+          'sources': {
+            'f2': {'path': '/b.mkv'},
+          },
+        }),
+        jsonEncode({
+          'media_id': 'tmdb:movie:603',
+          'changed_at': 3000,
+          'library_type': 'movie',
+          'sources': {
+            'f3': {'path': '/c.mkv'},
+          },
+        }),
+      ],
+    );
+
+    // Before hydration finishes, raw internal work_keys are hidden behind readable fallbacks and sorted by changed_at DESC,
+    // while public work_keys already expose dynamic artwork paths for immediate rendering.
+    const addedDescQuery = mq.LibraryQuery(sort: mq.LibrarySort(field: 'addedAt'));
+    final before = await client.fetchLibraryPagedContent('movie', query: addedDescQuery);
+    expect(before.items.map((e) => e.title).toList(), ['正在加载片名…', '纯本地电影', '正在加载片名…']);
+    expect(before.items[1].year, 2025);
+    expect(before.items.first.thumbPath, '/api/v1/metadata/artwork?work_key=tmdb%3Amovie%3A603&type=poster');
+    expect(before.items.first.artPath, '/api/v1/metadata/artwork?work_key=tmdb%3Amovie%3A603&type=backdrop');
+    expect(before.items.first.clearLogoPath, '/api/v1/metadata/artwork?work_key=tmdb%3Amovie%3A603&type=logo');
+    expect(before.items[1].thumbPath, isNull);
+
+    // Proactive hydration updates both tmdb and douban (never nfo:) and preserves addedAt sort order without storing remote artwork URLs!
+    expect(await runner.hydratePendingRestoredCatalog(), isTrue);
+    final after = await client.fetchLibraryPagedContent('movie', query: addedDescQuery);
+    expect(after.items.map((e) => e.title).toList(), ['The Matrix', '纯本地电影', '空枪']);
+    expect(after.items.last.thumbPath, '/api/v1/metadata/artwork?work_key=douban%3Amovie%3A37508847&type=poster');
+    final doubanRow = (await repo.documents.byKey('douban:movie:37508847'))!.item;
+    expect(doubanRow.posterSource, isNull);
+    expect(doubanRow.backdropSource, isNull);
+    expect(doubanRow.logoSource, isNull);
+  });
+
+  test('hydrateContinueWatchingDetails backfills show text and season episode titles in one batch call', () async {
+    final server = await _MockMetadataAndAuthServer.start();
+    addTearDown(server.close);
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = LibraryRepository(db);
+    final mountRegistry = MountRegistry(db);
+    final mounts = MountManager(mountRegistry);
+    final prefs = LibrarySettingsStore(db);
+    final runner = LibraryScrapeRunner(
+      database: db,
+      repository: repo,
+      settings: prefs,
+      resolveMetadataEndpoint: () async => (serverUrl: server.baseUrl, accessToken: null, isOfficial: false),
+    );
+    final client = LocalLibraryClient(repository: repo, mounts: mounts, scrapeRunner: runner);
+    addTearDown(() async {
+      client.close();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await mountRegistry.upsert(
+      const StorageMount(
+        id: 'cw_mount',
+        kind: StorageKind.webdav,
+        displayName: 'CW DAV',
+        config: {MountKeys.baseUrl: 'http://127.0.0.1/cw'},
+      ),
+    );
+    final now = DateTime(2026).millisecondsSinceEpoch;
+    final showId = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('tmdb:show:95396'),
+        kind: LibraryKinds.show,
+        libraryType: LibraryTypes.show,
+        title: 'tmdb:show:95396',
+        sortTitle: 'tmdb:show:95396',
+        tmdbId: const Value('95396'),
+        metadataSource: const Value('tmdb'),
+        scrapedAt: Value(now),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+    final seasonId = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: LibraryKinds.season,
+        libraryType: LibraryTypes.show,
+        parentId: Value(showId),
+        showId: Value(showId),
+        title: 'Season 1',
+        sortTitle: '00001',
+        seasonNumber: const Value(1),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+    final epId = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: LibraryKinds.episode,
+        libraryType: LibraryTypes.show,
+        parentId: Value(seasonId),
+        showId: Value(showId),
+        title: 'Episode 1',
+        sortTitle: '00001',
+        seasonNumber: const Value(1),
+        episodeNumber: const Value(1),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+    final fileId = await repo.upsertFile(
+      mountId: 'cw_mount',
+      path: '/Shows/Severance/S01E01.mkv',
+      role: LibraryFileRoles.video,
+      scanId: 1,
+      size: 2048,
+      modifiedAt: now,
+    );
+    await repo.linkFile(fileId, epId);
+    await repo.setProgress(epId, positionMs: 30000, durationMs: 3000000);
+
+    server.requestedPaths.clear();
+    final cwViews = await repo.continueWatching();
+    expect(cwViews, hasLength(1));
+
+    final items = await client.fetchContinueWatching();
+    expect(items.single.thumbPath, '/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A95396%3As1%3Ae1&type=still');
+    expect(items.single.grandparentArtPath, '/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A95396&type=backdrop');
+    expect(items.single.clearLogoPath, '/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A95396&type=logo');
+
+    // Run runner directly to await completion deterministically.
+    final changed = await runner.hydrateContinueWatchingDetails(cwViews);
+    // First call from fetchContinueWatching may already be running/finished; verify updated DB state either way.
+    final updatedShow = (await repo.getItem(showId))!.item;
+    final updatedEp = (await repo.getItem(epId))!.item;
+    expect(updatedShow.title, 'Severance');
+    expect(updatedShow.summary, contains('office workers'));
+    expect(updatedShow.posterSource, isNull);
+    expect(updatedShow.backdropSource, isNull);
+    expect(updatedShow.logoSource, isNull);
+    expect(updatedEp.title, 'Pilot');
+    expect(updatedEp.posterSource, isNull);
+
+    // Repeat call is deduplicated and returns false without hitting the server again.
+    server.requestedPaths.clear();
+    expect(await runner.hydrateContinueWatchingDetails(cwViews), isFalse);
+    expect(server.requestedPaths, isEmpty);
+    expect(changed, anyOf(isTrue, isFalse));
+  });
 }

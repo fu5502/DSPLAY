@@ -1,6 +1,6 @@
 import 'document_test_views.dart';
 import 'dart:convert';
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +14,7 @@ import 'package:ttplay/library_cloud/cloud_api_client.dart';
 import 'package:ttplay/library_cloud/member_library_sync.dart';
 import 'package:ttplay/library_cloud/member_sync_outbox.dart';
 import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/storage/drivers/quark_pc_session.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_mount.dart';
@@ -74,6 +75,7 @@ void main() {
       } else {
         expect(req.body, isNot(contains('private-password')));
         expect(req.body, isNot(contains('personal-folder')));
+        expect(req.body, isNot(contains('pc-ticket-')));
         final acks = <Map<String, dynamic>>[];
         for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
           final id = '${record['kind']}:${record['key']}';
@@ -211,13 +213,19 @@ void main() {
       (a, 'qa', ['/Movies']),
       (b, 'qb', ['/Movies', '/TV']),
     ]) {
+      final sessionJson = QuarkPcSession(
+        ticket: 'pc-ticket-$localId',
+        uid: 'verified-by-provider',
+        nickname: 'Alice',
+        device: QuarkPcDevice(utdid: 'utdid-$localId', machine: 'DESKTOP-${localId.toUpperCase()}'),
+      ).serialize();
       await client.mounts.registry.upsert(
         StorageMount(
           id: localId,
           kind: StorageKind.quark,
           displayName: '夸克',
-          config: {MountKeys.includePaths: dirs},
-          secrets: {'verifiedAccountUid': 'verified-by-provider', MountKeys.secretCookie: 'device-bound-$localId'},
+          config: {MountKeys.quarkMode: 'pc', MountKeys.includePaths: dirs},
+          secrets: {'verifiedAccountUid': 'verified-by-provider', MountKeys.secretCookie: sessionJson},
         ),
       );
       final library = LibraryRepository(client.db);
@@ -236,8 +244,11 @@ void main() {
     expect(server.values.where((r) => r['kind'] == 'mount'), hasLength(priorMounts + 1));
     final drive = (await c.mounts.registry.list()).singleWhere((m) => m.kind == StorageKind.quark);
     expect(drive.configStringList(MountKeys.includePaths), ['/Movies', '/TV']);
-    expect(drive.secrets, isEmpty);
+    expect(drive.configString(MountKeys.quarkMode), 'pc');
     expect(drive.configString('linkedQuarkUid'), 'verified-by-provider');
+    expect(drive.secret('verifiedAccountUid'), 'verified-by-provider');
+    expect(QuarkPcSession.parse(drive.secret(MountKeys.secretCookie)!).uid, 'verified-by-provider');
+    expect(QuarkPcSession.parse(drive.secret(MountKeys.secretCookie)!).ticket, isNotEmpty);
     expect((await documentFiles(c.db)).where((f) => f.remoteId == 'one-fid'), hasLength(1));
     // Even an unexpected media deletion in an incoming page cannot erase a previously seen file.
     final quarkFile = (await documentFiles(c.db)).singleWhere((f) => f.remoteId == 'one-fid');
@@ -348,4 +359,218 @@ void main() {
     final docs = await a.db.customSelect("SELECT document FROM library_items WHERE server_revision>0").get();
     expect(docs.where((r) => r.read<String>('document').contains('two-roots')), hasLength(1));
   });
+
+  test('Upgrading a synced nfo: work to douban: clears the old cloud record even when unlocked', () async {
+    resetSharedPreferencesForTest();
+    CredentialVault.resetKeyForTesting();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final server = <String, Map<String, dynamic>>{};
+    var revision = 0;
+    final transport = MockClient((req) async {
+      if (req.method == 'GET') {
+        final after = int.parse(req.url.queryParameters['after']!);
+        return http.Response(
+          jsonEncode({
+            'code': 0,
+            'items': server.values.where((r) => (r['revision'] as int) > after).toList()
+              ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int)),
+          }),
+          200,
+        );
+      }
+      final acks = <Map<String, dynamic>>[];
+      for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+        final id = '${record['kind']}:${record['key']}';
+        final old = server[id];
+        if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+          server[id] = {...record, 'revision': ++revision};
+        }
+        acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+      }
+      return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+    });
+    final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+    final key = Uint8List.fromList(List.filled(32, 15));
+
+    Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> openDevice(String devId) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final mounts = MountManager(MountRegistry(db));
+      await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
+      final sync = MemberLibrarySync(db, mounts, api, 'alice', devId, key);
+      addTearDown(() async {
+        await sync.close();
+        await mounts.dispose();
+        await db.close();
+      });
+      return (db: db, mounts: mounts, sync: sync);
+    }
+
+    final a = await openDevice('dev-a');
+    final b = await openDevice('dev-b');
+    await a.mounts.registry.upsert(const StorageMount(id: 'disk', kind: StorageKind.local, displayName: 'Disk'));
+    final repoA = LibraryRepository(a.db);
+    final movieId = await repoA.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: 'movie',
+        libraryType: 'movie',
+        workKey: const Value('nfo:movie:空枪:2026'),
+        doubanId: const Value('37508847'),
+        metadataSource: const Value('douban'),
+        title: '空枪',
+        sortTitle: '空枪',
+        locked: const Value(false),
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final fileId = await repoA.upsertFile(mountId: 'disk', path: '/kongqiang.mkv', role: 'video', scanId: 1);
+    await repoA.assignFile(fileId, movieId, locked: false);
+    await a.sync.run();
+    await b.sync.run();
+    expect(await LibraryRepository(b.db).documents.byKey('nfo:movie:空枪:2026'), isNotNull);
+
+    // Migrate work_key from nfo: to douban: (mimicking repair_douban_work_keys.py).
+    await repoA.updateItem(
+      movieId,
+      const LibraryItemsCompanion(workKey: Value('douban:movie:37508847')),
+    );
+    await (a.db.update(a.db.libraryFiles)..where((t) => t.id.equals(fileId))).write(
+      const LibraryFilesCompanion(workKey: Value('douban:movie:37508847')),
+    );
+    await a.sync.run();
+    await b.sync.run();
+
+    final repoB = LibraryRepository(b.db);
+    final migratedDocs = await repoB.documents.titles(const LibraryQuery(libraryType: 'movie'), const {});
+    expect(migratedDocs.items.map((e) => e.item.workKey).toList(), ['douban:movie:37508847']);
+    final serverMediaRecords = server.values.where((r) => r['kind'] == 'media').toList();
+    expect(serverMediaRecords.where((r) => (r['source_count'] as int) > 0), hasLength(1));
+  });
+
+  test(
+    'Quark PC credentials sync across devices, refresh bidirectionally, keep distinct UIDs separate, and clear on logout',
+    () async {
+      resetSharedPreferencesForTest();
+      CredentialVault.resetKeyForTesting();
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      final server = <String, Map<String, dynamic>>{};
+      var revision = 0;
+      final transport = MockClient((req) async {
+        if (req.method == 'GET') {
+          final after = int.parse(req.url.queryParameters['after']!);
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'items': server.values.where((r) => (r['revision'] as int) > after).toList()
+                ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int)),
+            }),
+            200,
+          );
+        }
+        expect(req.body, isNot(contains('pc-ticket-')));
+        final acks = <Map<String, dynamic>>[];
+        for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+          final id = '${record['kind']}:${record['key']}';
+          final old = server[id];
+          if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+            server[id] = {...record, 'revision': ++revision};
+          }
+          acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+        }
+        return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+      });
+      final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+      final key = Uint8List.fromList(List.filled(32, 19));
+
+      Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> openDevice(String devId) async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final mounts = MountManager(MountRegistry(db));
+        await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
+        final sync = MemberLibrarySync(db, mounts, api, 'alice', devId, key);
+        addTearDown(() async {
+          await sync.close();
+          await mounts.dispose();
+          await db.close();
+        });
+        return (db: db, mounts: mounts, sync: sync);
+      }
+
+      final a = await openDevice('dev-a');
+      final b = await openDevice('dev-b');
+
+      final sessionA1 = QuarkPcSession(
+        ticket: 'pc-ticket-a1',
+        uid: 'uid-111',
+        nickname: 'UserOne',
+        device: const QuarkPcDevice(utdid: 'utdid-1', machine: 'DESKTOP-ONE111'),
+      ).serialize();
+      await a.mounts.registry.upsert(
+        StorageMount(
+          id: 'quark_uid-111',
+          kind: StorageKind.quark,
+          displayName: '夸克一号',
+          config: const {
+            MountKeys.quarkMode: 'pc',
+            MountKeys.includePaths: ['/Movies'],
+          },
+          secrets: {MountKeys.secretCookie: sessionA1},
+        ),
+      );
+      await a.sync.run();
+      await b.sync.run();
+
+      final syncedB = (await b.mounts.registry.list()).single;
+      expect(syncedB.id, startsWith('member:'));
+      expect(syncedB.configString(MountKeys.quarkMode), 'pc');
+      expect(syncedB.configString('linkedQuarkUid'), 'uid-111');
+      expect(syncedB.secret('verifiedAccountUid'), 'uid-111');
+      expect(QuarkPcSession.parse(syncedB.secret(MountKeys.secretCookie)!).ticket, 'pc-ticket-a1');
+
+      // Refresh credential on device B and sync back to device A.
+      final refreshedSession = QuarkPcSession(
+        ticket: 'pc-ticket-refreshed',
+        uid: 'uid-111',
+        nickname: 'UserOne',
+        device: const QuarkPcDevice(utdid: 'utdid-1', machine: 'DESKTOP-ONE111'),
+      ).serialize();
+      await b.mounts.registry.saveUserEdit(
+        syncedB.copyWith(secrets: {MountKeys.secretCookie: refreshedSession, 'verifiedAccountUid': 'uid-111'}),
+      );
+      await b.sync.run();
+      await a.sync.run();
+
+      final updatedA = (await a.mounts.registry.get('quark_uid-111'))!;
+      expect(QuarkPcSession.parse(updatedA.secret(MountKeys.secretCookie)!).ticket, 'pc-ticket-refreshed');
+
+      // A second mount with a different Quark UID syncs independently.
+      final sessionA2 = QuarkPcSession(
+        ticket: 'pc-ticket-a2',
+        uid: 'uid-222',
+        nickname: 'UserTwo',
+        device: const QuarkPcDevice(utdid: 'utdid-2', machine: 'DESKTOP-TWO222'),
+      ).serialize();
+      await a.mounts.registry.upsert(
+        StorageMount(
+          id: 'quark_uid-222',
+          kind: StorageKind.quark,
+          displayName: '夸克二号',
+          config: const {
+            MountKeys.quarkMode: 'pc',
+            MountKeys.includePaths: ['/Anime'],
+          },
+          secrets: {MountKeys.secretCookie: sessionA2, 'verifiedAccountUid': 'uid-222'},
+        ),
+      );
+      await a.sync.run();
+      await b.sync.run();
+
+      final mountsB = await b.mounts.registry.list();
+      expect(mountsB, hasLength(2));
+      expect(mountsB.map((m) => m.configString('linkedQuarkUid')), unorderedEquals(['uid-111', 'uid-222']));
+
+      // Logout clears synced Quark credentials on device B.
+      await b.db.transaction(() => LibraryAccountState(b.db).removeCloudCatalog());
+      expect(await b.mounts.registry.list(), isEmpty);
+    },
+  );
 }

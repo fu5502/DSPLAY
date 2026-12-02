@@ -2631,8 +2631,8 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get quarkScanExpired => '二维码已过期';
 	@override String get quarkScanNew => '获取新二维码';
 	@override String get quarkScanLoading => '正在获取二维码…';
-	@override String get quarkLoginRequired => '请扫码登录或粘贴 Cookie';
-	@override String get quarkCookieManual => 'Cookie（手动粘贴）';
+	@override String get quarkLoginRequired => '请扫码登录或粘贴 PC 会话凭据';
+	@override String get quarkCookieManual => 'PC 会话凭据（手动粘贴）';
 	@override String get pickFolderTitle => '选择文件夹';
 	@override String get selectThisFolder => '使用此文件夹';
 	@override String get rootFolder => '根目录';
@@ -2692,7 +2692,7 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get quarkModeWeb => '网页版';
 	@override String get quarkModePc => 'PC 客户端';
 	@override String get quarkModeTv => 'TV 端';
-	@override String get quarkModeHelp => '登录方式按挂载固定，更换后需要重新扫码。TV 端暂未支持。';
+	@override String get quarkModeHelp => '当前仅支持 PC 客户端登录，凭据将加密同步至同一账号的其他设备。';
 	@override String get unmatchedTitles => '未匹配';
 	@override String get category => '分类';
 	@override String get kindSeries => '剧集';
@@ -6621,8 +6621,8 @@ extension on TranslationsZh {
 			'storage.quarkScanExpired' => '二维码已过期',
 			'storage.quarkScanNew' => '获取新二维码',
 			'storage.quarkScanLoading' => '正在获取二维码…',
-			'storage.quarkLoginRequired' => '请扫码登录或粘贴 Cookie',
-			'storage.quarkCookieManual' => 'Cookie（手动粘贴）',
+			'storage.quarkLoginRequired' => '请扫码登录或粘贴 PC 会话凭据',
+			'storage.quarkCookieManual' => 'PC 会话凭据（手动粘贴）',
 			'storage.pickFolderTitle' => '选择文件夹',
 			'storage.selectThisFolder' => '使用此文件夹',
 			'storage.rootFolder' => '根目录',
@@ -6682,7 +6682,7 @@ extension on TranslationsZh {
 			'storage.quarkModeWeb' => '网页版',
 			'storage.quarkModePc' => 'PC 客户端',
 			'storage.quarkModeTv' => 'TV 端',
-			'storage.quarkModeHelp' => '登录方式按挂载固定，更换后需要重新扫码。TV 端暂未支持。',
+			'storage.quarkModeHelp' => '当前仅支持 PC 客户端登录，凭据将加密同步至同一账号的其他设备。',
 			'storage.unmatchedTitles' => '未匹配',
 			'storage.category' => '分类',
 			'storage.kindSeries' => '剧集',

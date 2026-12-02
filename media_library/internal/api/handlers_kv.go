@@ -25,6 +25,7 @@ func (s *Server) handleListKV(w http.ResponseWriter, r *http.Request) {
 		writeMappedError(w, r, err)
 		return
 	}
+	s.UserData.RecordDeviceStatePull(p, 0)
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code":  0,
 		"items": items,

@@ -1,5 +1,6 @@
 import { ApiError } from './client';
 import type {
+  AccountOverview,
   DeviceView,
   SessionView,
   UserAuthResult,
@@ -119,6 +120,9 @@ export const userApi = {
 
   listDevices: () =>
     userRequest<{ code: number; devices: DeviceView[] }>('/api/v1/account/devices'),
+
+  overview: () =>
+    userRequest<{ code: number; overview: AccountOverview }>('/api/v1/account/overview'),
 
   revokeDevice: (id: string) =>
     userRequest<{ code: number }>(`/api/v1/account/devices/${encodeURIComponent(id)}`, {

@@ -7,6 +7,7 @@ import 'package:string_similarity/string_similarity.dart';
 import '../database/app_database.dart';
 import '../storage/storage_path.dart';
 import '../utils/app_logger.dart';
+import 'deterministic_keys.dart';
 import 'library_repository.dart';
 import 'scrapers/nfo_reader.dart';
 import 'scrapers/scraped_metadata.dart';
@@ -64,6 +65,9 @@ class LibraryScraper {
   bool _bangumiUnreachable = false;
 
   ServerMetadataProvider? get _serverProvider => _metadataProviders.whereType<ServerMetadataProvider>().firstOrNull;
+
+  bool _usesDynamicArtwork(String? workKey) =>
+      _serverProvider != null && DeterministicKeys.isPublicArtworkWorkKey(workKey);
 
   bool get _hasNonBangumiProvider => _metadataProviders.any((p) => p.source != 'bangumi');
 
@@ -927,6 +931,20 @@ class LibraryScraper {
       ...details.aliases,
     };
     final title = details.title.isEmpty ? item.title : details.title;
+    final effectiveLibraryType = libraryType ?? await _shelfFor(item, details);
+    final effectiveWorkKey = DeterministicKeys.workKeyForMatchedItem(
+      kind: item.kind,
+      tmdbId: details.tmdbId,
+      bangumiId: details.bangumiId,
+      doubanId: details.doubanId,
+      imdbId: details.imdbId,
+      tvdbId: details.tvdbId,
+      metadataSource: details.source,
+      libraryType: effectiveLibraryType,
+      sortTitle: LibraryRepository.sortTitleFor(title),
+      year: details.year ?? item.year,
+    );
+    final dynamicArt = _usesDynamicArtwork(effectiveWorkKey ?? item.workKey);
     await _repo.updateItem(
       item.id,
       LibraryItemsCompanion(
@@ -944,9 +962,10 @@ class LibraryScraper {
         runtimeMs: Value(details.runtimeMs),
         totalEpisodes: Value(details.totalEpisodes),
         // Art beside the media is the user's own choice and wins.
-        posterSource: Value(art['poster'] ?? details.posterSource),
-        backdropSource: Value(art['backdrop'] ?? details.backdropSource),
-        logoSource: Value(details.logoSource),
+        // Remote URLs for public work_keys are resolved dynamically instead of stored.
+        posterSource: Value(dynamicArt ? art['poster'] : (art['poster'] ?? details.posterSource)),
+        backdropSource: Value(dynamicArt ? art['backdrop'] : (art['backdrop'] ?? details.backdropSource)),
+        logoSource: dynamicArt ? const Value(null) : Value(details.logoSource),
         tmdbId: Value(details.tmdbId),
         imdbId: Value(details.imdbId),
         tvdbId: Value(details.tvdbId),
@@ -968,7 +987,7 @@ class LibraryScraper {
           photoSource: credit.photoUrl,
         ),
     ]);
-    await _repo.setLibraryType(item.id, libraryType ?? await _shelfFor(item, details));
+    await _repo.setLibraryType(item.id, effectiveLibraryType);
     if (details.collectionTitle case final String collectionTitle when item.kind == LibraryKinds.movie) {
       await _addToCollection(item.id, collectionTitle, details.collectionId);
     }
@@ -1034,57 +1053,84 @@ class LibraryScraper {
       if (season == null) continue;
 
       final appliedSource = seasonProvider ?? provider.source;
-      final seasonTotal = (season.totalEpisodes ?? 0) > 0
-          ? season.totalEpisodes
-          : (season.episodes.isNotEmpty ? season.episodes.length : null);
-
-      await _repo.updateItem(
-        seasonRow.id,
-        LibraryItemsCompanion(
-          title: (season.title == null || (missingSummaryOnly && seasonRow.title != 'Season $number'))
-              ? const Value.absent()
-              : Value(season.title!),
-          summary: (seasonRow.summary != null && seasonRow.summary!.isNotEmpty && missingSummaryOnly)
-              ? const Value.absent()
-              : Value(season.summary),
-          totalEpisodes: (missingSummaryOnly && seasonRow.totalEpisodes != null)
-              ? const Value.absent()
-              : Value(seasonTotal),
-          posterSource: (seasonRow.posterSource != null && missingSummaryOnly)
-              ? const Value.absent()
-              : Value(season.posterSource),
-          metadataSource: (missingSummaryOnly && seasonRow.metadataSource != null)
-              ? const Value.absent()
-              : Value(appliedSource),
-          scrapedAt: missingSummaryOnly ? const Value.absent() : Value(_now()),
-          updatedAt: preserveUpdatedAt ? Value(seasonRow.updatedAt) : const Value.absent(),
-        ),
+      final skipRemoteArtwork = _usesDynamicArtwork(show.workKey);
+      await _applySeasonMetadata(
+        seasonRow: seasonRow,
+        episodes: episodes,
+        season: season,
+        source: appliedSource,
+        seasonNumber: number,
+        pendingOnly: pendingOnly,
+        missingSummaryOnly: missingSummaryOnly,
         preserveUpdatedAt: preserveUpdatedAt,
+        skipRemoteArtwork: skipRemoteArtwork,
       );
-      final byNumber = {for (final episode in season.episodes) episode.number: episode};
-      final updates = <int, LibraryItemsCompanion>{};
-      for (final episodeView in episodes) {
-        if (episodeView.item.locked || episodeView.item.metadataSource == 'nfo') continue;
-        if (pendingOnly && episodeView.item.scrapedAt != null) continue;
-        if (missingSummaryOnly &&
-            episodeView.item.summary != null &&
-            episodeView.item.summary!.isNotEmpty &&
-            episodeView.item.metadataSource != null &&
-            episodeView.item.title != 'Episode ${episodeView.item.episodeNumber}') {
-          continue;
-        }
-        final scraped = byNumber[episodeView.item.episodeNumber];
-        if (scraped != null) {
-          updates[episodeView.item.id] = _episodeChanges(
-            episodeView.item,
-            scraped,
-            appliedSource,
-            missingSummaryOnly: missingSummaryOnly,
-            preserveUpdatedAt: preserveUpdatedAt,
-          );
-        }
-      }
-      applied += await _repo.updateSeasonEpisodes(seasonRow.id, updates);
+      applied++;
+    }
+    return applied;
+  }
+
+  Future<bool> _applySeasonMetadata({
+    required LibraryItemRow seasonRow,
+    required List<LibraryItemView> episodes,
+    required ScrapedSeason season,
+    required String source,
+    required int seasonNumber,
+    bool pendingOnly = false,
+    bool missingSummaryOnly = false,
+    bool preserveUpdatedAt = false,
+    bool skipRemoteArtwork = false,
+  }) async {
+    var applied = false;
+    final seasonTotal = (season.totalEpisodes ?? 0) > 0
+        ? season.totalEpisodes
+        : (season.episodes.isNotEmpty ? season.episodes.length : null);
+    final keepSeasonPoster =
+        skipRemoteArtwork ||
+        (seasonRow.posterSource != null && (missingSummaryOnly || seasonRow.posterSource!.startsWith('mount:')));
+
+    await _repo.updateItem(
+      seasonRow.id,
+      LibraryItemsCompanion(
+        title: (season.title == null || (missingSummaryOnly && seasonRow.title != 'Season $seasonNumber'))
+            ? const Value.absent()
+            : Value(season.title!),
+        summary: (seasonRow.summary != null && seasonRow.summary!.isNotEmpty && missingSummaryOnly)
+            ? const Value.absent()
+            : Value(season.summary),
+        totalEpisodes: (missingSummaryOnly && seasonRow.totalEpisodes != null)
+            ? const Value.absent()
+            : Value(seasonTotal),
+        posterSource: keepSeasonPoster ? const Value.absent() : Value(season.posterSource),
+        metadataSource: (missingSummaryOnly && seasonRow.metadataSource != null)
+            ? const Value.absent()
+            : Value(source),
+        scrapedAt: missingSummaryOnly ? const Value.absent() : Value(_now()),
+        updatedAt: preserveUpdatedAt ? Value(seasonRow.updatedAt) : const Value.absent(),
+      ),
+      preserveUpdatedAt: preserveUpdatedAt,
+    );
+    applied = true;
+
+    final byNumber = {for (final episode in season.episodes) episode.number: episode};
+    final updates = <int, LibraryItemsCompanion>{};
+    for (final episodeView in episodes) {
+      if (episodeView.item.locked || episodeView.item.metadataSource == 'nfo') continue;
+      if (pendingOnly && episodeView.item.scrapedAt != null) continue;
+      if (missingSummaryOnly && !episodeView.needsPublicEpisodeDetails) continue;
+      final scraped = byNumber[episodeView.item.episodeNumber];
+      if (scraped == null) continue;
+      updates[episodeView.item.id] = _episodeChanges(
+        episodeView.item,
+        scraped,
+        source,
+        missingSummaryOnly: missingSummaryOnly,
+        preserveUpdatedAt: preserveUpdatedAt,
+        skipRemoteArtwork: skipRemoteArtwork,
+      );
+    }
+    if (await _repo.updateSeasonEpisodes(seasonRow.id, updates) > 0) {
+      applied = true;
     }
     return applied;
   }
@@ -1095,9 +1141,14 @@ class LibraryScraper {
     String source, {
     bool missingSummaryOnly = false,
     bool preserveUpdatedAt = false,
+    bool skipRemoteArtwork = false,
   }) {
     final hasGenericTitle = episode.title.isEmpty || episode.title == 'Episode ${episode.episodeNumber}';
     final keepExistingTitle = missingSummaryOnly && !hasGenericTitle && episode.metadataSource != null;
+    final keepPoster =
+        skipRemoteArtwork ||
+        (missingSummaryOnly && episode.posterSource != null) ||
+        (episode.posterSource?.startsWith('mount:') == true);
     return LibraryItemsCompanion(
       title: (scraped.title == null || keepExistingTitle) ? const Value.absent() : Value(scraped.title!),
       sortTitle: (scraped.title == null || keepExistingTitle)
@@ -1110,9 +1161,7 @@ class LibraryScraper {
       releaseDate: (missingSummaryOnly && episode.releaseDate != null) ? const Value.absent() : Value(scraped.airDate),
       runtimeMs: (missingSummaryOnly && episode.runtimeMs != null) ? const Value.absent() : Value(scraped.runtimeMs),
       rating: (missingSummaryOnly && episode.rating != null) ? const Value.absent() : Value(scraped.rating),
-      posterSource: (missingSummaryOnly && episode.posterSource != null)
-          ? const Value.absent()
-          : Value(scraped.stillSource),
+      posterSource: keepPoster ? const Value.absent() : Value(scraped.stillSource),
       metadataSource: (missingSummaryOnly && episode.metadataSource != null) ? const Value.absent() : Value(source),
       scrapedAt: missingSummaryOnly ? const Value.absent() : Value(_now()),
       updatedAt: preserveUpdatedAt ? Value(episode.updatedAt) : const Value.absent(),
@@ -1122,18 +1171,19 @@ class LibraryScraper {
   Future<bool> hydrateRestoredPosters(List<LibraryItemRow> roots) async {
     final server = _serverProvider;
     if (server == null) return false;
-    final batch = await server.fetchBatch(
-      works: [
-        for (final row in roots)
-          if (_providerAndIdFor(row) case final target?)
-            (provider: target.provider, kind: row.kind, id: target.id, lang: null),
-      ],
-    );
+    final works = [
+      for (final row in roots)
+        if (_providerAndIdFor(row) case final target?)
+          (provider: target.provider, kind: row.kind, id: target.id, lang: null),
+    ];
+    if (works.isEmpty) return false;
+    final batch = await server.fetchBatch(works: works);
     var changed = false;
     for (final row in roots) {
       final details = batch.works[row.workKey];
       if (details == null) continue;
       await _repo.documents.anchor(row.id);
+      final title = details.title.isEmpty ? row.title : details.title;
       // A manual re-match or a detail hydration may have completed during the fetch.
       final written =
           await (_db.update(_db.libraryItems)..where(
@@ -1141,15 +1191,129 @@ class LibraryScraper {
               ))
               .write(
                 LibraryItemsCompanion(
-                  title: Value(details.title),
-                  sortTitle: Value(details.title.toLowerCase()),
-                  year: Value(details.year),
-                  posterSource: Value(details.posterSource),
+                  title: Value(title),
+                  sortTitle: Value(LibraryRepository.sortTitleFor(title)),
+                  originalTitle: details.originalTitle != null ? Value(details.originalTitle) : const Value.absent(),
+                  year: details.year != null ? Value(details.year) : const Value.absent(),
+                  releaseDate: details.releaseDate != null ? Value(details.releaseDate) : const Value.absent(),
+                  summary: details.summary != null ? Value(details.summary) : const Value.absent(),
+                  tagline: details.tagline != null ? Value(details.tagline) : const Value.absent(),
+                  contentRating: details.contentRating != null ? Value(details.contentRating) : const Value.absent(),
+                  studio: details.studio != null ? Value(details.studio) : const Value.absent(),
+                  rating: details.rating != null ? Value(details.rating) : const Value.absent(),
+                  runtimeMs: details.runtimeMs != null ? Value(details.runtimeMs) : const Value.absent(),
+                  totalEpisodes: details.totalEpisodes != null ? Value(details.totalEpisodes) : const Value.absent(),
+                  posterSource: _usesDynamicArtwork(row.workKey) ? const Value.absent() : Value(details.posterSource),
+                  metadataSource: Value(details.source),
+                  scrapedAt: Value(_now()),
                 ),
               );
       changed |= written > 0;
     }
     return changed;
+  }
+
+  /// Lazily fills lightweight work text and current-season episode titles/summaries
+  /// for items surfaced in Hero / Continue Watching via one deduplicated batch request.
+  Future<bool> hydrateContinueWatchingDetails(List<LibraryItemView> views, {Set<String>? attemptedKeys}) async {
+    final server = _serverProvider;
+    if (server == null || views.isEmpty) return false;
+
+    final works = <({String provider, String kind, String id, String? lang})>[];
+    final workTargets = <String, LibraryItemRow>{};
+    final seasons = <({String provider, String id, int season, String? lang})>[];
+    final seasonTargets = <String, (LibraryItemRow show, LibraryItemRow season, List<LibraryItemView> episodes, String source)>{};
+
+    for (final view in views) {
+      final initial = view.item;
+      final rootId = (initial.kind == LibraryKinds.season || initial.kind == LibraryKinds.episode)
+          ? (initial.showId ?? initial.parentId ?? initial.id)
+          : initial.id;
+      final root = (await _repo.getItem(rootId))?.item;
+      if (root == null || root.metadataSource == 'nfo') continue;
+      if (root.id >= 0 &&
+          root.locked &&
+          await _db
+                  .customSelect(
+                    'SELECT 1 FROM cloud_catalog_items WHERE item_id=?',
+                    variables: [Variable.withInt(root.id)],
+                  )
+                  .getSingleOrNull() ==
+              null) {
+        continue;
+      }
+
+      final target = _providerAndIdFor(root);
+      if (target == null) continue;
+
+      final workKey = '${target.provider}:${root.kind}:${target.id}';
+      final needsRootText =
+          root.title == root.workKey ||
+          root.summary == null ||
+          root.summary!.isEmpty ||
+          root.rating == null ||
+          (root.kind == LibraryKinds.show && root.totalEpisodes == null);
+      if (needsRootText &&
+          !workTargets.containsKey(workKey) &&
+          works.length < ServerMetadataProvider.maxBatchItems &&
+          (attemptedKeys == null || attemptedKeys.add('work:$workKey'))) {
+        workTargets[workKey] = root;
+        works.add((provider: target.provider, kind: root.kind, id: target.id, lang: null));
+      }
+
+      if (initial.kind == LibraryKinds.episode && view.needsPublicEpisodeDetails && initial.parentId != null) {
+        final seasonRow = (await _repo.getItem(initial.parentId!))?.item;
+        final seasonNum = seasonRow?.seasonNumber;
+        if (seasonRow == null || seasonNum == null) continue;
+        if (target.provider == 'bangumi' && seasonNum != 1) continue;
+        final seasonKey = '${target.provider}:${target.id}:$seasonNum';
+        if (!seasonTargets.containsKey(seasonKey) &&
+            seasons.length < ServerMetadataProvider.maxBatchItems &&
+            (attemptedKeys == null || attemptedKeys.add('season:$seasonKey'))) {
+          final episodes = await _repo.children(seasonRow.id);
+          if (episodes.any((ep) => ep.needsPublicEpisodeDetails)) {
+            seasonTargets[seasonKey] = (root, seasonRow, episodes, target.provider);
+            seasons.add((provider: target.provider, id: target.id, season: seasonNum, lang: null));
+          }
+        }
+      }
+    }
+
+    if (works.isEmpty && seasons.isEmpty) return false;
+
+    final batch = await server.fetchBatch(works: works, seasons: seasons);
+    var hydrated = false;
+
+    for (final entry in workTargets.entries) {
+      final details = batch.works[entry.key];
+      if (details == null) continue;
+      final root = entry.value;
+      await _repo.documents.anchor(root.id);
+      if (await _applyHydratedWork(root, details, needsCredits: false)) {
+        hydrated = true;
+      }
+    }
+
+    for (final entry in seasonTargets.entries) {
+      final season = batch.seasons[entry.key];
+      if (season == null) continue;
+      final (root, seasonRow, episodes, provider) = entry.value;
+      await _repo.documents.anchor(seasonRow.id);
+      if (await _applySeasonMetadata(
+        seasonRow: seasonRow,
+        episodes: episodes,
+        season: season,
+        source: provider,
+        seasonNumber: seasonRow.seasonNumber!,
+        missingSummaryOnly: true,
+        preserveUpdatedAt: true,
+        skipRemoteArtwork: _usesDynamicArtwork(root.workKey),
+      )) {
+        hydrated = true;
+      }
+    }
+
+    return hydrated;
   }
 
   /// Lazily fills heavy detail fields (`summary`, `tagline`, `credits`,
@@ -1176,14 +1340,16 @@ class LibraryScraper {
     final needsSummary = root.summary == null || root.summary!.isEmpty;
     final needsCredits = (await _repo.creditsOf(root.id)).isEmpty;
     final needsTotalEpisodes = root.kind == LibraryKinds.show && root.totalEpisodes == null;
+    final dynamicArt = _usesDynamicArtwork(root.workKey);
     final needsWorkMeta =
         needsSummary ||
         needsCredits ||
         needsTotalEpisodes ||
-        root.backdropSource == null ||
-        root.backdropSource!.isEmpty ||
-        root.logoSource == null ||
-        root.logoSource!.isEmpty;
+        (!dynamicArt &&
+            (root.backdropSource == null ||
+                root.backdropSource!.isEmpty ||
+                root.logoSource == null ||
+                root.logoSource!.isEmpty));
     final seasonId = initial.kind == LibraryKinds.season
         ? initial.id
         : initial.kind == LibraryKinds.episode
@@ -1228,43 +1394,18 @@ class LibraryScraper {
           final season = batch.seasons['${target.provider}:${target.id}:${entry.key}'];
           if (season == null) continue;
           final (seasonRow, eps) = entry.value;
-          final seasonTotal = (season.totalEpisodes ?? 0) > 0
-              ? season.totalEpisodes
-              : (season.episodes.isNotEmpty ? season.episodes.length : null);
-          await _repo.updateItem(
-            seasonRow.id,
-            LibraryItemsCompanion(
-              title: (season.title == null || seasonRow.title != 'Season ${entry.key}')
-                  ? const Value.absent()
-                  : Value(season.title!),
-              summary: (seasonRow.summary != null && seasonRow.summary!.isNotEmpty)
-                  ? const Value.absent()
-                  : Value(season.summary),
-              totalEpisodes: (seasonRow.totalEpisodes != null || seasonTotal == null)
-                  ? const Value.absent()
-                  : Value(seasonTotal),
-              posterSource: seasonRow.posterSource != null ? const Value.absent() : Value(season.posterSource),
-              metadataSource: seasonRow.metadataSource != null ? const Value.absent() : Value(target.provider),
-              updatedAt: Value(seasonRow.updatedAt),
-            ),
+          if (await _applySeasonMetadata(
+            seasonRow: seasonRow,
+            episodes: eps,
+            season: season,
+            source: target.provider,
+            seasonNumber: entry.key,
+            missingSummaryOnly: true,
             preserveUpdatedAt: true,
-          );
-          final byNumber = {for (final ep in season.episodes) ep.number: ep};
-          final updates = <int, LibraryItemsCompanion>{};
-          for (final epView in eps) {
-            if (!epView.needsPublicEpisodeDetails) continue;
-            final scraped = byNumber[epView.item.episodeNumber];
-            if (scraped != null) {
-              updates[epView.item.id] = _episodeChanges(
-                epView.item,
-                scraped,
-                target.provider,
-                missingSummaryOnly: true,
-                preserveUpdatedAt: true,
-              );
-            }
+            skipRemoteArtwork: dynamicArt,
+          )) {
+            hydrated = true;
           }
-          if (await _repo.updateSeasonEpisodes(seasonRow.id, updates) > 0) hydrated = true;
         }
       } catch (e) {
         appLogger.d('Lazy batch hydration skipped for "${root.title}": $e');
@@ -1316,15 +1457,24 @@ class LibraryScraper {
         ? details.contentRating
         : null;
     final nextStudio = (root.studio == null || root.studio!.isEmpty) ? details.studio : null;
+    final nextRating = root.rating == null ? details.rating : null;
     final nextRuntimeMs = root.runtimeMs == null ? details.runtimeMs : null;
     final nextTotalEpisodes = root.totalEpisodes == null && (details.totalEpisodes ?? 0) > 0
         ? details.totalEpisodes
         : null;
-    final nextPoster = (root.posterSource == null || root.posterSource!.isEmpty) ? details.posterSource : null;
-    final nextBackdrop = (root.backdropSource == null || root.backdropSource!.isEmpty) ? details.backdropSource : null;
-    final nextLogo = (root.logoSource == null || root.logoSource!.isEmpty) ? details.logoSource : null;
+    final skipRemoteArtwork = _usesDynamicArtwork(root.workKey);
+    final nextPoster = (!skipRemoteArtwork && (root.posterSource == null || root.posterSource!.isEmpty))
+        ? details.posterSource
+        : null;
+    final nextBackdrop = (!skipRemoteArtwork && (root.backdropSource == null || root.backdropSource!.isEmpty))
+        ? details.backdropSource
+        : null;
+    final nextLogo = (!skipRemoteArtwork && (root.logoSource == null || root.logoSource!.isEmpty))
+        ? details.logoSource
+        : null;
     final nextImdb = (root.imdbId == null || root.imdbId!.isEmpty) ? details.imdbId : null;
     final nextTvdb = (root.tvdbId == null || root.tvdbId!.isEmpty) ? details.tvdbId : null;
+    final nextSource = (root.metadataSource == null || root.metadataSource!.isEmpty) ? details.source : null;
 
     if (nextTitle != null ||
         nextSummary != null ||
@@ -1334,13 +1484,15 @@ class LibraryScraper {
         nextReleaseDate != null ||
         nextContentRating != null ||
         nextStudio != null ||
+        nextRating != null ||
         nextRuntimeMs != null ||
         nextTotalEpisodes != null ||
         nextPoster != null ||
         nextBackdrop != null ||
         nextLogo != null ||
         nextImdb != null ||
-        nextTvdb != null) {
+        nextTvdb != null ||
+        nextSource != null) {
       await _repo.updateItem(
         root.id,
         LibraryItemsCompanion(
@@ -1353,6 +1505,7 @@ class LibraryScraper {
           releaseDate: nextReleaseDate != null ? Value(nextReleaseDate) : const Value.absent(),
           contentRating: nextContentRating != null ? Value(nextContentRating) : const Value.absent(),
           studio: nextStudio != null ? Value(nextStudio) : const Value.absent(),
+          rating: nextRating != null ? Value(nextRating) : const Value.absent(),
           runtimeMs: nextRuntimeMs != null ? Value(nextRuntimeMs) : const Value.absent(),
           totalEpisodes: nextTotalEpisodes != null ? Value(nextTotalEpisodes) : const Value.absent(),
           posterSource: nextPoster != null ? Value(nextPoster) : const Value.absent(),
@@ -1360,6 +1513,8 @@ class LibraryScraper {
           logoSource: nextLogo != null ? Value(nextLogo) : const Value.absent(),
           imdbId: nextImdb != null ? Value(nextImdb) : const Value.absent(),
           tvdbId: nextTvdb != null ? Value(nextTvdb) : const Value.absent(),
+          metadataSource: nextSource != null ? Value(nextSource) : const Value.absent(),
+          scrapedAt: Value(_now()),
           updatedAt: Value(root.updatedAt),
         ),
         preserveUpdatedAt: true,

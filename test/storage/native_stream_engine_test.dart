@@ -279,6 +279,48 @@ void main() {
     );
     expect(drive.openReadCalled, isFalse);
   });
+
+  test('StreamProxy falls back to Dart loopback proxy when NativeStreamEngine fails to load', () async {
+    final origin = _DirectOrigin(Uint8List.fromList(List<int>.generate(1536 * 1024, (i) => (i * 23 + 7) % 251)));
+    await origin.start();
+    addTearDown(origin.stop);
+
+    final proxy = StreamProxy(
+      nativeEngineFactory: ({Duration statsLogInterval = StreamProxy.defaultStatsLogInterval}) {
+        throw StateError('Failed to load ttplay_stream native library (tried: libttplay_stream.so)');
+      },
+    );
+    addTearDown(proxy.stop);
+
+    final drive = _FallbackDirectDrive(origin);
+    final entry = StorageEntry(
+      path: '/fallback.mkv',
+      name: 'fallback.mkv',
+      isDirectory: false,
+      size: origin.content.length,
+    );
+    final url = await proxy.register(mountId: 'm-fallback', driver: drive, entry: entry);
+    expect(proxy.isNativeStreamUrl(url.toString()), isFalse);
+    expect(url.pathSegments.first, 's');
+
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final req = await client.getUrl(url);
+    final resp = await req.close();
+    expect(resp.statusCode, HttpStatus.ok);
+    final body = await resp.expand((c) => c).toList();
+    expect(body, origin.content);
+  });
+}
+
+class _FallbackDirectDrive extends _DirectDrive {
+  _FallbackDirectDrive(super.origin);
+
+  @override
+  Stream<List<int>> openRead(StorageEntry entry, {int start = 0, int? end}) async* {
+    final sliceEnd = end == null ? origin.content.length : end + 1;
+    yield origin.content.sublist(start, sliceEnd);
+  }
 }
 
 class _DeferredTierDrive extends _DirectDrive {

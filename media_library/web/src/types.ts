@@ -213,6 +213,8 @@ export interface UserPrincipal {
   expires_at: number;
 }
 
+export type DeviceSyncStatus = 'web' | 'synced' | 'behind' | 'never';
+
 export interface DeviceView {
   id: string;
   account_id: string;
@@ -223,6 +225,111 @@ export interface DeviceView {
   last_seen_at?: number;
   created_at: number;
   is_current_device: boolean;
+  last_sync_at?: number;
+  last_library_pull_at?: number;
+  last_library_push_at?: number;
+  last_library_revision: number;
+  library_head_revision: number;
+  pending_library_records: number;
+  last_state_sync_at?: number;
+  last_change_seq: number;
+  latest_change_seq: number;
+  pending_state_changes: number;
+  written_records_count: number;
+  written_media_count: number;
+  sync_status: DeviceSyncStatus;
+  active_sessions: number;
+  last_ip?: string;
+}
+
+export interface OverviewAccountInfo {
+  account_id: string;
+  username: string;
+  nickname: string;
+  email?: string;
+  status: string;
+  created_at: number;
+  last_active_at?: number;
+  e2ee_enabled: boolean;
+  key_wraps_count: number;
+  has_recovery_key: boolean;
+}
+
+export interface OverviewLibraryStats {
+  media_count: number;
+  file_count: number;
+  mount_count: number;
+  range_count: number;
+  folder_count: number;
+  credential_count: number;
+  iptv_count: number;
+  connection_count: number;
+  active_records_total: number;
+  tombstone_records_total: number;
+  storage_bytes: number;
+  storage_bytes_by_kind: Record<string, number>;
+  head_revision: number;
+  last_updated_at?: number;
+  last_updated_by_device_id?: string;
+  last_updated_by_device_name?: string;
+  quota_max_sources: number;
+  quota_max_files: number;
+}
+
+export interface OverviewPersonalStateStats {
+  watch_progress_total: number;
+  watched_count: number;
+  in_progress_count: number;
+  last_played_at?: number;
+  progress_updated_at?: number;
+  favorites_count: number;
+  favorites_updated_at?: number;
+  lists_total: number;
+  lists_by_kind: Record<string, number>;
+  list_entries_count: number;
+  lists_updated_at?: number;
+  kv_count: number;
+  kv_bytes: number;
+  kv_namespaces: Record<string, number>;
+  kv_updated_at?: number;
+  latest_change_seq: number;
+  last_state_updated_at?: number;
+}
+
+export interface OverviewSyncSummary {
+  last_sync_at?: number;
+  last_library_sync_at?: number;
+  last_state_sync_at?: number;
+  total_storage_bytes: number;
+  devices_total: number;
+  devices_client_total: number;
+  devices_synced_count: number;
+  devices_behind_count: number;
+  devices_never_synced_count: number;
+  active_sessions_count: number;
+}
+
+export interface OverviewActivityItem {
+  category: 'library' | 'state';
+  kind: string;
+  op: 'upsert' | 'delete' | string;
+  count: number;
+  source_count?: number;
+  bytes?: number;
+  max_revision?: number;
+  max_seq?: number;
+  device_id?: string;
+  device_name?: string;
+  timestamp: number;
+}
+
+export interface AccountOverview {
+  account: OverviewAccountInfo;
+  library: OverviewLibraryStats;
+  personal_state: OverviewPersonalStateStats;
+  sync: OverviewSyncSummary;
+  devices: DeviceView[];
+  recent_activity: OverviewActivityItem[];
 }
 
 export interface SessionView {

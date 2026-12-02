@@ -571,4 +571,166 @@ void main() {
       binder.dispose();
     },
   );
+
+  testWidgets('surfaces member sync status in LibraryStatusIndicator while syncCloudProjection is active', (
+    tester,
+  ) async {
+    resetSharedPreferencesForTest();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final sseController = StreamController<List<int>>();
+
+    final repo = LibraryRepository(db);
+    final mounts = MountManager(MountRegistry(db));
+    final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
+    final serverManager = MultiServerManager();
+    addTearDown(serverManager.dispose);
+    final sessionController = AppSessionController(db: db, mountManager: mounts);
+    final liveSession = SelfHostedSession(
+      serverUrl: 'http://127.0.0.1:8090',
+      username: 'alice',
+      accessToken: 'usr_sync',
+      accountId: 'mem_1',
+      deviceId: 'dev_1',
+      masterKeyB64: base64Encode(List<int>.filled(32, 7)),
+    );
+    sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
+
+    final binder = TtplaySessionBinder(
+      sessionController: sessionController,
+      serverManager: serverManager,
+      localLibraryClient: localClient,
+      isTv: () => false,
+      httpClientFactory: () => MockClient.streaming((req, _) async {
+        final path = req.url.path;
+        if (req.method == 'GET' && path == '/api/v1/account/library') {
+          if (!started.isCompleted) started.complete();
+          await gate.future;
+          return http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode({'code': 0, 'items': const []}))),
+            200,
+          );
+        }
+        if (req.method == 'GET' && path == '/api/v1/library/changes') {
+          return http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode({'code': 0, 'latest_seq': 1, 'next_since_seq': 1, 'changes': const []}))),
+            200,
+          );
+        }
+        if (req.method == 'GET' && path == '/api/v1/events') {
+          return http.StreamedResponse(sseController.stream, 200);
+        }
+        if (req.method == 'GET' && path.startsWith('/api/v1/')) {
+          return http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode({'code': 0, 'items': const [], 'lists': const [], 'rules': const []}))),
+            200,
+          );
+        }
+        return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'error': 'not_found'}))), 404);
+      }),
+    );
+    binder.seedSelfHostedSynchronously(liveSession);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+          ChangeNotifierProvider<TtplaySessionBinder?>.value(value: binder),
+          Provider<LibrarySettingsStore>.value(value: settingsStore),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: const LibraryStatusIndicator(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final syncFuture = binder.syncCloudProjection();
+    await started.future;
+    await tester.pump();
+
+    expect(find.text('正在同步片库…'), findsOneWidget);
+    final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+    expect(tooltip.message, '正在同步账号片库的变更');
+
+    gate.complete();
+    await syncFuture;
+    await tester.pump();
+
+    expect(find.text('正在同步片库…'), findsNothing);
+
+    await sseController.close();
+    binder.dispose();
+    await tester.runAsync(mounts.dispose);
+    await tester.pump();
+  });
+
+  testWidgets('surfaces catalog hydration progress in LibraryStatusIndicator', (tester) async {
+    resetSharedPreferencesForTest();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+    final repo = LibraryRepository(db);
+    final mounts = MountManager(MountRegistry(db));
+    addTearDown(mounts.dispose);
+    final scrapeRunner = LibraryScrapeRunner(database: db, repository: repo, settings: settingsStore, mounts: mounts);
+    final localClient = LocalLibraryClient(repository: repo, mounts: mounts, scrapeRunner: scrapeRunner);
+    final serverManager = MultiServerManager();
+    addTearDown(serverManager.dispose);
+    final sessionController = AppSessionController(db: db, mountManager: mounts);
+    final binder = TtplaySessionBinder(
+      sessionController: sessionController,
+      serverManager: serverManager,
+      localLibraryClient: localClient,
+      isTv: () => false,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+          ChangeNotifierProvider<TtplaySessionBinder?>.value(value: binder),
+          Provider<LibrarySettingsStore>.value(value: settingsStore),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: const LibraryStatusIndicator(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    scrapeRunner.hydrationProgress.value = const PosterHydrationProgress(completed: 5, total: 20, active: true);
+    await tester.pump();
+
+    expect(find.text('正在补全封面 (5/20)'), findsOneWidget);
+    final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+    expect(tooltip.message, '正在补全片库封面与片名 (5 / 20)');
+
+    scrapeRunner.hydrationProgress.value = const PosterHydrationProgress(active: false);
+    await tester.pump();
+
+    expect(find.text('正在补全封面 (5/20)'), findsNothing);
+
+    binder.dispose();
+    await tester.pump();
+  });
 }

@@ -89,12 +89,15 @@ class MemberLibrarySync {
       });
     }
 
+    final editedCredentials = <String>{};
     for (final edit in edits) {
       final clear = await CredentialVault.reveal(edit.read<String>('body'));
       if (clear == null) throw StateError('本机凭据修改无法解锁');
+      final rangeKey = edit.read<String>('range_key');
+      editedCredentials.add(rangeKey);
       await offer(
         'credential',
-        edit.read<String>('range_key'),
+        rangeKey,
         jsonDecode(clear) as Map<String, dynamic>,
         edit: edit.read<String>('op'),
         base: edit.read<int>('base_rev'),
@@ -105,7 +108,7 @@ class MemberLibrarySync {
       final m = await mounts.registry.get(owner.read<String>('local_id'));
       if (m == null) continue;
       var source = owner.readNullable<String>('source_key');
-      var authenticatedUid = m.secret('verifiedAccountUid');
+      var authenticatedUid = m.kind == StorageKind.quark ? DeterministicKeys.extractQuarkUid(m) : null;
       if (m.kind == StorageKind.webdav || m.kind == StorageKind.smb) {
         source = _hash(['source', DeterministicKeys.canonicalSourceKey(m)]);
       }
@@ -118,9 +121,9 @@ class MemberLibrarySync {
       if (source == null) {
         Object origin = [originDevice, m.id];
         if (m.kind == StorageKind.quark) {
-          final verified = m.secret('verifiedAccountUid');
-          if (verified != null && verified.isNotEmpty) origin = ['quark', verified];
-          final driver = verified == null && m.secret(MountKeys.secretCookie) != null ? mounts.driverFor(m) : null;
+          final driver = authenticatedUid == null && m.secret(MountKeys.secretCookie) != null
+              ? mounts.driverFor(m)
+              : null;
           if (driver is QuarkStorageDriver) {
             try {
               final uid = (await driver.accountInfo()).uid;
@@ -177,8 +180,13 @@ class MemberLibrarySync {
           'excludes': excludes.isEmpty ? <String>[] : (excludes..sort()),
         });
       }
-      if (!restored && m.hasPortableCredentials) {
-        await offer('credential', range, m.portableCredentials());
+      if (!restored && m.hasSyncableCredentials && !editedCredentials.contains(range)) {
+        final credPayload = m.portableCredentials();
+        if (m.kind == StorageKind.quark && authenticatedUid != null) {
+          final secretsMap = credPayload['secrets'] as Map<String, dynamic>;
+          secretsMap['verifiedAccountUid'] ??= authenticatedUid;
+        }
+        await offer('credential', range, credPayload);
       }
     }
     for (var i = 0; i < pending.length; i += 100) {
@@ -420,7 +428,7 @@ class MemberLibrarySync {
         // Keep the original mounted source independent. On this device the
         // account mirror only supplies versions absent from the local index.
         if (original != null && kind == StorageKind.local) continue;
-        if (original != null && kind != StorageKind.quark) {
+        if (original != null) {
           if (original.hasPortableCredentials &&
               credential != null &&
               !_equality.equals(original.portableCredentials(), credential)) {

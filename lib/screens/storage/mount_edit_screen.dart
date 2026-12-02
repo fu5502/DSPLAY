@@ -21,6 +21,7 @@ import '../../storage/mount_manager.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
+import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
@@ -143,7 +144,15 @@ class _MountEditScreenState extends State<MountEditScreen> {
     _host = TextEditingController(text: mount?.configString(MountKeys.host) ?? '');
     _share = TextEditingController(text: mount?.configString(MountKeys.share) ?? '');
     _domain = TextEditingController(text: mount?.configString(MountKeys.domain) ?? '');
-    _quarkMode = QuarkMode.parse(mount?.configString(MountKeys.quarkMode));
+    final parsedMode = QuarkMode.parse(mount?.configString(MountKeys.quarkMode));
+    final unsupportedQuarkMode = mount?.kind == StorageKind.quark && !QuarkMode.supported.contains(parsedMode);
+    _quarkMode = QuarkMode.supported.contains(parsedMode) ? parsedMode : QuarkMode.pc;
+    if (unsupportedQuarkMode) {
+      _cookie.clear();
+      _verifiedCookie = '';
+      _verifiedUid = null;
+      _error = '网页版已停用，请点击使用 PC 客户端重新扫码登录。';
+    }
     _requestInterval = TextEditingController(
       text:
           '${mount?.configInt(MountKeys.requestIntervalMs) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds}',
@@ -213,6 +222,13 @@ class _MountEditScreenState extends State<MountEditScreen> {
     return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
   }
 
+  static String? _extractPcUid(String raw) {
+    final session = QuarkPcSession.parse(raw.trim());
+    if (!session.isValid) return null;
+    final uid = session.uid.trim();
+    return uid.isEmpty || uid == '0' ? null : uid;
+  }
+
   StorageMount _buildMount(StorageKind kind) {
     final fallbacks = _parseFallbackAddresses(_fallbackUrls.text);
     final includes = _parsePaths(_includePaths.text);
@@ -236,21 +252,26 @@ class _MountEditScreenState extends State<MountEditScreen> {
         },
         {if (_password.text.isNotEmpty) MountKeys.secretPassword: _password.text},
       ),
-      StorageKind.quark => (
-        {
-          MountKeys.quarkMode: _quarkMode.name,
-          MountKeys.autoIncrementalScan: _autoIncrementalScan,
-          MountKeys.rootFolderId: QuarkStorageDriver.defaultRootFolderId,
-          MountKeys.rootFolderPath: StoragePath.root,
-          MountKeys.requestIntervalMs:
-              int.tryParse(_requestInterval.text.trim()) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds,
-          ...filterConfig,
-        },
-        {
-          MountKeys.secretCookie: _cookie.text.trim(),
-          if (_cookie.text.trim() == _verifiedCookie) 'verifiedAccountUid': ?_verifiedUid,
-        },
-      ),
+      StorageKind.quark => (() {
+        final trimmed = _cookie.text.trim();
+        final pcUid = _extractPcUid(trimmed);
+        final verifiedUid = trimmed == _verifiedCookie ? (_verifiedUid ?? pcUid) : pcUid;
+        return (
+          {
+            MountKeys.quarkMode: _quarkMode.name,
+            MountKeys.autoIncrementalScan: _autoIncrementalScan,
+            MountKeys.rootFolderId: QuarkStorageDriver.defaultRootFolderId,
+            MountKeys.rootFolderPath: StoragePath.root,
+            MountKeys.requestIntervalMs:
+                int.tryParse(_requestInterval.text.trim()) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds,
+            ...filterConfig,
+          },
+          {
+            MountKeys.secretCookie: trimmed,
+            'verifiedAccountUid': ?verifiedUid,
+          },
+        );
+      })(),
       StorageKind.smb => (
         {
           MountKeys.host: _host.text.trim(),
@@ -275,6 +296,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
     final previous = widget.mount;
     final newSource =
         previous != null &&
+        draft.kind != StorageKind.quark &&
         draft.hasPortableCredentials &&
         DeterministicKeys.canonicalSourceKey(draft) != DeterministicKeys.canonicalSourceKey(previous);
     return StorageMount(
@@ -295,12 +317,37 @@ class _MountEditScreenState extends State<MountEditScreen> {
   Future<void> _save() async {
     final kind = _kind;
     if (kind == null || _saving || !(_formKey.currentState?.validate() ?? false)) return;
-    if (kind == StorageKind.quark && _cookie.text.trim().isEmpty) {
-      setState(() => _error = t.storage.quarkLoginRequired);
-      return;
+    if (kind == StorageKind.quark) {
+      final cookie = _cookie.text.trim();
+      if (cookie.isEmpty) {
+        setState(() => _error = t.storage.quarkLoginRequired);
+        return;
+      }
+      final pcUid = _extractPcUid(cookie);
+      if (pcUid == null) {
+        setState(() => _error = '请输入有效的夸克 PC 会话凭据或使用扫码登录。');
+        return;
+      }
+      final existing = widget.mount;
+      final existingSupported =
+          existing != null &&
+          QuarkMode.supported.contains(QuarkMode.parse(existing.configString(MountKeys.quarkMode)));
+      if (existingSupported) {
+        final expectedUid = DeterministicKeys.extractQuarkUid(existing);
+        if (expectedUid != null && expectedUid != pcUid) {
+          setState(() => _error = '当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。');
+          return;
+        }
+      }
     }
     final manager = context.read<MountManager>();
     final scans = context.read<LibraryScanService>();
+    TtplaySessionBinder? binder;
+    try {
+      binder = context.read<TtplaySessionBinder?>();
+    } on ProviderNotFoundException {
+      binder = null;
+    }
     final route = ModalRoute.of(context)!;
     setState(() {
       _saving = true;
@@ -332,6 +379,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
           unawaited(
             manager.probeMount(mount).then((status) => manager.applyProbeStatus(mount.id, status, kind: mount.kind)),
           );
+        }
+        if (binder != null) {
+          unawaited(binder.syncCloudProjection().catchError((Object _) => null));
         }
         // Do not auto-scan on add/edit; user manually triggers initial scan.
       }
@@ -375,9 +425,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
       await primary.check();
       if (primary is QuarkStorageDriver) {
         final restored = mount.id.startsWith('member:');
-        final expected = mount.configString('linkedQuarkUid');
+        final expected = mount.configString('linkedQuarkUid') ?? DeterministicKeys.extractQuarkUid(mount);
         final cookie = _cookie.text.trim();
-        var uid = _verifiedCookie == cookie ? _verifiedUid : null;
+        var uid = _extractPcUid(cookie) ?? (_verifiedCookie == cookie ? _verifiedUid : null);
         if (uid == null) {
           try {
             uid = (await primary.accountInfo()).uid;
@@ -385,10 +435,10 @@ class _MountEditScreenState extends State<MountEditScreen> {
             if (restored) rethrow;
           }
         }
-        if (restored && (expected == null || uid == null || uid != expected)) {
-          throw StorageException(
+        if (restored && expected != null && (uid == null || uid != expected)) {
+          throw const StorageException(
             StorageErrorKind.other,
-            expected == null ? '请先在原设备验证此网盘账号，或在本机单独添加网盘。' : '当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。',
+            '当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。',
           );
         }
         _verifiedCookie = cookie;
@@ -438,15 +488,47 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
   Future<void> _scanQuark() async {
     final device = _quarkMode == QuarkMode.pc ? QuarkPcSession.tryParseDevice(_cookie.text.trim()) : null;
+    final registry = context.read<MountManager>().registry;
     final cookie = await showQuarkQrLoginDialog(context, mode: _quarkMode, device: device);
-    if (cookie != null && mounted) {
-      setState(() {
-        _cookie.text = cookie;
-        _verifiedCookie = cookie;
-        _verifiedUid = _quarkMode == QuarkMode.pc ? QuarkPcSession.parse(cookie).uid : null;
-        _error = null;
-      });
+    if (cookie == null || !mounted) return;
+    final scannedUid = _extractPcUid(cookie);
+    if (scannedUid == null) {
+      setState(() => _error = '夸克 PC 会话缺少有效账号标识，请重新扫码。');
+      return;
     }
+    final existing = widget.mount;
+    final existingSupported =
+        existing != null &&
+        QuarkMode.supported.contains(QuarkMode.parse(existing.configString(MountKeys.quarkMode)));
+    if (existingSupported) {
+      final expectedUid = DeterministicKeys.extractQuarkUid(existing);
+      if (expectedUid != null && expectedUid != scannedUid) {
+        setState(() => _error = '当前扫码的夸克账号与这个挂载不一致，请使用原网盘账号。');
+        return;
+      }
+    }
+    final candidate = StorageMount(
+      id: existing?.id ?? '',
+      kind: StorageKind.quark,
+      displayName: '',
+      config: {
+        MountKeys.quarkMode: _quarkMode.name,
+        'originalMountId': ?existing?.configString('originalMountId'),
+      },
+      secrets: {MountKeys.secretCookie: cookie, 'verifiedAccountUid': scannedUid},
+    );
+    final duplicate = await registry.findDuplicate(candidate, ignoreId: existing?.id);
+    if (!mounted) return;
+    if (duplicate != null) {
+      setState(() => _error = t.storage.duplicateMount(name: duplicate.displayName));
+      return;
+    }
+    setState(() {
+      _cookie.text = cookie;
+      _verifiedCookie = cookie;
+      _verifiedUid = scannedUid;
+      _error = null;
+    });
   }
 
   Future<void> _addScanFolder(StorageKind kind) async {

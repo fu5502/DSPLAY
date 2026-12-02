@@ -14,7 +14,9 @@ import 'package:ttplay/library/library_scanner.dart';
 import 'package:ttplay/screens/storage/mount_edit_screen.dart';
 import 'package:ttplay/screens/storage/mounts_screen.dart';
 import 'package:ttplay/screens/storage/quark_mode_picker.dart';
+import 'package:ttplay/screens/storage/quark_qr_login_dialog.dart';
 import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/storage/drivers/quark_pc_session.dart';
 import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
@@ -69,6 +71,12 @@ void main() {
   });
 
   testWidgets('MountsScreen shows only add in the toolbar when populated and no actions when empty', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final registry = MountRegistry(db);
     await registry.upsert(
@@ -108,6 +116,11 @@ void main() {
     expect(find.text('Other computer'), findsNothing);
     expect(find.text(t.storage.scrapeStart), findsNothing);
     expect(find.text(t.storage.scrapeTitle), findsNothing);
+    final appBarRect = tester.getRect(find.byType(AppBar));
+    expect(appBarRect.left, 0);
+    expect(appBarRect.width, 1280);
+    final cardRect = tester.getRect(find.byType(Card).first);
+    expect(cardRect.width, lessThanOrEqualTo(storageContentMaxWidth));
     final toolbarButtons = find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton));
     expect(toolbarButtons, findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip(t.storage.addMount)), findsOneWidget);
@@ -185,7 +198,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Quark login radios keep the current session and require login after switching modes', (tester) async {
+  testWidgets('Quark login defaults to PC client radio and requires re-login for legacy web mounts', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final manager = MountManager(
       MountRegistry(db),
@@ -195,7 +208,27 @@ void main() {
       await manager.dispose();
       await db.close();
     });
-    const mount = StorageMount(
+
+    await tester.pumpWidget(
+      Provider<MountManager>.value(
+        value: manager,
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountEditScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(t.storage.kind.quark));
+    await tester.pumpAndSettle();
+
+    final newGroup = find.byType(RadioGroup<QuarkMode>);
+    expect(find.byType(RadioListTile<QuarkMode>), findsOneWidget);
+    expect(find.text(t.storage.quarkModePc), findsOneWidget);
+    expect(find.text(t.storage.quarkModeWeb), findsNothing);
+    expect(tester.widget<RadioGroup<QuarkMode>>(newGroup).groupValue, QuarkMode.pc);
+
+    const legacyWebMount = StorageMount(
       id: 'quark',
       kind: StorageKind.quark,
       displayName: 'Quark',
@@ -205,24 +238,21 @@ void main() {
     await tester.pumpWidget(
       Provider<MountManager>.value(
         value: manager,
-        child: const InputModeTracker(
-          child: MaterialApp(home: MountEditScreen(mount: mount)),
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark),
+            home: const MountEditScreen(key: ValueKey('legacy-web'), mount: legacyWebMount),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    final group = find.byType(RadioGroup<QuarkMode>);
-    expect(find.byType(RadioListTile<QuarkMode>), findsNWidgets(2));
-    expect(tester.widget<RadioGroup<QuarkMode>>(group).groupValue, QuarkMode.web);
-    await tester.tap(find.text(t.storage.quarkModeWeb));
-    await tester.pumpAndSettle();
-    expect(find.text(t.storage.quarkSignedIn), findsOneWidget);
-
-    await tester.tap(find.text(t.storage.quarkModePc));
-    await tester.pumpAndSettle();
-    expect(tester.widget<RadioGroup<QuarkMode>>(group).groupValue, QuarkMode.pc);
+    final editGroup = find.byType(RadioGroup<QuarkMode>);
+    expect(find.byType(RadioListTile<QuarkMode>), findsOneWidget);
+    expect(tester.widget<RadioGroup<QuarkMode>>(editGroup).groupValue, QuarkMode.pc);
     expect(find.text(t.storage.quarkSignedOut), findsOneWidget);
+    expect(find.text('网页版已停用，请点击使用 PC 客户端重新扫码登录。'), findsOneWidget);
     await tester.tap(find.text(t.storage.testAndSave));
     await tester.pumpAndSettle();
     expect(find.text(t.storage.quarkLoginRequired), findsOneWidget);
@@ -277,14 +307,14 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('TV remote can move through the login radios without changing mode until Select', (tester) async {
+  testWidgets('TV remote can focus the PC login radio and move down to the next control', (tester) async {
     TvDetectionService.debugSetAppleTVOverride(true);
     addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
     final first = FocusNode();
     final next = FocusNode();
     addTearDown(first.dispose);
     addTearDown(next.dispose);
-    var mode = QuarkMode.web;
+    var mode = QuarkMode.pc;
     await tester.pumpWidget(
       InputModeTracker(
         child: MaterialApp(
@@ -307,11 +337,6 @@ void main() {
     );
     first.requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pumpAndSettle();
-    expect(mode, QuarkMode.web);
-    await tester.sendKeyEvent(LogicalKeyboardKey.select);
-    await tester.pumpAndSettle();
     expect(mode, QuarkMode.pc);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
@@ -365,8 +390,14 @@ void main() {
     final cookieField = find.byWidgetPredicate(
       (widget) => widget is TextField && widget.decoration?.labelText == t.storage.quarkCookieManual,
     );
+    final pcSession = QuarkPcSession(
+      ticket: 'pc-ticket-12345',
+      uid: '12345',
+      nickname: 'Tester',
+      device: const QuarkPcDevice(utdid: 'utdid-12345', machine: 'DESKTOP-TEST01'),
+    ).serialize();
     await tester.scrollUntilVisible(cookieField, 200, scrollable: editScrollable);
-    await tester.enterText(cookieField, '__pus=test-cookie; uid=12345');
+    await tester.enterText(cookieField, pcSession);
     await tester.pump();
 
     await tester.tap(find.text(t.storage.testAndSave));
@@ -378,6 +409,8 @@ void main() {
     final savedMounts = await registry.list();
     expect(savedMounts, hasLength(1));
     final savedMount = savedMounts.single;
+    expect(savedMount.configString(MountKeys.quarkMode), 'pc');
+    expect(savedMount.secret('verifiedAccountUid'), '12345');
     expect(savedMount.configBool(MountKeys.autoIncrementalScan), isTrue);
     expect(savedMount.config.containsKey('playbackAcceleration'), isFalse);
     expect(savedMount.config.containsKey('downloadConnections'), isFalse);
@@ -655,6 +688,218 @@ void main() {
     expect(find.text('Movies'), findsOneWidget);
     expect(find.byType(MountEditScreen), findsNothing);
     expect(navigator.currentState!.canPop(), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Quark QR scan rejects duplicate UID immediately and allows distinct UIDs', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    await registry.upsert(
+      StorageMount(
+        id: 'quark_uid-1',
+        kind: StorageKind.quark,
+        displayName: '我的夸克',
+        config: const {MountKeys.quarkMode: 'pc'},
+        secrets: {
+          'verifiedAccountUid': 'uid-1',
+          MountKeys.secretCookie: QuarkPcSession(
+            ticket: 'ticket-1',
+            uid: 'uid-1',
+            nickname: 'User1',
+            device: const QuarkPcDevice(utdid: 'utdid-1', machine: 'DESKTOP-1'),
+          ).serialize(),
+        },
+      ),
+    );
+    await registry.upsert(
+      const StorageMount(
+        id: 'member:range-2',
+        kind: StorageKind.quark,
+        displayName: '同步夸克',
+        config: {MountKeys.quarkMode: 'pc', 'linkedQuarkUid': 'uid-2'},
+      ),
+    );
+    final mounts = MountManager(registry, driverFactory: (_, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      debugQuarkQrLoginOverride = null;
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountEditScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(t.storage.kind.quark));
+    await tester.pumpAndSettle();
+
+    // Duplicate against local mount.
+    debugQuarkQrLoginOverride = (_, {QuarkMode mode = QuarkMode.pc, QuarkPcDevice? device}) async => QuarkPcSession(
+      ticket: 'ticket-dup-1',
+      uid: 'uid-1',
+      nickname: 'User1',
+      device: const QuarkPcDevice(utdid: 'utdid-1', machine: 'DESKTOP-1'),
+    ).serialize();
+    await tester.tap(find.text(t.storage.quarkScan));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.duplicateMount(name: '我的夸克')), findsOneWidget);
+    expect(find.text(t.storage.quarkSignedOut), findsOneWidget);
+    expect(find.text(t.storage.quarkSignedIn), findsNothing);
+
+    // Duplicate against synced member mount.
+    debugQuarkQrLoginOverride = (_, {QuarkMode mode = QuarkMode.pc, QuarkPcDevice? device}) async => QuarkPcSession(
+      ticket: 'ticket-dup-2',
+      uid: 'uid-2',
+      nickname: 'User2',
+      device: const QuarkPcDevice(utdid: 'utdid-2', machine: 'DESKTOP-2'),
+    ).serialize();
+    await tester.tap(find.text(t.storage.quarkScan));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.duplicateMount(name: '同步夸克')), findsOneWidget);
+    expect(find.text(t.storage.quarkSignedOut), findsOneWidget);
+
+    // Distinct UID succeeds and can be saved.
+    debugQuarkQrLoginOverride = (_, {QuarkMode mode = QuarkMode.pc, QuarkPcDevice? device}) async => QuarkPcSession(
+      ticket: 'ticket-3',
+      uid: 'uid-3',
+      nickname: 'User3',
+      device: const QuarkPcDevice(utdid: 'utdid-3', machine: 'DESKTOP-3'),
+    ).serialize();
+    await tester.tap(find.text(t.storage.quarkScan));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.quarkSignedIn), findsOneWidget);
+    await tester.tap(find.text(t.storage.testAndSave));
+    await tester.pumpAndSettle();
+
+    final list = await registry.list();
+    expect(list.where((m) => m.kind == StorageKind.quark), hasLength(3));
+    expect(list.any((m) => m.secret('verifiedAccountUid') == 'uid-3'), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Editing Quark mount rejects mismatched QR UID and invalid manual cookie', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    final originalCookie = QuarkPcSession(
+      ticket: 'ticket-orig',
+      uid: 'uid-orig',
+      nickname: 'Orig',
+      device: const QuarkPcDevice(utdid: 'utdid-orig', machine: 'DESKTOP-ORIG'),
+    ).serialize();
+    final mount = StorageMount(
+      id: 'quark_uid-orig',
+      kind: StorageKind.quark,
+      displayName: '原夸克',
+      config: const {MountKeys.quarkMode: 'pc'},
+      secrets: {'verifiedAccountUid': 'uid-orig', MountKeys.secretCookie: originalCookie},
+    );
+    await registry.upsert(mount);
+    final mounts = MountManager(registry, driverFactory: (_, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      debugQuarkQrLoginOverride = null;
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(home: MountEditScreen(mount: mount)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    debugQuarkQrLoginOverride = (_, {QuarkMode mode = QuarkMode.pc, QuarkPcDevice? device}) async => QuarkPcSession(
+      ticket: 'ticket-other',
+      uid: 'uid-other',
+      nickname: 'Other',
+      device: const QuarkPcDevice(utdid: 'utdid-other', machine: 'DESKTOP-OTHER'),
+    ).serialize();
+    await tester.tap(find.text(t.storage.quarkRescan));
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前扫码的夸克账号与这个挂载不一致，请使用原网盘账号。'), findsOneWidget);
+    final persisted = (await registry.get('quark_uid-orig'))!;
+    expect(persisted.secret(MountKeys.secretCookie), originalCookie);
+
+    final editScrollable = find.descendant(of: find.byType(MountEditScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text(t.storage.sectionAdvanced), 200, scrollable: editScrollable);
+    await tester.tap(find.text(t.storage.sectionAdvanced));
+    await tester.pumpAndSettle();
+    final cookieField = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == t.storage.quarkCookieManual,
+    );
+    await tester.scrollUntilVisible(cookieField, 200, scrollable: editScrollable);
+    await tester.enterText(cookieField, '__pus=legacy-web-cookie');
+    await tester.pump();
+    await tester.tap(find.text(t.storage.testAndSave));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入有效的夸克 PC 会话凭据或使用扫码登录。'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('MountsScreen displays disabled notice for legacy web-mode Quark mounts', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    await registry.upsert(
+      const StorageMount(
+        id: 'legacy-web',
+        kind: StorageKind.quark,
+        displayName: '旧网页夸克',
+        config: {MountKeys.quarkMode: 'web'},
+        secrets: {MountKeys.secretCookie: '__pus=old-web'},
+      ),
+    );
+    final mounts = MountManager(registry, driverFactory: (_, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('网页版已停用，请点击使用 PC 客户端重新扫码登录'), findsOneWidget);
+    expect(find.text(t.storage.quarkAccountLoading), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

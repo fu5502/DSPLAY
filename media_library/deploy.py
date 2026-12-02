@@ -27,7 +27,7 @@ REMOTE_BIN_TMP = "/tmp/media-library.new"
 REMOTE_WEB_ROOT = "/opt/media-library/web"
 REMOTE_WEB_TAR_TMP = "/tmp/web_dist.tar.gz"
 SERVICE_NAME = "media-library"
-DEFAULT_PORT = 8090
+DEFAULT_PORT = 20001
 
 
 def run_local(cmd: list[str] | str, *, cwd: Path, env: dict[str, str] | None = None, shell: bool = False) -> None:
@@ -253,9 +253,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--skip-build", action="store_true", help="Skip local npm/go build and upload existing artifacts")
     parser.add_argument("--web-only", action="store_true", help="Deploy only media_library/web/dist (no service restart)")
     parser.add_argument("--backend-only", action="store_true", help="Deploy only Linux Go binary")
-    parser.add_argument("--cred-file", default=r"E:\SSH\47.76.108.192.txt", help="Path to SSH credential file")
+    parser.add_argument("--cred-file", default=r"E:\SSH\123.57.195.60.txt", help="Path to SSH credential file")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Remote media-library HTTP port for health verification")
-    parser.add_argument("--proxy", default="127.0.0.1:7897", help="Local SOCKS5/HTTP proxy host:port")
+    parser.add_argument("--proxy", default="", help="Optional local SOCKS5/HTTP proxy host:port")
     parser.add_argument("--direct", action="store_true", help="Connect SSH directly without SOCKS5 proxy")
     args = parser.parse_args(argv)
     if args.web_only and args.backend_only:

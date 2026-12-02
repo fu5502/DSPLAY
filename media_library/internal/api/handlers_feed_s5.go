@@ -27,6 +27,9 @@ func (s *Server) handleGetLibraryChanges(w http.ResponseWriter, r *http.Request)
 		writeMappedError(w, r, err)
 		return
 	}
+	if s.UserData != nil {
+		s.UserData.RecordDeviceStatePull(p, res.NextSinceSeq)
+	}
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"code":             0,
 		"reset_required":   res.ResetRequired,

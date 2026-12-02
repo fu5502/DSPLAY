@@ -13,7 +13,7 @@ import {
   Globe,
   X,
 } from 'lucide-react';
-import { formatDateTime } from '../../api/client';
+import { formatDateTime, formatRelativeTime } from '../../api/client';
 import { userApi } from '../../api/userClient';
 import { ModalBackdrop } from '../../components/ModalBackdrop';
 import { TableSkeleton } from '../../components/Skeletons';
@@ -35,6 +35,31 @@ function DeviceIcon({ deviceClass }: { deviceClass?: string }) {
     default:
       return <Globe size={15} />;
   }
+}
+
+function DeviceSyncBadge({ dev }: { dev: DeviceView }) {
+  if (dev.sync_status === 'web') {
+    return <span className="tag">网页面板</span>;
+  }
+  if (dev.sync_status === 'synced') {
+    return (
+      <span className="tag success">
+        <span className="status-dot live" /> 已同步最新
+      </span>
+    );
+  }
+  if (dev.sync_status === 'behind') {
+    const totalPending = (dev.pending_library_records || 0) + (dev.pending_state_changes || 0);
+    return (
+      <span
+        className="tag gold"
+        title={`媒体库待拉取 ${dev.pending_library_records} 条，个人状态待拉取 ${dev.pending_state_changes} 条`}
+      >
+        <span className="status-dot warn" /> 落后 {totalPending} 条
+      </span>
+    );
+  }
+  return <span className="tag">尚未同步</span>;
 }
 
 export const UserDevicesPage: React.FC = () => {
@@ -162,9 +187,9 @@ export const UserDevicesPage: React.FC = () => {
                 <thead>
                   <tr>
                     <th>设备名称</th>
-                    <th>终端类型</th>
-                    <th>系统平台</th>
-                    <th>客户端版本</th>
+                    <th>同步状态</th>
+                    <th>上次同步</th>
+                    <th>同步进度与贡献</th>
                     <th>最近活跃</th>
                     <th>首次登记</th>
                     <th style={{ textAlign: 'right' }}>操作</th>
@@ -181,16 +206,66 @@ export const UserDevicesPage: React.FC = () => {
                               <span style={{ fontWeight: 600 }}>{dev.name || '未命名设备'}</span>
                               {dev.is_current_device && <span className="tag accent">当前设备</span>}
                             </div>
+                            <div className="muted-sm" style={{ fontSize: 12 }}>
+                              {DEVICE_CLASS_LABELS[dev.device_class] || dev.device_class}
+                              {dev.platform ? ` · ${dev.platform}` : ''}
+                              {dev.app_version ? ` · v${dev.app_version}` : ''}
+                            </div>
                             <div className="muted-sm" style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>
                               {dev.id}
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td>{DEVICE_CLASS_LABELS[dev.device_class] || dev.device_class}</td>
-                      <td>{dev.platform || '-'}</td>
-                      <td>{dev.app_version ? `v${dev.app_version}` : '-'}</td>
-                      <td className="muted-sm">{formatDateTime(dev.last_seen_at || dev.created_at)}</td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                          <DeviceSyncBadge dev={dev} />
+                          {dev.sync_status === 'behind' && (
+                            <span className="muted-sm" style={{ fontSize: 11.5 }}>
+                              媒体库 {dev.pending_library_records} · 状态 {dev.pending_state_changes}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        {dev.device_class === 'web' ? (
+                          <span className="muted-sm">仅网页访问</span>
+                        ) : dev.last_sync_at ? (
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>{formatRelativeTime(dev.last_sync_at)}</div>
+                            <div className="muted-sm" style={{ fontSize: 11.5 }}>{formatDateTime(dev.last_sync_at)}</div>
+                          </div>
+                        ) : (
+                          <span className="muted-sm">从未同步</span>
+                        )}
+                      </td>
+                      <td>
+                        {dev.device_class === 'web' ? (
+                          <span className="muted-sm">-</span>
+                        ) : (
+                          <div style={{ fontSize: 12 }}>
+                            <div>
+                              Rev #{dev.last_library_revision}/{dev.library_head_revision} · Seq #{dev.last_change_seq}/{dev.latest_change_seq}
+                            </div>
+                            <div className="muted-sm" style={{ fontSize: 11.5 }}>
+                              拉取 {formatRelativeTime(dev.last_library_pull_at)} · 上传 {formatRelativeTime(dev.last_library_push_at)}
+                            </div>
+                            <div className="muted-sm" style={{ fontSize: 11.5 }}>
+                              状态同步 {formatRelativeTime(dev.last_state_sync_at)}
+                              {dev.written_records_count > 0 ? ` · 贡献 ${dev.written_records_count} 条` : ''}
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div style={{ fontSize: 12 }}>
+                          <div>{formatRelativeTime(dev.last_seen_at || dev.created_at)}</div>
+                          <div className="muted-sm" style={{ fontSize: 11.5 }}>
+                            会话 {dev.active_sessions}
+                            {dev.last_ip ? ` · ${dev.last_ip}` : ''}
+                          </div>
+                        </div>
+                      </td>
                       <td className="muted-sm">{formatDateTime(dev.created_at)}</td>
                       <td>
                         <div className="flex-row" style={{ justifyContent: 'flex-end' }}>

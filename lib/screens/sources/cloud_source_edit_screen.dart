@@ -93,7 +93,7 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
   void initState() {
     super.initState();
     if (!QuarkMode.supported.contains(_quarkMode)) {
-      _quarkMode = QuarkMode.web;
+      _quarkMode = QuarkMode.pc;
     }
 
     final existing = widget.existingSource;
@@ -127,8 +127,15 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
           _autoIncrementalIntervalMinutes = rawInterval.clamp(1, 1440);
         }
         if (existing.kind == 'quark') {
-          _quarkMode = QuarkMode.parse(p['quark_mode'] as String?);
-          _cookieCtrl.text = (p['cookie'] as String? ?? '').trim();
+          final parsedMode = QuarkMode.parse(p['quark_mode'] as String?);
+          if (QuarkMode.supported.contains(parsedMode)) {
+            _quarkMode = parsedMode;
+            _cookieCtrl.text = (p['cookie'] as String? ?? '').trim();
+          } else {
+            _quarkMode = QuarkMode.pc;
+            _cookieCtrl.clear();
+            _error = '网页版已停用，请使用 PC 客户端重新扫码登录。';
+          }
           if (p['request_interval_ms'] is num) {
             _requestIntervalCtrl.text = '${(p['request_interval_ms'] as num).toInt()}';
           }
@@ -899,19 +906,17 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
     }
 
     return [
-      if (QuarkMode.supported.length > 1) ...[
-        QuarkModePicker(
-          mode: _quarkMode,
-          pcLabel: 'PC 客户端模式（推荐）',
-          onChanged: _saving
-              ? null
-              : (mode) => setState(() {
-                  _quarkMode = mode;
-                  _cookieCtrl.clear();
-                }),
-        ),
-        const SizedBox(height: _fieldGap),
-      ],
+      QuarkModePicker(
+        mode: _quarkMode,
+        pcLabel: 'PC 客户端模式（推荐）',
+        onChanged: _saving
+            ? null
+            : (mode) => setState(() {
+                _quarkMode = mode;
+                _cookieCtrl.clear();
+              }),
+      ),
+      const SizedBox(height: _fieldGap),
       if (cookie.isEmpty)
         loginContent()
       else

@@ -196,7 +196,8 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/qr/{id}/confirm", s.requireUser(s.handleQrConfirm))
 	mux.HandleFunc("POST /api/v1/auth/qr/{id}/poll", s.handleQrPoll)
 
-	// Personal account keys, devices and sessions
+	// Personal account keys, overview, devices and sessions
+	mux.HandleFunc("GET /api/v1/account/overview", s.requireUser(s.handleAccountOverview))
 	mux.HandleFunc("GET /api/v1/account/key-wraps", s.requireUser(s.handleListKeyWraps))
 	mux.HandleFunc("PUT /api/v1/account/key-wraps", s.requireUser(s.handleUpsertKeyWrap))
 	mux.HandleFunc("GET /api/v1/account/devices", s.requireUser(s.handleListDevices))

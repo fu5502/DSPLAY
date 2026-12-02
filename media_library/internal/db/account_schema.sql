@@ -138,14 +138,20 @@ CREATE TABLE account_key_wraps (
     );
 
 CREATE TABLE devices (
-    id           TEXT PRIMARY KEY,
-    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    device_class TEXT NOT NULL,
-    platform     TEXT NOT NULL DEFAULT '',
-    name         TEXT NOT NULL DEFAULT '',
-    app_version  TEXT NOT NULL DEFAULT '',
-    last_seen_at INTEGER NOT NULL,
-    created_at   INTEGER NOT NULL
+    id                   TEXT PRIMARY KEY,
+    account_id           TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    device_class         TEXT NOT NULL,
+    platform             TEXT NOT NULL DEFAULT '',
+    name                 TEXT NOT NULL DEFAULT '',
+    app_version          TEXT NOT NULL DEFAULT '',
+    last_seen_at         INTEGER NOT NULL,
+    created_at           INTEGER NOT NULL,
+    last_sync_at         INTEGER,
+    last_library_pull_at INTEGER,
+    last_library_push_at INTEGER,
+    last_library_revision INTEGER NOT NULL DEFAULT 0,
+    last_state_sync_at   INTEGER,
+    last_change_seq      INTEGER NOT NULL DEFAULT 0
     );
 
 CREATE TABLE sessions (
@@ -227,6 +233,7 @@ CREATE TABLE change_log (
     entity_id    TEXT NOT NULL,
     op           TEXT NOT NULL,
     created_at   INTEGER NOT NULL,
+    device_id    TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (account_id, seq)
     );
 
@@ -301,6 +308,8 @@ CREATE TABLE account_library_records (
     kind TEXT NOT NULL CHECK(kind IN ('media','mount','range','folder','credential','iptv','connection')), entity_key TEXT NOT NULL, digest TEXT NOT NULL,
     source_count INTEGER NOT NULL DEFAULT 0 CHECK(source_count>=0),
     ciphertext TEXT NOT NULL, deleted INTEGER NOT NULL CHECK(kind <> 'media' OR deleted=0),
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    updated_by_device_id TEXT NOT NULL DEFAULT '',
     UNIQUE(account_id, kind, entity_key)
     );
 
@@ -361,6 +370,8 @@ CREATE INDEX idx_client_logs_device_name ON client_logs(device_name);
 CREATE INDEX idx_client_logs_platform ON client_logs(platform);
 
 CREATE INDEX idx_account_library_delta ON account_library_records(account_id,revision);
+
+CREATE INDEX idx_account_library_updated ON account_library_records(account_id, updated_at DESC);
 
 CREATE INDEX idx_progress_played ON watch_progress(account_id,last_played_at);
 

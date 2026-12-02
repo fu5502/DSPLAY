@@ -196,7 +196,7 @@ func (s *Service) UpsertKV(p *account.Principal, scope, namespace, itemKey strin
 		return KVEntryView{}, err
 	}
 
-	if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "kv", db.EncodeKVChangeID(normScope, ns, key), "upsert", nowMs); err != nil {
+	if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "kv", db.EncodeKVChangeID(normScope, ns, key), "upsert", nowMs); err != nil {
 		return KVEntryView{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -242,7 +242,7 @@ func (s *Service) DeleteKV(p *account.Principal, scope, namespace, itemKey strin
 	}
 	affected, _ := res.RowsAffected()
 	if affected > 0 {
-		if _, err := db.AppendAccountChangeTx(tx, p.AccountID, "kv", db.EncodeKVChangeID(normScope, ns, key), "delete", nowMs); err != nil {
+		if _, err := s.appendChangeAndTouchDeviceTx(tx, p, "kv", db.EncodeKVChangeID(normScope, ns, key), "delete", nowMs); err != nil {
 			return err
 		}
 	}

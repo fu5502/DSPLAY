@@ -176,6 +176,16 @@ class LibraryStatusIndicator extends StatelessWidget {
       return const _LibraryStatus(inlineText: '正在同步片库…', tooltip: '正在同步账号片库的变更');
     }
 
+    final hydration = binder?.catalogHydrationProgress;
+    if (hydration != null) {
+      final progress = '${hydration.completed} / ${hydration.total}';
+      return _LibraryStatus(
+        inlineText: '正在补全封面 (${hydration.completed}/${hydration.total})',
+        tooltip: '正在补全片库封面与片名 ($progress)',
+        scrapeCount: progress,
+      );
+    }
+
     if (scanError != null) {
       final label = scanError.mode == LibraryUpdateMode.incremental
           ? t.storage.incrementalUpdate

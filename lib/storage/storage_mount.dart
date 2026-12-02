@@ -52,7 +52,14 @@ class StorageMount {
     'excludes': configStringList(MountKeys.excludePaths),
   };
 
-  bool get hasPortableCredentials => kind == StorageKind.webdav || kind == StorageKind.smb;
+  bool get hasPortableCredentials =>
+      kind == StorageKind.webdav || kind == StorageKind.smb || kind == StorageKind.quark;
+
+  bool get hasSyncableCredentials => switch (kind) {
+    StorageKind.webdav || StorageKind.smb => true,
+    StorageKind.quark => secret(MountKeys.secretCookie) != null,
+    StorageKind.local => false,
+  };
 
   static const connectionKeys = [
     MountKeys.baseUrl,
@@ -65,11 +72,21 @@ class StorageMount {
     MountKeys.fallbackUrls,
     MountKeys.isLanOnly,
     MountKeys.allowInsecureTls,
+    MountKeys.quarkMode,
   ];
 
-  Map<String, dynamic> portableCredentials() => {
-    'config': {for (final k in connectionKeys) k: ?config[k]},
-    'secrets': {MountKeys.secretPassword: ?secrets[MountKeys.secretPassword]},
+  Map<String, dynamic> portableCredentials() => switch (kind) {
+    StorageKind.quark => {
+      'config': {MountKeys.quarkMode: configString(MountKeys.quarkMode) ?? 'pc'},
+      'secrets': {
+        MountKeys.secretCookie: ?secrets[MountKeys.secretCookie],
+        'verifiedAccountUid': ?secrets['verifiedAccountUid'],
+      },
+    },
+    _ => {
+      'config': {for (final k in connectionKeys) k: ?config[k]},
+      'secrets': {MountKeys.secretPassword: ?secrets[MountKeys.secretPassword]},
+    },
   };
 
   StorageMount copyWith({String? displayName, Map<String, Object?>? config, Map<String, String>? secrets}) {
@@ -199,7 +216,7 @@ abstract final class MountKeys {
   static const String requestIntervalMs = 'requestIntervalMs';
 
   /// Quark: which client's sign-in and API the mount uses; a
-  /// `QuarkMode` name. Absent means the web client.
+  /// `QuarkMode` name. Absent means the PC client.
   static const String quarkMode = 'quarkMode';
 
   /// Per-mount opt-in for automatic incremental scan checks (only takes effect

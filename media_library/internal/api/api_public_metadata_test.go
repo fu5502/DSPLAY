@@ -112,9 +112,9 @@ func TestPublicMetadataEndpointsAndRouteAllowlist(t *testing.T) {
 			case "/3/movie/950387":
 				_, _ = w.Write([]byte(`{"id":950387,"title":"我的世界大电影","original_title":"A Minecraft Movie","release_date":"2025-04-04","vote_average":7.1,"poster_path":"/mc.jpg"}`))
 			case "/3/tv/1399":
-				_, _ = w.Write([]byte(`{"id":1399,"name":"权力的游戏","original_name":"Game of Thrones","first_air_date":"2011-04-17","poster_path":"/got.jpg","seasons":[{"season_number":1}]}`))
+				_, _ = w.Write([]byte(`{"id":1399,"name":"权力的游戏","original_name":"Game of Thrones","first_air_date":"2011-04-17","poster_path":"/got.jpg","backdrop_path":"/got_bg.jpg","images":{"logos":[{"file_path":"/got_logo.png","iso_639_1":"en"}]},"seasons":[{"season_number":1}]}`))
 			case "/3/tv/1399/season/1":
-				_, _ = w.Write([]byte(`{"season_number":1,"name":"第 1 季","air_date":"2011-04-17","episodes":[{"episode_number":1,"name":"凛冬将至","air_date":"2011-04-17","runtime":62}]}`))
+				_, _ = w.Write([]byte(`{"season_number":1,"name":"第 1 季","air_date":"2011-04-17","episodes":[{"episode_number":1,"name":"凛冬将至","air_date":"2011-04-17","runtime":62,"still_path":"/ep1_still.jpg"},{"episode_number":2,"name":"国王大道","air_date":"2011-04-24","runtime":56}]}`))
 			default:
 				_, _ = w.Write([]byte(`{"results":[]}`))
 			}
@@ -127,9 +127,9 @@ func TestPublicMetadataEndpointsAndRouteAllowlist(t *testing.T) {
 			default:
 				_, _ = w.Write([]byte(`{"items":[]}`))
 			}
-		case p == "/img/w342/inc.jpg" || p == "/img/douban.jpg":
+		case p == "/img/w342/inc.jpg" || p == "/img/w780/ep1_still.jpg" || p == "/img/w1280/got_bg.jpg" || p == "/img/w500/got_logo.png" || p == "/img/douban.jpg":
 			w.Header().Set("Content-Type", "image/jpeg")
-			_, _ = w.Write([]byte("\xff\xd8\xff\xe0MOCK_REMOTE_IMG"))
+			_, _ = w.Write([]byte("\xff\xd8\xff\xe0MOCK_REMOTE_IMG:" + p))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -302,7 +302,7 @@ func TestPublicMetadataEndpointsAndRouteAllowlist(t *testing.T) {
 		t.Fatalf("missing batch season: %+v", batchResp.Seasons)
 	}
 
-	// 6. Remote artwork proxy
+	// 6. Remote artwork proxy (?src= legacy + ?work_key=&type= dynamic)
 	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?src=" + url.QueryEscape("/inc.jpg") + "&size=w342")
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("artwork status=%v err=%v", resp, err)
@@ -311,6 +311,88 @@ func TestPublicMetadataEndpointsAndRouteAllowlist(t *testing.T) {
 	resp.Body.Close()
 	if !bytes.Contains(imgBytes, []byte("MOCK_REMOTE_IMG")) {
 		t.Fatalf("unexpected artwork body: %q", string(imgBytes))
+	}
+
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=tmdb:movie:27205&type=poster&size=w342")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("work_key poster status=%v err=%v", resp, err)
+	}
+	etag := resp.Header.Get("ETag")
+	cc := resp.Header.Get("Cache-Control")
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if etag == "" || !strings.Contains(cc, "max-age=") || !bytes.Contains(bodyBytes, []byte("/img/w342/inc.jpg")) {
+		t.Fatalf("unexpected work_key poster headers/body etag=%q cc=%q body=%q", etag, cc, string(bodyBytes))
+	}
+
+	req304, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/public/metadata/artwork?work_key=tmdb:movie:27205&type=poster&size=w342", nil)
+	req304.Header.Set("If-None-Match", etag)
+	resp304, err := http.DefaultClient.Do(req304)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp304.Body.Close()
+	if resp304.StatusCode != http.StatusNotModified {
+		t.Fatalf("expected 304 Not Modified, got %d", resp304.StatusCode)
+	}
+
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=tmdb:show:1399&type=backdrop")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("work_key backdrop status=%v err=%v", resp, err)
+	}
+	bgBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Contains(bgBytes, []byte("/img/w1280/got_bg.jpg")) {
+		t.Fatalf("unexpected backdrop body: %q", string(bgBytes))
+	}
+
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=tmdb:show:1399:s1:e1&type=still&size=w780")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("work_key ep1 still status=%v err=%v", resp, err)
+	}
+	ep1Bytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Contains(ep1Bytes, []byte("/img/w780/ep1_still.jpg")) {
+		t.Fatalf("unexpected ep1 still body: %q", string(ep1Bytes))
+	}
+
+	// Episode 2 has no still_path -> automatically falls back to show backdrop
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=tmdb:show:1399:s1:e2&type=still&size=w1280")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("work_key ep2 still fallback status=%v err=%v", resp, err)
+	}
+	ep2Bytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Contains(ep2Bytes, []byte("/img/w1280/got_bg.jpg")) {
+		t.Fatalf("unexpected ep2 still fallback body: %q", string(ep2Bytes))
+	}
+
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=tmdb:show:1399:s1:e2&type=still&fallback=none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 when still fallback=none, got %d", resp.StatusCode)
+	}
+
+	// Movie 27205 has no logo -> 404 with short negative Cache-Control
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=tmdb:movie:27205&type=logo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Cache-Control") != "public, max-age=3600" {
+		t.Fatalf("expected 404 + max-age=3600 for missing logo, got status=%d cc=%q", resp.StatusCode, resp.Header.Get("Cache-Control"))
+	}
+
+	resp, err = http.Get(ts.URL + "/api/v1/public/metadata/artwork?work_key=nfo:movie:local:2025&type=poster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for nfo work_key, got %d", resp.StatusCode)
 	}
 
 	// 7. TMDB upstream outage -> 502 Bad Gateway

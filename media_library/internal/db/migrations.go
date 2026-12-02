@@ -1,12 +1,43 @@
 package db
 
 import (
+	"database/sql"
 	_ "embed"
 	"fmt"
+	"strings"
 )
 
 //go:embed account_schema.sql
 var accountSchema string
+
+func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
+	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			cid      int
+			name     string
+			colType  string
+			notNull  int
+			dflt     sql.NullString
+			pk       int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			return err
+		}
+		if strings.EqualFold(name, column) {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = tx.Exec(alterStmt)
+	return err
+}
 
 func (s *Store) runMigrations() error {
 	tx, err := s.db.Begin()
@@ -22,7 +53,32 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	switch version {
+	case 12:
+		return tx.Commit()
 	case 11:
+		for _, spec := range []struct {
+			table, column, stmt string
+		}{
+			{"devices", "last_sync_at", `ALTER TABLE devices ADD COLUMN last_sync_at INTEGER`},
+			{"devices", "last_library_pull_at", `ALTER TABLE devices ADD COLUMN last_library_pull_at INTEGER`},
+			{"devices", "last_library_push_at", `ALTER TABLE devices ADD COLUMN last_library_push_at INTEGER`},
+			{"devices", "last_library_revision", `ALTER TABLE devices ADD COLUMN last_library_revision INTEGER NOT NULL DEFAULT 0`},
+			{"devices", "last_state_sync_at", `ALTER TABLE devices ADD COLUMN last_state_sync_at INTEGER`},
+			{"devices", "last_change_seq", `ALTER TABLE devices ADD COLUMN last_change_seq INTEGER NOT NULL DEFAULT 0`},
+			{"account_library_records", "updated_at", `ALTER TABLE account_library_records ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0`},
+			{"account_library_records", "updated_by_device_id", `ALTER TABLE account_library_records ADD COLUMN updated_by_device_id TEXT NOT NULL DEFAULT ''`},
+			{"change_log", "device_id", `ALTER TABLE change_log ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`},
+		} {
+			if err := ensureColumnTx(tx, spec.table, spec.column, spec.stmt); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.Exec(`CREATE INDEX IF NOT EXISTS idx_account_library_updated ON account_library_records(account_id, updated_at DESC)`); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (12,'user_sync_telemetry',?)", s.NowMs()); err != nil {
+			return err
+		}
 		return tx.Commit()
 	case 0:
 	default:
@@ -31,7 +87,7 @@ func (s *Store) runMigrations() error {
 	if _, err = tx.Exec(accountSchema); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (11,'account_local_first',?)", s.NowMs()); err != nil {
+	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (12,'user_sync_telemetry',?)", s.NowMs()); err != nil {
 		return err
 	}
 	return tx.Commit()

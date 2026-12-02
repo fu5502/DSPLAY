@@ -2584,8 +2584,8 @@ class _Translations$storage$zh_Hant extends Translations$storage$zh {
 	@override String get quarkScanExpired => 'QR 碼已過期';
 	@override String get quarkScanNew => '取得新的 QR 碼';
 	@override String get quarkScanLoading => '正在取得 QR 碼…';
-	@override String get quarkLoginRequired => '請掃碼登入或貼上 Cookie';
-	@override String get quarkCookieManual => 'Cookie（手動貼上）';
+	@override String get quarkLoginRequired => '請掃碼登入或貼上 PC 工作階段憑證';
+	@override String get quarkCookieManual => 'PC 工作階段憑證（手動貼上）';
 	@override String get pickFolderTitle => '選擇資料夾';
 	@override String get selectThisFolder => '使用此資料夾';
 	@override String get rootFolder => '根目錄';
@@ -2642,7 +2642,7 @@ class _Translations$storage$zh_Hant extends Translations$storage$zh {
 	@override String get quarkModeWeb => '網頁版';
 	@override String get quarkModePc => 'PC 客戶端';
 	@override String get quarkModeTv => 'TV 端';
-	@override String get quarkModeHelp => '登入方式按掛載固定，更換後需要重新掃碼。TV 端尚未支援。';
+	@override String get quarkModeHelp => '目前僅支援 PC 客戶端登入，憑證將加密同步至同一帳號的其他裝置。';
 	@override String get unmatchedTitles => '未匹配';
 	@override String get category => '分類';
 	@override String get kindSeries => '影集';
@@ -6150,8 +6150,8 @@ extension on TranslationsZhHant {
 			'storage.quarkScanExpired' => 'QR 碼已過期',
 			'storage.quarkScanNew' => '取得新的 QR 碼',
 			'storage.quarkScanLoading' => '正在取得 QR 碼…',
-			'storage.quarkLoginRequired' => '請掃碼登入或貼上 Cookie',
-			'storage.quarkCookieManual' => 'Cookie（手動貼上）',
+			'storage.quarkLoginRequired' => '請掃碼登入或貼上 PC 工作階段憑證',
+			'storage.quarkCookieManual' => 'PC 工作階段憑證（手動貼上）',
 			'storage.pickFolderTitle' => '選擇資料夾',
 			'storage.selectThisFolder' => '使用此資料夾',
 			'storage.rootFolder' => '根目錄',
@@ -6208,7 +6208,7 @@ extension on TranslationsZhHant {
 			'storage.quarkModeWeb' => '網頁版',
 			'storage.quarkModePc' => 'PC 客戶端',
 			'storage.quarkModeTv' => 'TV 端',
-			'storage.quarkModeHelp' => '登入方式按掛載固定，更換後需要重新掃碼。TV 端尚未支援。',
+			'storage.quarkModeHelp' => '目前僅支援 PC 客戶端登入，憑證將加密同步至同一帳號的其他裝置。',
 			'storage.unmatchedTitles' => '未匹配',
 			'storage.category' => '分類',
 			'storage.kindSeries' => '影集',

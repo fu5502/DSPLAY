@@ -402,36 +402,28 @@ void main() {
     },
   );
 
-  test('an existing Web mount can establish a baseline and update through the service', () async {
-    // Older Web mounts omit the login mode in their saved configuration.
-    final webMount = mount.copyWith(config: {MountKeys.rootFolderId: 'library'});
-    await db.update(db.mounts).write(MountsCompanion(configJson: Value(jsonEncode(webMount.config))));
-    await driver.close();
-    driver = QuarkStorageDriver(
-      cookie: '__puus=test-web-cookie',
-      rootFolderId: 'library',
-      requestInterval: Duration.zero,
-      apiBase: Uri.parse('http://127.0.0.1:${server.port}/1/clouddrive'),
-    );
+  test('mounts omitting quarkMode default to PC incremental scan while web and tv are disabled', () async {
+    final defaultPcMount = mount.copyWith(config: {MountKeys.rootFolderId: 'library'});
+    await db.update(db.mounts).write(MountsCompanion(configJson: Value(jsonEncode(defaultPcMount.config))));
     final scans = LibraryScanService(
       repository: LibraryRepository(db),
       scanner: scanner,
       mounts: _MountManager(MountRegistry(db), driver),
     );
     addTearDown(scans.dispose);
-    expect(LibraryScanService.supportsIncremental(webMount), isTrue);
+    expect(LibraryScanService.supportsIncremental(defaultPcMount), isTrue);
+    expect(LibraryScanService.supportsIncremental(mount.copyWith(config: {MountKeys.quarkMode: 'web'})), isFalse);
     expect(LibraryScanService.supportsIncremental(mount.copyWith(config: {MountKeys.quarkMode: 'tv'})), isFalse);
-    expect(await scans.hasIncrementalBaseline(webMount), isFalse);
-    expect(await scans.updateMounts([webMount], LibraryUpdateMode.full), isTrue);
-    expect(await scans.hasIncrementalBaseline(webMount), isTrue);
+    expect(await scans.hasIncrementalBaseline(defaultPcMount), isFalse);
+    expect(await scans.updateMounts([defaultPcMount], LibraryUpdateMode.full), isTrue);
+    expect(await scans.hasIncrementalBaseline(defaultPcMount), isTrue);
     expect(await checkpoint(), 'library:$baseline');
 
     arrangeChanges();
-    expect(await scans.updateMounts([webMount], LibraryUpdateMode.incremental), isTrue);
-    expect(scans.statusOf(webMount.id).error, isNull);
+    expect(await scans.updateMounts([defaultPcMount], LibraryUpdateMode.incremental), isTrue);
+    expect(scans.statusOf(defaultPcMount.id).error, isNull);
     expect(await checkpoint(), 'library:$next');
     expect((await db.select(db.libraryFiles).get()).map((row) => row.remoteId), unorderedEquals(['old', 'new']));
-    expect(searchCookies, everyElement('__puus=test-web-cookie'));
   });
 
   test('home full scan publishes the library change once after scraping finishes', () async {

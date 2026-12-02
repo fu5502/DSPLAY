@@ -83,7 +83,6 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
   final ValueListenable<bool> isExiting;
   final Player? player;
   final bool showSpeed;
-  final ValueGetter<({int active, int? max})?>? connectionsReader;
   @visibleForTesting
   final Future<double?> Function()? speedReader;
   @visibleForTesting
@@ -96,7 +95,6 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
     required this.isExiting,
     this.player,
     this.showSpeed = true,
-    this.connectionsReader,
     @visibleForTesting this.speedReader,
     @visibleForTesting this.speedPollInterval = const Duration(milliseconds: 500),
   });
@@ -128,7 +126,6 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
                       child: _BufferingSpinnerWithSpeed(
                         player: showSpeed ? player : null,
                         speedReader: showSpeed ? speedReader : null,
-                        connectionsReader: showSpeed ? connectionsReader : null,
                         pollInterval: speedPollInterval,
                       ),
                     ),
@@ -146,13 +143,11 @@ class VideoPlayerBufferingOverlay extends StatelessWidget {
 class _BufferingSpinnerWithSpeed extends StatefulWidget {
   final Player? player;
   final Future<double?> Function()? speedReader;
-  final ValueGetter<({int active, int? max})?>? connectionsReader;
   final Duration pollInterval;
 
   const _BufferingSpinnerWithSpeed({
     required this.player,
     required this.speedReader,
-    required this.connectionsReader,
     required this.pollInterval,
   });
 
@@ -163,10 +158,9 @@ class _BufferingSpinnerWithSpeed extends StatefulWidget {
 class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> {
   Timer? _timer;
   double? _speedBytesPerSec;
-  ({int active, int? max})? _connections;
   bool _polling = false;
 
-  bool get _canPoll => widget.speedReader != null || widget.player != null || widget.connectionsReader != null;
+  bool get _canPoll => widget.speedReader != null || widget.player != null;
 
   @override
   void initState() {
@@ -179,10 +173,8 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
     super.didUpdateWidget(oldWidget);
     if (oldWidget.player != widget.player ||
         oldWidget.speedReader != widget.speedReader ||
-        (oldWidget.connectionsReader == null) != (widget.connectionsReader == null) ||
         oldWidget.pollInterval != widget.pollInterval) {
       _speedBytesPerSec = null;
-      _connections = null;
       _syncPolling();
     }
   }
@@ -196,8 +188,6 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
   }
 
   void _poll() {
-    final connections = widget.connectionsReader?.call();
-    if (connections != _connections) setState(() => _connections = connections);
     if (widget.speedReader != null || widget.player != null) unawaited(_pollSpeed());
   }
 
@@ -239,12 +229,6 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
   @override
   Widget build(BuildContext context) {
     final speed = _speedBytesPerSec;
-    final connections = _connections;
-    final metrics = [
-      if (speed != null) VideoPlayerBufferingOverlay.formatSpeed(speed),
-      if (connections != null)
-        '${t.performanceOverlay.connections} ${connections.active}${connections.max == null ? '' : '/${connections.max}'}',
-    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -253,7 +237,7 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
           decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), shape: BoxShape.circle),
           child: const PlayerLoadingIndicator(strokeWidth: 3),
         ),
-        if (metrics.isNotEmpty) ...[
+        if (speed != null) ...[
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -262,7 +246,7 @@ class _BufferingSpinnerWithSpeedState extends State<_BufferingSpinnerWithSpeed> 
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              metrics.join(' · '),
+              VideoPlayerBufferingOverlay.formatSpeed(speed),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 13,

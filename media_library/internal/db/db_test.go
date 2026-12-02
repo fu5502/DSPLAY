@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,9 +38,9 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 		t.Fatalf("expected library.db file: %v", err)
 	}
 	ver, err := s1.SchemaVersion()
-	if err != nil || ver != 11 {
+	if err != nil || ver != 12 {
 		_ = s1.Close()
-		t.Fatalf("schema version = %d, err = %v, want 11", ver, err)
+		t.Fatalf("schema version = %d, err = %v, want 12", ver, err)
 	}
 	_ = s1.Close()
 
@@ -50,8 +51,8 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	}
 	defer s2.Close()
 	ver2, err := s2.SchemaVersion()
-	if err != nil || ver2 != 11 {
-		t.Fatalf("schema version on reopen = %d, err = %v, want 11", ver2, err)
+	if err != nil || ver2 != 12 {
+		t.Fatalf("schema version on reopen = %d, err = %v, want 12", ver2, err)
 	}
 
 	expectedTables := []string{
@@ -78,13 +79,139 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	// Verify the identity and revision columns used by private account sync.
 	for _, checkSQL := range []string{
 		`SELECT account_id,device_id FROM sessions LIMIT 0`,
+		`SELECT last_sync_at,last_library_pull_at,last_library_push_at,last_library_revision,last_state_sync_at,last_change_seq FROM devices LIMIT 0`,
 		`SELECT recovery_salt, recovery_hash FROM accounts LIMIT 0`,
 		`SELECT poll_secret_hash FROM qr_login_sessions LIMIT 0`,
-		`SELECT revision,entity_key,digest,deleted FROM account_library_records LIMIT 0`,
+		`SELECT revision,entity_key,digest,deleted,updated_at,updated_by_device_id FROM account_library_records LIMIT 0`,
+		`SELECT device_id FROM change_log LIMIT 0`,
 	} {
 		if _, err := s2.ReadDB().Exec(checkSQL); err != nil {
 			t.Fatalf("account schema column check failed (%s): %v", checkSQL, err)
 		}
+	}
+}
+
+func TestMigrationV11ToV12(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "library.db")
+	rawDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open raw sqlite: %v", err)
+	}
+	_, err = rawDB.Exec(`
+		CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL);
+		INSERT INTO schema_migrations VALUES (11, 'account_local_first', 1000);
+		CREATE TABLE accounts (
+			id TEXT PRIMARY KEY,
+			username TEXT NOT NULL UNIQUE,
+			email TEXT UNIQUE,
+			password_salt TEXT NOT NULL,
+			password_hash TEXT NOT NULL,
+			must_change_password INTEGER NOT NULL DEFAULT 0,
+			status TEXT NOT NULL DEFAULT 'active',
+			delete_after INTEGER,
+			registered_ip TEXT NOT NULL DEFAULT '',
+			last_active_at INTEGER,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL,
+			recovery_salt TEXT NOT NULL DEFAULT '',
+			recovery_hash TEXT NOT NULL DEFAULT '',
+			nickname TEXT NOT NULL DEFAULT '',
+			avatar TEXT NOT NULL DEFAULT '',
+			next_change_seq INTEGER NOT NULL DEFAULT 0,
+			min_retained_seq INTEGER NOT NULL DEFAULT 0,
+			quota_max_sources INTEGER NOT NULL DEFAULT 20,
+			quota_max_files INTEGER NOT NULL DEFAULT 200000
+		);
+		CREATE TABLE devices (
+			id TEXT PRIMARY KEY,
+			account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			device_class TEXT NOT NULL,
+			platform TEXT NOT NULL DEFAULT '',
+			name TEXT NOT NULL DEFAULT '',
+			app_version TEXT NOT NULL DEFAULT '',
+			last_seen_at INTEGER NOT NULL,
+			created_at INTEGER NOT NULL
+		);
+		CREATE TABLE account_library_records (
+			revision INTEGER PRIMARY KEY AUTOINCREMENT,
+			account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			kind TEXT NOT NULL CHECK(kind IN ('media','mount','range','folder','credential','iptv','connection')),
+			entity_key TEXT NOT NULL,
+			digest TEXT NOT NULL,
+			source_count INTEGER NOT NULL DEFAULT 0 CHECK(source_count>=0),
+			ciphertext TEXT NOT NULL,
+			deleted INTEGER NOT NULL CHECK(kind <> 'media' OR deleted=0),
+			UNIQUE(account_id, kind, entity_key)
+		);
+		CREATE TABLE change_log (
+			account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			seq INTEGER NOT NULL,
+			entity TEXT NOT NULL,
+			entity_id TEXT NOT NULL,
+			op TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			PRIMARY KEY (account_id, seq)
+		);
+		INSERT INTO accounts(id, username, password_salt, password_hash, created_at, updated_at, next_change_seq)
+		VALUES ('acc-1', 'alice', 'salt', 'hash', 1000, 1000, 1);
+		INSERT INTO devices(id, account_id, device_class, platform, name, app_version, last_seen_at, created_at)
+		VALUES ('dev-1', 'acc-1', 'desktop', 'Windows', 'Desk', '2.26.34', 2000, 1000);
+		INSERT INTO account_library_records(account_id, kind, entity_key, digest, source_count, ciphertext, deleted)
+		VALUES ('acc-1', 'media', 'k1', 'd1', 2, 'cipher', 0);
+		INSERT INTO change_log(account_id, seq, entity, entity_id, op, created_at)
+		VALUES ('acc-1', 1, 'progress', 'tmdb:movie:1', 'upsert', 1500);
+	`)
+	_ = rawDB.Close()
+	if err != nil {
+		t.Fatalf("seed v11 db: %v", err)
+	}
+
+	v, err := vault.Open(dir, "")
+	if err != nil {
+		t.Fatalf("open vault: %v", err)
+	}
+	store, err := Open(dir, v)
+	if err != nil {
+		t.Fatalf("upgrade v11 -> v12: %v", err)
+	}
+	defer store.Close()
+
+	ver, err := store.SchemaVersion()
+	if err != nil || ver != 12 {
+		t.Fatalf("schema version = %d, err = %v, want 12", ver, err)
+	}
+
+	var lastSync sql.NullInt64
+	var lastLibRev, lastChangeSeq int64
+	if err := store.ReadDB().QueryRow(
+		`SELECT last_sync_at, last_library_revision, last_change_seq FROM devices WHERE id = 'dev-1'`,
+	).Scan(&lastSync, &lastLibRev, &lastChangeSeq); err != nil {
+		t.Fatalf("query upgraded device: %v", err)
+	}
+	if lastSync.Valid || lastLibRev != 0 || lastChangeSeq != 0 {
+		t.Fatalf("unexpected upgraded device defaults: sync=%v rev=%d seq=%d", lastSync, lastLibRev, lastChangeSeq)
+	}
+
+	var updatedAt int64
+	var updatedBy string
+	if err := store.ReadDB().QueryRow(
+		`SELECT updated_at, updated_by_device_id FROM account_library_records WHERE entity_key = 'k1'`,
+	).Scan(&updatedAt, &updatedBy); err != nil {
+		t.Fatalf("query upgraded record: %v", err)
+	}
+	if updatedAt != 0 || updatedBy != "" {
+		t.Fatalf("unexpected upgraded record defaults: updatedAt=%d updatedBy=%q", updatedAt, updatedBy)
+	}
+
+	var logDevID string
+	if err := store.ReadDB().QueryRow(
+		`SELECT device_id FROM change_log WHERE account_id = 'acc-1' AND seq = 1`,
+	).Scan(&logDevID); err != nil {
+		t.Fatalf("query upgraded change_log: %v", err)
+	}
+	if logDevID != "" {
+		t.Fatalf("unexpected change_log device_id: %q", logDevID)
 	}
 }
 

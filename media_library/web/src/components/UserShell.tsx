@@ -13,8 +13,8 @@ import { useUser } from '../contexts/UserContext';
 import { BrandLogo } from './BrandLogo';
 
 const USER_ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  '/app': { title: '我的概览', subtitle: '查看账号和已登录设备' },
-  '/app/devices': { title: '设备与会话', subtitle: '查看已登录终端设备、在线会话并管理访问授权' },
+  '/app': { title: '我的概览', subtitle: '查看云端同步状态、媒体库统计与各设备同步进度' },
+  '/app/devices': { title: '设备与会话', subtitle: '查看已登录终端设备的同步状态、上次同步时间与在线会话' },
   '/app/security': { title: '账号与安全', subtitle: '管理账号登录密码' },
 };
 

@@ -79,18 +79,21 @@ class LibraryDocumentCatalog {
     int? season,
     int? ep,
     Map<String, LibraryItemRow> cache,
-    String shelf,
-  ) {
+    String shelf, {
+    int? changedAt,
+  }) {
     final key = _key(wk, season, ep);
     final known = cache[key];
     if (known != null) return known.libraryType == shelf ? known : known.copyWith(libraryType: shelf);
     final root = cache[wk], parts = wk.split(':'), provider = parts.first, external = parts.last;
+    final parsedNfo = (season == null && ep == null) ? DeterministicKeys.parseNfoWorkKey(wk) : null;
     final title = ep != null
         ? 'Episode $ep'
         : season != null
         ? 'Season $season'
-        : wk;
+        : (parsedNfo?.title ?? wk);
     final rootId = root?.id ?? _id(rid, null, null);
+    final timestamp = (changedAt != null && changedAt > 0) ? changedAt : 0;
     return LibraryItemRow(
       id: _id(rid, season, ep),
       workKey: key,
@@ -102,6 +105,7 @@ class LibraryDocumentCatalog {
       libraryType: shelf,
       title: title,
       sortTitle: title.toLowerCase(),
+      year: season == null && ep == null ? parsedNfo?.year : null,
       seasonNumber: season,
       episodeNumber: ep,
       parentId: ep != null
@@ -117,8 +121,8 @@ class LibraryDocumentCatalog {
       doubanId: season == null && provider == 'douban' ? external : null,
       metadataSource: provider,
       locked: false,
-      addedAt: 0,
-      updatedAt: 0,
+      addedAt: timestamp,
+      updatedAt: timestamp,
       scrapedAt: 0,
     );
   }
@@ -139,7 +143,16 @@ class LibraryDocumentCatalog {
       return null;
     }
     final cache = await _metadata({wk, _key(wk, season, null), _key(wk, season, episode)});
-    var item = _node(row.read<int>('rid'), wk, type, season, episode, cache, row.read<String>('library_type'));
+    var item = _node(
+      row.read<int>('rid'),
+      wk,
+      type,
+      season,
+      episode,
+      cache,
+      row.read<String>('library_type'),
+      changedAt: body['changed_at'] as int?,
+    );
     if (!item.locked &&
         (item.kind == 'movie' || episode != null) &&
         _sources(body, season, episode).values.any((source) => source['locked'] == true || source['locked'] == 1)) {
@@ -437,11 +450,11 @@ class LibraryDocumentCatalog {
     final localType = [if (kind != null) 'AND c.kind=?', if (shelf != null) 'AND c.library_type=?'].join(' ');
     return """WITH roots AS (
       SELECT d.rowid rid,d.media_id wk,d.media_type kind,COALESCE(c.id,-(d.rowid<<32)) node,
-        d.library_type shelf,CASE WHEN d.overlay='{}' THEN d.episode_count
+        d.library_type shelf,d.changed_at doc_changed_at,CASE WHEN d.overlay='{}' THEN d.episode_count
           ELSE (SELECT COUNT(*) FROM json_each(d.document,'\$.seasons') s,json_each(s.value) e WHERE e.value<>'{}') END episodes
       FROM library_items d LEFT JOIN library_catalog_entries c ON c.work_key=d.media_id
       WHERE d.scope=$scopeSql $docType AND (CASE WHEN d.overlay='{}' THEN d.source_count>0 ELSE EXISTS(SELECT 1 FROM json_tree(d.document) WHERE key='path') END)
-      UNION ALL SELECT NULL,c.work_key,c.kind,c.id,c.library_type,0
+      UNION ALL SELECT NULL,c.work_key,c.kind,c.id,c.library_type,NULL,0
       FROM library_catalog_entries c WHERE c.kind IN ('movie','show') AND c.id>0 $localType
         AND NOT EXISTS(SELECT 1 FROM library_items d WHERE d.media_id=c.work_key AND d.scope=$scopeSql)
     )""";
@@ -514,7 +527,7 @@ class LibraryDocumentCatalog {
       LibrarySort.year => 'c.year',
       LibrarySort.releaseDate => 'c.release_date',
       LibrarySort.rating => 'c.rating',
-      LibrarySort.addedAt => 'COALESCE(c.source_added_at,c.added_at,r.rid)',
+      LibrarySort.addedAt => 'COALESCE(NULLIF(c.source_added_at,0),NULLIF(c.added_at,0),NULLIF(r.doc_changed_at,0),r.rid)',
       LibrarySort.lastPlayed => 'u.last_played_at',
     };
     final cte = _roots(kind, shelf);
@@ -552,7 +565,16 @@ class LibraryDocumentCatalog {
       final id = r.read<int>('node'), kind = r.read<String>('kind');
       final node =
           cache[id]?.copyWith(libraryType: r.read<String>('shelf')) ??
-          _node(r.read<int>('rid'), r.read<String>('wk'), kind, null, null, {}, r.read<String>('shelf'));
+          _node(
+            r.read<int>('rid'),
+            r.read<String>('wk'),
+            kind,
+            null,
+            null,
+            {},
+            r.read<String>('shelf'),
+            changedAt: r.readNullable<int>('doc_changed_at'),
+          );
       var count = r.read<int>('episodes'), watchedCount = 0;
       if (countsByShow[id] case final counts?) {
         if (count == 0) count = counts.read<int>('n');

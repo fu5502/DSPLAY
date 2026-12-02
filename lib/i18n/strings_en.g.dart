@@ -6604,11 +6604,11 @@ class Translations$storage$en {
 	/// en: 'Getting a QR code…'
 	String get quarkScanLoading => 'Getting a QR code…';
 
-	/// en: 'Sign in with a QR code or paste a cookie'
-	String get quarkLoginRequired => 'Sign in with a QR code or paste a cookie';
+	/// en: 'Sign in with a QR code or paste a PC session'
+	String get quarkLoginRequired => 'Sign in with a QR code or paste a PC session';
 
-	/// en: 'Cookie (paste manually)'
-	String get quarkCookieManual => 'Cookie (paste manually)';
+	/// en: 'PC session (paste manually)'
+	String get quarkCookieManual => 'PC session (paste manually)';
 
 	/// en: 'Choose a folder'
 	String get pickFolderTitle => 'Choose a folder';
@@ -6787,8 +6787,8 @@ class Translations$storage$en {
 	/// en: 'TV'
 	String get quarkModeTv => 'TV';
 
-	/// en: 'The sign-in mode is fixed per mount; changing it means scanning the QR code again. TV is not supported yet.'
-	String get quarkModeHelp => 'The sign-in mode is fixed per mount; changing it means scanning the QR code again. TV is not supported yet.';
+	/// en: 'Currently only PC client sign-in is supported; credentials sync encrypted across your signed-in devices.'
+	String get quarkModeHelp => 'Currently only PC client sign-in is supported; credentials sync encrypted across your signed-in devices.';
 
 	/// en: 'Unmatched'
 	String get unmatchedTitles => 'Unmatched';
@@ -12582,8 +12582,8 @@ extension on Translations {
 			'storage.quarkScanExpired' => 'This QR code has expired',
 			'storage.quarkScanNew' => 'Get a new code',
 			'storage.quarkScanLoading' => 'Getting a QR code…',
-			'storage.quarkLoginRequired' => 'Sign in with a QR code or paste a cookie',
-			'storage.quarkCookieManual' => 'Cookie (paste manually)',
+			'storage.quarkLoginRequired' => 'Sign in with a QR code or paste a PC session',
+			'storage.quarkCookieManual' => 'PC session (paste manually)',
 			'storage.pickFolderTitle' => 'Choose a folder',
 			'storage.selectThisFolder' => 'Use this folder',
 			'storage.rootFolder' => 'Root',
@@ -12643,7 +12643,7 @@ extension on Translations {
 			'storage.quarkModeWeb' => 'Web',
 			'storage.quarkModePc' => 'PC client',
 			'storage.quarkModeTv' => 'TV',
-			'storage.quarkModeHelp' => 'The sign-in mode is fixed per mount; changing it means scanning the QR code again. TV is not supported yet.',
+			'storage.quarkModeHelp' => 'Currently only PC client sign-in is supported; credentials sync encrypted across your signed-in devices.',
 			'storage.unmatchedTitles' => 'Unmatched',
 			'storage.category' => 'Category',
 			'storage.kindSeries' => 'Series',

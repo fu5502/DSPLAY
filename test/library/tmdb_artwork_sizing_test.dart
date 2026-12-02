@@ -164,5 +164,32 @@ void main() {
         'https://sync.example.com/api/v1/sidecars/123',
       );
     });
+
+    test('injects dynamic size and token for work_key artwork URLs', () {
+      final poster = Uri.parse(
+        client.thumbnailUrl('/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=poster', width: 480),
+      );
+      expect(poster.origin, 'https://sync.example.com');
+      expect(poster.path, '/api/v1/metadata/artwork');
+      expect(poster.queryParameters['work_key'], 'tmdb:show:203483');
+      expect(poster.queryParameters['type'], 'poster');
+      expect(poster.queryParameters['size'], 'w500');
+      expect(poster.queryParameters['token'], 'tok_123');
+
+      final backdrop = Uri.parse(
+        client.thumbnailUrl('/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=backdrop', width: 1920, cover: false),
+      );
+      expect(backdrop.queryParameters['size'], 'original');
+
+      final logo = Uri.parse(
+        client.thumbnailUrl('/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=logo', width: 400),
+      );
+      expect(logo.queryParameters['size'], 'w500');
+
+      final logoHiRes = Uri.parse(
+        client.thumbnailUrl('/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=logo', width: 800, cover: false),
+      );
+      expect(logoHiRes.queryParameters['size'], 'original');
+    });
   });
 }

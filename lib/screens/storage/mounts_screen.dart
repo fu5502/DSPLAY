@@ -10,6 +10,7 @@ import '../../widgets/source_settings_page.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/library_scan_service.dart';
 import '../../library_cloud/cloud_mount_mirror.dart';
+import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
@@ -134,7 +135,6 @@ class MountsScreen extends StatelessWidget {
             .toList(growable: false);
         return SourceSettingsPage(
           title: t.storage.title,
-          alignToolbarWithList: true,
           emptyIcon: Symbols.hard_drive_rounded,
           emptyTitle: t.storage.emptyTitle,
           emptyDescription: t.storage.empty,
@@ -199,14 +199,21 @@ class _MountCard extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final remote = mount.id.startsWith('member:');
-    final location = remote && mount.kind == StorageKind.local && mount.configString(MountKeys.rootPath) == null
+    final unsupportedQuark =
+        mount.kind == StorageKind.quark &&
+        !QuarkMode.supported.contains(QuarkMode.parse(mount.configString(MountKeys.quarkMode)));
+    final location = unsupportedQuark
+        ? '网页版已停用，请点击使用 PC 客户端重新扫码登录'
+        : remote && mount.kind == StorageKind.local && mount.configString(MountKeys.rootPath) == null
         ? '来自其他设备 · 需在本机选择目录'
         : remote && mount.kind == StorageKind.quark && mount.secret(MountKeys.secretCookie) == null
         ? '已同步片库 · 点击在本机授权网盘'
         : mountLocationSummary(mount);
     final kindLabel = storageKindLabel(mount.kind);
     final showQuarkAccount =
-        mount.kind == StorageKind.quark && mount.secret(MountKeys.secretCookie)?.isNotEmpty == true;
+        !unsupportedQuark &&
+        mount.kind == StorageKind.quark &&
+        mount.secret(MountKeys.secretCookie)?.isNotEmpty == true;
     final scans = context.watch<LibraryScanService>();
     final status = scans.statusOf(mount.id);
     final update = scans.update;
