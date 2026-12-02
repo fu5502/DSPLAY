@@ -5,8 +5,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../focus/focusable_button.dart';
-import '../../utils/platform_detector.dart';
-import 'account_qr_screen.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../focus/key_event_utils.dart';
 import '../../i18n/strings.g.dart';
@@ -16,7 +14,9 @@ import '../../session/app_session_models.dart';
 import '../../widgets/app_icon.dart';
 
 class SelfHostedLoginScreen extends StatefulWidget {
-  const SelfHostedLoginScreen({super.key});
+  const SelfHostedLoginScreen({super.key, this.onSignedIn, this.onBusyChanged});
+  final VoidCallback? onSignedIn;
+  final ValueChanged<bool>? onBusyChanged;
 
   static const String defaultServerUrl = ServerMetadataProvider.defaultOfficialMetadataUrl;
 
@@ -116,6 +116,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
       _errorMessage = null;
     });
 
+    widget.onBusyChanged?.call(true);
     try {
       if (_isRegisterMode) {
         await session.registerSelfHosted(
@@ -134,7 +135,11 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
         );
       }
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (widget.onSignedIn != null) {
+        widget.onSignedIn!();
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } on SelfHostedAuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = _localizeAuthError(e));
@@ -142,7 +147,10 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
       if (!mounted) return;
       setState(() => _errorMessage = t.session.errNetwork(error: '$e'));
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() => _submitting = false);
+        widget.onBusyChanged?.call(false);
+      }
     }
   }
 
@@ -151,173 +159,156 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final form = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_probeStatus case final status?) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: status.ok ? colorScheme.primaryContainer : colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      AppIcon(
+                        status.ok ? Symbols.check_circle_rounded : Symbols.error_outline_rounded,
+                        size: 18,
+                        color: status.ok ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          status.message,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: status.ok ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_probedBootstrap?.allowsRegistration != false) ...[
+                const SizedBox(height: 14),
+                SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment<bool>(value: false, label: Text(t.session.signInButton)),
+                    const ButtonSegment<bool>(value: true, label: Text('注册账号')),
+                  ],
+                  selected: {_isRegisterMode},
+                  onSelectionChanged: _submitting
+                      ? null
+                      : (sel) => setState(() {
+                          _isRegisterMode = sel.first;
+                          _errorMessage = null;
+                        }),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FocusableTextFormField(
+                controller: _usernameController,
+                autofocus: true,
+                enabled: !_submitting,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: t.session.usernameLabel,
+                  prefixIcon: const AppIcon(Symbols.person_rounded),
+                  border: const OutlineInputBorder(),
+                ),
+                validator: (value) => (value == null || value.trim().isEmpty) ? t.session.errRequiredField : null,
+              ),
+              const SizedBox(height: 14),
+              FocusableTextFormField(
+                controller: _passwordController,
+                enabled: !_submitting,
+                obscureText: _obscurePassword,
+                textInputAction: _isRegisterMode ? TextInputAction.next : TextInputAction.done,
+                onFieldSubmitted: _isRegisterMode ? null : (_) => unawaited(_submit()),
+                decoration: InputDecoration(
+                  labelText: t.session.passwordLabel,
+                  prefixIcon: const AppIcon(Symbols.lock_rounded),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                    icon: AppIcon(_obscurePassword ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
+                  ),
+                ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) return t.session.errRequiredField;
+                  if (_isRegisterMode && value.length < 8) return '密码至少需要 8 位字符';
+                  return null;
+                },
+              ),
+              if (_isRegisterMode && (_probedBootstrap == null || _probedBootstrap!.requiresInviteCode)) ...[
+                const SizedBox(height: 14),
+                FocusableTextFormField(
+                  controller: _inviteCodeController,
+                  enabled: !_submitting,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => unawaited(_submit()),
+                  decoration: InputDecoration(
+                    labelText: _probedBootstrap?.requiresInviteCode == true ? '邀请码（必填）' : '邀请码（如服务器要求）',
+                    prefixIcon: const AppIcon(Symbols.confirmation_number_rounded),
+                    border: const OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (_isRegisterMode &&
+                        _probedBootstrap?.requiresInviteCode == true &&
+                        (value == null || value.trim().isEmpty)) {
+                      return t.session.errRequiredField;
+                    }
+                    return null;
+                  },
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                '登录 TTPlay 后在自己的设备间同步片库和观看记录。',
+                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: colorScheme.errorContainer, borderRadius: BorderRadius.circular(10)),
+                  child: Text(
+                    _errorMessage!,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onErrorContainer),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              FocusableButton(
+                onPressed: _submitting ? null : () => unawaited(_submit()),
+                child: FilledButton(
+                  onPressed: _submitting ? null : () => unawaited(_submit()),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  child: _submitting
+                      ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(_isRegisterMode ? '注册并登录' : t.session.signInButton),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (widget.onSignedIn != null) return form;
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) => handleBackKeyNavigation(context, event),
       child: Scaffold(
         appBar: AppBar(title: Text(t.session.signInButton)),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (PlatformDetector.isTV())
-                      OutlinedButton.icon(
-                        autofocus: true,
-                        icon: const AppIcon(Symbols.qr_code_rounded),
-                        label: const Text('用手机扫码登录'),
-                        onPressed: _submitting
-                            ? null
-                            : () async {
-                                final ok = await Navigator.of(
-                                  context,
-                                ).push<bool>(MaterialPageRoute(builder: (_) => const TvAccountQrScreen()));
-                                if (ok == true && context.mounted) Navigator.of(context).pop(true);
-                              },
-                      ),
-                    if (_probeStatus case final status?) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: status.ok ? colorScheme.primaryContainer : colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            AppIcon(
-                              status.ok ? Symbols.check_circle_rounded : Symbols.error_outline_rounded,
-                              size: 18,
-                              color: status.ok ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                status.message,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: status.ok ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (_probedBootstrap?.allowsRegistration != false) ...[
-                      const SizedBox(height: 14),
-                      SegmentedButton<bool>(
-                        segments: [
-                          ButtonSegment<bool>(value: false, label: Text(t.session.signInButton)),
-                          const ButtonSegment<bool>(value: true, label: Text('注册账号')),
-                        ],
-                        selected: {_isRegisterMode},
-                        onSelectionChanged: _submitting
-                            ? null
-                            : (sel) => setState(() {
-                                _isRegisterMode = sel.first;
-                                _errorMessage = null;
-                              }),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    FocusableTextFormField(
-                      controller: _usernameController,
-                      autofocus: true,
-                      enabled: !_submitting,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: t.session.usernameLabel,
-                        prefixIcon: const AppIcon(Symbols.person_rounded),
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (value) => (value == null || value.trim().isEmpty) ? t.session.errRequiredField : null,
-                    ),
-                    const SizedBox(height: 14),
-                    FocusableTextFormField(
-                      controller: _passwordController,
-                      enabled: !_submitting,
-                      obscureText: _obscurePassword,
-                      textInputAction: _isRegisterMode ? TextInputAction.next : TextInputAction.done,
-                      onFieldSubmitted: _isRegisterMode ? null : (_) => unawaited(_submit()),
-                      decoration: InputDecoration(
-                        labelText: t.session.passwordLabel,
-                        prefixIcon: const AppIcon(Symbols.lock_rounded),
-                        border: const OutlineInputBorder(),
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          icon: AppIcon(_obscurePassword ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) return t.session.errRequiredField;
-                        if (_isRegisterMode && value.length < 8) return '密码至少需要 8 位字符';
-                        return null;
-                      },
-                    ),
-                    if (_isRegisterMode && (_probedBootstrap == null || _probedBootstrap!.requiresInviteCode)) ...[
-                      const SizedBox(height: 14),
-                      FocusableTextFormField(
-                        controller: _inviteCodeController,
-                        enabled: !_submitting,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => unawaited(_submit()),
-                        decoration: InputDecoration(
-                          labelText: _probedBootstrap?.requiresInviteCode == true ? '邀请码（必填）' : '邀请码（如服务器要求）',
-                          prefixIcon: const AppIcon(Symbols.confirmation_number_rounded),
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          if (_isRegisterMode &&
-                              _probedBootstrap?.requiresInviteCode == true &&
-                              (value == null || value.trim().isEmpty)) {
-                            return t.session.errRequiredField;
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Text(
-                      '登录 TTPlay 后在自己的设备间同步片库和观看记录。',
-                      style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                    ),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          _errorMessage!,
-                          style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onErrorContainer),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    FocusableButton(
-                      onPressed: _submitting ? null : () => unawaited(_submit()),
-                      child: FilledButton(
-                        onPressed: _submitting ? null : () => unawaited(_submit()),
-                        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                        child: _submitting
-                            ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                            : Text(_isRegisterMode ? '注册并登录' : t.session.signInButton),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        body: Center(child: form),
       ),
     );
   }

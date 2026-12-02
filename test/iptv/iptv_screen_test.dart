@@ -309,8 +309,8 @@ https://live.example.com/dongfang.m3u8
     }
   });
 
-  testWidgets('Non-TV mode keeps manage IPTV sources button', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 720));
+  testWidgets('Phone keeps the live title on the left and groups source actions in the menu', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     TvDetectionService.debugSetAppleTVOverride(false);
@@ -326,8 +326,12 @@ https://live.example.com/dongfang.m3u8
     await tester.pumpWidget(buildHarness(provider: provider, onFocusSidebar: () {}));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('管理 IPTV 源'), findsOneWidget);
-    expect(find.byTooltip('刷新频道列表'), findsOneWidget);
+    expect(tester.getTopLeft(find.text(t.liveTv.live)).dx, closeTo(16, 1));
+    expect(find.byTooltip('搜索频道'), findsOneWidget);
+    await tester.tap(find.byTooltip(t.common.options));
+    await tester.pumpAndSettle();
+    expect(find.text('管理直播源'), findsOneWidget);
+    expect(find.text('刷新频道列表'), findsOneWidget);
   });
 }
 

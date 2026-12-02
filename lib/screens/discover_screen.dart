@@ -34,7 +34,7 @@ import '../widgets/hub_section.dart';
 import '../widgets/app_menu.dart';
 import '../widgets/clickable_cursor.dart';
 import '../widgets/loading_indicator_box.dart';
-import 'auth/self_hosted_login_screen.dart';
+import 'auth/device_login_screen.dart';
 import 'storage/lan_devices_screen.dart';
 import 'storage/mount_edit_screen.dart';
 import '../services/companion_remote/lan_pairing_service.dart';
@@ -1103,10 +1103,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         } on ProviderNotFoundException {
           ttplayBinder = null;
         }
-        final signedIn = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()),
-        );
+        final signedIn = await openAccountLogin(context);
         if (!mounted) return;
         if (signedIn == true || appSession?.isSelfHosted == true) {
           await ttplayBinder?.syncFromSession(refreshExternalServers: true);

@@ -1025,6 +1025,14 @@ Future<StartupSessionBootstrap> resolveStartupSessionBootstrap({
   final queriesWatch = Stopwatch()..start();
   final sessionState = await sessionStore.load();
   final (initialMounts, initialConnections) = await (mountRegistry.list(), connRegistry.list()).wait;
+  if (PlatformDetector.isTV() &&
+      sessionState.mode == null &&
+      !sessionState.explicitlyLoggedOut &&
+      initialMounts.isEmpty &&
+      initialConnections.isEmpty &&
+      (await ProfileRegistry(appDatabase).list()).isEmpty) {
+    return StartupSessionBootstrap.onboardingRequired();
+  }
   final queriesMs = queriesWatch.elapsedMilliseconds;
   final effectiveMode = sessionState.mode ?? AppLoginMode.offline;
   if (sessionState.mode == null) await sessionStore.saveOfflineMode();
@@ -2403,7 +2411,7 @@ class _AppShell extends StatelessWidget {
         initialErrorMessage: t.auth.localDataRecoveryRequired,
         databaseRecoveryRequired: true,
       ),
-      StartupSessionMode.onboardingRequired => const AuthScreen(),
+      StartupSessionMode.onboardingRequired => AuthScreen(tvFirstRun: PlatformDetector.isTV()),
       StartupSessionMode.readyForHome => ProfileSessionScreen(initialPromptHandled: !bootstrap.requiresProfilePrompt),
     };
   }

@@ -1,117 +1,70 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../library/scrapers/server_metadata_provider.dart';
 import '../../library_cloud/cloud_api_client.dart';
 import '../../session/account_qr_login.dart';
 import '../../session/app_session_controller.dart';
-
-class TvAccountQrScreen extends StatefulWidget {
-  const TvAccountQrScreen({super.key});
-  @override
-  State<TvAccountQrScreen> createState() => _TvAccountQrState();
-}
-
-class _TvAccountQrState extends State<TvAccountQrScreen> {
-  final api = CloudApiClient(baseUrl: ServerMetadataProvider.defaultOfficialMetadataUrl, accessToken: '');
-  AccountQrLogin? qr;
-  String? error;
-  bool binding = false;
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_start());
-  }
-
-  @override
-  void dispose() {
-    api.close();
-    super.dispose();
-  }
-
-  Future<void> _start() async {
-    setState(() {
-      error = null;
-      qr = null;
-    });
-    final controller = context.read<AppSessionController>();
-    try {
-      final auth = await AccountQrLogin.start(
-        api,
-        deviceName: Platform.localHostname,
-        platform: Platform.operatingSystem,
-      );
-      if (!mounted) return;
-      setState(() => qr = auth);
-      while (mounted && DateTime.now().millisecondsSinceEpoch < auth.expiresAt) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-        if (!mounted) return;
-        final account = await auth.poll();
-        if (account == null) continue;
-        if (mounted) setState(() => binding = true);
-        final active = await controller.completeQrLogin(
-          account,
-          isCurrent: () => mounted && ModalRoute.of(context)?.isCurrent == true,
-        );
-        if (mounted && active) Navigator.of(context).pop(true);
-        return;
-      }
-      if (mounted) setState(() => error = '二维码已过期。');
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          binding = false;
-          error = '扫码登录未完成。$e';
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !binding,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('扫码登录电视')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (error case final message?) ...[
-                Text(message),
-                TextButton(onPressed: _start, child: const Text('刷新二维码')),
-              ] else if (qr case final current?) ...[
-                QrImageView(data: current.code, size: 220, backgroundColor: Colors.white),
-                const SizedBox(height: 12),
-                Text(binding ? '正在恢复账号…' : '在已登录的手机上打开「设置 → 账号与同步 → 扫码登录电视」。'),
-              ] else
-                const CircularProgressIndicator(),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
+import '../../session/app_session_models.dart';
+import '../../services/file_picker_service.dart';
 
 class PhoneAccountQrScreen extends StatefulWidget {
   const PhoneAccountQrScreen({super.key});
+  static const menuLabel = '扫一扫登录';
+
+  static bool canAuthorize(SelfHostedSession? session) =>
+      session?.accountId?.isNotEmpty == true && session?.masterKeyB64?.isNotEmpty == true;
+
+  static Future<void> open(BuildContext context) async {
+    if (!canAuthorize(context.read<AppSessionController>().selfHostedSession)) return;
+    final approved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const PhoneAccountQrScreen()));
+    if (approved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已授权设备登录')));
+    }
+  }
+
   @override
   State<PhoneAccountQrScreen> createState() => _PhoneAccountQrState();
 }
 
 class _PhoneAccountQrState extends State<PhoneAccountQrScreen> {
+  final scanner = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
   bool busy = false;
+  bool picking = false;
   String? error;
+  @override
+  void dispose() {
+    unawaited(scanner.dispose());
+    super.dispose();
+  }
+
+  Future<void> _pickCode() async {
+    if (busy || picking) return;
+    setState(() => picking = true);
+    try {
+      final file = await FilePickerService.instance.pickFiles(type: FileType.image);
+      if (!mounted || file == null) return;
+      final path = file.files.firstOrNull?.path;
+      final result = path == null ? null : await scanner.analyzeImage(path);
+      if (!mounted) return;
+      if (result == null || result.barcodes.isEmpty) throw const FormatException('图片中没有找到登录二维码');
+      setState(() => picking = false);
+      await _detected(result);
+    } catch (e) {
+      if (mounted) setState(() => error = '无法识别图片。$e');
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   Future<void> _detected(BarcodeCapture capture) async {
     final code = capture.barcodes.firstOrNull?.rawValue;
-    if (busy || code == null || code.isEmpty) return;
+    if (busy || picking || code == null || code.isEmpty) return;
     final controller = context.read<AppSessionController>();
     final account = controller.selfHostedSession;
     if (account == null) return;
@@ -123,22 +76,72 @@ class _PhoneAccountQrState extends State<PhoneAccountQrScreen> {
     try {
       final target = await AccountQrLogin.inspect(api, code);
       if (!mounted) return;
-      final approved = await showDialog<bool>(
+      final server = Uri.tryParse(account.serverUrl);
+      final host = server == null
+          ? ''
+          : server.hasPort
+          ? '${server.host}:${server.port}'
+          : server.host;
+      final serverName = account.serverName?.trim();
+      final nickname = account.nickname?.trim();
+      final approved = await showModalBottomSheet<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('登录这台电视？'),
-          content: Text(
-            '${target.deviceName}（${target.platform}）将能访问「${account.nickname ?? account.username}」的片库和同步凭据。',
+        showDragHandle: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(target.prompt, style: Theme.of(ctx).textTheme.headlineSmall),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(switch (target.deviceClass) {
+                    'web' => Icons.language,
+                    'desktop' => Icons.computer,
+                    _ => Icons.tv,
+                  }),
+                  title: Text(target.deviceName),
+                  subtitle: Text(target.platform),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(target.deviceClass == 'web' ? '网站' : '服务器'),
+                  subtitle: Text(
+                    target.deviceClass == 'web' || serverName == null || serverName.isEmpty || serverName == host
+                        ? host
+                        : '$serverName · $host',
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('登录账号'),
+                  subtitle: Text(
+                    nickname == null || nickname.isEmpty || nickname == account.username
+                        ? account.username
+                        : '$nickname · ${account.username}',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认授权登录')),
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认登录')),
-          ],
         ),
       );
-      if (!mounted || controller.selfHostedSession?.accessToken != account.accessToken) return;
-      if (approved != true) {
+      if (!mounted) return;
+      if (controller.selfHostedSession?.accessToken != account.accessToken) {
         Navigator.pop(context, false);
+        return;
+      }
+      if (approved != true) {
+        await target.decline(api);
+        if (mounted) Navigator.pop(context, false);
         return;
       }
       await target.confirm(api, account);
@@ -152,9 +155,18 @@ class _PhoneAccountQrState extends State<PhoneAccountQrScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('扫码登录电视')),
+    appBar: AppBar(
+      title: const Text('扫描登录二维码'),
+      actions: [
+        IconButton(
+          tooltip: '从图片识别',
+          onPressed: busy || picking ? null : _pickCode,
+          icon: const Icon(Icons.photo_library_outlined),
+        ),
+      ],
+    ),
     body: error == null
-        ? MobileScanner(onDetect: _detected)
+        ? MobileScanner(controller: scanner, onDetect: _detected)
         : Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,

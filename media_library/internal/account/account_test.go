@@ -134,8 +134,6 @@ func TestRegistrationModesAndRateLimit(t *testing.T) {
 	}
 }
 
-
-
 func TestPasswordChangeRecoveryAndSelfDelete(t *testing.T) {
 	svc, _, _ := openTestAccountSvc(t)
 
@@ -233,6 +231,49 @@ func TestPasswordChangeRecoveryAndSelfDelete(t *testing.T) {
 		Device:   DeviceInput{Class: db.DeviceClassDesktop},
 	}, "10.3.0.2"); !errors.Is(err, ErrAccountPendingDelete) {
 		t.Fatalf("expected ErrAccountPendingDelete on login, got %v", err)
+	}
+}
+
+func TestQrScanOwnershipWebKeyIsolationAndExpiry(t *testing.T) {
+	svc, _, advance := openTestAccountSvc(t)
+	phone, err := svc.Register(RegisterRequest{Username: "qr_test", Password: "Password123!",
+		Device: DeviceInput{Class: db.DeviceClassPhone, Name: "Phone"}}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := svc.CreateQrSession(CreateQrRequest{DeviceClass: db.DeviceClassWeb, EphemeralPubkey: "challenge"}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := svc.ScanQrSession(phone.Principal, ticket.QrID, "challenge"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := &Principal{AccountID: "different-account"}
+	if err := svc.ScanQrSession(other, ticket.QrID, "challenge"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("second scanner: %v", err)
+	}
+	if err := svc.ConfirmQrSession(other, ticket.QrID, ConfirmQrRequest{}, ""); !errors.Is(err, ErrConflict) {
+		t.Fatalf("different confirmer: %v", err)
+	}
+	if err := svc.ConfirmQrSession(phone.Principal, ticket.QrID, ConfirmQrRequest{EncryptedHK: "native-key"}, ""); !errors.Is(err, ErrConflict) {
+		t.Fatalf("web key rejection: %v", err)
+	}
+	if err := svc.DeclineQrSession(other, ticket.QrID); err != nil {
+		t.Fatal(err)
+	}
+	state, err := svc.PollQrSession(ticket.QrID, ticket.PollSecret, "")
+	if err != nil || state.Status != "scanned" {
+		t.Fatalf("scan state: %v", err)
+	}
+	advance(QrSessionTTL)
+	if err := svc.ConfirmQrSession(phone.Principal, ticket.QrID, ConfirmQrRequest{}, ""); !errors.Is(err, ErrConflict) {
+		t.Fatalf("late confirm: %v", err)
+	}
+	state, err = svc.PollQrSession(ticket.QrID, ticket.PollSecret, "")
+	if err != nil || state.Status != "expired" || state.AccessToken != "" {
+		t.Fatalf("expired state: %v", err)
 	}
 }
 

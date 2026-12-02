@@ -139,13 +139,13 @@ String _getExploreLabel() => t.navigation.explore;
 String _getLibrariesLabel() => t.navigation.libraries;
 String _getLiveTvLabel() => t.navigation.liveTv;
 String _getIptvLabel() => 'IPTV';
-String _getTvLabel() => 'TV';
+String _getTvLabel() => t.liveTv.live;
 String _getSearchLabel() => t.common.search;
 String _getDownloadsLabel() => t.navigation.downloads;
 String _getSettingsLabel() => t.common.settings;
 
 /// Phone bottom-bar navigation tabs in fixed display order:
-/// 媒体库 (`discover`) · 服务器 (`servers`) · TV (`iptv`) · 搜索 (`search`) · 设置 (`settings`).
+/// 媒体库 (`discover`) · 服务器 (`servers`) · 直播 (`iptv`) · 搜索 (`search`) · 设置 (`settings`).
 const phoneNavigationTabs = [
   NavigationTab(
     id: NavigationTabId.discover,

@@ -111,7 +111,7 @@ void main() {
   });
 
   group('Phone navigation tabs', () {
-    test('online phone tabs are 媒体库, 服务器, TV, 搜索, 设置 in fixed order', () {
+    test('online phone tabs are 媒体库, 服务器, 直播, 搜索, 设置 in fixed order', () {
       final tabs = NavigationTab.getPhoneVisibleTabs(isOffline: false);
       expect(tabs.map((t) => t.id).toList(), const [
         NavigationTabId.discover,
@@ -120,7 +120,7 @@ void main() {
         NavigationTabId.search,
         NavigationTabId.settings,
       ]);
-      expect(tabs.map((t) => t.getLabel()).toList(), const ['媒体库', '服务器', 'TV', '搜索', '设置']);
+      expect(tabs.map((t) => t.getLabel()).toList(), const ['媒体库', '服务器', '直播', '搜索', '设置']);
     });
 
     test('offline phone tabs keep downloads, TV, and settings', () {

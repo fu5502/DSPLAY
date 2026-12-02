@@ -21,7 +21,7 @@ import '../providers/multi_server_provider.dart';
 import '../session/app_session_controller.dart';
 import '../ttplay/ttplay_session_binder.dart';
 import '../widgets/app_icon.dart';
-import 'auth/self_hosted_login_screen.dart';
+import 'auth/device_login_screen.dart';
 
 /// Initial dual-mode onboarding screen:
 /// 1) Offline / Local mode (local mounts + official public metadata service)
@@ -32,12 +32,14 @@ class AuthScreen extends StatefulWidget {
     this.initialErrorMessage,
     this.initializeServices = true,
     this.databaseRecoveryRequired = false,
+    this.tvFirstRun = false,
     @visibleForTesting this.sessionBuilder,
   });
 
   final String? initialErrorMessage;
   final bool initializeServices;
   final bool databaseRecoveryRequired;
+  final bool tvFirstRun;
   @visibleForTesting
   final WidgetBuilder? sessionBuilder;
 
@@ -187,9 +189,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _openSelfHostedLogin() async {
     if (_busy || !await _prepareDatabaseRecoveryForSignIn() || !mounted) return;
-    final signedIn = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute<bool>(builder: (_) => const SelfHostedLoginScreen()));
+    final signedIn = await openAccountLogin(context);
     if (!mounted) return;
     if (signedIn == true || _maybeSession()?.isSelfHosted == true) {
       setState(() => _busy = true);
@@ -203,6 +203,13 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.tvFirstRun && !widget.databaseRecoveryRequired) {
+      return DeviceLoginScreen(
+        tv: true,
+        onSkip: () => unawaited(_selectOfflineMode()),
+        onSignedIn: () => unawaited(_enterProfileSession(includeLocalLibrary: true)),
+      );
+    }
     final isDesktop = MediaQuery.sizeOf(context).width > 700;
 
     return Focus(

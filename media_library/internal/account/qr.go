@@ -44,22 +44,20 @@ type QrSessionInfo struct {
 }
 
 type ConfirmQrRequest struct {
-
-	EncryptedHK    string `json:"encrypted_hk"`
+	EncryptedHK string `json:"encrypted_hk"`
 }
 
 type QrPollResult struct {
-	Status      string         `json:"status"` // pending | confirmed | expired
-	ExpiresAt   int64          `json:"expires_at"`
-	AccessToken string         `json:"access_token,omitempty"`
-	TokenID     string         `json:"token_id,omitempty"`
-	AccountID string `json:"account_id,omitempty"`
-	DeviceID    string         `json:"device_id,omitempty"`
-	EncryptedHK string         `json:"encrypted_hk,omitempty"`
+	Status      string `json:"status"` // pending | scanned | confirmed | cancelled | expired
+	ExpiresAt   int64  `json:"expires_at"`
+	AccessToken string `json:"access_token,omitempty"`
+	TokenID     string `json:"token_id,omitempty"`
+	AccountID   string `json:"account_id,omitempty"`
+	DeviceID    string `json:"device_id,omitempty"`
+	EncryptedHK string `json:"encrypted_hk,omitempty"`
 
-
-	Account *Profile `json:"account,omitempty"`
- Principal   *Principal     `json:"principal,omitempty"`
+	Account   *Profile   `json:"account,omitempty"`
+	Principal *Principal `json:"principal,omitempty"`
 }
 
 // CreateQrSession starts an unauthenticated QR login handshake with a one-time poll_secret.
@@ -125,10 +123,47 @@ func (s *Service) GetQrSessionInfo(qrID string) (*QrSessionInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.nowFn().UnixMilli() >= info.ExpiresAt && info.Status == "pending" {
+	if s.nowFn().UnixMilli() >= info.ExpiresAt && info.Status != "consumed" {
 		info.Status = "expired"
 	}
 	return &info, nil
+}
+
+// ScanQrSession reserves the pending prompt for the account holding the phone.
+func (s *Service) ScanQrSession(p *Principal, id, publicKey string) error {
+	if p == nil {
+		return ErrUnauthorized
+	}
+	res, err := s.store.DB().Exec(`UPDATE qr_login_sessions SET status='scanned', account_id=?
+		WHERE qr_id=? AND ephemeral_pubkey=? AND expires_at>? AND
+		(status='pending' OR (status='scanned' AND account_id=?))`, p.AccountID, id, publicKey, s.nowFn().UnixMilli(), p.AccountID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+func (s *Service) DeclineQrSession(p *Principal, id string) error {
+	if p == nil {
+		return ErrUnauthorized
+	}
+	_, err := s.store.DB().Exec(`UPDATE qr_login_sessions SET status='cancelled', encrypted_hk=NULL
+		WHERE qr_id=? AND status='scanned' AND account_id=?`, id, p.AccountID)
+	return err
+}
+
+func (s *Service) CancelQrSession(id, secret string) error {
+	if secret == "" {
+		return ErrUnauthorized
+	}
+	_, err := s.store.DB().Exec(`UPDATE qr_login_sessions SET status='cancelled', encrypted_hk=NULL
+		WHERE qr_id=? AND poll_secret_hash=? AND status IN ('pending','scanned','confirmed')`, id, security.HashToken(secret))
+	return err
 }
 
 // ConfirmQrSession transitions a QR handshake from pending to confirmed and attaches E2EE HK payload.
@@ -141,7 +176,7 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 		return ErrNotFound
 	}
 	encHK := strings.TrimSpace(req.EncryptedHK)
-	if encHK == "" || len(encHK) > maxQrPayloadLen {
+	if len(encHK) > maxQrPayloadLen {
 		return fmt.Errorf("%w: encrypted_hk is required", ErrInvalidInput)
 	}
 
@@ -155,8 +190,9 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 	res, err := tx.Exec(`
 		UPDATE qr_login_sessions
 		SET status = 'confirmed', account_id = ?, encrypted_hk = ?
-		WHERE qr_id = ? AND status = 'pending' AND expires_at > ?`,
-		p.AccountID, encHK, id, nowMs,
+		WHERE qr_id = ? AND (status = 'pending' OR (status='scanned' AND account_id=?)) AND expires_at > ?
+		AND ((device_class='web' AND ?='') OR (device_class!='web' AND ?!=''))`,
+		p.AccountID, encHK, id, p.AccountID, nowMs, encHK, encHK,
 	)
 	if err != nil {
 		return err
@@ -171,14 +207,13 @@ func (s *Service) ConfirmQrSession(p *Principal, qrID string, req ConfirmQrReque
 	}
 
 	if err := security.WriteAuditTx(tx, nowMs, security.AuditEntry{
-		ActorType:   "account",
-		ActorID:     p.AccountID,
-		AccountID: p.AccountID,
-		Action:      "qr.confirmed",
-		TargetType:  "qr_session",
-		TargetID:    id,
-		IP:          strings.TrimSpace(ip),
-
+		ActorType:  "account",
+		ActorID:    p.AccountID,
+		AccountID:  p.AccountID,
+		Action:     "qr.confirmed",
+		TargetType: "qr_session",
+		TargetID:   id,
+		IP:         strings.TrimSpace(ip),
 	}); err != nil {
 		return err
 	}
@@ -194,7 +229,7 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 
 	var (
 		devClass, platform, devName, status, secretHash string
-		idAccount, encHK                              sql.NullString
+		idAccount, encHK                                sql.NullString
 		expiresAt                                       int64
 	)
 	err := s.store.ReadDB().QueryRow(`
@@ -216,11 +251,12 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 	now := s.nowFn()
 	nowMs := now.UnixMilli()
 	if nowMs >= expiresAt && status != "consumed" {
-		_, _ = s.store.DB().Exec(`UPDATE qr_login_sessions SET status = 'expired' WHERE qr_id = ? AND status = 'pending'`, id)
+		_, _ = s.store.DB().Exec(`UPDATE qr_login_sessions SET status = 'expired', encrypted_hk = NULL
+			WHERE qr_id = ? AND status IN ('pending','scanned','confirmed')`, id)
 		return &QrPollResult{Status: "expired", ExpiresAt: expiresAt}, nil
 	}
-	if status == "pending" {
-		return &QrPollResult{Status: "pending", ExpiresAt: expiresAt}, nil
+	if status == "pending" || status == "scanned" || status == "cancelled" {
+		return &QrPollResult{Status: status, ExpiresAt: expiresAt}, nil
 	}
 	if status == "expired" {
 		return &QrPollResult{Status: "expired", ExpiresAt: expiresAt}, nil
@@ -257,8 +293,8 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 	}
 
 	var accStatus string
-	accID:=idAccount.String
-	if err:=tx.QueryRow("SELECT status FROM accounts WHERE id=?",accID).Scan(&accStatus); err != nil {
+	accID := idAccount.String
+	if err := tx.QueryRow("SELECT status FROM accounts WHERE id=?", accID).Scan(&accStatus); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -295,13 +331,13 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 	}
 
 	if err := security.WriteAuditTx(tx, nowMs, security.AuditEntry{
-		ActorType:   "account",
-		ActorID:     accID,
-		AccountID: accID,
-		Action:      "qr.consumed",
-		TargetType:  "device",
-		TargetID:    devID,
-		IP:          clientIP,
+		ActorType:  "account",
+		ActorID:    accID,
+		AccountID:  accID,
+		Action:     "qr.consumed",
+		TargetType: "device",
+		TargetID:   devID,
+		IP:         clientIP,
 	}); err != nil {
 		return nil, err
 	}
@@ -319,10 +355,10 @@ func (s *Service) PollQrSession(qrID, pollSecret, ip string) (*QrPollResult, err
 		ExpiresAt:   sessExp,
 		AccessToken: rawToken,
 		TokenID:     tokenID,
-		AccountID: accID,
+		AccountID:   accID,
 		DeviceID:    devID,
 		EncryptedHK: encHK.String,
-		Account: &authRes.Account,
+		Account:     &authRes.Account,
 		Principal:   authRes.Principal,
 	}, nil
 }

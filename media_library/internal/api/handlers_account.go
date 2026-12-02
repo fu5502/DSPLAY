@@ -193,6 +193,7 @@ func (s *Server) handleQrCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQrGetInfo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	info, err := s.Acc.GetQrSessionInfo(r.PathValue("id"))
 	if err != nil {
 		writeMappedError(w, r, err)
@@ -205,6 +206,44 @@ func (s *Server) handleQrGetInfo(w http.ResponseWriter, r *http.Request) {
 		Code:          0,
 		QrSessionInfo: info,
 	})
+}
+
+func (s *Server) handleQrScan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PublicKey string `json:"ephemeral_pubkey"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErrCode(w, r, 400, "invalid_input", "invalid JSON payload")
+		return
+	}
+	if err := s.Acc.ScanQrSession(UserPrincipalFromContext(r.Context()), r.PathValue("id"), req.PublicKey); err != nil {
+		writeMappedError(w, r, err)
+		return
+	}
+	writeJSON(w, r, 200, map[string]any{"status": "scanned"})
+}
+func (s *Server) handleQrDecline(w http.ResponseWriter, r *http.Request) {
+	if err := s.Acc.DeclineQrSession(UserPrincipalFromContext(r.Context()), r.PathValue("id")); err != nil {
+		writeMappedError(w, r, err)
+		return
+	}
+	writeJSON(w, r, 200, map[string]any{"status": "cancelled"})
+}
+func (s *Server) handleQrCancel(w http.ResponseWriter, r *http.Request) {
+	if s.Acc == nil {
+		writeErrCode(w, r, 503, "unavailable", "account service unavailable")
+		return
+	}
+	var body pollQrBody
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErrCode(w, r, 400, "invalid_input", "invalid JSON payload")
+		return
+	}
+	if err := s.Acc.CancelQrSession(r.PathValue("id"), body.PollSecret); err != nil {
+		writeMappedError(w, r, err)
+		return
+	}
+	writeJSON(w, r, 200, map[string]any{"code": 0})
 }
 
 func (s *Server) handleQrConfirm(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +278,10 @@ func (s *Server) handleQrPoll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeMappedError(w, r, err)
 		return
+	}
+	// Older TV clients only recognize pending/confirmed/expired.
+	if res.Status == "scanned" && r.URL.Query().Get("progress") != "1" {
+		res.Status = "pending"
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, r, http.StatusOK, struct {

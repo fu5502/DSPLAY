@@ -193,6 +193,9 @@ func (s *Server) buildMux() http.Handler {
 	// QR code E2EE login handshake
 	mux.HandleFunc("POST /api/v1/auth/qr", s.handleQrCreate)
 	mux.HandleFunc("GET /api/v1/auth/qr/{id}", s.requireUser(s.handleQrGetInfo))
+	mux.HandleFunc("POST /api/v1/auth/qr/{id}/scan", s.requireUser(s.handleQrScan))
+	mux.HandleFunc("POST /api/v1/auth/qr/{id}/decline", s.requireUser(s.handleQrDecline))
+	mux.HandleFunc("POST /api/v1/auth/qr/{id}/cancel", s.handleQrCancel)
 	mux.HandleFunc("POST /api/v1/auth/qr/{id}/confirm", s.requireUser(s.handleQrConfirm))
 	mux.HandleFunc("POST /api/v1/auth/qr/{id}/poll", s.handleQrPoll)
 

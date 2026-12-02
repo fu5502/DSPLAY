@@ -65,7 +65,7 @@ export function getWebDeviceInput() {
   };
 }
 
-async function userRequest<T>(path: string, opts: RequestInit = {}): Promise<T> {
+export async function userRequest<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const token = getUserToken();
   const headers: Record<string, string> = {
     Accept: 'application/json',

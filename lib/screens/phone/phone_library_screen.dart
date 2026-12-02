@@ -40,6 +40,7 @@ import '../../utils/snackbar_helper.dart';
 import '../../utils/update_dialog.dart';
 import '../../utils/video_player_navigation.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/account_avatar.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/companion_remote/remote_device_menu.dart';
 import '../../widgets/hub_section.dart';
@@ -48,7 +49,8 @@ import '../../widgets/library_scan_controls.dart';
 import '../../widgets/library_status_indicator.dart';
 import '../../widgets/optimized_media_image.dart';
 import '../../widgets/settings_builder.dart';
-import '../auth/self_hosted_login_screen.dart';
+import '../auth/device_login_screen.dart';
+import '../auth/account_qr_screen.dart';
 import '../downloads/downloads_screen.dart';
 import '../libraries/content_state_builder.dart';
 import '../libraries/tabs/library_browse_tab.dart';
@@ -398,6 +400,14 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
           subtitle: t.session.menuModeOfflineSubtitle(device: lan?.deviceName ?? 'TTPlay'),
         ),
       const AppMenuDivider<String>(),
+      if (PhoneAccountQrScreen.canAuthorize(selfHosted))
+        const AppMenuItem<String>(
+          value: 'scan_tv',
+          icon: Symbols.qr_code_scanner_rounded,
+          label: PhoneAccountQrScreen.menuLabel,
+        )
+      else if (selfHosted == null && appSession != null)
+        const AppMenuItem<String>(value: 'self_hosted_login', icon: Symbols.login_rounded, label: '登录并同步'),
       ?updateItem,
       AppMenuItem<String>(value: 'refresh', icon: Symbols.refresh_rounded, label: t.common.refresh),
       AppMenuItem<String>(value: 'manage_sources', icon: Symbols.folder_rounded, label: '媒体源管理'),
@@ -419,16 +429,17 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
           label: t.sync.lanDevicesTitle,
           subtitle: requestCount > 0 ? t.sync.lanPairRequestBadge(count: requestCount) : null,
         ),
-      const AppMenuDivider<String>(),
-      if (selfHosted != null)
-        AppMenuItem<String>(value: 'logout', icon: Symbols.logout_rounded, label: t.common.logout)
-      else if (appSession != null)
-        AppMenuItem<String>(value: 'self_hosted_login', icon: Symbols.login_rounded, label: '登录并同步'),
+      if (selfHosted != null) ...[
+        const AppMenuDivider<String>(),
+        AppMenuItem<String>(value: 'logout', icon: Symbols.logout_rounded, label: t.common.logout),
+      ],
     ];
   }
 
   Future<void> _handleMoreMenuAction(String value) async {
     switch (value) {
+      case 'scan_tv':
+        await PhoneAccountQrScreen.open(context);
       case 'app_update':
         UpdateProvider? updateProvider;
         try {
@@ -465,10 +476,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         } on ProviderNotFoundException {
           binder = null;
         }
-        final signedIn = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute<bool>(builder: (_) => const SelfHostedLoginScreen()),
-        );
+        final signedIn = await openAccountLogin(context);
         if (!mounted) return;
         if (signedIn == true || appSession?.isSelfHosted == true) {
           await binder?.syncFromSession(refreshExternalServers: true);
@@ -583,7 +591,6 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
     required MediaLibrary? selectedLibrary,
   }) {
     final theme = Theme.of(context);
-    final tTokens = tokens(context);
     final isPending =
         selectedLibrary != null &&
         (LocalLibraryClient.isPendingLibrary(selectedLibrary) || TtplayServerClient.isPendingLibrary(selectedLibrary));
@@ -593,43 +600,37 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
       child: Row(
         children: [
           Text('TTPlay', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)),
-          if (showStatus) ...[
-            const SizedBox(width: 8),
-            const Flexible(child: LibraryStatusIndicator()),
-          ] else
-            const Spacer(),
-          if (showStatus) const SizedBox(width: 8),
+          const SizedBox(width: 8),
+          Expanded(
+            child: showStatus
+                ? const Align(alignment: AlignmentDirectional.centerStart, child: LibraryStatusIndicator())
+                : const SizedBox.shrink(),
+          ),
           if (selectedLibrary != null && !isPending) ...[
-            _TopActionCircle(
+            _TopAction(
               tooltip: t.libraries.libraryOptions,
               onPressed: _showBrowseOptions,
               badgeDot: _browseFiltersActive,
               child: const AppIcon(Symbols.tune_rounded, size: 20),
             ),
-            const SizedBox(width: 8),
           ],
           if (showDownloads) ...[
-            _TopActionCircle(
+            _TopAction(
               tooltip: t.navigation.downloads,
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())),
               child: const AppIcon(Symbols.download_rounded, size: 20),
             ),
-            const SizedBox(width: 8),
           ],
-          DecoratedBox(
+          SizedBox.square(
             key: _remoteMenuButtonKey,
-            decoration: BoxDecoration(
-              color: tTokens.surface,
-              shape: BoxShape.circle,
-              border: Border.all(color: tTokens.outline, width: 0.7),
-            ),
+            dimension: 48,
             child: AppMenuButton<String>(
               key: _moreMenuKey,
-              tooltip: t.common.options,
+              tooltip: '账号菜单',
               adaptiveSheet: true,
               anchorAlignment: AppMenuAnchorAlignment.end,
-              icon: const AppIcon(Symbols.more_horiz_rounded, size: 20),
+              icon: AccountAvatar(session: context.watch<AppSessionController?>()?.selfHostedSession, radius: 16),
               onSelected: (value) => unawaited(_handleMoreMenuAction(value)),
               entriesBuilder: _moreMenuEntries,
             ),
@@ -1044,8 +1045,8 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
   }
 }
 
-class _TopActionCircle extends StatelessWidget {
-  const _TopActionCircle({required this.tooltip, required this.onPressed, required this.child, this.badgeDot = false});
+class _TopAction extends StatelessWidget {
+  const _TopAction({required this.tooltip, required this.onPressed, required this.child, this.badgeDot = false});
 
   final String tooltip;
   final VoidCallback onPressed;
@@ -1054,26 +1055,20 @@ class _TopActionCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tTokens = tokens(context);
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Material(
-          color: tTokens.surface,
-          shape: CircleBorder(side: BorderSide(color: tTokens.outline, width: 0.7)),
-          clipBehavior: Clip.antiAlias,
-          child: IconButton(
-            tooltip: tooltip,
-            onPressed: onPressed,
-            icon: child,
-            constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-            padding: EdgeInsets.zero,
-          ),
+        IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: child,
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          padding: EdgeInsets.zero,
         ),
         if (badgeDot)
           Positioned(
-            top: 0,
-            right: 0,
+            top: 8,
+            right: 8,
             child: IgnorePointer(
               child: Container(
                 width: 8,

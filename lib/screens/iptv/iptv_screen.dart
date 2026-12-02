@@ -24,6 +24,7 @@ import '../../utils/desktop_window_padding.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/app_menu.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focusable_tab_chip.dart';
@@ -367,8 +368,23 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
 
     return Scaffold(
       appBar: AppBar(
-        centerTitle: isPhone && !hasSourceChips,
-        title: _buildAppBarTitle(sources, activeSource, hasSourceChips: hasSourceChips, isPhone: isPhone),
+        centerTitle: false,
+        titleSpacing: isPhone ? 16 : null,
+        title: isPhone
+            ? Text(t.liveTv.live, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))
+            : _buildAppBarTitle(sources, activeSource, hasSourceChips: hasSourceChips),
+        bottom: isPhone && hasSourceChips
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Container(
+                  height: 48,
+                  width: double.infinity,
+                  alignment: AlignmentDirectional.centerStart,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _buildAppBarTitle(sources, activeSource, hasSourceChips: true),
+                ),
+              )
+            : null,
         actions: DesktopAppBarHelper.buildAdjustedActions([
           FocusableActionBar(
             key: _actionBarKey,
@@ -378,20 +394,42 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                 : _focusSidebar,
             onNavigateDown: focusActiveTabIfReady,
             actions: [
-              if (isPhone && hasLiveTv)
-                FocusableAction(
-                  icon: Symbols.dvr_rounded,
-                  tooltip: t.navigation.liveTv,
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LiveTvScreen())),
-                ),
               if (activeSource != null)
                 FocusableAction(
                   icon: _searchVisible ? Symbols.search_off_rounded : Symbols.search_rounded,
                   tooltip: _searchVisible ? '收起搜索' : '搜索频道',
                   onPressed: () => _toggleSearch(),
                 ),
-              if (activeSource != null || isSelfHosted)
+              if (isPhone)
+                FocusableAction(
+                  icon: Symbols.more_horiz_rounded,
+                  tooltip: t.common.options,
+                  onPressed: () async {
+                    final action = await showAdaptiveAppMenu<VoidCallback>(
+                      context,
+                      entries: [
+                        if (activeSource != null || isSelfHosted)
+                          AppMenuItem(
+                            value: manualRefresh,
+                            icon: Symbols.refresh_rounded,
+                            label: refreshTooltip,
+                            enabled: !isRefreshing,
+                          ),
+                        AppMenuItem(value: _openManageSources, icon: Symbols.tune_rounded, label: '管理直播源'),
+                        if (hasLiveTv)
+                          AppMenuItem(
+                            value: () => Navigator.of(
+                              context,
+                            ).push(MaterialPageRoute<void>(builder: (_) => const LiveTvScreen())),
+                            icon: Symbols.dvr_rounded,
+                            label: t.navigation.liveTv,
+                          ),
+                      ],
+                    );
+                    if (mounted) action?.call();
+                  },
+                ),
+              if (!isPhone && (activeSource != null || isSelfHosted))
                 FocusableAction(
                   icon: Symbols.refresh_rounded,
                   tooltip: refreshTooltip,
@@ -410,17 +448,8 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                         )
                       : null,
                 ),
-              FocusableAction(
-                icon: Symbols.tune_rounded,
-                tooltip: '管理 IPTV 源',
-                onPressed: _openManageSources,
-                child: isPhone
-                    ? Tooltip(
-                        message: '管理 IPTV 源',
-                        child: TextButton(onPressed: _openManageSources, child: const Text('管理源')),
-                      )
-                    : null,
-              ),
+              if (!isPhone)
+                FocusableAction(icon: Symbols.tune_rounded, tooltip: '管理 IPTV 源', onPressed: _openManageSources),
             ],
           ),
         ]),
@@ -433,7 +462,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                 icon: Symbols.live_tv_rounded,
                 message: '暂无 IPTV 直播源',
                 subtitle: '添加 M3U / M3U8 / TXT 订阅后即可在此浏览分组与观看直播',
-                actionLabel: '管理 IPTV 源',
+                actionLabel: isPhone ? '添加直播源' : '管理 IPTV 源',
                 actionIcon: Symbols.add_rounded,
                 actionFocusNode: _firstContentFocusNode,
                 onActionNavigateLeft: _focusSidebar,
@@ -446,14 +475,9 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     );
   }
 
-  Widget _buildAppBarTitle(
-    List<IptvSource> sources,
-    IptvSource? active, {
-    required bool hasSourceChips,
-    bool isPhone = false,
-  }) {
-    if (sources.isEmpty || active == null) return Text(isPhone ? 'TV' : 'IPTV');
-    if (!hasSourceChips) return Text(isPhone ? 'TV' : active.name);
+  Widget _buildAppBarTitle(List<IptvSource> sources, IptvSource? active, {required bool hasSourceChips}) {
+    if (sources.isEmpty || active == null) return const Text('IPTV');
+    if (!hasSourceChips) return Text(active.name);
     return TabChipStrip(
       children: [
         for (int i = 0; i < sources.length; i++) ...[

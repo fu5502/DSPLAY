@@ -7,9 +7,11 @@ import '../library_cloud/cloud_api_client.dart';
 import '../library_cloud/cloud_keyring.dart';
 import 'app_session_models.dart';
 
-/// Only the TV keeps the polling secret and its ephemeral private key.
+/// Only the receiving client keeps the polling secret and its private key.
 class AccountQrLogin {
-  AccountQrLogin._(this.api, this.id, this.pollSecret, this.expiresAt, this._pair, this._public);
+  AccountQrLogin._(this.api, this.id, this.pollSecret, this.expiresAt, this._pair, this._public, this.deviceClass);
+  final String deviceClass;
+  bool scanned = false;
   final CloudApiClient api;
   final String id, pollSecret, _public;
   final int expiresAt;
@@ -26,12 +28,13 @@ class AccountQrLogin {
     CloudApiClient api, {
     required String deviceName,
     required String platform,
+    required String deviceClass,
   }) async {
     final pair = await X25519().newKeyPair();
     final pub = base64Encode((await pair.extractPublicKey()).bytes);
     final response = await api.postJson(
       '/api/v1/auth/qr',
-      body: {'device_class': 'tv', 'device_name': deviceName, 'platform': platform, 'ephemeral_pubkey': pub},
+      body: {'device_class': deviceClass, 'device_name': deviceName, 'platform': platform, 'ephemeral_pubkey': pub},
     );
     return AccountQrLogin._(
       api,
@@ -40,6 +43,7 @@ class AccountQrLogin {
       response['expires_at'] as int,
       pair,
       pub,
+      deviceClass,
     );
   }
 
@@ -62,21 +66,45 @@ class AccountQrLogin {
         uri.pathSegments.length != 1 ||
         !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(uri.pathSegments.single) ||
         !uri.hasFragment) {
-      throw const FormatException('请扫描电视登录页上的 TTPlay 二维码。');
+      throw const FormatException('请扫描 TTPlay 登录页上的二维码。');
     }
     final id = uri.pathSegments.single;
     final pub = base64Encode(base64Url.decode(uri.fragment));
     if (base64Decode(pub).length != 32) throw const FormatException('二维码无效。');
     final info = await api.getJson('/api/v1/auth/qr/$id');
-    if (info['status'] != 'pending' || info['ephemeral_pubkey'] != pub || info['device_class'] != 'tv') {
-      throw const FormatException('二维码已失效，请在电视上重新打开。');
+    final kind = info['device_class'];
+    if (!{'pending', 'scanned'}.contains(info['status']) ||
+        info['ephemeral_pubkey'] != pub ||
+        !{'tv', 'desktop', 'web'}.contains(kind)) {
+      throw const FormatException('二维码已失效，请在登录设备上刷新。');
     }
-    return AccountQrTarget._(id, pub, info['device_name'] as String? ?? '电视', info['platform'] as String? ?? '');
+    await api.postJson('/api/v1/auth/qr/$id/scan', body: {'ephemeral_pubkey': pub});
+    return AccountQrTarget._(
+      id,
+      pub,
+      info['device_name'] as String? ?? '设备',
+      info['platform'] as String? ?? '',
+      kind as String,
+    );
+  }
+
+  Future<void> cancel() async {
+    await api.postJson(
+      '/api/v1/auth/qr/$id/cancel',
+      body: {'poll_secret': pollSecret},
+      timeout: const Duration(seconds: 5),
+    );
   }
 
   Future<SelfHostedSession?> poll() async {
-    final res = await api.postJson('/api/v1/auth/qr/$id/poll', body: {'poll_secret': pollSecret});
-    if (res['status'] == 'pending') return null;
+    final res = await api.postJson(
+      '/api/v1/auth/qr/$id/poll',
+      query: {'progress': '1'},
+      body: {'poll_secret': pollSecret},
+    );
+    scanned = res['status'] == 'scanned';
+    if (res['status'] == 'pending' || scanned) return null;
+    if (res['status'] == 'cancelled') throw const FormatException('已取消授权。');
     if (res['status'] != 'confirmed') throw const FormatException('二维码已过期，请重新扫码。');
     final envelope = jsonDecode(res['encrypted_hk'] as String) as Map;
     final key = await _wrappingKey(_pair, envelope['pub'] as String, id);
@@ -101,7 +129,7 @@ class AccountQrLogin {
       expiresAt: res['expires_at'] as int,
       accountId: res['account_id'] as String,
       deviceId: res['device_id'] as String,
-      deviceClass: 'tv',
+      deviceClass: deviceClass,
       masterKeyB64: info['key'] as String,
       keyEpoch: info['epoch'] as int,
     );
@@ -109,9 +137,22 @@ class AccountQrLogin {
 }
 
 class AccountQrTarget {
-  AccountQrTarget._(this.id, this._public, this.deviceName, this.platform);
-  final String id, _public, deviceName, platform;
+  AccountQrTarget._(this.id, this._public, this.deviceName, this.platform, this.deviceClass);
+  final String id, _public, deviceName, platform, deviceClass;
+  String get prompt => switch (deviceClass) {
+    'web' => '登录网页用户中心？',
+    'desktop' => '登录这台电脑？',
+    _ => '登录这台电视？',
+  };
+  Future<void> decline(CloudApiClient api) async {
+    await api.postJson('/api/v1/auth/qr/$id/decline', body: {});
+  }
+
   Future<void> confirm(CloudApiClient api, SelfHostedSession account) async {
+    if (deviceClass == 'web') {
+      await api.postJson('/api/v1/auth/qr/$id/confirm', body: {});
+      return;
+    }
     if (account.accountId?.isNotEmpty != true || account.masterKeyB64 == null) throw StateError('请先在手机上重新登录以解锁片库。');
     final pair = await X25519().newKeyPair();
     final key = await AccountQrLogin._wrappingKey(pair, _public, id);

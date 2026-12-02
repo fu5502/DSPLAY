@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:ttplay/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -57,7 +58,7 @@ import 'general_settings_screen.dart';
 import 'keyboard_shortcuts_screen.dart';
 import '../../connection/connection_registry.dart';
 import '../../connection/connection.dart';
-import '../auth/self_hosted_login_screen.dart';
+import '../auth/device_login_screen.dart';
 
 import '../downloads/downloads_screen.dart';
 import '../iptv/iptv_sources_screen.dart';
@@ -568,17 +569,11 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final binder = maybeWatchTtplayBinder(context);
     final conflict = binder?.lastMatchConflict;
     final name = session?.nickname?.trim();
-    final ref = session?.avatar?.trim();
-    final imageRef = ref == null || ref.isEmpty ? null : Uri.tryParse(ref);
-    final avatar = imageRef == null ? null : Uri.tryParse(session!.serverUrl)?.resolveUri(imageRef);
     return SettingsGroup(
       children: [
         FocusableListTile(
           focusNode: _focusTracker.get(_topTileKey),
-          leading: CircleAvatar(
-            foregroundImage: avatar?.scheme == 'https' ? NetworkImage(avatar.toString()) : null,
-            child: const AppIcon(Symbols.person_outline_rounded),
-          ),
+          leading: AccountAvatar(session: session),
           title: Text(
             session == null ? controller?.renewalName ?? '未登录' : (name?.isNotEmpty == true ? name! : session.username),
           ),
@@ -590,9 +585,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
               ? null
               : () async {
                   if (session == null) {
-                    final ok = await Navigator.of(
-                      context,
-                    ).push<bool>(MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()));
+                    final ok = await openAccountLogin(context);
                     if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
                     return;
                   }
@@ -608,8 +601,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                       ),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
-                        if (PlatformDetector.isMobile(context) && session.masterKeyB64 != null)
-                          TextButton(onPressed: () => Navigator.pop(context, 'scanTv'), child: const Text('扫码登录电视')),
                         if (binder?.needsReauthentication == true || binder?.needsLibraryKey == true)
                           TextButton(onPressed: () => Navigator.pop(context, 'renew'), child: const Text('重新登录')),
                         TextButton(
@@ -625,17 +616,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                   if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
                   if (conflict != null) binder?.dismissMatchConflict(conflict);
                   try {
-                    if (action == 'scanTv') {
-                      final approved = await Navigator.of(
-                        context,
-                      ).push<bool>(MaterialPageRoute(builder: (_) => const PhoneAccountQrScreen()));
-                      if (approved == true && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已授权电视登录')));
-                      }
-                    } else if (action == 'renew') {
-                      final ok = await Navigator.of(
-                        context,
-                      ).push<bool>(MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()));
+                    if (action == 'renew') {
+                      final ok = await openAccountLogin(context);
                       if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
                     } else if (action == 'logout' || action == 'syncLogout') {
                       if (action == 'syncLogout') {
@@ -652,6 +634,12 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                   }
                 },
         ),
+        if (PlatformDetector.isMobile(context) && PhoneAccountQrScreen.canAuthorize(session))
+          SettingNavigationTile(
+            icon: Symbols.qr_code_scanner_rounded,
+            title: PhoneAccountQrScreen.menuLabel,
+            onTap: () => PhoneAccountQrScreen.open(context),
+          ),
       ],
     );
   }

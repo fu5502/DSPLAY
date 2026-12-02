@@ -38,6 +38,7 @@ import 'package:ttplay/services/system_shelf_service.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_mount.dart';
+import 'package:ttplay/utils/platform_detector.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
@@ -124,6 +125,29 @@ void main() {
     expect(loggedOutBootstrap.mode, StartupSessionMode.readyForHome);
     await loggedOutBootstrap.dispose();
     await db.close();
+  });
+
+  test('Fresh TV prompts once and opens the library after skipping login', () async {
+    TvDetectionService.debugSetAppleTVOverride(true);
+    addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final storage = await StorageService.getInstance();
+    final settings = await SettingsService.getInstance();
+    Future<StartupSessionBootstrap> start() => resolveStartupSessionBootstrap(
+      appDatabase: db,
+      storage: storage,
+      settings: settings,
+      databaseRecoveryOutcome: TvosDatabaseRecoveryOutcome.notApplicable,
+    );
+    final fresh = await start();
+    expect(fresh.mode, StartupSessionMode.onboardingRequired);
+    expect((await AppSessionStore(db).load()).mode, isNull);
+    await fresh.dispose();
+    await AppSessionStore(db).saveOfflineMode();
+    final skipped = await start();
+    expect(skipped.mode, StartupSessionMode.readyForHome);
+    await skipped.dispose();
   });
 
   test('Fresh install and explicit logout enter the home without a mode picker', () async {

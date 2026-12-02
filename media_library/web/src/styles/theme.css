@@ -2659,3 +2659,13 @@ select option {
   border: 1px solid rgba(93, 214, 138, 0.25);
   color: var(--success);
 }
+.user-login-method { display:flex; padding:4px; border:1px solid var(--accent-border); border-radius:10px; }
+.user-login-method button { flex:1; padding:9px; background:transparent; color:inherit; border:0; border-radius:7px; cursor:pointer; }
+.user-login-method button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.user-password-form { display:grid; gap:14px; }
+.user-qr { display:grid; justify-items:center; text-align:center; gap:10px; }
+.user-qr-code { background:#fff; color:#182633; width:min(210px,100%); aspect-ratio:1; border-radius:12px; display:grid; place-items:center; overflow:hidden; }
+.user-qr-code img { width:100%; }
+.user-qr-code div { padding:14px; display:grid; justify-items:center; gap:15px; }
+.user-qr-code button { background:#203141; color:#fff; }
+.user-qr p,.user-qr small { color:var(--text-secondary); margin:0; line-height:1.7; }

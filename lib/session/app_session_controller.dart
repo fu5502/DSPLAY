@@ -76,7 +76,7 @@ class AppSessionController extends ChangeNotifier {
     try {
       final loaded = await _store.load();
       _mode = loaded.mode ?? AppLoginMode.offline;
-      if (loaded.mode == null) await _store.saveOfflineMode();
+      if (loaded.mode == null && !PlatformDetector.isTV()) await _store.saveOfflineMode();
       _selfHostedSession = loaded.selfHosted;
       _renewalName = await _store.renewalName();
       _explicitlyLoggedOut = loaded.explicitlyLoggedOut;
