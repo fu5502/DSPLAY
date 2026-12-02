@@ -51,20 +51,20 @@ class QuarkAccountInfo {
 }
 
 enum QuarkDownloadTier {
-  standard(2, 4),
-  superVip(8, 16);
+  standard(connections: 4, chunkMiB: 2),
+  superVip(connections: 8, chunkMiB: 2);
 
-  const QuarkDownloadTier(this.minConnections, this.maxConnections);
+  const QuarkDownloadTier({required this.connections, required this.chunkMiB});
 
-  final int minConnections;
-  final int maxConnections;
+  final int connections;
+  final int chunkMiB;
 
   static QuarkDownloadTier forAccount(QuarkAccountInfo? account) =>
       QuarkAccountInfo.isMultiConnectionMemberType(account?.memberType) ? superVip : standard;
 
-  BulkReadOptions options({required int connections, required int chunkMiB}) => BulkReadOptions(
-    connections: connections.clamp(minConnections, maxConnections),
-    chunkSize: chunkMiB.clamp(1, BulkReadOptions.maxConfiguredChunkMiB) * BulkReadOptions.bytesPerMiB,
+  BulkReadOptions get options => BulkReadOptions(
+    connections: connections,
+    chunkSize: chunkMiB * BulkReadOptions.bytesPerMiB,
   );
 }
 
@@ -97,9 +97,6 @@ class QuarkStorageDriver
     Uri? apiBase,
     Uri? playApiBase,
     QuarkPcDevice? fallbackDevice,
-    this._downloadConnections,
-    this._downloadChunkMiB,
-    this._playbackAcceleration = true,
     String? initialMemberType,
     PlaybackPrefetchCache? playbackCache,
   }) : supportsIncremental = mode.supportsIncremental,
@@ -153,9 +150,6 @@ class QuarkStorageDriver
           : Duration(milliseconds: intervalMs.clamp(minRequestIntervalMs, 60000)),
       onCookieChanged: onCookieChanged,
       fallbackDevice: fallbackDevice ?? QuarkPcDeviceStore.cached,
-      downloadConnections: mount.configInt(MountKeys.quarkDownloadConnections),
-      downloadChunkMiB: mount.configInt(MountKeys.quarkDownloadChunkMiB),
-      playbackAcceleration: mount.configBool(MountKeys.quarkPlaybackAcceleration, fallback: true),
       initialMemberType: initialMemberType,
     );
   }
@@ -182,9 +176,6 @@ class QuarkStorageDriver
   final Uri _apiBase;
   final HttpClient _client;
   final RequestThrottle _throttle;
-  int? _downloadConnections;
-  int? _downloadChunkMiB;
-  bool _playbackAcceleration;
   String? _lastMemberType;
   String? get lastMemberType => _lastMemberType;
 
@@ -197,17 +188,6 @@ class QuarkStorageDriver
 
   late final HttpRangeReader _reader;
   late final PlaybackPrefetchCache _playbackCache;
-
-  void updateDownloadOptions({required int connections, required int chunkMiB, bool? playbackAcceleration}) {
-    _downloadConnections = connections;
-    _downloadChunkMiB = chunkMiB;
-    if (playbackAcceleration != null) {
-      _playbackAcceleration = playbackAcceleration;
-      if (!playbackAcceleration) {
-        _playbackCache.clear();
-      }
-    }
-  }
 
   final Map<String, String> _folderIds = {};
   final Map<String, StorageLink> _links = {};
@@ -321,8 +301,8 @@ class QuarkStorageDriver
     }
     final summary = [for (final v in variants) '${v.id}:${v.isHls ? 'hls' : 'mp4'}'].join(',');
     appLogger.d(
-      'Quark variants: mode=${_mode.name} accel=$_playbackAcceleration '
-      'dlConn=${_downloadConnections ?? 'default'} member=${_lastMemberType ?? 'unknown'} '
+      'Quark variants: mode=${_mode.name} accel=false '
+      'member=${_lastMemberType ?? 'unknown'} '
       'count=${variants.length} [$summary]',
     );
     return variants;
@@ -420,7 +400,7 @@ class QuarkStorageDriver
   }
 
   @override
-  bool get playbackPrefetchEnabled => _playbackAcceleration;
+  bool get playbackPrefetchEnabled => false;
 
   @override
   bool get nativeStreamEnabled => true;
@@ -429,40 +409,21 @@ class QuarkStorageDriver
   Future<DirectPlaybackSource> resolveDirectPlayback(StorageEntry entry, {bool forceRefresh = false}) async {
     final totalSize = entry.size ?? (await stat(entry.path)).size ?? 0;
     final link = await _linkFor(entry, forceRefresh: forceRefresh, preferRawPlay: _transport.prefersRawPlayInfo);
-    final svipMax = Platform.isAndroid ? 4 : 5;
-    final int maxConnections;
-    final bool allowRuntimeMaxUpgrade;
-    final Future<int?> Function()? resolveDeferredMaxConnections;
-    if (!_playbackAcceleration) {
-      maxConnections = 1;
-      allowRuntimeMaxUpgrade = false;
-      resolveDeferredMaxConnections = null;
-    } else if (_lastMemberType != null) {
-      maxConnections = QuarkAccountInfo.isMultiConnectionMemberType(_lastMemberType) ? svipMax : 1;
-      allowRuntimeMaxUpgrade = false;
-      resolveDeferredMaxConnections = null;
-    } else {
-      maxConnections = 1;
-      allowRuntimeMaxUpgrade = true;
-      resolveDeferredMaxConnections = () async {
-        final info = await accountInfo();
-        return info.supportsMultiConnectionPlayback ? svipMax : 1;
-      };
-    }
+    // Multi-connection playback buffering is disabled in this release; always
+    // stream over a single connection regardless of membership or legacy config.
     return DirectPlaybackSource(
       link: link,
       totalSize: totalSize,
       profile: DriveTransferProfile(
         minConnections: 1,
-        maxConnections: maxConnections,
+        maxConnections: 1,
         windowBytes: Platform.isAndroid ? 16 * 1024 * 1024 : 24 * 1024 * 1024,
         minSegmentBytes: 2 * 1024 * 1024,
         maxSegmentBytes: 16 * 1024 * 1024,
         directMaxRangeBytes: _directMaxRangeBytes,
-        allowRuntimeMaxUpgrade: allowRuntimeMaxUpgrade,
+        allowRuntimeMaxUpgrade: false,
         userAgent: _transport.userAgent,
       ),
-      resolveDeferredMaxConnections: resolveDeferredMaxConnections,
     );
   }
 
@@ -513,10 +474,7 @@ class QuarkStorageDriver
       // Membership can be temporarily unavailable even if the file is readable.
       // Use the standard range until the tier can be confirmed.
     }
-    final options = QuarkDownloadTier.forAccount(account).options(
-      connections: _downloadConnections ?? connections,
-      chunkMiB: _downloadChunkMiB ?? chunkSize ~/ BulkReadOptions.bytesPerMiB,
-    );
+    final options = QuarkDownloadTier.forAccount(account).options;
     yield* _reader.read(
       ({required bool forceRefresh}) => _linkFor(entry, forceRefresh: forceRefresh),
       start: start,
@@ -666,8 +624,8 @@ class QuarkStorageDriver
       final raw = _rawLinks[fid];
       if (raw != null) {
         appLogger.d(
-          'Quark link: mode=${_mode.name} source=raw_play accel=$_playbackAcceleration '
-          'dlConn=${_downloadConnections ?? 'default'} member=${_lastMemberType ?? 'unknown'} host=${raw.url.host}',
+          'Quark link: mode=${_mode.name} source=raw_play accel=false '
+          'member=${_lastMemberType ?? 'unknown'} host=${raw.url.host}',
         );
         return StorageLink(raw.url, headers: await _transport.refreshHeaders(raw.headers), expiresAt: raw.expiresAt);
       }
@@ -678,8 +636,8 @@ class QuarkStorageDriver
       final link = StorageLink(uri, headers: headers, expiresAt: clock.now().add(_linkLifetime));
       _links[fid] = link;
       appLogger.d(
-        'Quark link: mode=${_mode.name} source=download accel=$_playbackAcceleration '
-        'dlConn=${_downloadConnections ?? 'default'} member=${_lastMemberType ?? 'unknown'} host=${uri.host}',
+        'Quark link: mode=${_mode.name} source=download accel=false '
+        'member=${_lastMemberType ?? 'unknown'} host=${uri.host}',
       );
       return link;
     } on StorageException catch (e) {
@@ -693,8 +651,8 @@ class QuarkStorageDriver
       final raw = _rawLinks[fid];
       if (raw != null) {
         appLogger.d(
-          'Quark link: mode=${_mode.name} source=raw_play accel=$_playbackAcceleration '
-          'dlConn=${_downloadConnections ?? 'default'} member=${_lastMemberType ?? 'unknown'} host=${raw.url.host}',
+          'Quark link: mode=${_mode.name} source=raw_play accel=false '
+          'member=${_lastMemberType ?? 'unknown'} host=${raw.url.host}',
         );
         return raw;
       }

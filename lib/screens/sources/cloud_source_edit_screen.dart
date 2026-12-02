@@ -12,16 +12,13 @@ import '../../library_cloud/cloud_api_client.dart';
 import '../../library_cloud/source_repository.dart';
 import '../../media/media_browser_dialect.dart';
 import '../../services/jellyfin_auth_service.dart';
-import '../../services/settings_service.dart';
 import '../../storage/drivers/quark_pc_session.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/drivers/smb_storage_driver.dart';
 import '../../storage/drivers/webdav_storage_driver.dart';
-import '../../storage/http_range_reader.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
-import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
@@ -83,9 +80,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
   bool _autoIncrementalScan = false;
   int _autoIncrementalIntervalMinutes = MountKeys.defaultAutoIncrementalIntervalMinutes;
   QuarkMode _quarkMode = QuarkMode.pc;
-  int _downloadConnections = BulkReadOptions.defaults.connections;
-  int _downloadChunkMiB = BulkReadOptions.defaults.chunkSize ~/ BulkReadOptions.bytesPerMiB;
-  bool _playbackAcceleration = true;
   final List<String> _selectedDirs = [];
 
   DecryptedSourceCredential? _loadedCredential;
@@ -98,9 +92,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
   @override
   void initState() {
     super.initState();
-    final defaults = SettingsService.instanceOrNull?.bulkReadOptions ?? BulkReadOptions.defaults;
-    _downloadConnections = defaults.connections;
-    _downloadChunkMiB = defaults.chunkSize ~/ BulkReadOptions.bytesPerMiB;
     if (!QuarkMode.supported.contains(_quarkMode)) {
       _quarkMode = QuarkMode.web;
     }
@@ -138,15 +129,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
         if (existing.kind == 'quark') {
           _quarkMode = QuarkMode.parse(p['quark_mode'] as String?);
           _cookieCtrl.text = (p['cookie'] as String? ?? '').trim();
-          if (p['download_connections'] is num) {
-            _downloadConnections = (p['download_connections'] as num).toInt();
-          }
-          if (p['download_chunk_mib'] is num) {
-            _downloadChunkMiB = (p['download_chunk_mib'] as num).toInt();
-          }
-          if (p['playback_acceleration'] is bool) {
-            _playbackAcceleration = p['playback_acceleration'] as bool;
-          }
           if (p['request_interval_ms'] is num) {
             _requestIntervalCtrl.text = '${(p['request_interval_ms'] as num).toInt()}';
           }
@@ -217,9 +199,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
             MountKeys.quarkMode: _quarkMode.name,
             MountKeys.rootFolderId: QuarkStorageDriver.defaultRootFolderId,
             MountKeys.rootPath: StoragePath.root,
-            MountKeys.quarkDownloadConnections: _downloadConnections,
-            MountKeys.quarkDownloadChunkMiB: _downloadChunkMiB,
-            MountKeys.quarkPlaybackAcceleration: _playbackAcceleration,
             MountKeys.requestIntervalMs:
                 int.tryParse(_requestIntervalCtrl.text.trim()) ??
                 QuarkStorageDriver.defaultRequestInterval.inMilliseconds,
@@ -408,9 +387,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
         'quark_mode': _quarkMode.name,
         'root_folder_id': QuarkStorageDriver.defaultRootFolderId,
         'root_path': StoragePath.root,
-        'download_connections': _downloadConnections,
-        'download_chunk_mib': _downloadChunkMiB,
-        'playback_acceleration': _playbackAcceleration,
         'request_interval_ms': intervalMs,
         'auto_incremental_scan': _autoIncrementalScan,
         'auto_incremental_interval_minutes': _autoIncrementalIntervalMinutes,
@@ -546,9 +522,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
         'quark_mode': _quarkMode.name,
         'root_folder_id': QuarkStorageDriver.defaultRootFolderId,
         'root_path': StoragePath.root,
-        'download_connections': _downloadConnections,
-        'download_chunk_mib': _downloadChunkMiB,
-        'playback_acceleration': _playbackAcceleration,
         'request_interval_ms': intervalMs,
         'auto_incremental_scan': _autoIncrementalScan,
         'auto_incremental_interval_minutes': _autoIncrementalIntervalMinutes,
@@ -879,9 +852,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
     Widget loginContent([AsyncSnapshot<QuarkAccountInfo?>? snapshot]) {
       final errorLabel = quarkAccountErrorLabel(snapshot);
       final theme = Theme.of(context);
-      final account = snapshot?.connectionState == ConnectionState.done ? snapshot?.data : null;
-      final tier = account != null ? QuarkDownloadTier.forAccount(account) : null;
-      final knownNonVip = account != null && !account.supportsMultiConnectionPlayback;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -924,21 +894,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
           ),
           const SizedBox(height: _fieldGap),
           _buildScanFoldersSection('quark'),
-          const SizedBox(height: _fieldGap),
-          Card(
-            child: FocusableSwitchListTile(
-              dense: false,
-              title: Text(t.storage.quarkPlaybackAcceleration),
-              subtitle: Text(
-                knownNonVip
-                    ? t.storage.quarkPlaybackAccelerationVipOnly
-                    : t.storage.quarkPlaybackAccelerationDescription,
-              ),
-              value: knownNonVip ? false : _playbackAcceleration,
-              onChanged: (_saving || knownNonVip) ? null : (v) => setState(() => _playbackAcceleration = v),
-            ),
-          ),
-          if (tier != null) ...[const SizedBox(height: _fieldGap), _buildQuarkDownloadPicker(tier)],
         ],
       );
     }
@@ -966,54 +921,6 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
           builder: (_, snapshot) => loginContent(snapshot),
         ),
     ];
-  }
-
-  Widget _buildQuarkDownloadPicker(QuarkDownloadTier tier) {
-    final opts = tier.options(connections: _downloadConnections, chunkMiB: _downloadChunkMiB);
-    final effectiveChunkMiB = opts.effectiveChunkSize ~/ BulkReadOptions.bytesPerMiB;
-    return Card(
-      child: Column(
-        children: [
-          FocusableListTile(
-            enabled: !_saving,
-            leading: const AppIcon(Symbols.speed_rounded),
-            title: const Text('下载并发连接数'),
-            subtitle: Text('${opts.connections} 并发连接（同步到所有设备）'),
-            trailing: const AppIcon(Symbols.chevron_right_rounded),
-            onTap: () async {
-              final picked = await showOptionPickerDialog<int>(
-                context,
-                title: '下载并发连接数',
-                options: [
-                  for (var v = tier.minConnections; v <= tier.maxConnections; v++)
-                    (icon: v == opts.connections ? Symbols.check_rounded : null, label: '$v', value: v),
-                ],
-              );
-              if (mounted && picked != null) setState(() => _downloadConnections = picked);
-            },
-          ),
-          const Divider(height: 1),
-          FocusableListTile(
-            enabled: !_saving,
-            leading: const AppIcon(Symbols.view_stream_rounded),
-            title: const Text('分片读取大小'),
-            subtitle: Text('$effectiveChunkMiB MiB'),
-            trailing: const AppIcon(Symbols.chevron_right_rounded),
-            onTap: () async {
-              final picked = await showOptionPickerDialog<int>(
-                context,
-                title: '分片读取大小',
-                options: [
-                  for (var v = 1; v <= BulkReadOptions.maxConfiguredChunkMiB; v++)
-                    (icon: v == effectiveChunkMiB ? Symbols.check_rounded : null, label: '$v MiB', value: v),
-                ],
-              );
-              if (mounted && picked != null) setState(() => _downloadChunkMiB = picked);
-            },
-          ),
-        ],
-      ),
-    );
   }
 
   List<Widget> _buildWebDavFields() => [

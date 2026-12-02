@@ -379,7 +379,9 @@ void main() {
     expect(savedMounts, hasLength(1));
     final savedMount = savedMounts.single;
     expect(savedMount.configBool(MountKeys.autoIncrementalScan), isTrue);
-    expect(savedMount.configBool(MountKeys.quarkPlaybackAcceleration, fallback: false), isTrue);
+    expect(savedMount.config.containsKey('playbackAcceleration'), isFalse);
+    expect(savedMount.config.containsKey('downloadConnections'), isFalse);
+    expect(savedMount.config.containsKey('downloadChunkMiB'), isFalse);
     expect(scans.statusOf(savedMount.id).error, isNull);
     expect(find.textContaining('Client is closed'), findsNothing);
     expect(mounts.statusOf(savedMount.id), MountOnlineStatus.onlinePrimary);
@@ -389,7 +391,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Quark mount playback acceleration switch defaults on and persists false when toggled off', (
+  testWidgets('Quark mount edit screen hides playback acceleration and download performance controls', (
     tester,
   ) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -423,31 +425,27 @@ void main() {
     await tester.pumpAndSettle();
 
     final editScrollable = find.descendant(of: find.byType(MountEditScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text(t.storage.sectionLibrary), 200, scrollable: editScrollable);
-    final accelTile = find.widgetWithText(SwitchListTile, t.storage.quarkPlaybackAcceleration);
-    await tester.scrollUntilVisible(accelTile, -200, scrollable: editScrollable);
-    expect(tester.widget<SwitchListTile>(accelTile).value, isTrue);
+    expect(find.text(t.storage.quarkPlaybackAcceleration), findsNothing);
+    expect(find.text(t.storage.quarkDownloadPerformance), findsNothing);
+    expect(find.text(t.settings.downloadConnections), findsNothing);
+    expect(find.text(t.settings.downloadChunkSize), findsNothing);
 
-    await tester.tap(accelTile);
-    await tester.pump();
-    expect(tester.widget<SwitchListTile>(accelTile).value, isFalse);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(SwitchListTile, '自动增量扫描'),
+      150,
+      scrollable: editScrollable,
+    );
+    expect(find.widgetWithText(SwitchListTile, '自动增量扫描'), findsOneWidget);
+    expect(find.text(t.storage.quarkPlaybackAcceleration), findsNothing);
+    expect(find.text(t.storage.quarkDownloadPerformance), findsNothing);
+    expect(find.text(t.settings.downloadConnections), findsNothing);
+    expect(find.text(t.settings.downloadChunkSize), findsNothing);
 
     await tester.scrollUntilVisible(find.text(t.storage.sectionAdvanced), 200, scrollable: editScrollable);
-    await tester.tap(find.text(t.storage.sectionAdvanced));
-    await tester.pumpAndSettle();
-
-    final cookieField = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.labelText == t.storage.quarkCookieManual,
-    );
-    await tester.scrollUntilVisible(cookieField, 200, scrollable: editScrollable);
-    await tester.enterText(cookieField, '__pus=test-cookie; uid=12345');
-    await tester.pump();
-
-    await tester.tap(find.text(t.storage.testAndSave));
-    await tester.pumpAndSettle();
-
-    final savedMount = (await registry.list()).single;
-    expect(savedMount.configBool(MountKeys.quarkPlaybackAcceleration, fallback: true), isFalse);
+    expect(find.text(t.storage.quarkPlaybackAcceleration), findsNothing);
+    expect(find.text(t.storage.quarkDownloadPerformance), findsNothing);
+    expect(find.text(t.settings.downloadConnections), findsNothing);
+    expect(find.text(t.settings.downloadChunkSize), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

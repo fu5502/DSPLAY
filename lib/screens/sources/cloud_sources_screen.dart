@@ -498,12 +498,6 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
           MountKeys.quarkMode: cred['quark_mode'] ?? QuarkMode.web.name,
           MountKeys.rootFolderId: cred['root_folder_id'] ?? QuarkStorageDriver.defaultRootFolderId,
           MountKeys.rootPath: cred['root_path'] ?? '/',
-          if (cred['download_connections'] is num)
-            MountKeys.quarkDownloadConnections: (cred['download_connections'] as num).toInt(),
-          if (cred['download_chunk_mib'] is num)
-            MountKeys.quarkDownloadChunkMiB: (cred['download_chunk_mib'] as num).toInt(),
-          if (cred['playback_acceleration'] is bool)
-            MountKeys.quarkPlaybackAcceleration: cred['playback_acceleration'] as bool,
           if (cred['request_interval_ms'] is num)
             MountKeys.requestIntervalMs: (cred['request_interval_ms'] as num).toInt(),
         },

@@ -260,31 +260,17 @@ class MountManager {
     await _dropDriver(mount.id);
   }
 
-  /// Updates tuning in place so existing transfers keep their stream and any
-  /// new bulk reads use the new settings.
-  Future<void> saveQuarkDownloadOptions(
+  /// Updates Quark mount options in place so existing transfers and the live
+  /// driver keep running uninterrupted.
+  Future<void> saveQuarkOptions(
     String mountId, {
-    required int connections,
-    required int chunkMiB,
-    bool? playbackAcceleration,
-    bool? autoIncrementalScan,
+    required bool autoIncrementalScan,
   }) async {
-    final updated = await registry.updateQuarkDownloadOptions(
+    final updated = await registry.updateQuarkOptions(
       mountId,
-      connections: connections,
-      chunkMiB: chunkMiB,
-      playbackAcceleration: playbackAcceleration,
       autoIncrementalScan: autoIncrementalScan,
     );
     if (!updated) throw const StorageException(StorageErrorKind.notFound, 'Quark mount no longer exists');
-    final driver = _drivers[mountId];
-    if (driver is QuarkStorageDriver) {
-      driver.updateDownloadOptions(
-        connections: connections,
-        chunkMiB: chunkMiB,
-        playbackAcceleration: playbackAcceleration,
-      );
-    }
   }
 
   Future<void> remove(String mountId) async {

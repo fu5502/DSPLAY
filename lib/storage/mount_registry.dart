@@ -159,21 +159,15 @@ class MountRegistry {
     await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(secrets: Value(secrets)));
   });
 
-  Future<bool> updateQuarkDownloadOptions(
+  Future<bool> updateQuarkOptions(
     String id, {
-    required int connections,
-    required int chunkMiB,
-    bool? playbackAcceleration,
-    bool? autoIncrementalScan,
+    required bool autoIncrementalScan,
   }) => _db.transaction(() async {
     final mount = await get(id);
     if (mount == null || mount.kind != StorageKind.quark) return false;
     final config = jsonEncode({
       ...mount.config,
-      MountKeys.quarkDownloadConnections: connections,
-      MountKeys.quarkDownloadChunkMiB: chunkMiB,
-      MountKeys.quarkPlaybackAcceleration: ?playbackAcceleration,
-      MountKeys.autoIncrementalScan: ?autoIncrementalScan,
+      MountKeys.autoIncrementalScan: autoIncrementalScan,
     });
     await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(configJson: Value(config)));
     return true;

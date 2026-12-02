@@ -13,17 +13,14 @@ import '../../i18n/strings.g.dart';
 import '../../library/library_scan_service.dart';
 import '../../library/deterministic_keys.dart';
 import '../../services/file_picker_service.dart';
-import '../../services/settings_service.dart';
 import '../../storage/drivers/quark_pc_session.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/drivers/smb_storage_driver.dart';
 import '../../storage/drivers/webdav_storage_driver.dart';
-import '../../storage/http_range_reader.dart';
 import '../../storage/mount_manager.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
-import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
@@ -79,9 +76,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
   late List<String> _selectedDirs;
   late QuarkMode _quarkMode;
   String? _verifiedCookie, _verifiedUid;
-  late int _downloadConnections;
-  late int _downloadChunkMiB;
-  late bool _playbackAcceleration;
   StorageMount? _initialQuarkMount;
   late final TextEditingController _requestInterval;
   late final TextEditingController _host;
@@ -150,13 +144,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
     _share = TextEditingController(text: mount?.configString(MountKeys.share) ?? '');
     _domain = TextEditingController(text: mount?.configString(MountKeys.domain) ?? '');
     _quarkMode = QuarkMode.parse(mount?.configString(MountKeys.quarkMode));
-    final downloadDefaults =
-        (mount?.kind == StorageKind.quark ? SettingsService.instanceOrNull?.bulkReadOptions : null) ??
-        BulkReadOptions.defaults;
-    _downloadConnections = mount?.configInt(MountKeys.quarkDownloadConnections) ?? downloadDefaults.connections;
-    _downloadChunkMiB =
-        mount?.configInt(MountKeys.quarkDownloadChunkMiB) ?? downloadDefaults.chunkSize ~/ BulkReadOptions.bytesPerMiB;
-    _playbackAcceleration = mount?.configBool(MountKeys.quarkPlaybackAcceleration, fallback: true) ?? true;
     _requestInterval = TextEditingController(
       text:
           '${mount?.configInt(MountKeys.requestIntervalMs) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds}',
@@ -255,9 +242,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
           MountKeys.autoIncrementalScan: _autoIncrementalScan,
           MountKeys.rootFolderId: QuarkStorageDriver.defaultRootFolderId,
           MountKeys.rootFolderPath: StoragePath.root,
-          MountKeys.quarkDownloadConnections: _downloadConnections,
-          MountKeys.quarkDownloadChunkMiB: _downloadChunkMiB,
-          MountKeys.quarkPlaybackAcceleration: _playbackAcceleration,
           MountKeys.requestIntervalMs:
               int.tryParse(_requestInterval.text.trim()) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds,
           ...filterConfig,
@@ -330,11 +314,8 @@ class _MountEditScreenState extends State<MountEditScreen> {
       if (duplicate != null) {
         error = t.storage.duplicateMount(name: duplicate.displayName);
       } else if (_onlyQuarkOptionsChanged(mount)) {
-        await manager.saveQuarkDownloadOptions(
+        await manager.saveQuarkOptions(
           mount.id,
-          connections: _downloadConnections,
-          chunkMiB: _downloadChunkMiB,
-          playbackAcceleration: _playbackAcceleration,
           autoIncrementalScan: _autoIncrementalScan,
         );
       } else {
@@ -443,16 +424,10 @@ class _MountEditScreenState extends State<MountEditScreen> {
     if (initial == null || mount.kind != StorageKind.quark) return false;
     return initial.displayName == mount.displayName &&
         mapEquals(initial.secrets, mount.secrets) &&
-        (initial.configInt(MountKeys.quarkDownloadConnections) != _downloadConnections ||
-            initial.configBool(MountKeys.autoIncrementalScan) != _autoIncrementalScan ||
-            initial.configInt(MountKeys.quarkDownloadChunkMiB) != _downloadChunkMiB ||
-            initial.configBool(MountKeys.quarkPlaybackAcceleration, fallback: true) != _playbackAcceleration) &&
+        initial.configBool(MountKeys.autoIncrementalScan) != _autoIncrementalScan &&
         const DeepCollectionEquality().equals(mount.config, {
           ...initial.config,
           MountKeys.autoIncrementalScan: _autoIncrementalScan,
-          MountKeys.quarkDownloadConnections: _downloadConnections,
-          MountKeys.quarkDownloadChunkMiB: _downloadChunkMiB,
-          MountKeys.quarkPlaybackAcceleration: _playbackAcceleration,
         });
   }
 
@@ -719,8 +694,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
         _quarkMode == QuarkMode.parse(saved.configString(MountKeys.quarkMode));
 
     Widget fields([AsyncSnapshot<QuarkAccountInfo?>? snapshot]) {
-      final account = snapshot?.connectionState == ConnectionState.done ? snapshot?.data : null;
-      final knownNonVip = account != null && !account.supportsMultiConnectionPlayback;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -736,18 +709,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
             value: _autoIncrementalScan,
             onChanged: _saving ? null : (value) => setState(() => _autoIncrementalScan = value),
           ),
-          const SizedBox(height: _fieldGap),
-          FocusableSwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: false,
-            title: Text(t.storage.quarkPlaybackAcceleration),
-            subtitle: Text(
-              knownNonVip ? t.storage.quarkPlaybackAccelerationVipOnly : t.storage.quarkPlaybackAccelerationDescription,
-            ),
-            value: knownNonVip ? false : _playbackAcceleration,
-            onChanged: (_saving || knownNonVip) ? null : (value) => setState(() => _playbackAcceleration = value),
-          ),
-          if (account != null) ..._quarkDownloadFields(QuarkDownloadTier.forAccount(account)),
         ],
       );
     }
@@ -759,70 +720,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
             draft: !usesSavedLogin,
             builder: (_, snapshot) => fields(snapshot),
           );
-  }
-
-  List<Widget> _quarkDownloadFields(QuarkDownloadTier tier) {
-    final options = tier.options(connections: _downloadConnections, chunkMiB: _downloadChunkMiB);
-    final chunkMiB = options.effectiveChunkSize ~/ BulkReadOptions.bytesPerMiB;
-
-    Widget picker({
-      required String title,
-      required String subtitle,
-      required IconData icon,
-      required int selected,
-      required int min,
-      required int max,
-      required String Function(int) label,
-      required ValueChanged<int> onChanged,
-    }) {
-      return FocusableListTile(
-        contentPadding: EdgeInsets.zero,
-        enabled: !_saving,
-        leading: AppIcon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const AppIcon(Symbols.chevron_right_rounded),
-        onTap: () async {
-          final picked = await showOptionPickerDialog<int>(
-            context,
-            title: title,
-            options: [
-              for (var value = min; value <= max; value++)
-                (icon: value == selected ? Symbols.check_rounded : null, label: label(value), value: value),
-            ],
-          );
-          if (mounted && picked != null) setState(() => onChanged(picked));
-        },
-      );
-    }
-
-    return [
-      _SectionTitle(t.storage.quarkDownloadPerformance),
-      picker(
-        title: t.settings.downloadConnections,
-        subtitle: t.storage.quarkDownloadConnectionsDescription(
-          min: tier.minConnections,
-          max: tier.maxConnections,
-          effective: options.effectiveConnections,
-        ),
-        icon: Symbols.lan_rounded,
-        selected: options.connections,
-        min: tier.minConnections,
-        max: tier.maxConnections,
-        label: (value) => '$value',
-        onChanged: (value) => _downloadConnections = value,
-      ),
-      picker(
-        title: t.settings.downloadChunkSize,
-        subtitle: t.settings.downloadChunkSizeDescription(size: chunkMiB),
-        icon: Symbols.view_module_rounded,
-        selected: chunkMiB,
-        min: 1,
-        max: BulkReadOptions.maxConfiguredChunkMiB,
-        label: (value) => '$value MiB',
-        onChanged: (value) => _downloadChunkMiB = value,
-      ),
-    ];
   }
 
   List<Widget> _pathFilterFields() {

@@ -173,29 +173,29 @@ void main() {
     }
   });
 
-  test('download limits follow membership and retain the 64 MiB ceiling', () {
+  test('download options are hardcoded by membership tier', () {
     final standard = QuarkDownloadTier.forAccount(const QuarkAccountInfo(memberType: 'VIP'));
     final superVip = QuarkDownloadTier.forAccount(const QuarkAccountInfo(memberType: 'SUPER_VIP'));
-    expect(standard.options(connections: 16, chunkMiB: 2).effectiveConnections, 4);
-    expect(standard.options(connections: 1, chunkMiB: 2).effectiveConnections, 2);
-    expect(QuarkDownloadTier.forAccount(null), standard);
-    expect(superVip.options(connections: 4, chunkMiB: 2).effectiveConnections, 8);
-    final max = superVip.options(connections: 30, chunkMiB: 8);
-    expect(max.effectiveConnections, 16);
-    expect(max.effectiveChunkSize * max.effectiveConnections, BulkReadOptions.maxBufferedBytes);
+    expect(QuarkDownloadTier.forAccount(null), QuarkDownloadTier.standard);
+    expect(QuarkDownloadTier.forAccount(const QuarkAccountInfo(memberType: 'NORMAL')), QuarkDownloadTier.standard);
+    expect(QuarkDownloadTier.forAccount(const QuarkAccountInfo(memberType: 'FREE')), QuarkDownloadTier.standard);
+    expect(QuarkDownloadTier.forAccount(const QuarkAccountInfo(memberType: 'SVIP')), QuarkDownloadTier.superVip);
+    expect(QuarkDownloadTier.forAccount(const QuarkAccountInfo(memberType: 'Z_VIP')), QuarkDownloadTier.superVip);
+    expect(standard.options.effectiveConnections, 4);
+    expect(standard.options.effectiveChunkSize, 2 * BulkReadOptions.bytesPerMiB);
+    expect(superVip.options.effectiveConnections, 8);
+    expect(superVip.options.effectiveChunkSize, 2 * BulkReadOptions.bytesPerMiB);
   });
 
-  test('resumed bulk URL uses mount chunk size while playback uses its own range', () async {
+  test('resumed bulk URL uses hardcoded tier chunk size while playback uses its own range', () async {
     const mib = BulkReadOptions.bytesPerMiB;
-    const size = 3 * mib;
+    const size = 5 * mib;
     const offset = 512;
     fake.bytes = Uint8List(size);
     final tuned = QuarkStorageDriver(
       cookie: '__pus=abc',
       apiBase: fake.apiBase,
       requestInterval: Duration.zero,
-      downloadConnections: 12,
-      downloadChunkMiB: 1,
     );
     addTearDown(tuned.close);
     final proxy = StreamProxy();
@@ -221,7 +221,11 @@ void main() {
     expect(await response.fold<int>(0, (length, chunk) => length + chunk.length), size - offset);
     expect(
       fake.ranges,
-      unorderedEquals([(offset, offset + mib - 1), (offset + mib, offset + 2 * mib - 1), (offset + 2 * mib, size - 1)]),
+      unorderedEquals([
+        (offset, offset + 2 * mib - 1),
+        (offset + 2 * mib, offset + 4 * mib - 1),
+        (offset + 4 * mib, size - 1),
+      ]),
     );
     expect(fake.apiCalls.where((call) => call.startsWith('GET /member')), hasLength(1));
 
@@ -375,7 +379,7 @@ void main() {
     );
   });
 
-  test('fromMount defaults playbackAcceleration to true and respects false', () {
+  test('fromMount always disables playbackPrefetchEnabled even with legacy config', () {
     const base = StorageMount(
       id: 'm1',
       kind: StorageKind.quark,
@@ -384,41 +388,18 @@ void main() {
     );
     final defaultDriver = QuarkStorageDriver.fromMount(base);
     addTearDown(defaultDriver.close);
-    expect(defaultDriver.playbackPrefetchEnabled, isTrue);
+    expect(defaultDriver.playbackPrefetchEnabled, isFalse);
 
-    final disabledDriver = QuarkStorageDriver.fromMount(
-      base.copyWith(config: const {MountKeys.quarkPlaybackAcceleration: false}),
+    final legacyDriver = QuarkStorageDriver.fromMount(
+      base.copyWith(
+        config: const {'playbackAcceleration': true, 'downloadConnections': 16, 'downloadChunkMiB': 4},
+      ),
     );
-    addTearDown(disabledDriver.close);
-    expect(disabledDriver.playbackPrefetchEnabled, isFalse);
+    addTearDown(legacyDriver.close);
+    expect(legacyDriver.playbackPrefetchEnabled, isFalse);
   });
 
-  test('updateDownloadOptions toggles playbackAcceleration for resolveDirectPlayback', () async {
-    final accelDriver = QuarkStorageDriver(
-      cookie: '__pus=abc',
-      apiBase: fake.apiBase,
-      requestInterval: Duration.zero,
-      initialMemberType: 'SUPER_VIP',
-    );
-    addTearDown(accelDriver.close);
-    const entry = StorageEntry(path: '/movie.mkv', name: 'movie.mkv', isDirectory: false, id: 'f-movie', size: 1024);
-
-    expect(accelDriver.playbackPrefetchEnabled, isTrue);
-    final enabledSrc = await accelDriver.resolveDirectPlayback(entry);
-    expect(enabledSrc.profile.maxConnections, greaterThan(1));
-
-    accelDriver.updateDownloadOptions(connections: 4, chunkMiB: 2, playbackAcceleration: false);
-    expect(accelDriver.playbackPrefetchEnabled, isFalse);
-    final disabledSrc = await accelDriver.resolveDirectPlayback(entry);
-    expect(disabledSrc.profile.maxConnections, 1);
-
-    accelDriver.updateDownloadOptions(connections: 4, chunkMiB: 2, playbackAcceleration: true);
-    expect(accelDriver.playbackPrefetchEnabled, isTrue);
-    final reenabledSrc = await accelDriver.resolveDirectPlayback(entry);
-    expect(reenabledSrc.profile.maxConnections, greaterThan(1));
-  });
-
-  test('playback tier whitelist restricts multi-connection to SVIP/Z_VIP and defers unknown', () async {
+  test('resolveDirectPlayback always uses a single connection regardless of membership', () async {
     expect(const QuarkAccountInfo(memberType: 'SUPER_VIP').supportsMultiConnectionPlayback, isTrue);
     expect(const QuarkAccountInfo(memberType: 'SVIP').supportsMultiConnectionPlayback, isTrue);
     expect(const QuarkAccountInfo(memberType: 'Z_VIP').supportsMultiConnectionPlayback, isTrue);
@@ -437,53 +418,20 @@ void main() {
       size: 64,
     );
 
-    final normalDriver = QuarkStorageDriver(
-      cookie: '__pus=abc',
-      apiBase: fake.apiBase,
-      requestInterval: Duration.zero,
-      initialMemberType: 'NORMAL',
-    );
-    addTearDown(normalDriver.close);
-    final normalSrc = await normalDriver.resolveDirectPlayback(entry);
-    expect(normalSrc.profile.maxConnections, 1);
-    expect(normalSrc.profile.allowRuntimeMaxUpgrade, isFalse);
-    expect(normalSrc.resolveDeferredMaxConnections, isNull);
-
-    final svipDriver = QuarkStorageDriver(
-      cookie: '__pus=abc',
-      apiBase: fake.apiBase,
-      requestInterval: Duration.zero,
-      initialMemberType: 'Z_VIP',
-    );
-    addTearDown(svipDriver.close);
-    final svipSrc = await svipDriver.resolveDirectPlayback(entry);
-    expect(svipSrc.profile.maxConnections, greaterThan(1));
-    expect(svipSrc.profile.allowRuntimeMaxUpgrade, isFalse);
-
-    final disabledDriver = QuarkStorageDriver(
-      cookie: '__pus=abc',
-      apiBase: fake.apiBase,
-      requestInterval: Duration.zero,
-      playbackAcceleration: false,
-      initialMemberType: 'SUPER_VIP',
-    );
-    addTearDown(disabledDriver.close);
-    final disabledSrc = await disabledDriver.resolveDirectPlayback(entry);
-    expect(disabledSrc.profile.maxConnections, 1);
-    expect(disabledSrc.profile.allowRuntimeMaxUpgrade, isFalse);
-
-    final unknownDriver = QuarkStorageDriver(
-      cookie: '__pus=abc',
-      apiBase: fake.apiBase,
-      requestInterval: Duration.zero,
-    );
-    addTearDown(unknownDriver.close);
-    final unknownSrc = await unknownDriver.resolveDirectPlayback(entry);
-    expect(unknownSrc.profile.maxConnections, 1);
-    expect(unknownSrc.profile.allowRuntimeMaxUpgrade, isTrue);
-    expect(unknownSrc.resolveDeferredMaxConnections, isNotNull);
-    final resolvedMax = await unknownSrc.resolveDeferredMaxConnections!.call();
-    expect(resolvedMax, greaterThan(1));
+    for (final memberType in ['NORMAL', 'VIP', 'Z_VIP', 'SUPER_VIP', null]) {
+      final testDriver = QuarkStorageDriver(
+        cookie: '__pus=abc',
+        apiBase: fake.apiBase,
+        requestInterval: Duration.zero,
+        initialMemberType: memberType,
+      );
+      addTearDown(testDriver.close);
+      expect(testDriver.playbackPrefetchEnabled, isFalse);
+      final src = await testDriver.resolveDirectPlayback(entry);
+      expect(src.profile.maxConnections, 1, reason: 'memberType=$memberType');
+      expect(src.profile.allowRuntimeMaxUpgrade, isFalse, reason: 'memberType=$memberType');
+      expect(src.resolveDeferredMaxConnections, isNull, reason: 'memberType=$memberType');
+    }
   });
 
   test('probeAccount verifies reachability, returns snapshot, and surfaces unauthorized', () async {
