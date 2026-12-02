@@ -1536,10 +1536,39 @@ class LibraryRepository {
         existingByKey ??
         await (_db.select(files)..where((t) => t.mountId.equals(mountId) & t.path.equals(path))).getSingleOrNull();
     if (existing == null) {
+      // Reuse a document's source handle only after identifying the physical
+      // file. Quark ids survive moves and distinguish replacements at a path.
+      final binding = role != LibraryFileRoles.video
+          ? null
+          : await _db
+                .customSelect(
+                  '''SELECT b.file_id,b.item_id,b.locked,i.season_number,i.episode_number,
+          CASE WHEN i.kind='episode' THEN s.work_key ELSE i.work_key END AS work_key
+          FROM library_source_bindings b
+          JOIN library_catalog_entries i ON i.id=b.item_id
+          LEFT JOIN library_catalog_entries p ON p.id=i.parent_id
+          LEFT JOIN library_catalog_entries s ON s.id=COALESCE(i.show_id,p.show_id,p.parent_id)
+          WHERE b.file_id IN (
+            SELECT file_id FROM library_source_bindings WHERE mount_id=?1 AND path=?2
+              AND (remote_id IS NULL OR ?3 IS NULL OR (SELECT kind FROM mounts WHERE id=?1)<>'quark')
+            UNION ALL SELECT file_id FROM library_source_bindings WHERE mount_id=?1 AND remote_id=?3
+              AND (SELECT kind FROM mounts WHERE id=?1)='quark')
+          AND NOT EXISTS(SELECT 1 FROM library_files f WHERE f.id=b.file_id)
+          ORDER BY (b.remote_id=?3) DESC,b.file_id DESC LIMIT 1''',
+                  variables: [Variable(mountId), Variable(path), Variable<String>(remoteId)],
+                )
+                .getSingleOrNull();
       return _db
           .into(files)
           .insert(
             LibraryFilesCompanion.insert(
+              id: binding == null ? const Value.absent() : Value(binding.read<int>('file_id')),
+              itemId: Value(binding?.read<int>('item_id')),
+              matchLocked: Value(binding?.read<int>('locked') == 1),
+              matchState: binding == null ? const Value.absent() : const Value(LibraryMatchStates.matched),
+              workKey: Value(binding?.readNullable<String>('work_key')),
+              syncSeasonNumber: Value(binding?.readNullable<int>('season_number')),
+              syncEpisodeNumber: Value(binding?.readNullable<int>('episode_number')),
               fileKey: Value(fileKey),
               mountId: mountId,
               path: path,
@@ -1732,7 +1761,8 @@ class LibraryRepository {
   Future<void> pruneEmptyTitles() async {
     await _db.customUpdate(
       "DELETE FROM library_catalog_entries WHERE kind IN ('movie', 'episode') AND NOT EXISTS "
-      "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video')",
+      "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video') "
+      "AND NOT EXISTS (SELECT 1 FROM library_source_bindings b WHERE b.item_id=library_catalog_entries.id)",
       updates: {_db.libraryItems},
       updateKind: UpdateKind.delete,
     );

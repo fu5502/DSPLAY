@@ -11,20 +11,63 @@ File _scanFileFor(File library) {
 }
 
 extension _DatabaseStorage on AppDatabase {
-  Future<void> _attachScanStore({required bool create}) async {
+  int? _sqliteCode(Object error) {
+    final cause = error is DriftRemoteException ? error.remoteCause : error;
+    return cause is SqliteException ? cause.resultCode & 0xff : null;
+  }
+
+  Future<int> _version(String schema) async =>
+      (await customSelect('PRAGMA $schema.user_version').getSingle()).read<int>('user_version');
+
+  Future<bool> _emptyCache() async =>
+      (await customSelect(
+        "SELECT 1 FROM scan.sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1",
+      ).getSingleOrNull()) ==
+      null;
+
+  Future<bool> _sameOwner() async {
+    final hasOwner = await customSelect("SELECT 1 FROM scan.sqlite_schema WHERE name='store_pair'").getSingleOrNull();
+    if (hasOwner == null) return false;
+    return await customSelect(
+          'SELECT 1 FROM main.store_pair m JOIN scan.store_pair s ON s.id=m.id WHERE m.singleton=1 AND s.singleton=1',
+        ).getSingleOrNull() !=
+        null;
+  }
+
+  Future<void> _attachScanStore() async {
     await customStatement('PRAGMA busy_timeout = 10000');
     final main = (await customSelect(
       'PRAGMA database_list',
     ).get()).singleWhere((r) => r.read<String>('name') == 'main');
-    final file = main.read<String>('file');
-    final scan = file.isEmpty ? null : _scanFileFor(File(file));
-    if (!create && scan != null && !await scan.exists()) {
-      throw StateError('缺少扫描数据库，请从同一次备份恢复作品库和扫描库。');
+    final path = main.read<String>('file');
+    final scan = path.isEmpty ? null : _scanFileFor(File(path));
+    final version = await _version('main');
+    var usePrivateCache = false;
+    try {
+      await customStatement('ATTACH DATABASE ? AS scan', [scan?.path ?? ':memory:']);
+      if (scan != null && version != 0 && !await _emptyCache()) {
+        final scanVersion = await _version('scan');
+        usePrivateCache =
+            !await _sameOwner() ||
+            (version == 48 && scanVersion != 48) ||
+            ![48, _cacheVersion].contains(scanVersion) ||
+            (await customSelect('PRAGMA scan.journal_mode').getSingle()).read<String>('journal_mode') != 'delete';
+      }
+    } catch (e) {
+      // A damaged/unopenable cache must not prevent recovery of a healthy main.
+      if (scan == null || version == 0 || ![8, 11, 14, 26].contains(_sqliteCode(e))) rethrow;
+      usePrivateCache = true;
     }
-    await customStatement('ATTACH DATABASE ? AS scan', [scan?.path ?? ':memory:']);
-
-    // With a rollback journal on each on-disk file SQLite can commit both
-    // through its super-journal, including when the process loses power.
+    if (usePrivateCache) {
+      final owner = (await customSelect(
+        'SELECT id FROM main.store_pair WHERE singleton=1',
+      ).getSingle()).read<String>('id');
+      if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(owner)) throw StateError('作品库标识无效。');
+      if ((await customSelect('PRAGMA database_list').get()).any((r) => r.data['name'] == 'scan')) {
+        await customStatement('DETACH DATABASE scan');
+      }
+      await customStatement('ATTACH DATABASE ? AS scan', ['${scan!.path}.$owner']);
+    }
     for (final schema in ['main', 'scan']) {
       final mode = (await customSelect('PRAGMA $schema.journal_mode').getSingle()).read<String>('journal_mode');
       if (scan != null && mode != 'delete') {
@@ -34,18 +77,6 @@ extension _DatabaseStorage on AppDatabase {
     }
   }
 
-  Future<void> _verifyStorePair() async {
-    final version = (await customSelect('PRAGMA scan.user_version').getSingle()).read<int>('user_version');
-    if (version != schemaVersion) {
-      throw StateError('扫描数据库版本为 $version，作品库需要 $schemaVersion，请恢复同一对数据库。');
-    }
-    final match = await customSelect('''
-      SELECT 1 FROM main.store_pair m JOIN scan.store_pair s ON s.id=m.id
-      WHERE m.singleton=1 AND s.singleton=1
-    ''').getSingleOrNull();
-    if (match == null) throw StateError('作品库与扫描库来自不同资料，请恢复同一对数据库。');
-  }
-
   Future<void> _beginImmediateWithRetry({Duration timeout = const Duration(seconds: 10)}) async {
     final deadline = Stopwatch()..start();
     var delayMs = 10;
@@ -53,8 +84,8 @@ extension _DatabaseStorage on AppDatabase {
       try {
         await customStatement('BEGIN IMMEDIATE');
         return;
-      } on SqliteException catch (e) {
-        final isBusy = e.resultCode == 5 || e.resultCode == 6;
+      } catch (e) {
+        final isBusy = [5, 6].contains(_sqliteCode(e));
         if (!isBusy || deadline.elapsed >= timeout) rethrow;
         await Future<void>.delayed(Duration(milliseconds: delayMs));
         if (delayMs < 100) delayMs = delayMs * 2 > 100 ? 100 : delayMs * 2;
@@ -62,54 +93,196 @@ extension _DatabaseStorage on AppDatabase {
     }
   }
 
-  Future<void> _createStores(Migrator migrator) async {
-    await _attachScanStore(create: true);
+  static const _cacheVersion = 1;
+  static const _ownerTable = '(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL)';
+
+  Future<bool> _cacheIsCurrent() async {
+    if (await _version('scan') != _cacheVersion || !await _sameOwner()) return false;
+    return await customSelect(
+          'SELECT 1 FROM main.library_cache_state m JOIN scan.scan_cache_stamp s ON s.stamp=m.stamp',
+        ).getSingleOrNull() !=
+        null;
+  }
+
+  Future<void> _openStores(Migrator migrator) async {
+    await _attachScanStore();
+    // Check and initialize under the same lock, including on concurrent first opens.
     await _beginImmediateWithRetry();
     try {
-      // Another opener may have finished while this connection waited for the
-      // SQLite write lock. Never initialize half of an existing pair.
-      final version = (await customSelect('PRAGMA main.user_version').getSingle()).read<int>('user_version');
-      if (version == schemaVersion) {
-        await _verifyStorePair();
-        await customStatement('COMMIT');
-        return;
-      }
-      final occupied = await customSelect('''
-        SELECT 1 FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*'
-        UNION ALL SELECT 1 FROM scan.sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1
-      ''').getSingleOrNull();
-      final scanVersion = (await customSelect('PRAGMA scan.user_version').getSingle()).read<int>('user_version');
-      if (version != 0 || scanVersion != 0 || occupied != null) {
-        throw StateError('目录中存在未配对的数据库，请恢复同一次备份。');
-      }
-      for (final entity in allSchemaEntities) {
-        if (identical(entity, libraryFiles) || identical(entity, libraryScanStates)) {
-          await _createScanTable(entity as TableInfo);
-        } else if (entity is Index && entity.entityName.startsWith('idx_library_files_')) {
-          final sql = entity.createStatementsByDialect[SqlDialect.sqlite]!;
-          await customStatement(sql.replaceFirst(entity.entityName, 'scan.${entity.entityName}'));
-        } else {
+      final version = await _version('main');
+      if (version == 0) {
+        final occupied = await customSelect(
+          "SELECT 1 FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1",
+        ).getSingleOrNull();
+        if (occupied != null || !await _emptyCache()) throw StateError('目录中存在未配对的数据库，请从备份恢复。');
+        for (final entity in allSchemaEntities.where((e) => !_scanEntity(e))) {
           await migrator.create(entity);
         }
+        await LibraryAccountState.createSchema(this);
+        await _ensureSyncJournalSchema();
+        await _ensureWorkspaceArchiveSchema();
+        await customStatement('CREATE TABLE main.store_pair $_ownerTable');
+        await customStatement('INSERT INTO main.store_pair VALUES (1,lower(hex(randomblob(16))))');
+        await _createCacheState();
+        await _createCache();
+      } else if (version == 48) {
+        final empty = await _emptyCache();
+        if (!empty && (await _version('scan') != 48 || !await _sameOwner())) {
+          throw StateError('旧扫描库与作品库不匹配。');
+        }
+        await _backupStores('v48', includeScan: !empty);
+        await createSourceBindingSchema(this);
+        await _createCacheState();
+        if (empty) {
+          await _recoverDocumentBindings();
+          await _createCache();
+        } else {
+          for (final table in ['member_media_links', 'member_media_observed']) {
+            await customStatement('INSERT INTO main.$table SELECT * FROM scan.$table');
+            await customStatement('DROP TABLE scan.$table');
+          }
+          await customStatement(
+            """INSERT INTO library_source_bindings SELECT id,mount_id,path,remote_id,item_id,match_locked
+            FROM scan.library_files WHERE role='video' AND match_state='matched' AND item_id IS NOT NULL""",
+          );
+          await customStatement("""UPDATE library_cache_state SET high_water=COALESCE(
+            (SELECT seq FROM scan.sqlite_sequence WHERE name='library_files'),0)""");
+          await _stampNewCache();
+        }
+      } else if (version == schemaVersion) {
+        if (!await _cacheIsCurrent()) {
+          if (!await _emptyCache()) {
+            final oldVersion = await _version('scan');
+            if (![_cacheVersion, 48].contains(oldVersion) || !await _sameOwner()) throw StateError('无法识别此扫描库。');
+            await _backupStores('stale-scan', includeScan: true);
+            for (final table in [
+              'library_files',
+              'library_scan_states',
+              'store_pair',
+              if (oldVersion == 48) ...['member_media_links', 'member_media_observed'] else 'scan_cache_stamp',
+            ]) {
+              await customStatement('DROP TABLE scan.$table');
+            }
+          }
+          await _createCache();
+        }
+      } else {
+        throw StateError('不支持的作品库版本 v$version。');
       }
-      await LibraryAccountState.createSchema(this);
-      await _ensureSyncJournalSchema();
-      await _ensureWorkspaceArchiveSchema();
-      for (final schema in ['main', 'scan']) {
-        await customStatement(
-          'CREATE TABLE $schema.store_pair (singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL)',
-        );
-        await customStatement('PRAGMA $schema.user_version = $schemaVersion');
-      }
-      await customStatement('INSERT INTO main.store_pair VALUES (1,lower(hex(randomblob(16))))');
-      await customStatement('INSERT INTO scan.store_pair SELECT * FROM main.store_pair');
+      if (version != schemaVersion) await customStatement('PRAGMA main.user_version = $schemaVersion');
       await customStatement('COMMIT');
     } catch (_) {
-      try {
-        await customStatement('ROLLBACK');
-      } catch (_) {
-        // Ignore rollback error if BEGIN IMMEDIATE did not start a transaction.
+      await customStatement('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  bool _scanEntity(DatabaseSchemaEntity entity) =>
+      identical(entity, libraryFiles) ||
+      identical(entity, libraryScanStates) ||
+      (entity is Index && entity.entityName.startsWith('idx_library_files_'));
+
+  Future<void> _createCacheState() async {
+    await customStatement(
+      'CREATE TABLE main.library_cache_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), stamp BLOB NOT NULL, high_water INTEGER NOT NULL)',
+    );
+    await customStatement('INSERT INTO library_cache_state VALUES(1,randomblob(16),0)');
+  }
+
+  Future<void> _createCache() async {
+    for (final entity in allSchemaEntities.where(_scanEntity)) {
+      if (entity is TableInfo) {
+        await _createScanTable(entity);
+      } else if (entity is Index) {
+        final sql = entity.createStatementsByDialect[SqlDialect.sqlite]!;
+        await customStatement(sql.replaceFirst(entity.entityName, 'scan.${entity.entityName}'));
       }
+    }
+    await customStatement('CREATE TABLE scan.store_pair $_ownerTable');
+    await customStatement('INSERT INTO scan.store_pair SELECT * FROM main.store_pair');
+    await customStatement(
+      "INSERT INTO scan.sqlite_sequence(name,seq) SELECT 'library_files',high_water FROM library_cache_state",
+    );
+    await _stampNewCache();
+  }
+
+  Future<void> _stampNewCache() async {
+    await customStatement('CREATE TABLE scan.scan_cache_stamp(stamp BLOB NOT NULL)');
+    await customStatement('INSERT INTO scan.scan_cache_stamp SELECT stamp FROM library_cache_state');
+    await customStatement('PRAGMA scan.user_version = $_cacheVersion');
+  }
+
+  // v48 local edits carry a physical handle. Acknowledged documents instead
+  // identify their source by account/range and (for Quark) the remote fid.
+  Future<void> _recoverDocumentBindings() async {
+    String sources(String body) =>
+        """
+      SELECT d.scope,d.media_id,d.server_revision,d.media_id AS leaf,s.key AS fid,s.value AS src,NULL AS sn,NULL AS ep
+        FROM library_items d,json_each(d.$body,'\$.sources') s
+      UNION ALL
+      SELECT d.scope,d.media_id,d.server_revision,d.media_id||':s'||s.key||':e'||e.key,f.key,f.value,
+        CAST(s.key AS INTEGER),CAST(e.key AS INTEGER) FROM library_items d,
+        json_each(d.$body,'\$.seasons') s,json_each(s.value) e,json_each(e.value) f""";
+    await customStatement('CREATE TEMP VIEW legacy_sources AS ${sources('document')}');
+    await customStatement(
+      """INSERT OR IGNORE INTO library_source_bindings(file_id,mount_id,path,remote_id,item_id,locked)
+      SELECT json_extract(src,'\$.local_id'),m.id,json_extract(src,'\$.path'),json_extract(src,'\$.remote'),i.id,
+        COALESCE(json_extract(src,'\$.locked'),0)
+      FROM legacy_sources JOIN library_catalog_entries i ON i.work_key=leaf JOIN mounts m ON m.id=json_extract(src,'\$.mount')
+      WHERE json_type(src,'\$.local_id')='integer' AND json_type(src,'\$.path')='text'""",
+    );
+    await customStatement("""UPDATE library_cache_state SET high_water=max(
+      COALESCE((SELECT max(file_id) FROM library_source_bindings),0),
+      COALESCE((SELECT max(j.atom) FROM library_items d,json_tree(d.document) j
+        WHERE j.key IN ('id','local_id') AND j.type='integer'),0),
+      COALESCE((SELECT max(CAST(p.key AS INTEGER)) FROM library_items d,json_each(d.pending) p),0),
+      COALESCE((SELECT max(CAST(p.key AS INTEGER)) FROM library_items d,json_each(d.local_details) p),0))""");
+
+    const mounts = """JOIN member_mount_owners o ON o.scope=v.scope AND o.range_key=json_extract(v.src,'\$.range')
+      JOIN mounts m ON m.id=o.local_id AND m.kind<>'local' AND m.id NOT GLOB 'member:*' AND m.id NOT GLOB 'cloud:*'""";
+    const sameFile = """b.file_id=CASE WHEN m.kind='quark' AND json_extract(v.src,'\$.remote') IS NOT NULL
+      THEN (SELECT file_id FROM library_source_bindings WHERE mount_id=m.id AND remote_id=json_extract(v.src,'\$.remote') ORDER BY file_id DESC LIMIT 1)
+      ELSE (SELECT file_id FROM library_source_bindings WHERE mount_id=m.id AND path=json_extract(v.src,'\$.path') ORDER BY file_id DESC LIMIT 1) END""";
+    await customStatement("""INSERT INTO library_source_bindings(file_id,mount_id,path,remote_id,item_id,locked)
+      SELECT (SELECT high_water FROM library_cache_state)+row_number() OVER (ORDER BY m.id,v.fid),
+        m.id,json_extract(src,'\$.path'),json_extract(src,'\$.remote'),i.id,COALESCE(json_extract(src,'\$.locked'),0)
+      FROM legacy_sources v $mounts JOIN library_catalog_entries i ON i.work_key=v.leaf
+      WHERE json_type(src,'\$.path')='text' AND NOT EXISTS(SELECT 1 FROM library_source_bindings b WHERE $sameFile)""");
+    await customStatement(
+      'UPDATE library_cache_state SET high_water=max(high_water,COALESCE((SELECT max(file_id) FROM library_source_bindings),0))',
+    );
+    await customStatement('DROP VIEW legacy_sources');
+
+    // Reconstruct the acknowledged baseline separately from offline edits.
+    // The device's original path was never uploaded for local-disk mounts.
+    await customStatement("""CREATE TEMP TABLE legacy_observations AS SELECT v.*,b.file_id,b.mount_id FROM
+      (${sources('snapshot')}) v $mounts JOIN library_source_bindings b ON $sameFile""");
+    await customStatement(
+      """INSERT OR IGNORE INTO member_media_links(scope,fid,media_id,source,match_rev,needs_apply)
+      SELECT scope,fid,media_id,json_patch(src,json_object('season',sn,'episode',ep)),server_revision,0 FROM legacy_observations""",
+    );
+    await customStatement("""INSERT OR IGNORE INTO member_media_observed(scope,local_file,fid,match_rev,facts,origin)
+      SELECT scope,file_id,fid,server_revision,json_remove(src,'\$.locked','\$.season','\$.episode'),
+        json_set(src,'\$.local_id',file_id,'\$.mount',mount_id) FROM legacy_observations""");
+    await customStatement('DROP TABLE legacy_observations');
+  }
+
+  // BEGIN IMMEDIATE excludes writers to both rollback-journal databases.
+  // No schema or data has been changed when these copies are taken.
+  Future<void> _backupStores(String label, {required bool includeScan}) async {
+    final files = await customSelect('PRAGMA database_list').get();
+    final main = File(files.singleWhere((r) => r.data['name'] == 'main').read<String>('file'));
+    if (main.path.isEmpty) return;
+    final dir = await main.parent.createTemp('.partial-ttplay-backup-$label-');
+    try {
+      await main.copy(p.join(dir.path, p.basename(main.path)));
+      if (includeScan) {
+        final scan = File(files.singleWhere((r) => r.data['name'] == 'scan').read<String>('file'));
+        await scan.copy(p.join(dir.path, p.basename(_scanFileFor(main).path)));
+      }
+      await dir.rename(p.join(main.parent.path, p.basename(dir.path).substring('.partial-'.length)));
+    } catch (_) {
+      await dir.delete(recursive: true);
       rethrow;
     }
   }

@@ -520,6 +520,13 @@ class LibraryScanner {
           versionLabel: classified.versionLabel,
         );
         videoIds[video.path] = id;
+        if (previous == null) {
+          final restored = await _repo.getFile(id);
+          if (restored case LibraryFileRow(matchState: LibraryMatchStates.matched, itemId: final restoredItem?)) {
+            touchedLeafIds.add(restoredItem);
+            continue;
+          }
+        }
         if (previous == null || previous.remoteId != video.id || previous.path == video.path) {
           final filed = await _file(id, previous, classified);
           if (filed.itemId case final itemId?) touchedLeafIds.add(itemId);

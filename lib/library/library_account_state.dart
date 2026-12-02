@@ -95,7 +95,8 @@ class LibraryAccountState {
     return db.transaction(() async {
       final deletedLeafs = await db.customUpdate(
         "DELETE FROM library_catalog_entries WHERE id IN (SELECT item_id FROM cloud_catalog_items) AND kind IN ('movie', 'episode') AND NOT EXISTS "
-        "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video')",
+        "(SELECT 1 FROM library_files f WHERE f.item_id = library_catalog_entries.id AND f.role = 'video') "
+        "AND NOT EXISTS(SELECT 1 FROM library_source_bindings b WHERE b.item_id=library_catalog_entries.id)",
         updates: {db.libraryItems},
         updateKind: UpdateKind.delete,
       );
@@ -189,6 +190,7 @@ class LibraryAccountState {
       '''
       WITH RECURSIVE keep(id) AS (
         SELECT item_id FROM library_files WHERE item_id IS NOT NULL
+        UNION SELECT item_id FROM library_source_bindings
         UNION SELECT i.parent_id FROM library_catalog_entries i JOIN keep ON i.id=keep.id WHERE i.parent_id IS NOT NULL
         UNION SELECT i.show_id FROM library_catalog_entries i JOIN keep ON i.id=keep.id WHERE i.show_id IS NOT NULL
       ) DELETE FROM library_catalog_entries WHERE id IN (SELECT item_id FROM cloud_catalog_items)

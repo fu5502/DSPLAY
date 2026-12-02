@@ -567,10 +567,21 @@ void main() {
     Future<List<String>> names(String schema) =>
         db.customSelect('SELECT name FROM $schema.sqlite_master').map((r) => r.read<String>('name')).get();
     final main = await names('main'), scan = await names('scan'), temp = await names('temp');
-    const scanTables = ['library_files', 'library_scan_states', 'member_media_links', 'member_media_observed'];
-    expect(main, containsAll(['library_items', 'library_season_details', 'idx_library_items_kind_type']));
+    const scanTables = ['library_files', 'library_scan_states'];
+    expect(
+      main,
+      containsAll([
+        'library_items',
+        'library_season_details',
+        'idx_library_items_kind_type',
+        'library_source_bindings',
+        'member_media_links',
+        'member_media_observed',
+        'idx_media_observed_fid',
+      ]),
+    );
     expect(main.where(scanTables.contains), isEmpty);
-    expect(scan, containsAll([...scanTables, 'idx_library_files_mount_path', 'idx_media_observed_fid']));
+    expect(scan, containsAll([...scanTables, 'idx_library_files_mount_path']));
     expect(temp, containsAll(['member_scan_locations', 'media_file_update', 'media_root_reidentified']));
   });
 

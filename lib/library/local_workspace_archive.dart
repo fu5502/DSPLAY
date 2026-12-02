@@ -26,6 +26,7 @@ class LocalWorkspaceArchive {
     'library_scan_states',
     'library_season_details',
     'library_catalog_entries',
+    'library_source_bindings',
     'library_files',
     'library_user_states',
     'work_watch_states',
@@ -50,6 +51,7 @@ class LocalWorkspaceArchive {
     'work_watch_states',
     'library_user_states',
     'library_files',
+    'library_source_bindings',
     'library_catalog_entries',
     'library_season_details',
     'library_scan_states',
@@ -148,6 +150,13 @@ class LocalWorkspaceArchive {
         }
       }
 
+      // A main-only archive can contain bindings for files not yet rescanned.
+      await db.customStatement(
+        'UPDATE library_cache_state SET high_water=max(high_water,COALESCE((SELECT max(file_id) FROM library_source_bindings),0))',
+      );
+      await db.customStatement(
+        "UPDATE scan.sqlite_sequence SET seq=max(seq,(SELECT high_water FROM library_cache_state)) WHERE name='library_files'",
+      );
       if (deleteArchiveAfterRestore) {
         await db.customStatement('DELETE FROM sync_workspace_archives WHERE workspace_key = ?', [workspaceKey]);
       }

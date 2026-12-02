@@ -551,19 +551,22 @@ extension _MediaSync on MemberLibrarySync {
               matchRev = row.read<int>('match_rev');
           final observed = await _rows(
             '''SELECT f.id,f.path,f.size,f.remote_id,f.version_label,f.file_key,f.mount_id,f.item_id,f.match_locked,
-            o.range_key,m.kind FROM member_media_observed a JOIN library_files f ON f.id=a.local_file
+            o.range_key,m.kind,1 AS scanned FROM member_media_observed a JOIN library_files f ON f.id=a.local_file
             JOIN member_mount_owners o ON o.local_id=f.mount_id JOIN mounts m ON m.id=f.mount_id
-            WHERE a.scope=? AND a.fid=?''',
+            WHERE a.scope=?1 AND a.fid=?2
+            UNION ALL SELECT b.file_id,b.path,NULL,b.remote_id,NULL,json_extract(a.origin,'\$.file_key'),
+              b.mount_id,b.item_id,b.locked,NULL,NULL,0
+              FROM member_media_observed a JOIN library_source_bindings b ON b.file_id=a.local_file
+              WHERE a.scope=?1 AND a.fid=?2 AND NOT EXISTS(SELECT 1 FROM library_files WHERE id=b.file_id)''',
             [scope, after],
           );
           // An edit made while the previous POST was in flight belongs to the next pass.
           var deferred = false;
           for (final f in observed) {
             final pending = await _rows(
-              '''SELECT 1 FROM member_local_media_sources s JOIN library_items d
-              ON d.scope=s.scope AND d.media_id=s.media_id WHERE s.local_file=? AND d.sync_mark IS NOT NULL
-              AND json_type(d.pending,'\$."'||s.local_file||'"') IS NOT NULL''',
-              [f.data['id'].toString()],
+              '''SELECT 1 FROM library_items d WHERE scope=? AND sync_mark IS NOT NULL
+              AND json_type(d.pending,'\$."'||?||'"') IS NOT NULL LIMIT 1''',
+              [scope, f.data['id'].toString()],
             );
             if (pending.isNotEmpty) {
               deferred = true;
@@ -577,6 +580,18 @@ extension _MediaSync on MemberLibrarySync {
             final leaf = await _leaf(media, src, cache), locked = src['locked'] == true ? 1 : 0;
             for (final f in original) {
               final id = f.read<int>('id');
+              if (f.read<int>('scanned') == 0) {
+                await db.customStatement('UPDATE library_source_bindings SET item_id=?,locked=? WHERE file_id=?', [
+                  leaf,
+                  locked,
+                  id,
+                ]);
+                await db.customStatement(
+                  'UPDATE member_media_observed SET match_rev=? WHERE scope=? AND local_file=?',
+                  [matchRev, scope, id],
+                );
+                continue;
+              }
               if (f.data['item_id'] != leaf || f.data['match_locked'] != locked) {
                 await db.customStatement(
                   "UPDATE library_files SET item_id=?,work_key=?,match_state='matched',match_locked=?,sync_season_number=?,sync_episode_number=? WHERE id=?",

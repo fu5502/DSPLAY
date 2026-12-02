@@ -66,7 +66,7 @@ class _Traffic extends http.BaseClient {
 }
 
 class _QuarkListing extends QuarkStorageDriver {
-  _QuarkListing() : super(cookie: 'fixture');
+  _QuarkListing() : super(cookie: 'fixture', mode: QuarkMode.pc);
   final files = <StorageEntry>[];
 
   @override
@@ -223,7 +223,7 @@ void main() {
     expect((await downstream.listAllProgress()).single['position_ms'], 35000);
     final guestApi = CloudApiClient(baseUrl: url, accessToken: '');
     addTearDown(guestApi.close);
-    final qr = await AccountQrLogin.start(guestApi, deviceName: 'Roundtrip TV', platform: 'android');
+    final qr = await AccountQrLogin.start(guestApi, deviceName: 'Roundtrip TV', platform: 'android', deviceClass: 'tv');
     expect(qr.code, isNot(contains(qr.pollSecret)));
     expect(await qr.poll(), isNull);
     final target = await AccountQrLogin.inspect(apiA, qr.code);
@@ -566,8 +566,8 @@ void main() {
         _Traffic traffic,
       })
     >
-    device(String name, String autoId) async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
+    device(String name, String autoId, {File? restoredMain}) async {
+      final db = AppDatabase.forTesting(restoredMain == null ? NativeDatabase.memory() : NativeDatabase(restoredMain));
       final mounts = MountManager(MountRegistry(db));
       final repo = LibraryRepository(db);
       final controller = AppSessionController(db: db, mountManager: mounts);
@@ -648,7 +648,8 @@ void main() {
       }
     }
 
-    final a = await device('A', '101'), b = await device('B', '102');
+    final a = await device('A', '101');
+    var b = await device('B', '102');
     final origin = _QuarkListing();
     addTearDown(origin.close);
     await Future.wait([
@@ -680,6 +681,15 @@ void main() {
     b.traffic.offline = true;
     await manual(b.db, b.scrape, '103');
     await expectLater(b.sync.run(), throwsA(isA<SocketException>()));
+    final backup = await Directory.systemTemp.createTemp('ttplay-main-only-');
+    addTearDown(() => backup.delete(recursive: true));
+    final mainFile = File('${backup.path}/ttplay_library.db');
+    await b.db.customStatement('VACUUM main INTO ?', [mainFile.path]);
+    b = await device('B', '102', restoredMain: mainFile);
+    expect(await b.db.select(b.db.libraryFiles).get(), isEmpty);
+    await b.scan.scan(b.mount, origin);
+    expect(await match(b.db), ('103', true));
+    expect((await file(b.db)).id, originalFileIds.$2);
     origin.files[0] = entry(20);
     await a.scan.scanQuarkIncremental(a.mount, origin, cancel: ScanCancelToken());
     await a.sync.run();

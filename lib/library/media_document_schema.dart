@@ -75,19 +75,26 @@ Future<void> createMediaSchema(AppDatabase db) async {
   ]) {
     await db.customStatement(sql);
   }
-  await createScanMatchSchema(db);
+  await createSourceBindingSchema(db);
 }
 
-Future<void> createScanMatchSchema(AppDatabase db) async {
+Future<void> createSourceBindingSchema(AppDatabase db) async {
   for (final sql in const [
-    '''CREATE TABLE IF NOT EXISTS scan.member_media_links (
+    '''CREATE TABLE IF NOT EXISTS main.library_source_bindings (
+        file_id INTEGER PRIMARY KEY, mount_id TEXT NOT NULL REFERENCES mounts(id) ON DELETE CASCADE,
+        path TEXT NOT NULL, remote_id TEXT, item_id INTEGER NOT NULL REFERENCES library_catalog_entries(id) ON DELETE CASCADE,
+        locked INTEGER NOT NULL)''',
+    'CREATE INDEX IF NOT EXISTS main.idx_source_binding_path ON library_source_bindings(mount_id,path)',
+    'CREATE INDEX IF NOT EXISTS main.idx_source_binding_remote ON library_source_bindings(mount_id,remote_id) WHERE remote_id IS NOT NULL',
+    'CREATE INDEX IF NOT EXISTS main.idx_source_binding_item ON library_source_bindings(item_id)',
+    '''CREATE TABLE IF NOT EXISTS main.member_media_links (
         scope TEXT NOT NULL, fid TEXT NOT NULL, media_id TEXT NOT NULL, source TEXT NOT NULL,
         match_rev INTEGER NOT NULL, needs_apply INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(scope,fid))''',
-    '''CREATE TABLE IF NOT EXISTS scan.member_media_observed (
+    '''CREATE TABLE IF NOT EXISTS main.member_media_observed (
         scope TEXT NOT NULL, local_file INTEGER NOT NULL, fid TEXT NOT NULL,
         match_rev INTEGER NOT NULL, facts TEXT NOT NULL, origin TEXT, PRIMARY KEY(scope,local_file))''',
-    'CREATE INDEX IF NOT EXISTS scan.idx_media_observed_fid ON member_media_observed(scope,fid)',
-    'CREATE INDEX IF NOT EXISTS scan.idx_media_link_apply ON member_media_links(scope,media_id,fid) WHERE needs_apply=1',
+    'CREATE INDEX IF NOT EXISTS main.idx_media_observed_fid ON member_media_observed(scope,fid)',
+    'CREATE INDEX IF NOT EXISTS main.idx_media_link_apply ON member_media_links(scope,media_id,fid) WHERE needs_apply=1',
   ]) {
     await db.customStatement(sql);
   }
@@ -97,6 +104,39 @@ Future<void> createScanMatchSchema(AppDatabase db) async {
 /// projection and referential actions on every writer, including after reopen.
 Future<void> installScanRelations(AppDatabase db) async {
   await _installScanForeignKeys(db);
+  // The numeric handle is used in existing offline documents. Reserve it in
+  // main and reclaim it only for the same source after a cache rebuild.
+  const bind = '''INSERT INTO library_source_bindings(file_id,mount_id,path,remote_id,item_id,locked)
+    SELECT NEW.id,NEW.mount_id,NEW.path,NEW.remote_id,NEW.item_id,NEW.match_locked
+    WHERE NEW.role='video' AND NEW.match_state='matched' AND NEW.item_id IS NOT NULL
+    ON CONFLICT(file_id) DO UPDATE SET mount_id=excluded.mount_id,path=excluded.path,
+      remote_id=excluded.remote_id,item_id=excluded.item_id,locked=excluded.locked;''';
+  await db.customStatement(
+    'CREATE TEMP TRIGGER remember_source_insert AFTER INSERT ON scan.library_files BEGIN $bind END',
+  );
+  await db.customStatement('''CREATE TEMP TRIGGER remember_source_update
+    AFTER UPDATE OF mount_id,path,remote_id,item_id,match_locked,match_state,role ON scan.library_files
+    WHEN OLD.mount_id IS NOT NEW.mount_id OR OLD.path IS NOT NEW.path OR OLD.remote_id IS NOT NEW.remote_id
+      OR OLD.item_id IS NOT NEW.item_id OR OLD.match_locked IS NOT NEW.match_locked
+      OR OLD.match_state IS NOT NEW.match_state OR OLD.role IS NOT NEW.role
+    BEGIN
+      DELETE FROM library_source_bindings WHERE file_id=NEW.id AND
+        (NEW.role<>'video' OR NEW.match_state<>'matched' OR NEW.item_id IS NULL);
+      $bind
+    END''');
+  await db.customStatement('''CREATE TEMP TRIGGER forget_deleted_source AFTER DELETE ON scan.library_files
+    BEGIN DELETE FROM library_source_bindings WHERE file_id=OLD.id; END''');
+  // A main-only backup may later be restored beside a newer copy of the
+  // same cache. Verify their last common write before trusting local row ids.
+  for (final table in ['library_files', 'library_scan_states']) {
+    for (final event in ['INSERT', 'UPDATE', 'DELETE']) {
+      final highWater = table == 'library_files' && event == 'INSERT' ? ',high_water=max(high_water,NEW.id)' : '';
+      await db.customStatement('''CREATE TEMP TRIGGER stamp_${table}_$event AFTER $event ON scan.$table BEGIN
+        UPDATE library_cache_state SET stamp=randomblob(16)$highWater;
+        UPDATE scan_cache_stamp SET stamp=(SELECT stamp FROM library_cache_state);
+      END''');
+    }
+  }
   await db.customStatement(
     '''CREATE TEMP VIEW IF NOT EXISTS member_local_media_sources AS SELECT f.id AS local_file,i.id AS leaf,s.id AS show_id,
       CASE i.kind WHEN 'episode' THEN s.work_key ELSE i.work_key END AS media_id,COALESCE(s.library_type,i.library_type) AS shelf,

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import '../media/ids.dart';
 import 'package:drift/drift.dart';
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,7 +122,7 @@ class AppDatabase extends _$AppDatabase {
     final databaseExisted = await file.exists();
     if (!databaseExisted) {
       if (await _scanFileFor(file).exists() && !await file.exists()) {
-        throw StateError('缺少作品数据库，请从同一次备份恢复作品库和扫描库。');
+        throw StateError('缺少作品数据库，请恢复作品库备份。');
       }
       if (p.basename(file.path) == _libraryDatabaseName &&
           await File(p.join(file.parent.path, 'ttplay_downloads.db')).exists()) {
@@ -404,7 +405,8 @@ class AppDatabase extends _$AppDatabase {
   static const FormatException _invalidRecoveryImage = FormatException('Invalid tvOS database recovery image');
 
   @override
-  int get schemaVersion => 48;
+  // v49 was used by the short-lived three-store layout.
+  int get schemaVersion => 50;
 
   // SQLite enforces these three relationships with TEMP triggers across the
   // two files. Drift still needs the corresponding invalidations for watches.
@@ -435,10 +437,7 @@ class AppDatabase extends _$AppDatabase {
       // through `_openConnection`.
       beforeOpen: (details) async {
         final watch = Stopwatch()..start();
-        if (!details.wasCreated) {
-          await _attachScanStore(create: false);
-          await _verifyStorePair();
-        }
+        if (!details.wasCreated && !details.hadUpgrade) await _openStores(createMigrator());
         await customStatement('PRAGMA foreign_keys = ON');
         await installScanRelations(this);
         final restoreWatch = Stopwatch()..start();
@@ -450,10 +449,11 @@ class AppDatabase extends _$AppDatabase {
           'v=${details.versionBefore}->${details.versionNow}',
         );
       },
-      onCreate: (Migrator m) async {
-        await _createStores(m);
+      onCreate: _openStores,
+      onUpgrade: (m, from, to) async {
+        if (from != 48) throw StateError('此库为 v$from，客户端需要 v$to。请先备份并离线转换资料。');
+        await _openStores(m);
       },
-      onUpgrade: (_, from, to) async => throw StateError('此库为 v$from，客户端需要 v$to。请先备份并离线转换资料。'),
     );
   }
 
