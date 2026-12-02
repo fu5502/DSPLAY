@@ -237,10 +237,7 @@ class _TtplayScraperSettingsScreenState extends State<TtplayScraperSettingsScree
         actions: [
           IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
           const SizedBox(width: 4),
-          FilledButton(
-            onPressed: (_loading || _saving) ? null : _save,
-            child: Text(t.common.save),
-          ),
+          FilledButton(onPressed: (_loading || _saving) ? null : _save, child: Text(t.common.save)),
           const SizedBox(width: 12),
         ],
       ),
@@ -466,9 +463,21 @@ class _TtplayScraperSettingsScreenState extends State<TtplayScraperSettingsScree
                   children: [
                     Text(t.serverAdmin.providersSection, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
-                    _providerRow(admin, 'bangumi', t.serverAdmin.bangumi, _bangumi, (v) => setState(() => _bangumi = v)),
+                    _providerRow(
+                      admin,
+                      'bangumi',
+                      t.serverAdmin.bangumi,
+                      _bangumi,
+                      (v) => setState(() => _bangumi = v),
+                    ),
                     _providerRow(admin, 'douban', t.serverAdmin.douban, _douban, (v) => setState(() => _douban = v)),
-                    _providerRow(admin, 'anilist', t.serverAdmin.anilist, _anilist, (v) => setState(() => _anilist = v)),
+                    _providerRow(
+                      admin,
+                      'anilist',
+                      t.serverAdmin.anilist,
+                      _anilist,
+                      (v) => setState(() => _anilist = v),
+                    ),
                     _providerRow(admin, 'imdb', t.serverAdmin.imdb, _imdb, (v) => setState(() => _imdb = v)),
                     _providerRow(admin, 'tvdb', t.serverAdmin.tvdb, _tvdb, (v) => setState(() => _tvdb = v)),
                     if (_tvdb) ...[
@@ -525,7 +534,12 @@ class _TtplayScraperSettingsScreenState extends State<TtplayScraperSettingsScree
     return Row(
       children: [
         Expanded(
-          child: SwitchListTile(contentPadding: EdgeInsets.zero, value: value, onChanged: onChanged, title: Text(label)),
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: value,
+            onChanged: onChanged,
+            title: Text(label),
+          ),
         ),
         TextButton(
           onPressed: _testing

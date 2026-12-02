@@ -191,10 +191,7 @@ void main() {
     expect(controller.isOffline, isTrue);
     expect((await repo.getItem(localId))?.state?.positionMs, 35000);
     expect((await registry.list()).map((m) => m.id).toSet(), {'offline_mount_1', 'cloud:src_alice'});
-    expect((await db.select(db.libraryItems).get()).map((i) => i.workKey).toSet(), {
-      'tmdb:movie:77',
-      'tmdb:movie:999',
-    });
+    expect((await db.select(db.libraryItems).get()).map((i) => i.workKey).toSet(), {'tmdb:movie:77', 'tmdb:movie:999'});
     expect(await archive.hasArchive(), isFalse);
 
     // 4. Re-enter Sync Mode as account #2 and confirm cloud rows from account #2 don't clobber local archive.

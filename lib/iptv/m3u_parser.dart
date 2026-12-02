@@ -73,19 +73,9 @@ abstract final class M3uParser {
     });
 
     if (isM3u) {
-      return _parseM3u(
-        lines,
-        sourceId: sourceId,
-        defaultUserAgent: defaultUserAgent,
-        defaultReferer: defaultReferer,
-      );
+      return _parseM3u(lines, sourceId: sourceId, defaultUserAgent: defaultUserAgent, defaultReferer: defaultReferer);
     }
-    return _parseTxt(
-      lines,
-      sourceId: sourceId,
-      defaultUserAgent: defaultUserAgent,
-      defaultReferer: defaultReferer,
-    );
+    return _parseTxt(lines, sourceId: sourceId, defaultUserAgent: defaultUserAgent, defaultReferer: defaultReferer);
   }
 
   static M3uParseResult _parseM3u(
@@ -199,10 +189,7 @@ abstract final class M3uParser {
       resetEntry();
     }
 
-    return M3uParseResult(
-      channels: [for (final acc in accumulators.values) acc.build()],
-      headerEpgUrl: headerEpgUrl,
-    );
+    return M3uParseResult(channels: [for (final acc in accumulators.values) acc.build()], headerEpgUrl: headerEpgUrl);
   }
 
   static M3uParseResult _parseTxt(
@@ -215,10 +202,7 @@ abstract final class M3uParser {
     final accumulators = <String, _ChannelAccumulator>{};
     final ua = _nonEmpty(defaultUserAgent);
     final ref = _nonEmpty(defaultReferer);
-    final defaultHeaders = <String, String>{
-      'User-Agent': ?ua,
-      'Referer': ?ref,
-    };
+    final defaultHeaders = <String, String>{'User-Agent': ?ua, 'Referer': ?ref};
 
     for (final rawLine in lines) {
       final line = rawLine.trim();

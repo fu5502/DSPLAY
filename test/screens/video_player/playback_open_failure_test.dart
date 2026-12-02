@@ -207,9 +207,7 @@ void main() {
         final outlinedWidget = tester.widget<OutlinedButton>(backAction);
         expect(outlinedWidget.style?.foregroundColor?.resolve(const {}), Colors.white);
 
-        final topLeftBack = find.byWidgetPredicate(
-          (w) => w is AppBarBackButton && w.style == BackButtonStyle.video,
-        );
+        final topLeftBack = find.byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video);
         expect(topLeftBack, findsOneWidget);
         final topLeftPos = tester.getTopLeft(topLeftBack);
         expect(topLeftPos.dx, lessThan(80));
@@ -260,19 +258,16 @@ void main() {
 
         // Trigger a subsequent fatal playback error and verify the top-left back button exits to Browse.
         final activePlayer = key.currentState!.player! as PlayerBase;
-        activePlayer.handlePlayerEvent('end-file', {
-          'sourceId': 2,
-          'reason': 4,
-          'message': 'Failed after retry',
-        });
+        activePlayer.handlePlayerEvent('end-file', {'sourceId': 2, 'reason': 4, 'message': 'Failed after retry'});
         await pumpUntil(
           tester,
-          () => find.byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video).evaluate().isNotEmpty,
+          () => find
+              .byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video)
+              .evaluate()
+              .isNotEmpty,
           describe: () => 'failure view did not reappear after subsequent playback error',
         );
-        await tester.tap(
-          find.byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video),
-        );
+        await tester.tap(find.byWidgetPredicate((w) => w is AppBarBackButton && w.style == BackButtonStyle.video));
         await pumpUntil(
           tester,
           () => find.text('Browse').evaluate().isNotEmpty,

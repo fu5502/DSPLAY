@@ -47,7 +47,10 @@ Future<String?> showQuarkQrLoginDialog(
       if (!context.mounted) return null;
     }
   }
-  return showDialog<String>(context: context, builder: (_) => _QuarkQrLoginDialog(mode: mode, device: device));
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _QuarkQrLoginDialog(mode: mode, device: device),
+  );
 }
 
 class _QuarkQrLoginDialog extends StatefulWidget {

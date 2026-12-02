@@ -170,7 +170,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                     if (PlatformDetector.isTV())
                       OutlinedButton.icon(
                         autofocus: true,
-                        icon: const Icon(Icons.qr_code),
+                        icon: const AppIcon(Symbols.qr_code_rounded),
                         label: const Text('用手机扫码登录'),
                         onPressed: _submitting
                             ? null

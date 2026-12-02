@@ -52,8 +52,7 @@ class StorageMount {
     'excludes': configStringList(MountKeys.excludePaths),
   };
 
-  bool get hasPortableCredentials =>
-      kind == StorageKind.webdav || kind == StorageKind.smb || kind == StorageKind.quark;
+  bool get hasPortableCredentials => kind == StorageKind.webdav || kind == StorageKind.smb || kind == StorageKind.quark;
 
   bool get hasSyncableCredentials => switch (kind) {
     StorageKind.webdav || StorageKind.smb => true,

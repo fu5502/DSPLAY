@@ -511,7 +511,9 @@ class AppSessionController extends ChangeNotifier {
           _libraryState.db,
         ).importGuest(nextSession.scopeKey, includeUnowned: importer.read<String>('scope') == nextSession.scopeKey);
         if (currentScope == null && importer.read<String>('scope') == nextSession.scopeKey) {
-          await _libraryState.db.customStatement("UPDATE library_items SET scope=? WHERE scope='guest'", [nextSession.scopeKey]);
+          await _libraryState.db.customStatement("UPDATE library_items SET scope=? WHERE scope='guest'", [
+            nextSession.scopeKey,
+          ]);
           await _libraryState.db.customStatement(
             "INSERT OR IGNORE INTO member_sync_outbox(scope,kind,k,op,body,base_rev) SELECT ?,kind,k,op,body,0 FROM member_sync_outbox WHERE scope='guest'",
             [nextSession.scopeKey],

@@ -91,7 +91,8 @@ class IptvProvider extends ChangeNotifier {
   bool _disposed = false;
 
   String get _cloudCacheScopeKey => 'cloud:${_accountScopeKey.isNotEmpty ? _accountScopeKey : 'default'}';
-  String get _currentCacheScopeKey => (_cloudMode || _accountScopeKey.isNotEmpty) ? _cloudCacheScopeKey : _offlineCacheScopeKey;
+  String get _currentCacheScopeKey =>
+      (_cloudMode || _accountScopeKey.isNotEmpty) ? _cloudCacheScopeKey : _offlineCacheScopeKey;
 
   bool get isCloudMode => _cloudMode;
   List<IptvSource> get localSources => List.unmodifiable(_localSources);

@@ -56,11 +56,12 @@ class LibraryScrapeRunner {
     if (views.isEmpty) return Future.value(false);
     final existing = _continueWatchingHydrationInFlight;
     if (existing != null) return existing;
-    final future = withScraper(
-      (scraper, _) => scraper.hydrateContinueWatchingDetails(views, attemptedKeys: _attemptedContinueWatchingKeys),
-    ).whenComplete(() {
-      _continueWatchingHydrationInFlight = null;
-    });
+    final future =
+        withScraper(
+          (scraper, _) => scraper.hydrateContinueWatchingDetails(views, attemptedKeys: _attemptedContinueWatchingKeys),
+        ).whenComplete(() {
+          _continueWatchingHydrationInFlight = null;
+        });
     return _continueWatchingHydrationInFlight = future;
   }
 

@@ -13,6 +13,12 @@ analyzer:
     - linux/**
     # Nested git worktrees (other branches' full checkouts), when present.
     - worktrees/**
+    # Vendored third-party plugins whose own example apps / lints are outside root pubspec.
+    - packages/auto_updater/**
+    - packages/auto_updater_macos/**
+    - packages/auto_updater_platform_interface/**
+    - packages/background_downloader/example/**
+    - packages/os_media_controls/example/**
 
 linter:
   rules:

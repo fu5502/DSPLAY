@@ -233,7 +233,10 @@ class TtplayApiClient {
     final resp = await getJson('/api/v1/ext-servers');
     final raw = resp['servers'];
     if (raw is! List) return const [];
-    return [for (final item in raw) ?(item is Map ? TtplayExternalServerSummary.fromJson(Map<String, dynamic>.from(item)) : null)];
+    return [
+      for (final item in raw)
+        ?(item is Map ? TtplayExternalServerSummary.fromJson(Map<String, dynamic>.from(item)) : null),
+    ];
   }
 
   void close() {
@@ -269,5 +272,8 @@ Map<String, dynamic>? ttplayMap(Object? value) => value is Map ? Map<String, dyn
 
 List<Map<String, dynamic>> ttplayMapList(Object? value) {
   if (value is! List) return const [];
-  return [for (final item in value) if (item is Map) Map<String, dynamic>.from(item)];
+  return [
+    for (final item in value)
+      if (item is Map) Map<String, dynamic>.from(item),
+  ];
 }

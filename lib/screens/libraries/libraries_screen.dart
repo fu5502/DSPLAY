@@ -932,7 +932,9 @@ class _LibrariesScreenState extends State<LibrariesScreen>
         if (actions.isNotEmpty)
           FocusableActionBar(
             key: _actionBarKey,
-            onNavigateLeft: _hasTabStrip ? () => getTabChipFocusNode(_visibleTabs.length - 1).requestFocus() : onTabBarBack,
+            onNavigateLeft: _hasTabStrip
+                ? () => getTabChipFocusNode(_visibleTabs.length - 1).requestFocus()
+                : onTabBarBack,
             onNavigateDown: _focusCurrentTab,
             actions: actions,
           ),

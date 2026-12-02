@@ -1102,9 +1102,7 @@ class LibraryScraper {
             ? const Value.absent()
             : Value(seasonTotal),
         posterSource: keepSeasonPoster ? const Value.absent() : Value(season.posterSource),
-        metadataSource: (missingSummaryOnly && seasonRow.metadataSource != null)
-            ? const Value.absent()
-            : Value(source),
+        metadataSource: (missingSummaryOnly && seasonRow.metadataSource != null) ? const Value.absent() : Value(source),
         scrapedAt: missingSummaryOnly ? const Value.absent() : Value(_now()),
         updatedAt: preserveUpdatedAt ? Value(seasonRow.updatedAt) : const Value.absent(),
       ),
@@ -1222,7 +1220,8 @@ class LibraryScraper {
     final works = <({String provider, String kind, String id, String? lang})>[];
     final workTargets = <String, LibraryItemRow>{};
     final seasons = <({String provider, String id, int season, String? lang})>[];
-    final seasonTargets = <String, (LibraryItemRow show, LibraryItemRow season, List<LibraryItemView> episodes, String source)>{};
+    final seasonTargets =
+        <String, (LibraryItemRow show, LibraryItemRow season, List<LibraryItemView> episodes, String source)>{};
 
     for (final view in views) {
       final initial = view.item;

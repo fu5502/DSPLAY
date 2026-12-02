@@ -29,10 +29,7 @@ class IptvPlaybackSession implements LiveTvCustomHeaderSession {
   }
 
   @override
-  Map<String, String> get streamHeaders => {
-    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    ...activeVariant.headers,
-  };
+  Map<String, String> get streamHeaders => {'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8', ...activeVariant.headers};
 
   @override
   LiveProgramInfo get program => LiveProgramInfo.none;
@@ -67,10 +64,7 @@ class IptvPlaybackSession implements LiveTvCustomHeaderSession {
   Future<void> discard() async {}
 
   @override
-  Future<LiveTvPlaybackSession?> recover({
-    required bool directStream,
-    required bool directStreamAudio,
-  }) async => this;
+  Future<LiveTvPlaybackSession?> recover({required bool directStream, required bool directStreamAudio}) async => this;
 }
 
 LiveTvChannel _toLiveTvChannel(IptvChannel ch) => LiveTvChannel(
@@ -97,11 +91,7 @@ Future<void> navigateToIptvChannel(
   final liveChannels = [for (final ch in ordered) _toLiveTvChannel(ch)];
   final initialIndex = ordered.indexWhere((c) => c.id == channel.id);
   final initialLiveChannel = liveChannels[initialIndex >= 0 ? initialIndex : 0];
-  final placeholder = liveTvChannelItem(
-    initialLiveChannel,
-    backend: MediaBackend.jellyfin,
-    serverId: channel.sourceId,
-  );
+  final placeholder = liveTvChannelItem(initialLiveChannel, backend: MediaBackend.jellyfin, serverId: channel.sourceId);
 
   final route = VideoPlayerRoute(
     builder: (_) => VideoPlayerScreen(

@@ -65,7 +65,9 @@ class _RemoteSessionDialogState extends State<RemoteSessionDialog> with MountedS
         _isStarting = false;
         _errorMessage = started
             ? null
-            : (provider.hostErrorMessage ?? provider.session?.errorMessage ?? t.companionRemote.pairing.cryptoInitFailed);
+            : (provider.hostErrorMessage ??
+                  provider.session?.errorMessage ??
+                  t.companionRemote.pairing.cryptoInitFailed);
       });
     } catch (e) {
       setStateIfMounted(() {

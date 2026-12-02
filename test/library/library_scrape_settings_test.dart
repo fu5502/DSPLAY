@@ -305,7 +305,7 @@ void main() {
         requests.map((u) => u.path),
         contains(signedInOnOfficial ? '/api/v1/metadata/search' : '/api/v1/public/metadata/search'),
       );
-      expect(requests.any((uri) => uri.path.endsWith('/identify')),isFalse);
+      expect(requests.any((uri) => uri.path.endsWith('/identify')), isFalse);
       expect(authorization, isNotEmpty);
       expect(authorization, everyElement(signedInOnOfficial ? 'Bearer test-session' : isNull));
       expect((await dune()).tmdbId, '438631');

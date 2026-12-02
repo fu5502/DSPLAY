@@ -418,15 +418,11 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
     var nextLanStandby = false;
     if (effectiveLan != null) {
       final auth = RemoteAuthService.instance;
-      if (effectiveLan.isRunning ||
-          effectiveLan.trustedPeers.isNotEmpty ||
-          effectiveIdentity != null) {
+      if (effectiveLan.isRunning || effectiveLan.trustedPeers.isNotEmpty || effectiveIdentity != null) {
         final lanDeviceId = effectiveLan.deviceId;
         final myDeviceId = (lanDeviceId != null && lanDeviceId.isNotEmpty)
             ? lanDeviceId
-            : (_myDeviceId.isNotEmpty
-                  ? _myDeviceId
-                  : (await effectiveIdentity?.getOrCreateDeviceId() ?? ''));
+            : (_myDeviceId.isNotEmpty ? _myDeviceId : (await effectiveIdentity?.getOrCreateDeviceId() ?? ''));
         if (myDeviceId.isNotEmpty) {
           _myDeviceId = myDeviceId;
         }
@@ -1900,11 +1896,10 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
     if (trimmed.isEmpty) {
       return const RemoteHostSearchResponse(query: '', items: []);
     }
-    final data = await _sendCatalogRequest(
-      RemoteCommandType.searchHostCatalog,
-      {'query': trimmed, 'limit': limit},
-      timeout: timeout,
-    );
+    final data = await _sendCatalogRequest(RemoteCommandType.searchHostCatalog, {
+      'query': trimmed,
+      'limit': limit,
+    }, timeout: timeout);
     return RemoteHostSearchResponse.fromJson(data);
   }
 
@@ -1919,11 +1914,11 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
     String? kind,
     Duration timeout = const Duration(seconds: 10),
   }) async {
-    final data = await _sendCatalogRequest(
-      RemoteCommandType.browseHostItemChildren,
-      {'serverId': serverId, 'itemId': itemId, 'kind': ?kind},
-      timeout: timeout,
-    );
+    final data = await _sendCatalogRequest(RemoteCommandType.browseHostItemChildren, {
+      'serverId': serverId,
+      'itemId': itemId,
+      'kind': ?kind,
+    }, timeout: timeout);
     return RemoteHostChildrenResponse.fromJson(data);
   }
 

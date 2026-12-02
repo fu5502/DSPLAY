@@ -340,7 +340,8 @@ void FlutterWindow::RegisterWindowChannel() {
 
 void FlutterWindow::RegisterDeviceChannel() {
   device_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      flutter_controller_->engine()->messenger(), "com.ttai.ttplay/device", &flutter::StandardMethodCodec::GetInstance());
+      flutter_controller_->engine()->messenger(), "com.ttai.ttplay/device",
+      &flutter::StandardMethodCodec::GetInstance());
   device_channel_->SetMethodCallHandler([](const auto& call, auto result) {
     if (call.method_name() != "getPublisherSystemId") {
       result->NotImplemented();

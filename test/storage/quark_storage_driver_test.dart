@@ -192,11 +192,7 @@ void main() {
     const size = 5 * mib;
     const offset = 512;
     fake.bytes = Uint8List(size);
-    final tuned = QuarkStorageDriver(
-      cookie: '__pus=abc',
-      apiBase: fake.apiBase,
-      requestInterval: Duration.zero,
-    );
+    final tuned = QuarkStorageDriver(cookie: '__pus=abc', apiBase: fake.apiBase, requestInterval: Duration.zero);
     addTearDown(tuned.close);
     final proxy = StreamProxy();
     addTearDown(proxy.stop);
@@ -391,9 +387,7 @@ void main() {
     expect(defaultDriver.playbackPrefetchEnabled, isFalse);
 
     final legacyDriver = QuarkStorageDriver.fromMount(
-      base.copyWith(
-        config: const {'playbackAcceleration': true, 'downloadConnections': 16, 'downloadChunkMiB': 4},
-      ),
+      base.copyWith(config: const {'playbackAcceleration': true, 'downloadConnections': 16, 'downloadChunkMiB': 4}),
     );
     addTearDown(legacyDriver.close);
     expect(legacyDriver.playbackPrefetchEnabled, isFalse);

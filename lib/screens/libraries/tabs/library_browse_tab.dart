@@ -2487,7 +2487,8 @@ class _PendingScrapeHeader extends StatelessWidget {
     final scheme = theme.colorScheme;
     final scans = context.watch<LibraryScanService?>();
     final hasSettingsStore = Provider.of<LibrarySettingsStore?>(context, listen: false) != null;
-    final selfHostedAdmin = isSelfHosted && !PlatformDetector.isTV() && resolveTtplayAdminService(context, watch: true) != null;
+    final selfHostedAdmin =
+        isSelfHosted && !PlatformDetector.isTV() && resolveTtplayAdminService(context, watch: true) != null;
 
     final update = scans?.update;
     final scrapeStatus = scans?.scrapeStatus;
@@ -2505,7 +2506,9 @@ class _PendingScrapeHeader extends StatelessWidget {
       statusColor = scheme.primary;
     } else if (note != null) {
       leadingIcon = AppIcon(Symbols.error_outline_rounded, size: 16, color: scheme.error);
-      statusText = note == LibraryScrapeRunner.noTmdbKey ? t.storage.scrapeNoKey : t.storage.scrapeStopped(message: note);
+      statusText = note == LibraryScrapeRunner.noTmdbKey
+          ? t.storage.scrapeNoKey
+          : t.storage.scrapeStopped(message: note);
       statusColor = scheme.error;
     } else {
       leadingIcon = AppIcon(Symbols.auto_awesome_rounded, size: 16, color: scheme.onSurfaceVariant);

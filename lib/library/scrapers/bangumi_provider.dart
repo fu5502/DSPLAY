@@ -202,11 +202,7 @@ class BangumiProvider implements MetadataProvider {
       }
       if (rows.length < pageSize) break;
     }
-    return ScrapedSeason(
-      number: 1,
-      totalEpisodes: episodes.isNotEmpty ? episodes.length : null,
-      episodes: episodes,
-    );
+    return ScrapedSeason(number: 1, totalEpisodes: episodes.isNotEmpty ? episodes.length : null, episodes: episodes);
   }
 
   @override

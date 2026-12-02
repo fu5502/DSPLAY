@@ -262,14 +262,8 @@ class MountManager {
 
   /// Updates Quark mount options in place so existing transfers and the live
   /// driver keep running uninterrupted.
-  Future<void> saveQuarkOptions(
-    String mountId, {
-    required bool autoIncrementalScan,
-  }) async {
-    final updated = await registry.updateQuarkOptions(
-      mountId,
-      autoIncrementalScan: autoIncrementalScan,
-    );
+  Future<void> saveQuarkOptions(String mountId, {required bool autoIncrementalScan}) async {
+    final updated = await registry.updateQuarkOptions(mountId, autoIncrementalScan: autoIncrementalScan);
     if (!updated) throw const StorageException(StorageErrorKind.notFound, 'Quark mount no longer exists');
   }
 

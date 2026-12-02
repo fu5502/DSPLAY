@@ -2845,6 +2845,7 @@
     "statusFallback": "",
     "statusOffline": "",
     "statusAuthExpired": "",
+    "statusProbeFailed": "",
     "offlineMountsHidden": "",
     "offlineMountsShown": "",
     "showOffline": "",
@@ -3053,7 +3054,6 @@
     "errServer": ""
   },
   "serverAdmin": {
-    "sectionTitle": "",
     "mountsTitle": "",
     "mountsSubtitle": "",
     "scraperTitle": "",

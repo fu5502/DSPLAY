@@ -77,10 +77,7 @@ class CloudMountMirror {
     if (store == null || scope.isEmpty) return null;
     final snapshot = await store.load(scope);
     if (snapshot != null) {
-      seedCachedMirror(
-        iptvSources: snapshot.iptvSources,
-        externalConnections: snapshot.externalConnections,
-      );
+      seedCachedMirror(iptvSources: snapshot.iptvSources, externalConnections: snapshot.externalConnections);
     }
     return snapshot;
   }
@@ -209,10 +206,7 @@ class CloudMountMirror {
       try {
         await store.save(
           scope,
-          CloudExternalMirrorSnapshot(
-            iptvSources: _lastIptvSources,
-            externalConnections: _lastExternalConnections,
-          ),
+          CloudExternalMirrorSnapshot(iptvSources: _lastIptvSources, externalConnections: _lastExternalConnections),
         );
       } catch (e) {
         appLogger.w('CloudMountMirror: failed to persist local external mirror: $e');
@@ -322,20 +316,16 @@ class CloudMountMirror {
         displayName: src.name,
         config: {
           MountKeys.quarkMode: quarkMode.isEmpty ? QuarkMode.pc.name : quarkMode,
-          MountKeys.rootFolderId:
-              (cred['root_folder_id'] as String?)?.trim().isNotEmpty == true
-                  ? (cred['root_folder_id'] as String).trim()
-                  : QuarkStorageDriver.defaultRootFolderId,
+          MountKeys.rootFolderId: (cred['root_folder_id'] as String?)?.trim().isNotEmpty == true
+              ? (cred['root_folder_id'] as String).trim()
+              : QuarkStorageDriver.defaultRootFolderId,
           MountKeys.rootPath: (cred['root_path'] as String? ?? '/').trim(),
           MountKeys.autoIncrementalScan: autoIncremental,
           MountKeys.autoIncrementalIntervalMinutes: autoIntervalMinutes,
-          if (requestIntervalMs != null && requestIntervalMs > 0)
-            MountKeys.requestIntervalMs: requestIntervalMs,
+          if (requestIntervalMs != null && requestIntervalMs > 0) MountKeys.requestIntervalMs: requestIntervalMs,
           if (includePaths.isNotEmpty) MountKeys.includePaths: includePaths,
         },
-        secrets: {
-          MountKeys.secretCookie: cookie,
-        },
+        secrets: {MountKeys.secretCookie: cookie},
       );
     }
     return null;
@@ -355,12 +345,13 @@ class CloudMountMirror {
     final deviceId = (cred['device_id'] as String? ?? '').trim().isNotEmpty
         ? (cred['device_id'] as String).trim()
         : 'plezy-cloud-${src.id}';
-    final serverName = src.name.trim().isNotEmpty
-        ? src.name.trim()
-        : (cred['server_name'] as String? ?? '').trim();
+    final serverName = src.name.trim().isNotEmpty ? src.name.trim() : (cred['server_name'] as String? ?? '').trim();
     final rawUrls = cred['base_urls'];
     final baseUrls = rawUrls is List
-        ? [for (final u in rawUrls) if (u is String && u.trim().isNotEmpty) u.trim()]
+        ? [
+            for (final u in rawUrls)
+              if (u is String && u.trim().isNotEmpty) u.trim(),
+          ]
         : <String>[baseUrl];
 
     return JellyfinConnection(

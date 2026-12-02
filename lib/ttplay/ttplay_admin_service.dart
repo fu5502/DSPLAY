@@ -72,7 +72,12 @@ class TtplayHostBrowseResult {
 }
 
 class TtplayQuarkQrStart {
-  const TtplayQuarkQrStart({required this.sessionId, required this.mode, required this.qrContent, required this.expiresAt});
+  const TtplayQuarkQrStart({
+    required this.sessionId,
+    required this.mode,
+    required this.qrContent,
+    required this.expiresAt,
+  });
 
   final String sessionId;
   final String mode;

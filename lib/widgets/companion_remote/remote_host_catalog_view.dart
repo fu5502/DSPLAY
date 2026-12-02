@@ -178,14 +178,7 @@ class _RemoteHostCatalogViewState extends State<RemoteHostCatalogView> {
 
   void _openItem(RemoteCatalogItem item) {
     if (item.isContainer) {
-      unawaited(
-        _openChildren((
-          serverId: item.serverId,
-          itemId: item.itemId,
-          kind: item.kind,
-          title: item.title,
-        )),
-      );
+      unawaited(_openChildren((serverId: item.serverId, itemId: item.itemId, kind: item.kind, title: item.title)));
     } else {
       _playItem(item);
     }
@@ -332,11 +325,7 @@ class _RemoteHostCatalogViewState extends State<RemoteHostCatalogView> {
                   separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (context, index) {
                     final item = _childrenResponse!.items[index];
-                    return _CatalogItemTile(
-                      item: item,
-                      onTap: () => _openItem(item),
-                      onPlay: () => _playItem(item),
-                    );
+                    return _CatalogItemTile(item: item, onTap: () => _openItem(item), onPlay: () => _playItem(item));
                   },
                 ),
         ),
@@ -377,22 +366,14 @@ class _RemoteHostCatalogViewState extends State<RemoteHostCatalogView> {
               children: [
                 for (final lib in home.libraries) ...[
                   ActionChip(
-                    avatar: AppIcon(
-                      lib.kind == 'show' ? Symbols.tv_rounded : Symbols.movie_rounded,
-                      size: 16,
-                    ),
+                    avatar: AppIcon(lib.kind == 'show' ? Symbols.tv_rounded : Symbols.movie_rounded, size: 16),
                     label: Text(
                       distinctServerCount > 1 && (lib.serverName?.isNotEmpty ?? false)
                           ? '${lib.title} · ${lib.serverName}'
                           : lib.title,
                     ),
                     onPressed: () => unawaited(
-                      _openChildren((
-                        serverId: lib.serverId,
-                        itemId: lib.libraryId,
-                        kind: 'library',
-                        title: lib.title,
-                      )),
+                      _openChildren((serverId: lib.serverId, itemId: lib.libraryId, kind: 'library', title: lib.title)),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -416,10 +397,7 @@ class _RemoteHostCatalogViewState extends State<RemoteHostCatalogView> {
                   ),
                 ),
                 if (hub.serverName != null && hub.serverName!.isNotEmpty)
-                  Text(
-                    hub.serverName!,
-                    style: theme.textTheme.labelSmall?.copyWith(color: tokens(context).textMuted),
-                  ),
+                  Text(hub.serverName!, style: theme.textTheme.labelSmall?.copyWith(color: tokens(context).textMuted)),
               ],
             ),
           ),
@@ -504,9 +482,7 @@ class _CatalogItemTile extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         leading: _PosterBox(thumbUrl: item.thumbUrl, kind: item.kind),
         title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: metaParts.isEmpty
-            ? null
-            : Text(metaParts.join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: metaParts.isEmpty ? null : Text(metaParts.join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

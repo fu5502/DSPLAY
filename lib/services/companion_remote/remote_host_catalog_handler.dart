@@ -67,11 +67,7 @@ String? _buildItemSubtitle(MediaItem item) {
 
 /// Converts a backend-neutral [MediaItem] into a wire [RemoteCatalogItem] for
 /// host catalog search/browse over Companion Remote.
-RemoteCatalogItem? remoteCatalogItemFromMediaItem(
-  MediaItem item, {
-  MediaServerClient? client,
-  String? serverName,
-}) {
+RemoteCatalogItem? remoteCatalogItemFromMediaItem(MediaItem item, {MediaServerClient? client, String? serverName}) {
   final wireKind = _remoteCatalogKind(item.kind);
   if (wireKind == null) return null;
   final resolvedServerId = item.serverId ?? client?.serverId.value ?? '';

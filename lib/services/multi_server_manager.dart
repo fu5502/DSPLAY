@@ -40,10 +40,7 @@ typedef PlexClientFactory =
     });
 
 typedef JellyfinClientFactory =
-    Future<JellyfinClient> Function(
-      JellyfinConnection connection, {
-      void Function()? onAllEndpointsExhausted,
-    });
+    Future<JellyfinClient> Function(JellyfinConnection connection, {void Function()? onAllEndpointsExhausted});
 
 /// The refusal a failed connect or token rotation reports, or null when the
 /// server did not answer with one: a rejected token (401, or a rejected
@@ -615,11 +612,7 @@ class MultiServerManager {
     unawaited(_runServerTask(machineId, () => _probeDirectCloudExternal(machineId, client, timeout: timeout)));
   }
 
-  Future<void> _probeDirectCloudExternal(
-    String machineId,
-    JellyfinClient client, {
-    required Duration timeout,
-  }) async {
+  Future<void> _probeDirectCloudExternal(String machineId, JellyfinClient client, {required Duration timeout}) async {
     final compoundId = client.connection.id;
     try {
       final status = await client.checkHealth(timeout: timeout);

@@ -1095,9 +1095,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     if (!context.mounted) return;
     outcome.didNavigate = true;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RemoteControlScreen(initialHost: selectedHost, handoffInProgress: true),
-      ),
+      MaterialPageRoute<void>(builder: (_) => RemoteControlScreen(initialHost: selectedHost, handoffInProgress: true)),
     );
   }
 

@@ -1391,7 +1391,8 @@ Future<_FakeMediaServerClient> _pumpDiscoverShell(
   final db = AppDatabase.forTesting(NativeDatabase.memory());
   final mounts = mountDriver == null ? null : MountManager(MountRegistry(db), driverFactory: mountDriver);
   final repo = LibraryRepository(db);
-  final scans = createScans?.call(db) ??
+  final scans =
+      createScans?.call(db) ??
       (mounts == null ? null : LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts));
   final sessionController = loginMode == null
       ? null

@@ -227,7 +227,11 @@ void main() {
           final data = switch (fields['method']) {
             'cas.getTokenForQrcodeLogin' => {'token': 'qr-test'},
             'cas.getServiceTicketByQrcodeToken' => {'service_ticket': 'test-confirmed'},
-            'cas.getUserBasicInfoByServiceTicket' => {'service_ticket': 'test-session', 'uid': '42', 'nickname': 'Test'},
+            'cas.getUserBasicInfoByServiceTicket' => {
+              'service_ticket': 'test-session',
+              'uid': '42',
+              'nickname': 'Test',
+            },
             _ => throw StateError('Unexpected mock login request'),
           };
           reply = {'status': 20000, 'data': data};
@@ -275,7 +279,9 @@ void main() {
       final mountDriverB = QuarkStorageDriver.fromMount(mount, fallbackDevice: sharedDevice);
       await mountDriverB.close();
       try {
-        await mountDriverA.streamVariants(const StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1'));
+        await mountDriverA.streamVariants(
+          const StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1'),
+        );
         final ut = requests.single.uri.queryParameters['ut']!;
         expect(await wsg.decodeText(ut), 'SHARED_UTDID_VALUE');
       } finally {
@@ -283,35 +289,53 @@ void main() {
       }
     });
 
-    test('resolveDirectPlayback prefers raw playInfo without calling /file/download and sets directMaxRangeBytes', () async {
-      const entry = StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1', size: 4096);
-      final source = await driver.resolveDirectPlayback(entry);
+    test(
+      'resolveDirectPlayback prefers raw playInfo without calling /file/download and sets directMaxRangeBytes',
+      () async {
+        const entry = StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1', size: 4096);
+        final source = await driver.resolveDirectPlayback(entry);
 
-      expect(source.link.url.path, '/cdn/super.mp4');
-      expect(source.link.headers[HttpHeaders.cookieHeader], allOf(startsWith('__kuus='), endsWith('; Video-Auth=va-1')));
-      expect(source.profile.directMaxRangeBytes, 16 * 1024 * 1024);
-      expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info')]);
-    });
+        expect(source.link.url.path, '/cdn/super.mp4');
+        expect(
+          source.link.headers[HttpHeaders.cookieHeader],
+          allOf(startsWith('__kuus='), endsWith('; Video-Auth=va-1')),
+        );
+        expect(source.profile.directMaxRangeBytes, 16 * 1024 * 1024);
+        expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info')]);
+      },
+    );
 
-    test('resolveDirectPlayback(forceRefresh: true) re-fetches raw playInfo instead of falling back to /file/download', () async {
-      const entry = StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1', size: 4096);
-      await driver.resolveDirectPlayback(entry);
-      final refreshed = await driver.resolveDirectPlayback(entry, forceRefresh: true);
+    test(
+      'resolveDirectPlayback(forceRefresh: true) re-fetches raw playInfo instead of falling back to /file/download',
+      () async {
+        const entry = StorageEntry(path: '/a.mkv', name: 'a.mkv', isDirectory: false, id: 'fid-1', size: 4096);
+        await driver.resolveDirectPlayback(entry);
+        final refreshed = await driver.resolveDirectPlayback(entry, forceRefresh: true);
 
-      expect(refreshed.link.url.path, '/cdn/super.mp4');
-      expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info'), endsWith('/batch/file/play/info')]);
-    });
+        expect(refreshed.link.url.path, '/cdn/super.mp4');
+        expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info'), endsWith('/batch/file/play/info')]);
+      },
+    );
 
-    test('resolveDirectPlayback falls back to /file/download without duplicating playInfo when only HLS exists', () async {
-      onlyHlsVariants = true;
-      const entry = StorageEntry(path: '/baozhu.mkv', name: 'baozhu.mkv', isDirectory: false, id: 'fid-1', size: 4096);
-      final variants = await driver.streamVariants(entry);
-      expect(variants.every((v) => v.isHls), isTrue);
+    test(
+      'resolveDirectPlayback falls back to /file/download without duplicating playInfo when only HLS exists',
+      () async {
+        onlyHlsVariants = true;
+        const entry = StorageEntry(
+          path: '/baozhu.mkv',
+          name: 'baozhu.mkv',
+          isDirectory: false,
+          id: 'fid-1',
+          size: 4096,
+        );
+        final variants = await driver.streamVariants(entry);
+        expect(variants.every((v) => v.isHls), isTrue);
 
-      final source = await driver.resolveDirectPlayback(entry);
-      expect(source.link.url.path, '/cdn/dl.mkv');
-      expect(source.profile.directMaxRangeBytes, 16 * 1024 * 1024);
-      expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info'), endsWith('/file/download')]);
-    });
+        final source = await driver.resolveDirectPlayback(entry);
+        expect(source.link.url.path, '/cdn/dl.mkv');
+        expect(source.profile.directMaxRangeBytes, 16 * 1024 * 1024);
+        expect(requests.map((r) => r.uri.path), [endsWith('/batch/file/play/info'), endsWith('/file/download')]);
+      },
+    );
   });
 }

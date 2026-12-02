@@ -145,11 +145,7 @@ class _BufferingSpinnerWithSpeed extends StatefulWidget {
   final Future<double?> Function()? speedReader;
   final Duration pollInterval;
 
-  const _BufferingSpinnerWithSpeed({
-    required this.player,
-    required this.speedReader,
-    required this.pollInterval,
-  });
+  const _BufferingSpinnerWithSpeed({required this.player, required this.speedReader, required this.pollInterval});
 
   @override
   State<_BufferingSpinnerWithSpeed> createState() => _BufferingSpinnerWithSpeedState();

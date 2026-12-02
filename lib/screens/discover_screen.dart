@@ -1371,9 +1371,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                             ),
                             const SizedBox(height: 16),
                             FilledButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(builder: (_) => const MountEditScreen.fromHome()),
-                              ),
+                              onPressed: () => Navigator.of(
+                                context,
+                              ).push(MaterialPageRoute<void>(builder: (_) => const MountEditScreen.fromHome())),
                               style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
                               icon: const AppIcon(Symbols.add_rounded),
                               label: Text(t.storage.addMount),

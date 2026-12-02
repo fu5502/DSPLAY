@@ -110,7 +110,8 @@ abstract class QuarkTransport {
 /// Web client: a session cookie, drive.quark.cn play info, and `__puus`/`__pus`
 /// rotation.
 class QuarkWebTransport extends QuarkTransport {
-  QuarkWebTransport({required String cookie, required this.playApiBase, this.onCookieChanged}) : _cookie = cookie.trim();
+  QuarkWebTransport({required String cookie, required this.playApiBase, this.onCookieChanged})
+    : _cookie = cookie.trim();
 
   static const List<String> _renditions = ['4k', '2k', 'super', 'high', 'normal', 'low'];
   static const Set<String> _rotatingCookies = {'__puus', '__pus'};
@@ -280,8 +281,10 @@ class QuarkPcTransport extends QuarkTransport {
   Future<Map<String, String>> downloadHeaders() async => _cdnHeadersFor(await session.kuusCookie(wsg));
 
   @override
-  Future<Map<String, String>> refreshHeaders(Map<String, String> cached) async =>
-      _cdnHeadersFor(await session.kuusCookie(wsg), videoAuth: _cookieParam(cached[HttpHeaders.cookieHeader], 'Video-Auth'));
+  Future<Map<String, String>> refreshHeaders(Map<String, String> cached) async => _cdnHeadersFor(
+    await session.kuusCookie(wsg),
+    videoAuth: _cookieParam(cached[HttpHeaders.cookieHeader], 'Video-Auth'),
+  );
 
   @override
   Future<(Uri, Map<String, String>)> downloadLink(String fid, QuarkApiCall call) async {

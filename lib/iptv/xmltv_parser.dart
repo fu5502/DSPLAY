@@ -59,9 +59,7 @@ abstract final class XmltvParser {
       final start = _parseXmltvTime(progElem.getAttribute('start'));
       if (start == null) continue;
       final parsedStop = _parseXmltvTime(progElem.getAttribute('stop'));
-      final end = (parsedStop != null && parsedStop.isAfter(start))
-          ? parsedStop
-          : start.add(const Duration(hours: 1));
+      final end = (parsedStop != null && parsedStop.isAfter(start)) ? parsedStop : start.add(const Duration(hours: 1));
 
       if (!end.isAfter(windowStart) || !start.isBefore(windowEnd)) {
         continue;

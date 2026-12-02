@@ -698,10 +698,7 @@ class _AppMenuHeaderTile<T> extends StatelessWidget {
       child: Row(
         children: [
           if (entry.icon != null) ...[
-            SizedBox(
-              width: 24,
-              child: AppIcon(entry.icon!, fill: 1, size: 20, color: colorScheme.primary),
-            ),
+            SizedBox(width: 24, child: AppIcon(entry.icon!, fill: 1, size: 20, color: colorScheme.primary)),
             const SizedBox(width: 12),
           ],
           Expanded(

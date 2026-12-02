@@ -223,7 +223,7 @@ void main() {
 
     expect(await playbackStore.saveSpeedForItem(ep, 1.0), isTrue);
     expect(await playbackStore.readSpeedForItem(ep), isNull);
-    expect(bridge.deletes.single, (scope: 'member', namespace: 'work.speed', key: 'tmdb:show:94605'));
+    expect(bridge.deletes.single, (scope: 'account', namespace: 'work.speed', key: 'tmdb:show:94605'));
 
     // Subtitle offset save, clamp, and reset to 0
     expect(await playbackStore.saveSubtitleOffsetForItem(movie, -1250), isTrue);
@@ -235,7 +235,7 @@ void main() {
 
     expect(await playbackStore.saveSubtitleOffsetForItem(movie, 0), isTrue);
     expect(await playbackStore.readSubtitleOffsetForItem(movie), isNull);
-    expect(bridge.deletes.last, (scope: 'member', namespace: 'work.sub_offset', key: 'tmdb:movie:603'));
+    expect(bridge.deletes.last, (scope: 'account', namespace: 'work.sub_offset', key: 'tmdb:movie:603'));
 
     // Unmatched or external items return false so callers fall back to ScopedPlayerPrefs
     expect(await playbackStore.saveSpeedForItem(unmatchedLocal(), 1.25), isFalse);

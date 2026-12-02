@@ -230,11 +230,7 @@ class _ModeDeviceHarness {
 }
 
 class _WidgetCatalogProvider extends CompanionRemoteProvider {
-  _WidgetCatalogProvider({
-    required this.homeResponse,
-    required this.searchHandler,
-    required this.childrenHandler,
-  });
+  _WidgetCatalogProvider({required this.homeResponse, required this.searchHandler, required this.childrenHandler});
 
   final RemoteHostHomeResponse homeResponse;
   final Future<RemoteHostSearchResponse> Function(String query) searchHandler;
@@ -362,7 +358,9 @@ void main() {
       expect(target.posterUrl, item.thumbUrl);
 
       final home = RemoteHostHomeResponse(
-        hubs: [RemoteCatalogHub(id: 'cw', title: 'Continue Watching', items: [item])],
+        hubs: [
+          RemoteCatalogHub(id: 'cw', title: 'Continue Watching', items: [item]),
+        ],
         libraries: const [
           RemoteCatalogLibrary(
             serverId: 'ttplay-server',
@@ -430,7 +428,10 @@ void main() {
         resolveRemoteReachablePosterUrl(null, testMediaItem(id: '6', thumbPath: 'http://localhost:8080/a.jpg')),
         isNull,
       );
-      expect(resolveRemoteReachablePosterUrl(null, testMediaItem(id: '7', thumbPath: 'http://[::1]:8080/a.jpg')), isNull);
+      expect(
+        resolveRemoteReachablePosterUrl(null, testMediaItem(id: '7', thumbPath: 'http://[::1]:8080/a.jpg')),
+        isNull,
+      );
     });
   });
 
@@ -738,10 +739,7 @@ void main() {
             serverName: 'NAS',
           ),
         );
-        final phone = await _ModeDeviceHarness.create(
-          deviceName: 'Offline Phone',
-          mode: AppLoginMode.offline,
-        );
+        final phone = await _ModeDeviceHarness.create(deviceName: 'Offline Phone', mode: AppLoginMode.offline);
         addTearDown(() async {
           await phone.dispose();
           await host.dispose();
@@ -928,11 +926,7 @@ void main() {
             ),
           ],
           hubs: [
-            RemoteCatalogHub(
-              id: 'continue_watching',
-              title: 'Continue Watching',
-              items: [showItem],
-            ),
+            RemoteCatalogHub(id: 'continue_watching', title: 'Continue Watching', items: [showItem]),
           ],
         ),
         searchHandler: (query) async {

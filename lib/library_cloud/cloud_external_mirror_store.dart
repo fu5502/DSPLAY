@@ -12,10 +12,7 @@ class CloudExternalMirrorSnapshot {
   final List<IptvSource> iptvSources;
   final List<JellyfinConnection> externalConnections;
 
-  const CloudExternalMirrorSnapshot({
-    required this.iptvSources,
-    required this.externalConnections,
-  });
+  const CloudExternalMirrorSnapshot({required this.iptvSources, required this.externalConnections});
 
   static const empty = CloudExternalMirrorSnapshot(iptvSources: [], externalConnections: []);
 
@@ -67,9 +64,9 @@ class CloudExternalMirrorStore {
     if (normalizedScope.isEmpty) return null;
 
     try {
-      final row = await (db.select(db.syncMetadata)
-            ..where((t) => t.key.equals(keyForScope(normalizedScope))))
-          .getSingleOrNull();
+      final row = await (db.select(
+        db.syncMetadata,
+      )..where((t) => t.key.equals(keyForScope(normalizedScope)))).getSingleOrNull();
       final raw = row?.value;
       if (raw == null || raw.isEmpty) return null;
 

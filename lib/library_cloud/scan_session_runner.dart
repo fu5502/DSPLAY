@@ -181,9 +181,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
 
   bool get hasActiveScans => _activeTasks.isNotEmpty;
 
-  List<CloudScanProgress> get activeScans => [
-    for (final key in _activeTasks) ?_progressByKey[key],
-  ];
+  List<CloudScanProgress> get activeScans => [for (final key in _activeTasks) ?_progressByKey[key]];
 
   CloudScanProgress? progressOf(String sourceId, {String? folderId}) => _progressByKey[taskKey(sourceId, folderId)];
 
@@ -208,10 +206,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
     if (_cancelledTasks.add(key)) {
       final cur = _progressByKey[key];
       if (cur != null) {
-        _progressByKey[key] = cur.copyWith(
-          cancelling: true,
-          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-        );
+        _progressByKey[key] = cur.copyWith(cancelling: true, updatedAtMs: DateTime.now().millisecondsSinceEpoch);
       }
       _notify();
     }
@@ -300,10 +295,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
 
       final sessionResp = await api.postJson(
         '/api/v1/sources/${Uri.encodeComponent(sourceId)}/scan-sessions',
-        body: {
-          'type': scanType,
-          if (folderId != null && folderId.isNotEmpty) 'folder_id': folderId,
-        },
+        body: {'type': scanType, if (folderId != null && folderId.isNotEmpty) 'folder_id': folderId},
       );
       final sessMap = Map<String, dynamic>.from(sessionResp['session'] as Map? ?? const {});
       sessionId = sessMap['id'] as String? ?? '';
@@ -333,10 +325,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
         final chunk = List<Map<String, dynamic>>.from(pendingUpserts);
         pendingUpserts.clear();
 
-        final resp = await _postBatchWithRetry(sessionId, {
-          'batch_no': batchNo,
-          'upserts': chunk,
-        });
+        final resp = await _postBatchWithRetry(sessionId, {'batch_no': batchNo, 'upserts': chunk});
 
         lastFlushAt = DateTime.now();
         batchesSent++;
@@ -395,10 +384,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
         try {
           await api.postJson(
             '/api/v1/scan-sessions/${Uri.encodeComponent(sessionId)}/progress',
-            body: {
-              'progress_pct': pct,
-              'files_reported': filesReported,
-            },
+            body: {'progress_pct': pct, 'files_reported': filesReported},
           );
         } catch (_) {
           // Non-fatal informational progress update.
@@ -498,10 +484,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
                 if (bytes != null) {
                   final hash = crypto.sha256.convert(bytes).toString();
                   item['sidecar_hash'] = hash;
-                  sidecarBytesByHash[hash] = (
-                    contentType: sidecarSpec.contentType,
-                    bytes: bytes,
-                  );
+                  sidecarBytesByHash[hash] = (contentType: sidecarSpec.contentType, bytes: bytes);
                 }
               }
             }
@@ -530,17 +513,13 @@ class CloudScanSessionRunner extends ChangeNotifier {
 
       final completeResp = await api.postJson(
         '/api/v1/scan-sessions/${Uri.encodeComponent(sessionId)}/complete',
-        body: {
-          'complete': true,
-          if (capturedWatermark > 0) 'new_watermark': capturedWatermark,
-        },
+        body: {'complete': true, if (capturedWatermark > 0) 'new_watermark': capturedWatermark},
       );
       final completeMap = completeResp['result'] is Map
           ? Map<String, dynamic>.from(completeResp['result'] as Map)
           : completeResp;
-      final missingCount = (completeMap['missing_count'] as num?)?.toInt() ??
-          (completeMap['files_missing'] as num?)?.toInt() ??
-          0;
+      final missingCount =
+          (completeMap['missing_count'] as num?)?.toInt() ?? (completeMap['files_missing'] as num?)?.toInt() ?? 0;
 
       _activeTasks.remove(key);
       _cancelledTasks.remove(key);
@@ -610,7 +589,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
     void Function(CloudScanProgress progress)? onProgress,
     bool Function()? isCancelled,
     Future<List<({StorageEntry entry, String parentId, int updatedAt})>> Function(int page, {int size})?
-        searchUpdatedPageOverride,
+    searchUpdatedPageOverride,
     Future<List<({String id, String name})>> Function(String id)? folderAncestryOverride,
     String? rootFolderIdOverride,
   }) async {
@@ -681,7 +660,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
       const overlapMs = 60 * 1000;
 
       Future<({int latestWatermark, List<({StorageEntry entry, String parentId, int updatedAt})> changedRows})?>
-          collectChangedRows(int watermarkMs) async {
+      collectChangedRows(int watermarkMs) async {
         final threshold = watermarkMs - overlapMs;
         var latestWatermark = watermarkMs;
         final changedRows = <({StorageEntry entry, String parentId, int updatedAt})>[];
@@ -696,9 +675,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
             if (row.updatedAt > latestWatermark) latestWatermark = row.updatedAt;
             if (row.updatedAt >= threshold && row.parentId.isNotEmpty) {
               final rid = row.entry.id;
-              if (rid != null &&
-                  knownFileMtimesByRemoteId != null &&
-                  knownFileMtimesByRemoteId.containsKey(rid)) {
+              if (rid != null && knownFileMtimesByRemoteId != null && knownFileMtimesByRemoteId.containsKey(rid)) {
                 var knownMtime = knownFileMtimesByRemoteId[rid];
                 if (knownMtime != null && knownMtime > 0) {
                   if (row.updatedAt >= 100000000000 && knownMtime < 100000000000) {
@@ -931,10 +908,7 @@ class CloudScanSessionRunner extends ChangeNotifier {
 
       await api.postJson(
         '/api/v1/scan-sessions/${Uri.encodeComponent(sessionId)}/complete',
-        body: {
-          'complete': true,
-          if (latestWatermark > 0) 'new_watermark': latestWatermark,
-        },
+        body: {'complete': true, if (latestWatermark > 0) 'new_watermark': latestWatermark},
       );
 
       _activeTasks.remove(key);

@@ -80,8 +80,9 @@ class MountRegistry {
     final prior = await get(mount.id);
     if (prior != null) {
       if (mount.kind == StorageKind.quark) {
-        final replacingUnsupportedQuark =
-            !QuarkMode.supported.contains(QuarkMode.parse(prior.configString(MountKeys.quarkMode)));
+        final replacingUnsupportedQuark = !QuarkMode.supported.contains(
+          QuarkMode.parse(prior.configString(MountKeys.quarkMode)),
+        );
         final priorUid = DeterministicKeys.extractQuarkUid(prior);
         final nextUid = DeterministicKeys.extractQuarkUid(mount);
         if (!replacingUnsupportedQuark && priorUid != null && nextUid != null && priorUid != nextUid) {
@@ -185,16 +186,10 @@ class MountRegistry {
     await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(secrets: Value(secrets)));
   });
 
-  Future<bool> updateQuarkOptions(
-    String id, {
-    required bool autoIncrementalScan,
-  }) => _db.transaction(() async {
+  Future<bool> updateQuarkOptions(String id, {required bool autoIncrementalScan}) => _db.transaction(() async {
     final mount = await get(id);
     if (mount == null || mount.kind != StorageKind.quark) return false;
-    final config = jsonEncode({
-      ...mount.config,
-      MountKeys.autoIncrementalScan: autoIncrementalScan,
-    });
+    final config = jsonEncode({...mount.config, MountKeys.autoIncrementalScan: autoIncrementalScan});
     await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(configJson: Value(config)));
     return true;
   });

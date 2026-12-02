@@ -424,9 +424,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Quark mount edit screen hides playback acceleration and download performance controls', (
-    tester,
-  ) async {
+  testWidgets('Quark mount edit screen hides playback acceleration and download performance controls', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final registry = MountRegistry(db);
     final mounts = MountManager(registry, driverFactory: (mount, {bool useFallback = false}) => _ClosingRaceDriver());
@@ -463,11 +461,7 @@ void main() {
     expect(find.text(t.settings.downloadConnections), findsNothing);
     expect(find.text(t.settings.downloadChunkSize), findsNothing);
 
-    await tester.scrollUntilVisible(
-      find.widgetWithText(SwitchListTile, '自动增量扫描'),
-      150,
-      scrollable: editScrollable,
-    );
+    await tester.scrollUntilVisible(find.widgetWithText(SwitchListTile, '自动增量扫描'), 150, scrollable: editScrollable);
     expect(find.widgetWithText(SwitchListTile, '自动增量扫描'), findsOneWidget);
     expect(find.text(t.storage.quarkPlaybackAcceleration), findsNothing);
     expect(find.text(t.storage.quarkDownloadPerformance), findsNothing);

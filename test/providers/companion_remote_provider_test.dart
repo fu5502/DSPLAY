@@ -335,10 +335,7 @@ void main() {
       final remote = _FakeCompanionRemotePeerService();
       final host = _FakeCompanionRemotePeerService();
       final factory = _FakePeerFactory([remote, host]);
-      final harness = await _RemoteHarness.create(
-        factory.call,
-        discoveryServiceFactory: _FakeLanDiscoveryService.new,
-      );
+      final harness = await _RemoteHarness.create(factory.call, discoveryServiceFactory: _FakeLanDiscoveryService.new);
       addTearDown(harness.close);
 
       await harness.provider.connectToManualHost('192.0.2.11:48634');

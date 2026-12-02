@@ -608,14 +608,13 @@ void main() {
         if (req.method == 'GET' && path == '/api/v1/account/library') {
           if (!started.isCompleted) started.complete();
           await gate.future;
-          return http.StreamedResponse(
-            Stream.value(utf8.encode(jsonEncode({'code': 0, 'items': const []}))),
-            200,
-          );
+          return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'code': 0, 'items': const []}))), 200);
         }
         if (req.method == 'GET' && path == '/api/v1/library/changes') {
           return http.StreamedResponse(
-            Stream.value(utf8.encode(jsonEncode({'code': 0, 'latest_seq': 1, 'next_since_seq': 1, 'changes': const []}))),
+            Stream.value(
+              utf8.encode(jsonEncode({'code': 0, 'latest_seq': 1, 'next_since_seq': 1, 'changes': const []})),
+            ),
             200,
           );
         }

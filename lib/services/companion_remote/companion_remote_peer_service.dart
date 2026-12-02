@@ -1431,10 +1431,7 @@ class CompanionRemotePeerService with KeepaliveMixin {
         return;
       }
 
-      final opened = await RemoteAuthService.instance.openStatusPayload(
-        envelope: decoded,
-        contexts: _hostAuthContexts,
-      );
+      final opened = await RemoteAuthService.instance.openStatusPayload(envelope: decoded, contexts: _hostAuthContexts);
       if (opened == null) {
         _recordFailedAuth(sourceIp);
         request.response.statusCode = HttpStatus.forbidden;
@@ -1527,10 +1524,7 @@ class CompanionRemotePeerService with KeepaliveMixin {
           final responseBody = await utf8.decoder.bind(response).join().timeout(timeout);
           final decoded = jsonDecode(responseBody);
           if (decoded is! Map<String, dynamic>) continue;
-          final opened = await RemoteAuthService.instance.openStatusPayload(
-            envelope: decoded,
-            contexts: [context],
-          );
+          final opened = await RemoteAuthService.instance.openStatusPayload(envelope: decoded, contexts: [context]);
           if (opened == null) continue;
           final rawSnapshot = opened.payload['snapshot'];
           if (rawSnapshot is Map) {

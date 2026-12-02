@@ -85,7 +85,9 @@ class AccountQrLogin {
       ciphertextB64: envelope['body'] as String,
       aad: 'account-qr:$id',
     );
-    if (res['account_id'] is! String || (res['account_id'] as String).isEmpty || info['account_id'] != res['account_id'] ||
+    if (res['account_id'] is! String ||
+        (res['account_id'] as String).isEmpty ||
+        info['account_id'] != res['account_id'] ||
         base64Decode(info['key'] as String).length != 32) {
       throw const FormatException('账号授权信息不一致，请重新扫码。');
     }

@@ -219,7 +219,9 @@ void main() {
     );
 
     // Offset dbB's auto-increment IDs so IDs diverge completely from dbA.
-    await dbB.into(dbB.libraryItems).insert(
+    await dbB
+        .into(dbB.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.movie,
             libraryType: LibraryTypes.movie,
@@ -229,7 +231,9 @@ void main() {
             updatedAt: 1,
           ),
         );
-    await dbB.into(dbB.libraryItems).insert(
+    await dbB
+        .into(dbB.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.movie,
             libraryType: LibraryTypes.movie,
@@ -240,7 +244,9 @@ void main() {
           ),
         );
 
-    final movieAId = await dbA.into(dbA.libraryItems).insert(
+    final movieAId = await dbA
+        .into(dbA.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.movie,
             libraryType: LibraryTypes.movie,
@@ -259,7 +265,9 @@ void main() {
     );
     await repoA.linkFile(fileMovieA, movieAId);
 
-    final movieBId = await dbB.into(dbB.libraryItems).insert(
+    final movieBId = await dbB
+        .into(dbB.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.movie,
             libraryType: LibraryTypes.movie,
@@ -310,7 +318,9 @@ void main() {
     expect(resolvedMovie.mediaSourceId, '$fileMovieB');
 
     // Episode matching via workKey + season + episode across different mount IDs
-    final showAId = await dbA.into(dbA.libraryItems).insert(
+    final showAId = await dbA
+        .into(dbA.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.show,
             libraryType: LibraryTypes.show,
@@ -321,7 +331,9 @@ void main() {
             updatedAt: 100,
           ),
         );
-    final seasonAId = await dbA.into(dbA.libraryItems).insert(
+    final seasonAId = await dbA
+        .into(dbA.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.season,
             libraryType: LibraryTypes.show,
@@ -334,7 +346,9 @@ void main() {
             updatedAt: 100,
           ),
         );
-    final epAId = await dbA.into(dbA.libraryItems).insert(
+    final epAId = await dbA
+        .into(dbA.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.episode,
             libraryType: LibraryTypes.show,
@@ -349,7 +363,9 @@ void main() {
           ),
         );
 
-    final showBId = await dbB.into(dbB.libraryItems).insert(
+    final showBId = await dbB
+        .into(dbB.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.show,
             libraryType: LibraryTypes.show,
@@ -360,7 +376,9 @@ void main() {
             updatedAt: 100,
           ),
         );
-    final seasonBId = await dbB.into(dbB.libraryItems).insert(
+    final seasonBId = await dbB
+        .into(dbB.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.season,
             libraryType: LibraryTypes.show,
@@ -373,7 +391,9 @@ void main() {
             updatedAt: 100,
           ),
         );
-    final epBId = await dbB.into(dbB.libraryItems).insert(
+    final epBId = await dbB
+        .into(dbB.libraryItems)
+        .insert(
           LibraryItemsCompanion.insert(
             kind: LibraryKinds.episode,
             libraryType: LibraryTypes.show,
@@ -425,10 +445,8 @@ void main() {
           theme: monoTheme(MonoPalette.dark),
           home: Scaffold(
             body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => unawaited(showRemotePlayPickerMenu(context)),
-                child: const Text('Pick'),
-              ),
+              builder: (context) =>
+                  TextButton(onPressed: () => unawaited(showRemotePlayPickerMenu(context)), child: const Text('Pick')),
             ),
           ),
         ),

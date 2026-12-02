@@ -266,10 +266,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
                 int.tryParse(_requestInterval.text.trim()) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds,
             ...filterConfig,
           },
-          {
-            MountKeys.secretCookie: trimmed,
-            'verifiedAccountUid': ?verifiedUid,
-          },
+          {MountKeys.secretCookie: trimmed, 'verifiedAccountUid': ?verifiedUid},
         );
       })(),
       StorageKind.smb => (
@@ -330,8 +327,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       }
       final existing = widget.mount;
       final existingSupported =
-          existing != null &&
-          QuarkMode.supported.contains(QuarkMode.parse(existing.configString(MountKeys.quarkMode)));
+          existing != null && QuarkMode.supported.contains(QuarkMode.parse(existing.configString(MountKeys.quarkMode)));
       if (existingSupported) {
         final expectedUid = DeterministicKeys.extractQuarkUid(existing);
         if (expectedUid != null && expectedUid != pcUid) {
@@ -361,10 +357,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       if (duplicate != null) {
         error = t.storage.duplicateMount(name: duplicate.displayName);
       } else if (_onlyQuarkOptionsChanged(mount)) {
-        await manager.saveQuarkOptions(
-          mount.id,
-          autoIncrementalScan: _autoIncrementalScan,
-        );
+        await manager.saveQuarkOptions(mount.id, autoIncrementalScan: _autoIncrementalScan);
       } else {
         final resolved = await _probeOnSave(manager, mount);
         await scans.cancelAndAwaitMount(mount.id);
@@ -436,10 +429,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
           }
         }
         if (restored && expected != null && (uid == null || uid != expected)) {
-          throw const StorageException(
-            StorageErrorKind.other,
-            '当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。',
-          );
+          throw const StorageException(StorageErrorKind.other, '当前授权的夸克账号与这个挂载不一致，请使用原网盘账号。');
         }
         _verifiedCookie = cookie;
         _verifiedUid = uid == null || uid.trim().isEmpty || uid == '0' ? null : uid;
@@ -498,8 +488,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
     }
     final existing = widget.mount;
     final existingSupported =
-        existing != null &&
-        QuarkMode.supported.contains(QuarkMode.parse(existing.configString(MountKeys.quarkMode)));
+        existing != null && QuarkMode.supported.contains(QuarkMode.parse(existing.configString(MountKeys.quarkMode)));
     if (existingSupported) {
       final expectedUid = DeterministicKeys.extractQuarkUid(existing);
       if (expectedUid != null && expectedUid != scannedUid) {
@@ -511,10 +500,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       id: existing?.id ?? '',
       kind: StorageKind.quark,
       displayName: '',
-      config: {
-        MountKeys.quarkMode: _quarkMode.name,
-        'originalMountId': ?existing?.configString('originalMountId'),
-      },
+      config: {MountKeys.quarkMode: _quarkMode.name, 'originalMountId': ?existing?.configString('originalMountId')},
       secrets: {MountKeys.secretCookie: cookie, 'verifiedAccountUid': scannedUid},
     );
     final duplicate = await registry.findDuplicate(candidate, ignoreId: existing?.id);

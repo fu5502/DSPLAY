@@ -44,11 +44,7 @@ void main() {
     final id = await uploadDiagnosticText(
       'TTPlay v2.26.15\n---\n[INFO] hello',
       client: client,
-      metadataHeaders: {
-        'X-Client-Device': '客厅电视盒子',
-        'X-Client-Platform': 'android',
-        'X-Client-Is-TV': 'true',
-      },
+      metadataHeaders: {'X-Client-Device': '客厅电视盒子', 'X-Client-Platform': 'android', 'X-Client-Is-TV': 'true'},
     );
 
     expect(id, 'k7m4p9x2');
@@ -56,10 +52,7 @@ void main() {
     expect(captured!.url, Uri.parse('http://192.168.1.10:8090/logs'));
     expect(captured!.headers['Content-Type'] ?? captured!.headers['content-type'], startsWith('text/plain'));
     expect(captured!.headers['User-Agent'] ?? captured!.headers['user-agent'], 'TTPlay/DiagnosticUploader');
-    expect(
-      captured!.headers['X-Client-Device'] ?? captured!.headers['x-client-device'],
-      Uri.encodeComponent('客厅电视盒子'),
-    );
+    expect(captured!.headers['X-Client-Device'] ?? captured!.headers['x-client-device'], Uri.encodeComponent('客厅电视盒子'));
     expect(captured!.headers['X-Client-Platform'] ?? captured!.headers['x-client-platform'], 'android');
   });
 
@@ -71,20 +64,12 @@ void main() {
     );
     addTearDown(errorClient.close);
 
-    await expectLater(
-      uploadDiagnosticText('payload', client: errorClient),
-      throwsA(isA<MediaServerHttpException>()),
-    );
+    await expectLater(uploadDiagnosticText('payload', client: errorClient), throwsA(isA<MediaServerHttpException>()));
 
-    final badPayloadClient = MediaServerHttpClient(
-      client: MockClient((_) async => http.Response('{"code":0}', 200)),
-    );
+    final badPayloadClient = MediaServerHttpClient(client: MockClient((_) async => http.Response('{"code":0}', 200)));
     addTearDown(badPayloadClient.close);
 
-    await expectLater(
-      uploadDiagnosticText('payload', client: badPayloadClient),
-      throwsFormatException,
-    );
+    await expectLater(uploadDiagnosticText('payload', client: badPayloadClient), throwsFormatException);
   });
 
   test('formatDiagnosticLogsPayload includes headers, reverses entry order, and respects maxBytes', () {

@@ -23,11 +23,13 @@ Future<void> showRemoteDevicesStatusMenu(BuildContext buttonContext) async {
   final anchor = _computeAnchorRect(buttonContext);
   final provider = buttonContext.read<CompanionRemoteProvider>();
   if (!provider.isCryptoReady) {
-    unawaited(ensureCompanionRemoteCryptoFromContext(buttonContext).then((ok) {
-      if (ok && !provider.isDisposed) {
-        unawaited(provider.refreshOnlineDeviceStatuses());
-      }
-    }));
+    unawaited(
+      ensureCompanionRemoteCryptoFromContext(buttonContext).then((ok) {
+        if (ok && !provider.isDisposed) {
+          unawaited(provider.refreshOnlineDeviceStatuses());
+        }
+      }),
+    );
   } else {
     provider.startPassiveDiscovery();
     unawaited(provider.refreshOnlineDeviceStatuses());
@@ -46,9 +48,9 @@ Future<void> showRemoteDevicesStatusMenu(BuildContext buttonContext) async {
     return;
   }
   if (selection is RemoteOnlineDevice) {
-    await Navigator.of(buttonContext).push(
-      MaterialPageRoute<void>(builder: (_) => RemoteControlScreen(initialHost: selection.host)),
-    );
+    await Navigator.of(
+      buttonContext,
+    ).push(MaterialPageRoute<void>(builder: (_) => RemoteControlScreen(initialHost: selection.host)));
   }
 }
 
@@ -58,11 +60,13 @@ Future<DiscoveredHost?> showRemotePlayPickerMenu(BuildContext buttonContext, {St
   final anchor = _computeAnchorRect(buttonContext);
   final provider = buttonContext.read<CompanionRemoteProvider>();
   if (!provider.isCryptoReady) {
-    unawaited(ensureCompanionRemoteCryptoFromContext(buttonContext).then((ok) {
-      if (ok && !provider.isDisposed) {
-        unawaited(provider.refreshOnlineDeviceStatuses());
-      }
-    }));
+    unawaited(
+      ensureCompanionRemoteCryptoFromContext(buttonContext).then((ok) {
+        if (ok && !provider.isDisposed) {
+          unawaited(provider.refreshOnlineDeviceStatuses());
+        }
+      }),
+    );
   } else {
     provider.startPassiveDiscovery();
     unawaited(provider.refreshOnlineDeviceStatuses());
@@ -125,7 +129,9 @@ class _AnchoredRemoteMenuRoute<T> extends PopupRoute<T> {
     );
 
     if (anchorRect == null) {
-      return Center(child: Padding(padding: const EdgeInsets.all(16), child: menu));
+      return Center(
+        child: Padding(padding: const EdgeInsets.all(16), child: menu),
+      );
     }
 
     final anchor = anchorRect!;
@@ -141,7 +147,10 @@ class _AnchoredRemoteMenuRoute<T> extends PopupRoute<T> {
           left: left,
           top: top,
           bottom: bottom,
-          child: FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut), child: menu),
+          child: FadeTransition(
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+            child: menu,
+          ),
         ),
       ],
     );
@@ -182,8 +191,8 @@ class _RemoteDeviceMenuContentState extends State<_RemoteDeviceMenuContent> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final title = widget.title ??
-        (widget.isPickerMode ? t.companionRemote.selectRemoteDevice : t.companionRemote.remoteDevices);
+    final title =
+        widget.title ?? (widget.isPickerMode ? t.companionRemote.selectRemoteDevice : t.companionRemote.remoteDevices);
 
     return Consumer<CompanionRemoteProvider>(
       builder: (context, provider, _) {

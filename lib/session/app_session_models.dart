@@ -77,8 +77,7 @@ class SelfHostedSession {
   final String? masterKeyB64;
   final int keyEpoch;
 
-  String get scopeKey =>
-      sha256.convert(utf8.encode(jsonEncode([serverUrl, accountId ?? username]))).toString();
+  String get scopeKey => sha256.convert(utf8.encode(jsonEncode([serverUrl, accountId ?? username]))).toString();
 
   static String normalizeServerUrl(String raw) {
     var url = raw.trim();

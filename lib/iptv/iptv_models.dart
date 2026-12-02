@@ -84,12 +84,7 @@ class IptvStreamVariant {
   final String? label;
   final String sourceId;
 
-  const IptvStreamVariant({
-    required this.url,
-    this.headers = const {},
-    this.label,
-    required this.sourceId,
-  });
+  const IptvStreamVariant({required this.url, this.headers = const {}, this.label, required this.sourceId});
 
   Map<String, dynamic> toJson({String? parentSourceId}) => {
     'url': url,
@@ -192,12 +187,7 @@ class IptvChannel {
     );
   }
 
-  IptvChannel copyWith({
-    String? tvgId,
-    String? tvgName,
-    String? logo,
-    List<IptvStreamVariant>? variants,
-  }) {
+  IptvChannel copyWith({String? tvgId, String? tvgName, String? logo, List<IptvStreamVariant>? variants}) {
     return IptvChannel(
       id: id,
       sourceId: sourceId,

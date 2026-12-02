@@ -187,20 +187,11 @@ void main() {
     final firstEmission = Completer<void>();
     final done = Completer<void>();
     final sub = cache
-        .read(
-          fileKey: 'f1',
-          resolve: resolverFor(['a']),
-          start: 0,
-          end: 1999,
-          totalSize: content.length,
-        )
-        .listen(
-          (bytes) {
-            received.addAll(bytes);
-            if (!firstEmission.isCompleted) firstEmission.complete();
-          },
-          onDone: done.complete,
-        );
+        .read(fileKey: 'f1', resolve: resolverFor(['a']), start: 0, end: 1999, totalSize: content.length)
+        .listen((bytes) {
+          received.addAll(bytes);
+          if (!firstEmission.isCompleted) firstEmission.complete();
+        }, onDone: done.complete);
     addTearDown(sub.cancel);
 
     await halfSent.future.timeout(const Duration(seconds: 2));
@@ -214,12 +205,7 @@ void main() {
   });
 
   test('small probe requests use a single direct connection without prefetch', () async {
-    final cache = PlaybackPrefetchCache(
-      client,
-      chunkSize: 1000,
-      maxCacheBytes: 8000,
-      defaultMaxConnections: 4,
-    );
+    final cache = PlaybackPrefetchCache(client, chunkSize: 1000, maxCacheBytes: 8000, defaultMaxConnections: 4);
     addTearDown(cache.clear);
 
     final head = await collect(
@@ -254,13 +240,7 @@ void main() {
     addTearDown(cache.clear);
 
     final bytes = await collect(
-      cache.read(
-        fileKey: 'f1',
-        resolve: resolverFor(['a']),
-        start: 300,
-        end: 7699,
-        totalSize: content.length,
-      ),
+      cache.read(fileKey: 'f1', resolve: resolverFor(['a']), start: 300, end: 7699, totalSize: content.length),
     );
 
     expect(bytes, content.sublist(300, 7700));
@@ -367,13 +347,7 @@ void main() {
     final bytes = <int>[];
     final done = Completer<void>();
     final sub = cache
-        .read(
-          fileKey: 'hol',
-          resolve: resolverFor(['a']),
-          start: 0,
-          end: 4999,
-          totalSize: content.length,
-        )
+        .read(fileKey: 'hol', resolve: resolverFor(['a']), start: 0, end: 4999, totalSize: content.length)
         .listen(bytes.addAll, onDone: done.complete);
     addTearDown(sub.cancel);
 
@@ -419,12 +393,7 @@ void main() {
 
   test('resumes a truncated chunk from its already written offset', () async {
     origin.truncateAfterFirstHalfOnce.add(0);
-    final cache = PlaybackPrefetchCache(
-      client,
-      chunkSize: 1000,
-      maxCacheBytes: 8000,
-      defaultMaxConnections: 2,
-    );
+    final cache = PlaybackPrefetchCache(client, chunkSize: 1000, maxCacheBytes: 8000, defaultMaxConnections: 2);
     addTearDown(cache.clear);
 
     final result = await collect(
@@ -527,12 +496,7 @@ void main() {
 
   test('falls back cleanly when origin ignores Range and returns 200 OK', () async {
     origin.ignoreRange = true;
-    final cache = PlaybackPrefetchCache(
-      client,
-      chunkSize: 1000,
-      maxCacheBytes: 8000,
-      defaultMaxConnections: 4,
-    );
+    final cache = PlaybackPrefetchCache(client, chunkSize: 1000, maxCacheBytes: 8000, defaultMaxConnections: 4);
     addTearDown(cache.clear);
 
     final first = await collect(

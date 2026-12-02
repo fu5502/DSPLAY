@@ -13,9 +13,7 @@ class _RecordingLogOutput extends LogOutput {
 }
 
 class _FakePlayer extends Fake implements Player {
-  _FakePlayer({
-    this.nativeStatsEnabled = false,
-  });
+  _FakePlayer({this.nativeStatsEnabled = false});
 
   final bool nativeStatsEnabled;
   PlayerState currentState = const PlayerState();

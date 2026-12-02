@@ -430,13 +430,10 @@ void main() {
     expect(await LibraryRepository(b.db).documents.byKey('nfo:movie:空枪:2026'), isNotNull);
 
     // Migrate work_key from nfo: to douban: (mimicking repair_douban_work_keys.py).
-    await repoA.updateItem(
-      movieId,
-      const LibraryItemsCompanion(workKey: Value('douban:movie:37508847')),
-    );
-    await (a.db.update(a.db.libraryFiles)..where((t) => t.id.equals(fileId))).write(
-      const LibraryFilesCompanion(workKey: Value('douban:movie:37508847')),
-    );
+    await repoA.updateItem(movieId, const LibraryItemsCompanion(workKey: Value('douban:movie:37508847')));
+    await (a.db.update(
+      a.db.libraryFiles,
+    )..where((t) => t.id.equals(fileId))).write(const LibraryFilesCompanion(workKey: Value('douban:movie:37508847')));
     await a.sync.run();
     await b.sync.run();
 

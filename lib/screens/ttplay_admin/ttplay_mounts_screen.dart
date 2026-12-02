@@ -291,8 +291,7 @@ class _MountCard extends StatelessWidget {
       'local' => ttplayString(mount.config['rootPath']) ?? '/',
       'smb' =>
         'smb://${ttplayString(mount.config['host']) ?? ''}/${ttplayString(mount.config['share']) ?? ''}${ttplayString(mount.config['rootPath']) ?? ''}',
-      'webdav' =>
-        '${ttplayString(mount.config['baseUrl']) ?? ''}${ttplayString(mount.config['rootPath']) ?? ''}',
+      'webdav' => '${ttplayString(mount.config['baseUrl']) ?? ''}${ttplayString(mount.config['rootPath']) ?? ''}',
       'quark' => 'Quark (${ttplayString(mount.config['quarkMode']) ?? 'pc'})',
       _ => mount.kind,
     };
@@ -661,10 +660,7 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
                       child: TextField(
                         controller: _port,
                         keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: t.serverAdmin.port,
-                          border: const OutlineInputBorder(),
-                        ),
+                        decoration: InputDecoration(labelText: t.serverAdmin.port, border: const OutlineInputBorder()),
                       ),
                     ),
                   ],

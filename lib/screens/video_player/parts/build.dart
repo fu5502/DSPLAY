@@ -162,10 +162,7 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
               right: false,
               child: Padding(
                 padding: const EdgeInsets.only(left: 8, top: 8),
-                child: AppBarBackButton(
-                  style: BackButtonStyle.video,
-                  onPressed: () => unawaited(_handleBackButton()),
-                ),
+                child: AppBarBackButton(style: BackButtonStyle.video, onPressed: () => unawaited(_handleBackButton())),
               ),
             ),
           ),

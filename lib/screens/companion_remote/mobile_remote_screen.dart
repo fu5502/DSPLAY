@@ -64,10 +64,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
   void dispose() {
     _activeScreenCount = math.max(0, _activeScreenCount - 1);
     final provider = _provider;
-    if (_activeScreenCount == 0 &&
-        provider != null &&
-        !provider.isDisposed &&
-        provider.session?.isRemote == true) {
+    if (_activeScreenCount == 0 && provider != null && !provider.isDisposed && provider.session?.isRemote == true) {
       unawaited(provider.leaveSession());
     }
     super.dispose();
@@ -177,10 +174,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  OutlinedButton(
-                    onPressed: () => unawaited(provider.cancelReconnect()),
-                    child: Text(t.common.cancel),
-                  ),
+                  OutlinedButton(onPressed: () => unawaited(provider.cancelReconnect()), child: Text(t.common.cancel)),
                   const SizedBox(width: 16),
                   FilledButton(
                     onPressed: () => unawaited(provider.retryReconnectNow()),
@@ -268,11 +262,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     );
   }
 
-  Widget _buildControlTab(
-    BuildContext context,
-    CompanionRemoteProvider provider,
-    RemotePlayerSnapshot snapshot,
-  ) {
+  Widget _buildControlTab(BuildContext context, CompanionRemoteProvider provider, RemotePlayerSnapshot snapshot) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -282,10 +272,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
           children: [
             _buildNowPlayingCard(context, provider, snapshot),
             const SizedBox(height: 8),
-            if (snapshot.active) ...[
-              _buildProgressCard(context, provider, snapshot),
-              const SizedBox(height: 8),
-            ],
+            if (snapshot.active) ...[_buildProgressCard(context, provider, snapshot), const SizedBox(height: 8)],
             _buildTransportCard(context, provider, snapshot),
             if (snapshot.seasons.isNotEmpty || snapshot.episodes.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -301,11 +288,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     );
   }
 
-  Widget _buildDpadTab(
-    BuildContext context,
-    CompanionRemoteProvider provider,
-    RemotePlayerSnapshot snapshot,
-  ) {
+  Widget _buildDpadTab(BuildContext context, CompanionRemoteProvider provider, RemotePlayerSnapshot snapshot) {
     final theme = Theme.of(context);
     return Center(
       child: ConstrainedBox(
@@ -342,10 +325,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
                         const SizedBox(width: 18),
                         FilledButton(
                           onPressed: () => provider.sendCommand(RemoteCommandType.select),
-                          style: FilledButton.styleFrom(
-                            shape: const CircleBorder(),
-                            minimumSize: const Size(72, 72),
-                          ),
+                          style: FilledButton.styleFrom(shape: const CircleBorder(), minimumSize: const Size(72, 72)),
                           child: Text(t.companionRemote.ok),
                         ),
                         const SizedBox(width: 18),
@@ -466,11 +446,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     );
   }
 
-  Widget _buildNowPlayingCard(
-    BuildContext context,
-    CompanionRemoteProvider provider,
-    RemotePlayerSnapshot snapshot,
-  ) {
+  Widget _buildNowPlayingCard(BuildContext context, CompanionRemoteProvider provider, RemotePlayerSnapshot snapshot) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -525,9 +501,8 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
       );
     }
 
-    final episodeTag = (snapshot.mediaKind == 'episode' &&
-            snapshot.seasonNumber != null &&
-            snapshot.episodeNumber != null)
+    final episodeTag =
+        (snapshot.mediaKind == 'episode' && snapshot.seasonNumber != null && snapshot.episodeNumber != null)
         ? 'S${snapshot.seasonNumber!.toString().padLeft(2, '0')}E${snapshot.episodeNumber!.toString().padLeft(2, '0')}'
         : null;
     final stateText = snapshot.buffering
@@ -616,11 +591,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     );
   }
 
-  Widget _buildProgressCard(
-    BuildContext context,
-    CompanionRemoteProvider provider,
-    RemotePlayerSnapshot snapshot,
-  ) {
+  Widget _buildProgressCard(BuildContext context, CompanionRemoteProvider provider, RemotePlayerSnapshot snapshot) {
     final hasDuration = snapshot.durationMs > 0;
     final maxMs = hasDuration ? snapshot.durationMs.toDouble() : 1.0;
     final displayMs = hasDuration ? (_dragPositionMs ?? snapshot.positionMs.toDouble()).clamp(0.0, maxMs) : 0.0;
@@ -679,11 +650,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     );
   }
 
-  Widget _buildTransportCard(
-    BuildContext context,
-    CompanionRemoteProvider provider,
-    RemotePlayerSnapshot snapshot,
-  ) {
+  Widget _buildTransportCard(BuildContext context, CompanionRemoteProvider provider, RemotePlayerSnapshot snapshot) {
     final canPrev = !snapshot.active || snapshot.canPrevious;
     final canNext = !snapshot.active || snapshot.canNext;
 
@@ -705,10 +672,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
             ),
             FilledButton(
               onPressed: () => provider.sendCommand(RemoteCommandType.playPause),
-              style: FilledButton.styleFrom(
-                shape: const CircleBorder(),
-                padding: const EdgeInsets.all(18),
-              ),
+              style: FilledButton.styleFrom(shape: const CircleBorder(), padding: const EdgeInsets.all(18)),
               child: Semantics(
                 label: t.companionRemote.remote.playPause,
                 child: AppIcon(
@@ -734,11 +698,7 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     );
   }
 
-  Widget _buildEpisodesCard(
-    BuildContext context,
-    CompanionRemoteProvider provider,
-    RemotePlayerSnapshot snapshot,
-  ) {
+  Widget _buildEpisodesCard(BuildContext context, CompanionRemoteProvider provider, RemotePlayerSnapshot snapshot) {
     final theme = Theme.of(context);
     final selectedSeason = snapshot.browsedSeasonNumber ?? snapshot.seasonNumber;
 
@@ -800,10 +760,8 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
                           : ep.watched
                           ? AppIcon(Symbols.check_circle_rounded, size: 18, color: tokens(context).textMuted)
                           : null,
-                      onTap: () => provider.sendCommand(
-                        RemoteCommandType.playEpisodeItem,
-                        data: {'itemKey': ep.itemKey},
-                      ),
+                      onTap: () =>
+                          provider.sendCommand(RemoteCommandType.playEpisodeItem, data: {'itemKey': ep.itemKey}),
                     );
                   },
                 ),
@@ -887,8 +845,8 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
     RemotePlayerSnapshot snapshot,
   ) {
     final theme = Theme.of(context);
-    final selectedSubtitle = snapshot.subtitleTracks.where((t) => t.selected).firstOrNull?.label ??
-        t.companionRemote.subtitleTrackOff;
+    final selectedSubtitle =
+        snapshot.subtitleTracks.where((t) => t.selected).firstOrNull?.label ?? t.companionRemote.subtitleTrackOff;
     final selectedAudio = snapshot.audioTracks.where((t) => t.selected).firstOrNull?.label ?? '-';
 
     return Card(
@@ -906,14 +864,12 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
               onTap: snapshot.subtitleTracks.isEmpty
                   ? null
                   : () => _pickTrackSheet(
-                        context,
-                        title: t.companionRemote.remote.subtitles,
-                        tracks: snapshot.subtitleTracks,
-                        onPick: (id) => provider.sendCommand(
-                          RemoteCommandType.selectSubtitleTrack,
-                          data: {'trackId': id},
-                        ),
-                      ),
+                      context,
+                      title: t.companionRemote.remote.subtitles,
+                      tracks: snapshot.subtitleTracks,
+                      onPick: (id) =>
+                          provider.sendCommand(RemoteCommandType.selectSubtitleTrack, data: {'trackId': id}),
+                    ),
             ),
             _SyncOffsetStepperRow(
               label: t.companionRemote.subtitleDelay,
@@ -930,14 +886,11 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
               onTap: snapshot.audioTracks.isEmpty
                   ? null
                   : () => _pickTrackSheet(
-                        context,
-                        title: t.companionRemote.remote.audio,
-                        tracks: snapshot.audioTracks,
-                        onPick: (id) => provider.sendCommand(
-                          RemoteCommandType.selectAudioTrack,
-                          data: {'trackId': id},
-                        ),
-                      ),
+                      context,
+                      title: t.companionRemote.remote.audio,
+                      tracks: snapshot.audioTracks,
+                      onPick: (id) => provider.sendCommand(RemoteCommandType.selectAudioTrack, data: {'trackId': id}),
+                    ),
             ),
             _SyncOffsetStepperRow(
               label: t.companionRemote.audioDelay,
@@ -947,13 +900,19 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
             if (snapshot.qualities.isNotEmpty) ...[
               const Divider(),
               const SizedBox(height: 6),
-              Text(t.companionRemote.qualityLabel, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                t.companionRemote.qualityLabel,
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
               _buildQualitySegmentedBar(context, provider, snapshot.qualities),
             ],
             const Divider(),
             const SizedBox(height: 6),
-            Text(t.companionRemote.aspectRatio, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              t.companionRemote.aspectRatio,
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
@@ -1079,10 +1038,7 @@ class _SyncOffsetStepperRow extends StatelessWidget {
           visualDensity: VisualDensity.compact,
           onPressed: () => onChanged(offsetMs - 100),
         ),
-        TextButton(
-          onPressed: offsetMs == 0 ? null : () => onChanged(0),
-          child: Text(text),
-        ),
+        TextButton(onPressed: offsetMs == 0 ? null : () => onChanged(0), child: Text(text)),
         IconButton(
           icon: const AppIcon(Symbols.add_rounded, size: 18),
           tooltip: '+100 ms',

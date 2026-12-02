@@ -134,13 +134,8 @@ class QuarkPcSession {
   bool get isValid => ticket.isNotEmpty && uid.isNotEmpty;
 
   /// The stored secret: the ticket, account and device as JSON.
-  String serialize() => jsonEncode({
-    'token': ticket,
-    'uid': uid,
-    'nickname': nickname,
-    'utdid': device.utdid,
-    'machine': device.machine,
-  });
+  String serialize() =>
+      jsonEncode({'token': ticket, 'uid': uid, 'nickname': nickname, 'utdid': device.utdid, 'machine': device.machine});
 
   /// The `x-u-kps-wg` plaintext. Its shape is fixed by the protocol, so it is
   /// kept separate from [serialize].

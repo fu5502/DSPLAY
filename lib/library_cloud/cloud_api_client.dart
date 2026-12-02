@@ -6,12 +6,7 @@ import 'package:http/http.dart' as http;
 
 /// Structured exception for `media_library` `/api/v1/*` responses.
 class CloudApiException implements Exception {
-  const CloudApiException({
-    required this.statusCode,
-    required this.errorCode,
-    required this.message,
-    this.rawBody,
-  });
+  const CloudApiException({required this.statusCode, required this.errorCode, required this.message, this.rawBody});
 
   final int statusCode;
   final String errorCode;
@@ -187,12 +182,7 @@ class CloudApiClient {
     } catch (_) {}
     final errCode = (map?['error'] as String?) ?? 'http_${resp.statusCode}';
     final msg = (map?['message'] as String?) ?? (map?['error'] as String?) ?? 'HTTP ${resp.statusCode}';
-    throw CloudApiException(
-      statusCode: resp.statusCode,
-      errorCode: errCode,
-      message: msg,
-      rawBody: map,
-    );
+    throw CloudApiException(statusCode: resp.statusCode, errorCode: errCode, message: msg, rawBody: map);
   }
 
   void _ensureOpen() {

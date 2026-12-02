@@ -57,11 +57,7 @@ https://live.example.com/hunan.m3u8
         return http.Response.bytes(utf8.encode(sampleM3u), 200);
       }),
     );
-    const source = IptvSource(
-      id: 'local:test',
-      name: 'Test IPTV',
-      m3uUrl: 'http://127.0.0.1:1905/all.m3u',
-    );
+    const source = IptvSource(id: 'local:test', name: 'Test IPTV', m3uUrl: 'http://127.0.0.1:1905/all.m3u');
     await provider.addLocalSource(source);
     await provider.ensureLoaded(source);
     return provider;
@@ -86,11 +82,7 @@ https://live.example.com/hunan.m3u8
         ],
         child: MaterialApp(
           theme: ThemeData(extensions: const [testMonoTokens]),
-          home: MainScreenFocusScope(
-            focusSidebar: onFocusSidebar,
-            sideNavigationWidth: 200,
-            child: const IptvScreen(),
-          ),
+          home: MainScreenFocusScope(focusSidebar: onFocusSidebar, sideNavigationWidth: 200, child: const IptvScreen()),
         ),
       ),
     );
@@ -134,9 +126,7 @@ https://live.example.com/hunan.m3u8
     addTearDown(provider.dispose);
 
     var sidebarFocusCalls = 0;
-    await tester.pumpWidget(
-      buildHarness(provider: provider, onFocusSidebar: () => sidebarFocusCalls++),
-    );
+    await tester.pumpWidget(buildHarness(provider: provider, onFocusSidebar: () => sidebarFocusCalls++));
     await tester.pumpAndSettle();
 
     final weishiNode = findFocusNodeByLabel('iptv_group_g:卫视');
@@ -243,9 +233,7 @@ https://live.example.com/hunan.m3u8
     expect(selectedTab, NavigationTabId.iptv);
   });
 
-  testWidgets('Signed-in TV manages sources and refreshes its member subscription', (
-    tester,
-  ) async {
+  testWidgets('Signed-in TV manages sources and refreshes its member subscription', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -262,18 +250,10 @@ https://live.example.com/hunan.m3u8
 https://live.example.com/dongfang.m3u8
 ''';
 
-    final env = await _TvSyncIptvHarness.create(
-      initialHasRemoteSource: true,
-      initialPlaylist: sampleM3u,
-    );
+    final env = await _TvSyncIptvHarness.create(initialHasRemoteSource: true, initialPlaylist: sampleM3u);
     try {
       await tester.pumpWidget(
-        buildHarness(
-          provider: env.iptvProvider,
-          appSession: env.appSession,
-          binder: env.binder,
-          onFocusSidebar: () {},
-        ),
+        buildHarness(provider: env.iptvProvider, appSession: env.appSession, binder: env.binder, onFocusSidebar: () {}),
       );
       await tester.pumpAndSettle();
 
@@ -306,18 +286,10 @@ https://live.example.com/dongfang.m3u8
       TvDetectionService.setForceTVSync(false);
     });
 
-    final env = await _TvSyncIptvHarness.create(
-      initialHasRemoteSource: false,
-      initialPlaylist: sampleM3u,
-    );
+    final env = await _TvSyncIptvHarness.create(initialHasRemoteSource: false, initialPlaylist: sampleM3u);
     try {
       await tester.pumpWidget(
-        buildHarness(
-          provider: env.iptvProvider,
-          appSession: env.appSession,
-          binder: env.binder,
-          onFocusSidebar: () {},
-        ),
+        buildHarness(provider: env.iptvProvider, appSession: env.appSession, binder: env.binder, onFocusSidebar: () {}),
       );
       await tester.pumpAndSettle();
 
@@ -406,7 +378,8 @@ class _TvSyncIptvHarness {
     final appSession = AppSessionController(db: db, mountManager: mounts);
     final session = SelfHostedSession(
       serverUrl: 'http://127.0.0.1:20001',
-      username: 'alice',deviceId:'tv',
+      username: 'alice',
+      deviceId: 'tv',
       accessToken: 'tok',
 
       accountId: 'm1',
@@ -415,22 +388,34 @@ class _TvSyncIptvHarness {
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
 
     final scope = session.scopeKey;
-    await db.customStatement('INSERT INTO member_sync_active VALUES(1,?)',[scope]);
+    await db.customStatement('INSERT INTO member_sync_active VALUES(1,?)', [scope]);
     const playlistUrl = 'http://10.0.10.48:1905/interface.m3u';
     final id = MemberSourceStore.playlistId(playlistUrl);
-    final key = CloudKeyring.computeIdentityKey(hk,jsonEncode([scope,['iptv',id]]));
-    final cipher = await CloudKeyring.encryptCredentialJson(masterKey:hk,
-      payload:{'id':id,'name':'客厅电视','m3u_url':playlistUrl},aad:'account-library:v1:$scope:iptv:$key');
+    final key = CloudKeyring.computeIdentityKey(
+      hk,
+      jsonEncode([
+        scope,
+        ['iptv', id],
+      ]),
+    );
+    final cipher = await CloudKeyring.encryptCredentialJson(
+      masterKey: hk,
+      payload: {'id': id, 'name': '客厅电视', 'm3u_url': playlistUrl},
+      aad: 'account-library:v1:$scope:iptv:$key',
+    );
     late _TvSyncIptvHarness harness;
     final mockSyncClient = MockClient((req) async {
       final path = req.url.path;
       if (path == '/api/v1/account/library') {
-        return _jsonResponse({'code':0,'items':[
-          if (harness.hasRemoteSource && req.url.queryParameters['after']=='0')
-            {'kind':'iptv','key':key,'revision':1,'ciphertext':cipher},
-        ]});
+        return _jsonResponse({
+          'code': 0,
+          'items': [
+            if (harness.hasRemoteSource && req.url.queryParameters['after'] == '0')
+              {'kind': 'iptv', 'key': key, 'revision': 1, 'ciphertext': cipher},
+          ],
+        });
       }
-      if (path == '/api/v1/sources') return _jsonResponse({'code':0,'sources':[]});
+      if (path == '/api/v1/sources') return _jsonResponse({'code': 0, 'sources': []});
       if (req.method == 'GET' && path == '/api/v1/library/snapshot') {
         return _jsonResponse({
           'code': 0,
@@ -465,7 +450,8 @@ class _TvSyncIptvHarness {
       return _jsonResponse({'code': 404, 'error': 'not found'}, 404);
     });
 
-    final iptvProvider = IptvProvider(sourceStore:MemberSourceStore(db),
+    final iptvProvider = IptvProvider(
+      sourceStore: MemberSourceStore(db),
       httpClientFactory: () => MockClient((_) async {
         harness.playlistCalls++;
         return http.Response.bytes(utf8.encode(harness.playlistBody), 200);

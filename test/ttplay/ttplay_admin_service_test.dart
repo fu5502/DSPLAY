@@ -384,7 +384,13 @@ void main() {
     expect(cands.single.source, 'douban');
     expect(cands.single.id, '26149750');
 
-    await admin.applyManualMatch('101', provider: 'douban', externalId: '26149750', asShow: false, libraryType: 'movie');
+    await admin.applyManualMatch(
+      '101',
+      provider: 'douban',
+      externalId: '26149750',
+      asShow: false,
+      libraryType: 'movie',
+    );
     expect(server.requests.last.path, '/api/v1/items/101/match');
     expect(server.requests.last.body['external_id'], '26149750');
 

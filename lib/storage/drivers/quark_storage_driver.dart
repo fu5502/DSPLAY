@@ -62,10 +62,8 @@ enum QuarkDownloadTier {
   static QuarkDownloadTier forAccount(QuarkAccountInfo? account) =>
       QuarkAccountInfo.isMultiConnectionMemberType(account?.memberType) ? superVip : standard;
 
-  BulkReadOptions get options => BulkReadOptions(
-    connections: connections,
-    chunkSize: chunkMiB * BulkReadOptions.bytesPerMiB,
-  );
+  BulkReadOptions get options =>
+      BulkReadOptions(connections: connections, chunkSize: chunkMiB * BulkReadOptions.bytesPerMiB);
 }
 
 /// Quark cloud drive, through one of its private clients.

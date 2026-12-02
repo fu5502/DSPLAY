@@ -48,12 +48,14 @@ extension _DatabaseStorage on AppDatabase {
 
   Future<void> _createStores(Migrator migrator) async {
     await _attachScanStore(create: true);
-    await transaction(() async {
+    await customStatement('BEGIN IMMEDIATE');
+    try {
       // Another opener may have finished while this connection waited for the
       // SQLite write lock. Never initialize half of an existing pair.
       final version = (await customSelect('PRAGMA main.user_version').getSingle()).read<int>('user_version');
       if (version == schemaVersion) {
         await _verifyStorePair();
+        await customStatement('COMMIT');
         return;
       }
       final occupied = await customSelect('''
@@ -85,7 +87,15 @@ extension _DatabaseStorage on AppDatabase {
       }
       await customStatement('INSERT INTO main.store_pair VALUES (1,lower(hex(randomblob(16))))');
       await customStatement('INSERT INTO scan.store_pair SELECT * FROM main.store_pair');
-    });
+      await customStatement('COMMIT');
+    } catch (_) {
+      try {
+        await customStatement('ROLLBACK');
+      } catch (_) {
+        // Ignore rollback error if BEGIN IMMEDIATE did not start a transaction.
+      }
+      rethrow;
+    }
   }
 
   // Drift supplies the same column definitions used by regular migrations.

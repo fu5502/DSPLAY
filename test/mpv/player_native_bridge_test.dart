@@ -1445,7 +1445,12 @@ void main() {
 
   for (final channel in [
     (label: 'video', method: 'com.ttai.ttplay/mpv_player', events: 'com.ttai.ttplay/mpv_player/events', audio: false),
-    (label: 'audio', method: 'com.ttai.ttplay/mpv_audio_player', events: 'com.ttai.ttplay/mpv_audio_player/events', audio: true),
+    (
+      label: 'audio',
+      method: 'com.ttai.ttplay/mpv_audio_player',
+      events: 'com.ttai.ttplay/mpv_audio_player/events',
+      audio: true,
+    ),
   ]) {
     group('${channel.label} property bridge', () {
       test('propagates SET_PROPERTY_FAILED', () async {

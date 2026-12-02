@@ -137,11 +137,7 @@ class DecryptedSourceCredential {
 
 /// Manages cloud-registered media sources, folders, and E2EE credentials (S2).
 class CloudSourceRepository {
-  CloudSourceRepository({
-    required this.api,
-    required this.masterKeyProvider,
-    this.keyEpoch = 1,
-  });
+  CloudSourceRepository({required this.api, required this.masterKeyProvider, this.keyEpoch = 1});
 
   final CloudApiClient api;
   final Uint8List? Function() masterKeyProvider;
@@ -182,10 +178,7 @@ class CloudSourceRepository {
   }) async {
     final hk = _requireMasterKey();
     final identityKey = CloudKeyring.computeIdentityKey(hk, normalizedIdentity);
-    final ciphertext = await CloudKeyring.encryptCredentialJson(
-      masterKey: hk,
-      payload: credentialPayload,
-    );
+    final ciphertext = await CloudKeyring.encryptCredentialJson(masterKey: hk, payload: credentialPayload);
     final resp = await api.postJson(
       '/api/v1/sources',
       body: {
@@ -237,9 +230,7 @@ class CloudSourceRepository {
   }
 
   Future<void> deleteFolder(String sourceId, String folderId) async {
-    await api.deleteJson(
-      '/api/v1/sources/${Uri.encodeComponent(sourceId)}/folders/${Uri.encodeComponent(folderId)}',
-    );
+    await api.deleteJson('/api/v1/sources/${Uri.encodeComponent(sourceId)}/folders/${Uri.encodeComponent(folderId)}');
   }
 
   Future<DecryptedSourceCredential> fetchCredential(String sourceId) async {
@@ -249,10 +240,7 @@ class CloudSourceRepository {
     if (cred is! Map) throw StateError('Missing credential in response');
     final map = Map<String, dynamic>.from(cred);
     final ciphertext = map['ciphertext'] as String? ?? '';
-    final payload = await CloudKeyring.decryptCredentialJson(
-      masterKey: hk,
-      ciphertextB64: ciphertext,
-    );
+    final payload = await CloudKeyring.decryptCredentialJson(masterKey: hk, ciphertextB64: ciphertext);
     return DecryptedSourceCredential(
       sourceId: map['source_id'] as String? ?? sourceId,
       version: (map['version'] as num?)?.toInt() ?? 1,
@@ -270,10 +258,7 @@ class CloudSourceRepository {
     String? normalizedIdentity,
   }) async {
     final hk = _requireMasterKey();
-    final ciphertext = await CloudKeyring.encryptCredentialJson(
-      masterKey: hk,
-      payload: credentialPayload,
-    );
+    final ciphertext = await CloudKeyring.encryptCredentialJson(masterKey: hk, payload: credentialPayload);
     final resp = await api.putJson(
       '/api/v1/sources/${Uri.encodeComponent(sourceId)}/credential',
       body: {
@@ -299,10 +284,7 @@ class CloudSourceRepository {
   }) async {
     await api.postJson(
       '/api/v1/sources/${Uri.encodeComponent(sourceId)}/credential/status',
-      body: {
-        'status': status,
-        if (version != null && version > 0) 'version': version,
-      },
+      body: {'status': status, if (version != null && version > 0) 'version': version},
     );
   }
 }

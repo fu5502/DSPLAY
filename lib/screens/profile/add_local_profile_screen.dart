@@ -87,7 +87,8 @@ class _AddLocalProfileScreenState extends State<AddLocalProfileScreen> with Cont
                 focusNode: _nameFocus,
                 hintText: t.profiles.profileNameHint,
                 onChanged: () => setState(() {}),
-                onNavigateDown: () => (_nameController.text.trim().isEmpty ? _cancelFocus : _continueFocus).requestFocus(),
+                onNavigateDown: () =>
+                    (_nameController.text.trim().isEmpty ? _cancelFocus : _continueFocus).requestFocus(),
               ),
               const SizedBox(height: 32),
               FocusableButton(

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Variable, TableUpdate, TableUpdateQuery;
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../database/app_database.dart';
@@ -10,6 +11,7 @@ import '../../media/media_browser_dialect.dart';
 import '../../profiles/profile.dart';
 import '../../session/app_session_controller.dart';
 import '../../utils/dialogs.dart';
+import '../../widgets/app_icon.dart';
 import 'add_jellyfin_screen.dart';
 
 /// A synced bookmark becomes playable once this device obtains its own token.
@@ -101,7 +103,7 @@ class _RestoredServerConnectionsState extends State<RestoredServerConnections> {
                   if (added == true && mounted) setState(() {});
                 },
                 trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
+                  icon: const AppIcon(Symbols.delete_rounded),
                   tooltip: '移除账号中的连接',
                   onPressed: () async {
                     final ok = await showConfirmDialog(

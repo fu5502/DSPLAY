@@ -72,10 +72,7 @@ class QuarkPcQrLogin implements QuarkQrAuthenticator {
   /// Trades a confirmed ticket for the refreshed ticket and the account's uid
   /// and nickname, which together authenticate every later business request.
   Future<QuarkPcSession> _fetchUser(String serviceTicket) async {
-    final json = await _gatewayCall(
-      'cas.getUserBasicInfoByServiceTicket',
-      extra: {'service_ticket': serviceTicket},
-    );
+    final json = await _gatewayCall('cas.getUserBasicInfoByServiceTicket', extra: {'service_ticket': serviceTicket});
     final status = json['status'];
     final data = json['data'];
     if ((status != _statusOk && status != _statusOkAlt) || data is! Map) {

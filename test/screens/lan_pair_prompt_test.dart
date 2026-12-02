@@ -156,11 +156,7 @@ void main() {
 
     harness.appSession.debugSetStateForTesting(
       mode: AppLoginMode.selfHosted,
-      selfHostedSession: SelfHostedSession(
-        serverUrl: 'http://127.0.0.1:8088',
-        username: 'alice',
-        accessToken: 'tok-1',
-      ),
+      selfHostedSession: SelfHostedSession(serverUrl: 'http://127.0.0.1:8088', username: 'alice', accessToken: 'tok-1'),
     );
     harness.lan.debugSeedStateForTesting(
       publicKeyBase64: myKp.publicKeyBase64,

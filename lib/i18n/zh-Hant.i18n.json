@@ -3042,7 +3042,6 @@
     "errServer": "伺服器回傳異常：${error}"
   },
   "serverAdmin": {
-    "sectionTitle": "",
     "mountsTitle": "",
     "mountsSubtitle": "",
     "scraperTitle": "",

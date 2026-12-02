@@ -533,7 +533,10 @@ void main() {
     expect(await androidHost.identityStore.getDeviceName(), 'Xiaomi 23127PN0CC');
 
     await pairLanDevices(androidHost, viewer);
-    expect(await androidHost.remote.ensureLanCryptoReady(androidHost.lan, identityStore: androidHost.identityStore), isTrue);
+    expect(
+      await androidHost.remote.ensureLanCryptoReady(androidHost.lan, identityStore: androidHost.identityStore),
+      isTrue,
+    );
     expect(await viewer.remote.ensureLanCryptoReady(viewer.lan, identityStore: viewer.identityStore), isTrue);
     await androidHost.remote.startHostServer();
 

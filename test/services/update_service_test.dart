@@ -111,7 +111,8 @@ void main() {
             'assets': [
               {
                 'name': 'ttplay-android-arm64-v8a.apk',
-                'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+                'browser_download_url':
+                    'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
                 'size': 123456,
                 'digest': 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
               },
@@ -145,18 +146,21 @@ void main() {
       final assets = [
         {
           'name': 'ttplay-android-arm64-v8a.tar.gz',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
           'size': 100,
         },
         {
           'name': 'ttplay-android-arm64-v8a.apk',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
           'size': 200,
           'digest': 'sha256:0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef',
         },
         {
           'name': 'ttplay-android-armeabi-v7a.apk',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-armeabi-v7a.apk',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-armeabi-v7a.apk',
           'size': 150,
         },
       ];
@@ -173,12 +177,14 @@ void main() {
       final assets = [
         {
           'name': 'ttplay-android-arm64-v8a.tar.gz',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
           'size': 100,
         },
         {
           'name': 'ttplay-android-armeabi-v7a.apk',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-armeabi-v7a.apk',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-armeabi-v7a.apk',
           'size': 150,
         },
       ];
@@ -193,12 +199,14 @@ void main() {
       final assets = [
         {
           'name': 'ttplay-android-x86_64.apk',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-x86_64.apk',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-x86_64.apk',
           'size': 180,
         },
         {
           'name': 'ttplay-android-universal.apk',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-universal.apk',
+          'browser_download_url':
+              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-universal.apk',
           'size': 300,
         },
       ];
@@ -285,12 +293,7 @@ void main() {
       );
 
       await expectLater(
-        UpdateService.downloadAndroidUpdate(
-          asset: asset,
-          version: '2.0.0',
-          client: client,
-          tempDirOverride: tempDir,
-        ),
+        UpdateService.downloadAndroidUpdate(asset: asset, version: '2.0.0', client: client, tempDirOverride: tempDir),
         throwsStateError,
       );
 

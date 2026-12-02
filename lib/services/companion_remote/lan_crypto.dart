@@ -5,11 +5,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
 
 class LanKeyPair {
-  const LanKeyPair({
-    required this.keyPair,
-    required this.publicKeyBase64,
-    required this.privateKeyBase64,
-  });
+  const LanKeyPair({required this.keyPair, required this.publicKeyBase64, required this.privateKeyBase64});
 
   final SimpleKeyPair keyPair;
   final String publicKeyBase64;
@@ -26,11 +22,7 @@ abstract final class LanCrypto {
     final keyPair = await _x25519.newKeyPair();
     final pub = await keyPair.extractPublicKey();
     final priv = await keyPair.extractPrivateKeyBytes();
-    return LanKeyPair(
-      keyPair: keyPair,
-      publicKeyBase64: base64Encode(pub.bytes),
-      privateKeyBase64: base64Encode(priv),
-    );
+    return LanKeyPair(keyPair: keyPair, publicKeyBase64: base64Encode(pub.bytes), privateKeyBase64: base64Encode(priv));
   }
 
   static Future<Uint8List> deriveLanSharedKey({

@@ -103,9 +103,7 @@ class LanIdentityStore {
   }
 
   Future<void> _setMeta(String key, String value) async {
-    await db
-        .into(db.syncMetadata)
-        .insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
+    await db.into(db.syncMetadata).insertOnConflictUpdate(SyncMetadataCompanion.insert(key: key, value: value));
   }
 
   Future<void> _deleteMeta(String key) async {
@@ -223,7 +221,10 @@ class LanIdentityStore {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return {};
-      return {for (final item in decoded) if (item is String && item.isNotEmpty) item};
+      return {
+        for (final item in decoded)
+          if (item is String && item.isNotEmpty) item,
+      };
     } catch (_) {
       return {};
     }

@@ -676,7 +676,9 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
             ? versions.indexWhere((version) => version.id == sourceId)
             : selection?.index ?? 0;
         final version = index >= 0 ? versions[index] : null;
-        final offers = version != null && await (client as StreamQualityClient).offersStreamQualities(item, mediaSourceId: version.id);
+        final offers =
+            version != null &&
+            await (client as StreamQualityClient).offersStreamQualities(item, mediaSourceId: version.id);
         if (!_canUseDetail || _localPlaybackVersionRequest != request) return;
         _localPlaybackVersion.value = (key: key, version: version, offers: offers);
       } catch (e) {

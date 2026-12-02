@@ -193,10 +193,7 @@ class _TtplayManualMatchDialogState extends State<_TtplayManualMatchDialog> {
                     controller: _year,
                     keyboardType: TextInputType.number,
                     onSubmitted: (_) => _search(),
-                    decoration: InputDecoration(
-                      labelText: t.serverAdmin.fieldYear,
-                      border: const OutlineInputBorder(),
-                    ),
+                    decoration: InputDecoration(labelText: t.serverAdmin.fieldYear, border: const OutlineInputBorder()),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -297,9 +294,7 @@ class _TtplayManualMatchDialogState extends State<_TtplayManualMatchDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t.common.cancel)),
-      ],
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t.common.cancel))],
     );
   }
 }
@@ -428,7 +423,10 @@ class _TtplayMetadataEditDialogState extends State<_TtplayMetadataEditDialog> {
                   children: [
                     TextField(
                       controller: _title,
-                      decoration: InputDecoration(labelText: t.serverAdmin.fieldTitle, border: const OutlineInputBorder()),
+                      decoration: InputDecoration(
+                        labelText: t.serverAdmin.fieldTitle,
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     TextField(

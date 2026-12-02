@@ -52,10 +52,7 @@ class IptvCachedPlaylist {
     final channels = <IptvChannel>[];
     for (final entry in rawChannels) {
       if (entry is! Map) continue;
-      final parsed = IptvChannel.fromJson(
-        Map<String, dynamic>.from(entry),
-        fallbackSourceId: expectedSourceId,
-      );
+      final parsed = IptvChannel.fromJson(Map<String, dynamic>.from(entry), fallbackSourceId: expectedSourceId);
       if (parsed.id.isNotEmpty && parsed.name.isNotEmpty && parsed.variants.isNotEmpty) {
         channels.add(parsed);
       }
@@ -86,9 +83,7 @@ class IptvChannelCache {
     : _directoryProvider = directoryProvider ?? getApplicationSupportDirectory,
       _disabled = false;
 
-  const IptvChannelCache.noop()
-    : _directoryProvider = null,
-      _disabled = true;
+  const IptvChannelCache.noop() : _directoryProvider = null, _disabled = true;
 
   static String buildFingerprint(IptvSource source) =>
       '${source.m3uUrl.trim()}\u0000${source.userAgent?.trim() ?? ''}\u0000${source.referer?.trim() ?? ''}';

@@ -364,9 +364,7 @@ void main() {
       expect(origin.ranges, ['bytes=1000-3999', 'bytes=4000-6999', 'bytes=7000-9999']);
 
       origin.ranges.clear();
-      final boundedBytes = await collect(
-        reader.read(resolverFor(['a'], []), start: 500, end: 7999, connections: 1),
-      );
+      final boundedBytes = await collect(reader.read(resolverFor(['a'], []), start: 500, end: 7999, connections: 1));
       expect(boundedBytes, content.sublist(500, 8000));
       expect(origin.ranges, ['bytes=500-3499', 'bytes=3500-6499', 'bytes=6500-7999']);
     });

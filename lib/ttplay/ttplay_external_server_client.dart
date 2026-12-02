@@ -305,7 +305,12 @@ class TtplayExternalServerClient implements MediaServerClient, StreamQualityClie
   Future<List<MediaSort>> fetchSortOptions(String libraryId, {String? libraryType}) async => [
     MediaSort(key: 'added', descKey: 'added:desc', title: t.libraries.sortLabels.dateAdded, defaultDirection: 'desc'),
     MediaSort(key: 'title', descKey: 'title:desc', title: t.libraries.sortLabels.title, defaultDirection: 'asc'),
-    MediaSort(key: 'year', descKey: 'year:desc', title: t.libraries.sortLabels.productionYear, defaultDirection: 'desc'),
+    MediaSort(
+      key: 'year',
+      descKey: 'year:desc',
+      title: t.libraries.sortLabels.productionYear,
+      defaultDirection: 'desc',
+    ),
     MediaSort(key: 'rating', descKey: 'rating:desc', title: t.libraries.sortLabels.rating, defaultDirection: 'desc'),
   ];
 
@@ -369,11 +374,7 @@ class TtplayExternalServerClient implements MediaServerClient, StreamQualityClie
       for (final row in ttplayMapList(resp['items']))
         _mapExtItem(row, libraryId: libraryId, libraryTitle: _viewTitles[libraryId]),
     ];
-    return LibraryPage(
-      items: items,
-      totalCount: ttplayInt(resp['total']) ?? items.length,
-      offset: query.offset,
-    );
+    return LibraryPage(items: items, totalCount: ttplayInt(resp['total']) ?? items.length, offset: query.offset);
   }
 
   @override
@@ -893,7 +894,10 @@ class TtplayExternalServerClient implements MediaServerClient, StreamQualityClie
     if (path == null) return '';
     final trimmed = path.trim();
     if (trimmed.isEmpty) return '';
-    final abs = api.resolveAbsoluteUrl(trimmed, appendToken: trimmed.startsWith('/api/v1/') || trimmed.contains('/api/v1/ext/'));
+    final abs = api.resolveAbsoluteUrl(
+      trimmed,
+      appendToken: trimmed.startsWith('/api/v1/') || trimmed.contains('/api/v1/ext/'),
+    );
     if (width != null && width > 0 && abs.contains('/api/v1/ext/')) {
       final uri = Uri.tryParse(abs);
       if (uri != null) {

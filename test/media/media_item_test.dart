@@ -771,17 +771,8 @@ void main() {
 
   group('MediaItem.displayTotalEpisodes', () {
     test('prefers authoritative totalEpisodes over leafCount for shows and seasons', () {
-      final show = testMediaItem(
-        kind: MediaKind.show,
-        leafCount: 3,
-        totalEpisodes: 24,
-      );
-      final season = testMediaItem(
-        kind: MediaKind.season,
-        leafCount: 2,
-        childCount: 2,
-        totalEpisodes: 12,
-      );
+      final show = testMediaItem(kind: MediaKind.show, leafCount: 3, totalEpisodes: 24);
+      final season = testMediaItem(kind: MediaKind.season, leafCount: 2, childCount: 2, totalEpisodes: 12);
       expect(show.displayTotalEpisodes, 24);
       expect(season.displayTotalEpisodes, 12);
     });

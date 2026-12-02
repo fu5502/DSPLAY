@@ -193,13 +193,10 @@ void main() {
     final received = <int>[];
     final firstChunk = Completer<void>();
     final done = Completer<void>();
-    final sub = seg0.body.listen(
-      (bytes) {
-        received.addAll(bytes);
-        if (!firstChunk.isCompleted) firstChunk.complete();
-      },
-      onDone: done.complete,
-    );
+    final sub = seg0.body.listen((bytes) {
+      received.addAll(bytes);
+      if (!firstChunk.isCompleted) firstChunk.complete();
+    }, onDone: done.complete);
     addTearDown(sub.cancel);
 
     await halfSent.future.timeout(const Duration(seconds: 2));
@@ -309,10 +306,7 @@ void main() {
 
     // Retry seg2 succeeds and caps concurrency at <= 2.
     origin.maxActive = 0;
-    final urls = [
-      for (var i = 0; i < 6; i++)
-        origin.url('/s$i.m4s'),
-    ];
+    final urls = [for (var i = 0; i < 6; i++) origin.url('/s$i.m4s')];
     for (var i = 0; i < 6; i++) {
       origin.segments['/s$i.m4s'] = List<int>.filled(512, i);
     }

@@ -212,9 +212,12 @@ class LanPairingService extends ChangeNotifier {
 
     _httpServer = server;
     _listeningPort = server.port;
-    server.listen(_handleHttpRequest, onError: (Object e, StackTrace st) {
-      appLogger.w('LAN pairing HTTP server error', error: e, stackTrace: st);
-    });
+    server.listen(
+      _handleHttpRequest,
+      onError: (Object e, StackTrace st) {
+        appLogger.w('LAN pairing HTTP server error', error: e, stackTrace: st);
+      },
+    );
 
     if (enableUdpBroadcast) {
       await _startUdp();
@@ -237,15 +240,18 @@ class LanPairingService extends ChangeNotifier {
       if (listenSocket != null) {
         listenSocket.broadcastEnabled = true;
         _udpListenSocket = listenSocket;
-        _udpListenSub = listenSocket.listen((event) {
-          if (event != RawSocketEvent.read) return;
-          Datagram? datagram;
-          while ((datagram = listenSocket!.receive()) != null) {
-            _handleUdpDatagram(datagram!);
-          }
-        }, onError: (Object e, StackTrace st) {
-          appLogger.w('LAN pairing UDP listen error', error: e, stackTrace: st);
-        });
+        _udpListenSub = listenSocket.listen(
+          (event) {
+            if (event != RawSocketEvent.read) return;
+            Datagram? datagram;
+            while ((datagram = listenSocket!.receive()) != null) {
+              _handleUdpDatagram(datagram!);
+            }
+          },
+          onError: (Object e, StackTrace st) {
+            appLogger.w('LAN pairing UDP listen error', error: e, stackTrace: st);
+          },
+        );
       }
 
       _broadcastSockets = await UdpBroadcastSockets.bind();
@@ -306,7 +312,13 @@ class LanPairingService extends ChangeNotifier {
         remotePort: remotePort,
       );
       registerDiscoveredPeer(peer);
-      _updateTrustedPeerEndpoint(peerId, host: host, httpPort: httpPort, remotePort: remotePort, deviceName: peer.deviceName);
+      _updateTrustedPeerEndpoint(
+        peerId,
+        host: host,
+        httpPort: httpPort,
+        remotePort: remotePort,
+        deviceName: peer.deviceName,
+      );
     } catch (_) {}
   }
 
@@ -555,10 +567,7 @@ class LanPairingService extends ChangeNotifier {
         final ts = clock.now().millisecondsSinceEpoch;
         const path = '/lan/v1/pair/revoke';
         final sig = LanCrypto.hmacSha256Base64(existing.sharedKeyBytes, utf8.encode('POST:$path:$ts'));
-        final mac = LanCrypto.hmacSha256Base64(
-          existing.sharedKeyBytes,
-          utf8.encode('pair-revoke:$myId:$deviceId'),
-        );
+        final mac = LanCrypto.hmacSha256Base64(existing.sharedKeyBytes, utf8.encode('pair-revoke:$myId:$deviceId'));
         final hostAuthority = (targetHost.contains(':') && !targetHost.startsWith('[')) ? '[$targetHost]' : targetHost;
         await _httpClient
             .post(
@@ -800,7 +809,12 @@ class LanPairingService extends ChangeNotifier {
     final kp = _keyPair;
     final myId = _deviceId;
     final myPub = publicKeyBase64;
-    if (peerId.isEmpty || peerPub.isEmpty || (mac.isEmpty && hmac.isEmpty) || kp == null || myPub == null || myId == null) {
+    if (peerId.isEmpty ||
+        peerPub.isEmpty ||
+        (mac.isEmpty && hmac.isEmpty) ||
+        kp == null ||
+        myPub == null ||
+        myId == null) {
       await _writeJson(request.response, HttpStatus.badRequest, {'error': 'invalid_confirm'});
       return;
     }
@@ -867,10 +881,7 @@ class LanPairingService extends ChangeNotifier {
       verified = LanCrypto.constantTimeEquals(expectedSig, headerSig);
     }
     if (!verified && mac.isNotEmpty) {
-      final expectedMac = LanCrypto.hmacSha256Base64(
-        trusted.sharedKeyBytes,
-        utf8.encode('pair-revoke:$peerId:$myId'),
-      );
+      final expectedMac = LanCrypto.hmacSha256Base64(trusted.sharedKeyBytes, utf8.encode('pair-revoke:$peerId:$myId'));
       verified = LanCrypto.constantTimeEquals(expectedMac, mac);
     }
     if (!verified) {

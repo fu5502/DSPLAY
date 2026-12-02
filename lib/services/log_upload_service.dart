@@ -21,7 +21,8 @@ String? logUploadBaseUrlOverride;
 
 /// Resolves the target base URL for diagnostic log uploads without trailing `/`.
 String resolveLogUploadBaseUrl() {
-  final raw = logUploadBaseUrlOverride ??
+  final raw =
+      logUploadBaseUrlOverride ??
       (ttplayServerBaseUrl.trim().isNotEmpty ? ttplayServerBaseUrl : defaultLogUploadBaseUrl);
   return raw.trim().replaceFirst(RegExp(r'/+$'), '');
 }
@@ -99,11 +100,7 @@ Future<String> uploadDiagnosticText(
     }
   }
 
-  final response = await (client ?? httpClient).post(
-    '$baseUrl/logs',
-    body: payload,
-    headers: headers,
-  );
+  final response = await (client ?? httpClient).post('$baseUrl/logs', body: payload, headers: headers);
   throwIfHttpError(response);
   final data = response.data is String ? jsonDecode(response.data as String) : response.data;
   if (data is! Map<String, dynamic>) {

@@ -196,7 +196,9 @@ class LibraryAccountState {
     ''',
       updates: {db.libraryItems, db.libraryListItems, db.libraryWorkBindings, db.libraryUserStates},
     );
-    await db.customStatement('UPDATE member_media_links SET needs_apply=1 WHERE scope IN (SELECT scope FROM member_sync_active)');
+    await db.customStatement(
+      'UPDATE member_media_links SET needs_apply=1 WHERE scope IN (SELECT scope FROM member_sync_active)',
+    );
     await db.customStatement('DELETE FROM cloud_catalog_items');
     await db.customStatement(
       'UPDATE member_sync_records SET dirty=1 WHERE body IS NOT NULL AND scope IN (SELECT scope FROM member_sync_active)',

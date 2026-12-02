@@ -200,7 +200,8 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       final id = await uploadDiagnosticText(
         logText,
         client: _httpClient,
-        metadataHeaders: _deviceSnapshot?.toMetadataHeaders(source: 'logs_screen') ??
+        metadataHeaders:
+            _deviceSnapshot?.toMetadataHeaders(source: 'logs_screen') ??
             const {'X-Client-Is-TV': 'false', 'X-Client-Log-Source': 'logs_screen'},
       );
 

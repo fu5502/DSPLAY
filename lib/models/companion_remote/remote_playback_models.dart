@@ -113,13 +113,7 @@ class RemoteMediaTarget {
 }
 
 class RemoteTrackOption {
-  const RemoteTrackOption({
-    required this.id,
-    required this.label,
-    this.language,
-    this.codec,
-    this.selected = false,
-  });
+  const RemoteTrackOption({required this.id, required this.label, this.language, this.codec, this.selected = false});
 
   final String id;
   final String label;

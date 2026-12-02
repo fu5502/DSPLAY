@@ -527,7 +527,7 @@ class LibraryDocumentCatalog {
       LibrarySort.year => 'c.year',
       LibrarySort.releaseDate => 'c.release_date',
       LibrarySort.rating => 'c.rating',
-      LibrarySort.addedAt => 'COALESCE(NULLIF(c.source_added_at,0),NULLIF(c.added_at,0),NULLIF(r.doc_changed_at,0),r.rid)',
+      LibrarySort.addedAt => 'COALESCE(c.source_added_at,NULLIF(c.added_at,0),NULLIF(r.doc_changed_at,0),r.rid)',
       LibrarySort.lastPlayed => 'u.last_played_at',
     };
     final cte = _roots(kind, shelf);

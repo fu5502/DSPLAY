@@ -285,7 +285,7 @@ void main() {
         final localWork = WorkIdentity.resolve(source: WorkIdentity.localSource, kind: 'show', tmdbId: '555')!;
         await bridgedStore.save(localWork, rules);
         expect(bridge.pushed.length, 1);
-        expect(bridge.pushed.single.scope, 'household');
+        expect(bridge.pushed.single.scope, 'account');
         expect(bridge.pushed.single.namespace, 'work.skip');
         expect(bridge.pushed.single.key, 'tmdb:show:555');
         expect(bridge.pushed.single.workKey, 'tmdb:show:555');

@@ -71,9 +71,7 @@ class _DiscoveryViewState extends State<DiscoveryView> with ControllerDisposerMi
   bool _trustCancelledByUser = false;
 
   List<DiscoveredHost> get _readyHosts {
-    final merged = <String, DiscoveredHost>{
-      for (final host in _udpHosts) host.clientId: host,
-    };
+    final merged = <String, DiscoveredHost>{for (final host in _udpHosts) host.clientId: host};
     for (final host in _provider.trustedLanRemoteHosts) {
       merged.putIfAbsent(host.clientId, () => host);
     }
@@ -439,9 +437,7 @@ class _DiscoveryViewState extends State<DiscoveryView> with ControllerDisposerMi
                         TextButton(onPressed: _cancelTrustAttempt, child: Text(t.common.cancel)),
                       ],
                     )
-                  : (_isConnecting
-                        ? const LoadingIndicatorBox(size: 24)
-                        : const AppIcon(Symbols.handshake_rounded)),
+                  : (_isConnecting ? const LoadingIndicatorBox(size: 24) : const AppIcon(Symbols.handshake_rounded)),
               onTap: _isConnecting ? null : () => _trustAndConnect(peer),
             ),
           );

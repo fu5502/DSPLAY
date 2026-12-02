@@ -76,18 +76,14 @@ void main() {
     });
 
     test('injects dynamic TMDB size and token for synced /api/v1/metadata/artwork paths', () {
-      final posterMid = Uri.parse(
-        client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Fposter.jpg', width: 480),
-      );
+      final posterMid = Uri.parse(client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Fposter.jpg', width: 480));
       expect(posterMid.origin, 'https://sync.example.com');
       expect(posterMid.path, '/api/v1/metadata/artwork');
       expect(posterMid.queryParameters['src'], '/poster.jpg');
       expect(posterMid.queryParameters['size'], 'w500');
       expect(posterMid.queryParameters['token'], 'tok_123');
 
-      final posterHigh = Uri.parse(
-        client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Fposter.jpg', width: 720),
-      );
+      final posterHigh = Uri.parse(client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Fposter.jpg', width: 720));
       expect(posterHigh.queryParameters['size'], 'w780');
       expect(posterHigh.queryParameters['token'], 'tok_123');
 
@@ -97,17 +93,13 @@ void main() {
       expect(backdropOrig.queryParameters['size'], 'original');
       expect(backdropOrig.queryParameters['token'], 'tok_123');
 
-      final fallbackSize = Uri.parse(
-        client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Fposter.jpg'),
-      );
+      final fallbackSize = Uri.parse(client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Fposter.jpg'));
       expect(fallbackSize.queryParameters['size'], 'w780');
       expect(fallbackSize.queryParameters['token'], 'tok_123');
     });
 
     test('detects PNG logo inside src query param without appending size to full external URLs', () {
-      final logoSmall = Uri.parse(
-        client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Flogo.png', width: 400),
-      );
+      final logoSmall = Uri.parse(client.thumbnailUrl('/api/v1/metadata/artwork?src=%2Flogo.png', width: 400));
       expect(logoSmall.queryParameters['size'], 'w500');
 
       final logoLarge = Uri.parse(
@@ -116,10 +108,7 @@ void main() {
       expect(logoLarge.queryParameters['size'], 'original');
 
       final bgm = Uri.parse(
-        client.thumbnailUrl(
-          '/api/v1/metadata/artwork?src=https%3A%2F%2Flain.bgm.tv%2Fpic%2Fa.jpg',
-          width: 720,
-        ),
+        client.thumbnailUrl('/api/v1/metadata/artwork?src=https%3A%2F%2Flain.bgm.tv%2Fpic%2Fa.jpg', width: 720),
       );
       expect(bgm.queryParameters['src'], 'https://lain.bgm.tv/pic/a.jpg');
       expect(bgm.queryParameters.containsKey('size'), isFalse);
@@ -149,20 +138,13 @@ void main() {
       expect(foreignAuthProxy.queryParameters['token'], 'tok_123');
 
       expect(
-        client.externalImageUrl(
-          'https://image.tmdb.org/t/p/w500/bg.jpg',
-          width: 1920,
-          cover: false,
-        ),
+        client.externalImageUrl('https://image.tmdb.org/t/p/w500/bg.jpg', width: 1920, cover: false),
         'https://image.tmdb.org/t/p/original/bg.jpg',
       );
     });
 
     test('leaves sidecar paths untouched', () {
-      expect(
-        client.thumbnailUrl('/api/v1/sidecars/123', width: 720),
-        'https://sync.example.com/api/v1/sidecars/123',
-      );
+      expect(client.thumbnailUrl('/api/v1/sidecars/123', width: 720), 'https://sync.example.com/api/v1/sidecars/123');
     });
 
     test('injects dynamic size and token for work_key artwork URLs', () {
@@ -177,7 +159,11 @@ void main() {
       expect(poster.queryParameters['token'], 'tok_123');
 
       final backdrop = Uri.parse(
-        client.thumbnailUrl('/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=backdrop', width: 1920, cover: false),
+        client.thumbnailUrl(
+          '/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=backdrop',
+          width: 1920,
+          cover: false,
+        ),
       );
       expect(backdrop.queryParameters['size'], 'original');
 
@@ -187,7 +173,11 @@ void main() {
       expect(logo.queryParameters['size'], 'w500');
 
       final logoHiRes = Uri.parse(
-        client.thumbnailUrl('/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=logo', width: 800, cover: false),
+        client.thumbnailUrl(
+          '/api/v1/metadata/artwork?work_key=tmdb%3Ashow%3A203483&type=logo',
+          width: 800,
+          cover: false,
+        ),
       );
       expect(logoHiRes.queryParameters['size'], 'original');
     });

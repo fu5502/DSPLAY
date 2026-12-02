@@ -83,8 +83,7 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
 
   static const String primaryServerId = 'ttplay-server';
   static String get pendingLibraryGlobalKey => buildGlobalKey(ServerId(primaryServerId), 'pending');
-  static bool isPendingLibrary(MediaLibrary library) =>
-      library.serverId == primaryServerId && library.id == 'pending';
+  static bool isPendingLibrary(MediaLibrary library) => library.serverId == primaryServerId && library.id == 'pending';
 
   static const List<String> shelves = LocalLibraryClient.shelves;
   static const String _hubContinue = 'ttplay.continuewatching';
@@ -384,7 +383,9 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
       grandparentId: isEpisode ? showId?.toString() : null,
       grandparentTitle: isEpisode ? (ttplayString(j['show_title']) ?? ttplayString(show?['title'])) : null,
       grandparentThumbPath: isEpisode ? (ttplayString(j['show_poster']) ?? ttplayString(show?['poster_source'])) : null,
-      grandparentArtPath: isEpisode ? (ttplayString(j['show_backdrop']) ?? ttplayString(show?['backdrop_source'])) : null,
+      grandparentArtPath: isEpisode
+          ? (ttplayString(j['show_backdrop']) ?? ttplayString(show?['backdrop_source']))
+          : null,
       thumbPath: poster,
       artPath: backdrop,
       clearLogoPath: logo,
@@ -530,11 +531,7 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
     );
 
     final items = [for (final row in ttplayMapList(resp['items'])) _mapItem(row)];
-    return LibraryPage(
-      items: items,
-      totalCount: ttplayInt(resp['total']) ?? items.length,
-      offset: query.offset,
-    );
+    return LibraryPage(items: items, totalCount: ttplayInt(resp['total']) ?? items.length, offset: query.offset);
   }
 
   @override
@@ -794,9 +791,7 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
 
   MediaItem _mapDetailToItem(Map<String, dynamic> detail) {
     final itemMap = ttplayMap(detail['item']) ?? const {};
-    final genreNames = [
-      for (final g in ttplayMapList(detail['genres'])) ?ttplayString(g['name']),
-    ];
+    final genreNames = [for (final g in ttplayMapList(detail['genres'])) ?ttplayString(g['name'])];
     return _mapItem(
       itemMap,
       show: ttplayMap(detail['show']),
@@ -1221,7 +1216,11 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
     final all = [for (final l in ttplayMapList(resp['lists'])) _mapPlaylist(l)];
     final offset = start ?? 0;
     final end = size == null ? all.length : (offset + size).clamp(0, all.length);
-    return LibraryPage(items: offset >= all.length ? const [] : all.sublist(offset, end), totalCount: all.length, offset: offset);
+    return LibraryPage(
+      items: offset >= all.length ? const [] : all.sublist(offset, end),
+      totalCount: all.length,
+      offset: offset,
+    );
   }
 
   @override
@@ -1325,7 +1324,10 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
   // ─── Playback & FileInfo ───────────────────────────────────────────────
 
   Future<Map<String, dynamic>> _fetchPlaybackInfo(String itemId, {String? fileId}) {
-    return api.getJson('/api/v1/playback/info/$itemId', query: {if (fileId != null && fileId.isNotEmpty) 'file_id': fileId});
+    return api.getJson(
+      '/api/v1/playback/info/$itemId',
+      query: {if (fileId != null && fileId.isNotEmpty) 'file_id': fileId},
+    );
   }
 
   @override
@@ -1553,11 +1555,7 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
     ];
     if (files.isEmpty) return null;
     final subtitles = ttplayMapList(detail['subtitles']);
-    return MediaFileInfo(
-      versions: [
-        for (final f in files) _toFileVersion(f, subtitles),
-      ],
-    );
+    return MediaFileInfo(versions: [for (final f in files) _toFileVersion(f, subtitles)]);
   }
 
   MediaFileVersion _toFileVersion(Map<String, dynamic> file, List<Map<String, dynamic>> subtitles) {
@@ -1609,22 +1607,19 @@ class TtplayServerClient implements MediaServerClient, StreamQualityClient {
             ),
           ),
       for (final sub in subtitles)
-        buildStream(
-          MediaStreamKind.subtitle,
-          (ordinal) {
-            final subPath = ttplayString(sub['path']) ?? '';
-            return MediaStreamDetails(
-              kind: MediaStreamKind.subtitle,
-              ordinal: ordinal,
-              title: StoragePath.name(subPath),
-              codec: StoragePath.extension(subPath),
-              language: ttplayString(sub['language']),
-              languageCode: ttplayString(sub['language']),
-              isExternal: true,
-              filePath: subPath.isEmpty ? null : subPath,
-            );
-          },
-        ),
+        buildStream(MediaStreamKind.subtitle, (ordinal) {
+          final subPath = ttplayString(sub['path']) ?? '';
+          return MediaStreamDetails(
+            kind: MediaStreamKind.subtitle,
+            ordinal: ordinal,
+            title: StoragePath.name(subPath),
+            codec: StoragePath.extension(subPath),
+            language: ttplayString(sub['language']),
+            languageCode: ttplayString(sub['language']),
+            isExternal: true,
+            filePath: subPath.isEmpty ? null : subPath,
+          );
+        }),
     ];
 
     final titleParts = [?mountName, ?versionLabel];
