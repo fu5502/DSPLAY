@@ -1114,5 +1114,5 @@ Future<void> _removeOrphanedDatabaseSidecars(File databaseFile) async {
 
 QueryExecutor _createNativeDatabase(File file) {
   // TEMP constraints and attached files belong to a single connection.
-  return NativeDatabase.createInBackground(file, readPool: 0, setup: (db) => db.execute('PRAGMA busy_timeout = 5000'));
+  return NativeDatabase.createInBackground(file, readPool: 0, setup: (db) => db.execute('PRAGMA busy_timeout = 10000'));
 }

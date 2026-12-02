@@ -12,7 +12,7 @@ File _scanFileFor(File library) {
 
 extension _DatabaseStorage on AppDatabase {
   Future<void> _attachScanStore({required bool create}) async {
-    await customStatement('PRAGMA busy_timeout = 5000');
+    await customStatement('PRAGMA busy_timeout = 10000');
     final main = (await customSelect(
       'PRAGMA database_list',
     ).get()).singleWhere((r) => r.read<String>('name') == 'main');
@@ -46,9 +46,25 @@ extension _DatabaseStorage on AppDatabase {
     if (match == null) throw StateError('作品库与扫描库来自不同资料，请恢复同一对数据库。');
   }
 
+  Future<void> _beginImmediateWithRetry({Duration timeout = const Duration(seconds: 10)}) async {
+    final deadline = Stopwatch()..start();
+    var delayMs = 10;
+    while (true) {
+      try {
+        await customStatement('BEGIN IMMEDIATE');
+        return;
+      } on SqliteException catch (e) {
+        final isBusy = e.resultCode == 5 || e.resultCode == 6;
+        if (!isBusy || deadline.elapsed >= timeout) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: delayMs));
+        if (delayMs < 100) delayMs = delayMs * 2 > 100 ? 100 : delayMs * 2;
+      }
+    }
+  }
+
   Future<void> _createStores(Migrator migrator) async {
     await _attachScanStore(create: true);
-    await customStatement('BEGIN IMMEDIATE');
+    await _beginImmediateWithRetry();
     try {
       // Another opener may have finished while this connection waited for the
       // SQLite write lock. Never initialize half of an existing pair.
