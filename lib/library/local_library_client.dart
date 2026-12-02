@@ -312,6 +312,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final presentedRow = _presentRowTitle(row);
     final presentedParent = parent == null ? null : _presentRowTitle(parent);
     final presentedShow = show == null ? null : _presentRowTitle(show);
+    final work = isEpisode ? show : (row.kind == lib.LibraryKinds.movie ? row : null);
 
     List<String>? genres;
     List<MediaRole>? roles;
@@ -401,6 +402,19 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
       libraryTitle: shelfTitles[row.libraryType],
       serverId: localServerId,
       serverName: serverName,
+      raw: work == null
+          ? null
+          : {
+              'libraryWork': {
+                'title': (isEpisode ? presentedShow : presentedRow)?.title,
+                'original_title': work.originalTitle,
+                'aliases': work.aliases?.split('\n'),
+                'year': (isEpisode ? presentedShow : presentedRow)?.year,
+                if (isEpisode && parent?.kind == lib.LibraryKinds.season) 'season_year': parent?.year,
+                'tmdb_id': work.tmdbId,
+                'genres': genres,
+              },
+            },
     );
   }
 

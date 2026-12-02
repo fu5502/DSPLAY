@@ -170,6 +170,18 @@ class DanmakuController extends ChangeNotifier {
     ++_loadGeneration;
     _isLoading = false;
     _error = null;
+    _clearSelection();
+    _pendingAutoMatch = false;
+
+    if (_enabled && _autoMatch) {
+      unawaited(_runAutoMatch());
+    } else if (_autoMatch) {
+      _pendingAutoMatch = true;
+    }
+    _notify();
+  }
+
+  void _clearSelection() {
     _matchedAnimeTitle = null;
     _matchedEpisodeTitle = null;
     _episodeId = null;
@@ -180,14 +192,6 @@ class DanmakuController extends ChangeNotifier {
     _rawComments = const [];
     _processedComments = const [];
     _commentsVersion++;
-    _pendingAutoMatch = false;
-
-    if (_enabled && _autoMatch) {
-      unawaited(_runAutoMatch());
-    } else if (_autoMatch) {
-      _pendingAutoMatch = true;
-    }
-    _notify();
   }
 
   Future<void> toggleEnabled() => setEnabled(!_enabled);
@@ -277,6 +281,7 @@ class DanmakuController extends ChangeNotifier {
       final matchRes = await _service.match(
         endpoint,
         metadata: metadata,
+        multiServer: _activeMultiServer,
         activeFilePath: _activeFilePath,
         refresh: refresh,
       );
@@ -284,11 +289,7 @@ class DanmakuController extends ChangeNotifier {
 
       if (!matchRes.matched || matchRes.matches.isEmpty) {
         _isLoading = false;
-        _matchedAnimeTitle = null;
-        _matchedEpisodeTitle = null;
-        _rawComments = const [];
-        _processedComments = const [];
-        _commentsVersion++;
+        _clearSelection();
         _notify();
         return;
       }

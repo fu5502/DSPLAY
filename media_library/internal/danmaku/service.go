@@ -109,19 +109,37 @@ func (s *Service) Match(ctx context.Context, req MatchRequest, refresh bool) (Ma
 		return MatchResult{}, fmt.Errorf("%w: file_name or title is required", ErrInvalidInput)
 	}
 
-	ttlMs := hoursToTTLMs(cfg.DanmuSearchCacheHours)
-	cacheKey := hashKey("match:" + strings.ToLower(fileName))
-	if !refresh && ttlMs > 0 {
-		if cached, ok := s.loadSearchCache(cacheKey, &MatchResult{}); ok {
-			res := *cached.(*MatchResult)
-			res.Cached = true
-			if strings.TrimSpace(req.Platform) == "" && cfg.DanmuPreferredPlatforms != "" {
-				res.Matches = SortMatchesByPreferredPlatforms(res.Matches, cfg.DanmuPreferredPlatforms)
-			}
-			return res, nil
+	s.enrichMatchWork(ctx, &req)
+	want := newMatchTarget(req)
+	queries := []string{fileName}
+	if req.FileName != "" {
+		req.FileName = ""
+		if alternate := BuildMatchFileName(req); alternate != "" && !strings.EqualFold(alternate, fileName) {
+			queries = append(queries, alternate)
 		}
 	}
+	var result MatchResult
+	for _, query := range queries {
+		raw, err := s.rawMatch(ctx, cfg, query, refresh)
+		if err != nil {
+			return MatchResult{}, err
+		}
+		var ambiguous bool
+		result, ambiguous = want.selectMatches(raw)
+		if result.Matched || ambiguous {
+			break
+		}
+	}
+	if result.Matched && strings.TrimSpace(req.Platform) == "" && cfg.DanmuPreferredPlatforms != "" {
+		result.Matches = SortMatchesByPreferredPlatforms(result.Matches, cfg.DanmuPreferredPlatforms)
+	}
+	return result, nil
+}
 
+func (s *Service) rawMatch(ctx context.Context, cfg db.ServerSettings, fileName string, refresh bool) (MatchResult, error) {
+	ttlMs := hoursToTTLMs(cfg.DanmuSearchCacheHours)
+	// Old match entries discarded the upstream isMatched flag and cannot be trusted.
+	cacheKey := hashKey("match:v2:" + strings.ToLower(fileName))
 	val, err := s.flight.Do(cacheKey, func() (any, error) {
 		if !refresh && ttlMs > 0 {
 			if cached, ok := s.loadSearchCache(cacheKey, &MatchResult{}); ok {
@@ -142,11 +160,7 @@ func (s *Service) Match(ctx context.Context, req MatchRequest, refresh bool) (Ma
 	if err != nil {
 		return MatchResult{}, err
 	}
-	res := val.(MatchResult)
-	if strings.TrimSpace(req.Platform) == "" && cfg.DanmuPreferredPlatforms != "" {
-		res.Matches = SortMatchesByPreferredPlatforms(res.Matches, cfg.DanmuPreferredPlatforms)
-	}
-	return res, nil
+	return val.(MatchResult), nil
 }
 
 func (s *Service) SearchAnime(ctx context.Context, keyword string, refresh bool) (SearchResult, error) {

@@ -9,8 +9,11 @@ import '../../library/scrapers/server_metadata_provider.dart';
 import '../../media/ids.dart';
 import '../../media/media_item.dart';
 import '../../media/media_kind.dart';
+import '../../media/media_server_client.dart' show MediaServerClientScope;
 import '../../providers/multi_server_provider.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/external_ids.dart';
+import '../api_cache.dart';
 import 'danmaku_models.dart';
 
 class DanmakuService {
@@ -72,9 +75,44 @@ class DanmakuService {
   String _routePrefix(DanmakuServerConfig endpoint) =>
       endpoint.useAuthenticatedEndpoints ? '/api/v1/danmaku' : '/api/v1/public/danmaku';
 
+  Future<Map<String, Object?>?> _workIdentity(MediaItem item, MultiServerProvider? multiServer) async {
+    if (item.serverId == LocalLibraryClient.localServerId) {
+      final work = item.raw?['libraryWork'];
+      return work is Map<String, Object?> ? work : null;
+    }
+    var work = item;
+    if (item.kind == MediaKind.episode) {
+      final showId = item.grandparentId;
+      final serverId = item.serverId;
+      if (serverId == null || showId == null) return null;
+      final client = multiServer?.serverManager.getClient(ServerId(serverId));
+      if (client == null) return null;
+      try {
+        final show = await ApiCache.forBackend(item.backend).getMetadata(ServerId(client.cacheServerId), showId);
+        if (show == null || show.kind != MediaKind.show) return null;
+        work = show;
+      } catch (e) {
+        appLogger.d('Cached series metadata unavailable for danmaku', error: e);
+        return null;
+      }
+    }
+    final providers = work.raw?['ProviderIds'];
+    final ids = providers is Map<String, Object?>
+        ? ExternalIds.fromJellyfinProviderIds(providers)
+        : ExternalIds.fromLegacyPlexGuid(work.guid);
+    return {
+      'title': work.title,
+      'original_title': work.originalTitle,
+      'year': work.year,
+      'genres': work.genres,
+      if (ids.tmdb != null) 'tmdb_id': ids.tmdb.toString(),
+    };
+  }
+
   Future<({bool matched, List<DanmakuMatchItem> matches})> match(
     DanmakuServerConfig endpoint, {
     required MediaItem metadata,
+    MultiServerProvider? multiServer,
     String? activeFilePath,
     String? platform,
     bool refresh = false,
@@ -83,18 +121,25 @@ class DanmakuService {
     final rawPath = (activeFilePath?.trim().isNotEmpty ?? false)
         ? activeFilePath!.trim()
         : (metadata.allPartFiles.firstOrNull ?? '');
-    final fileName = rawPath.isEmpty ? null : p.basename(rawPath);
+    final fileName = rawPath.isEmpty ? null : p.posix.basename(rawPath.replaceAll('\\', '/'));
 
-    final showTitle = (metadata.grandparentTitle ?? metadata.parentTitle ?? metadata.title)?.trim() ?? '';
+    final work = await _workIdentity(metadata, multiServer);
+    final showTitle = (metadata.grandparentTitle ?? work?['title'] as String?)?.trim() ?? '';
+    if (isEpisode && showTitle.isEmpty && (fileName == null || fileName.isEmpty) && work == null) {
+      return (matched: false, matches: <DanmakuMatchItem>[]);
+    }
     final uri = _buildUri(endpoint, '${_routePrefix(endpoint)}/match', refresh ? {'refresh': '1'} : null);
     final payload = <String, dynamic>{
       if (fileName != null && fileName.isNotEmpty) 'file_name': fileName,
-      'title': metadata.title,
-      if (metadata.originalTitle != null && metadata.originalTitle!.trim().isNotEmpty)
+      if (!isEpisode) 'title': metadata.title,
+      if (!isEpisode && metadata.originalTitle != null && metadata.originalTitle!.trim().isNotEmpty)
         'original_title': metadata.originalTitle!.trim(),
       if (isEpisode && showTitle.isNotEmpty) 'show_title': showTitle,
+      if (isEpisode) 'episode_title': metadata.title,
+      'work': ?work,
       'kind': isEpisode ? 'episode' : 'movie',
-      if (metadata.year != null && metadata.year! > 0) 'year': metadata.year,
+      if (!isEpisode && metadata.year != null && metadata.year! > 0) 'year': metadata.year,
+      if (isEpisode && metadata.parentIndex == 0) 'special': true,
       if (isEpisode && metadata.parentIndex != null && metadata.parentIndex! > 0) 'season': metadata.parentIndex,
       if (isEpisode && metadata.index != null && metadata.index! > 0) 'episode': metadata.index,
       if (platform != null && platform.trim().isNotEmpty) 'platform': platform.trim(),
@@ -109,10 +154,12 @@ class DanmakuService {
       'Failed to match danmaku',
     );
     final decoded = _decodeJsonMap(resp.body, uri: uri);
+    if (decoded['matched'] != true) {
+      return (matched: false, matches: <DanmakuMatchItem>[]);
+    }
     final rawMatches = decoded['matches'] as List<dynamic>? ?? const [];
     final matches = rawMatches.whereType<Map<String, dynamic>>().map(DanmakuMatchItem.fromJson).toList(growable: false);
-    final matched = (decoded['matched'] as bool? ?? false) || matches.isNotEmpty;
-    return (matched: matched, matches: matches);
+    return (matched: matches.isNotEmpty, matches: matches);
   }
 
   Future<List<DanmakuAnimeItem>> searchAnime(

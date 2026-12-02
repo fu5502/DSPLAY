@@ -59,16 +59,30 @@ func (f FlexString) String() string {
 }
 
 type MatchRequest struct {
-	FileName      string `json:"file_name"`
-	Title         string `json:"title"`
-	OriginalTitle string `json:"original_title"`
-	ShowTitle     string `json:"show_title"`
-	Kind          string `json:"kind"` // movie | episode
-	Year          int    `json:"year"`
-	Season        int    `json:"season"`
-	Episode       int    `json:"episode"`
-	Platform      string `json:"platform"`
-	Refresh       bool   `json:"refresh,omitempty"`
+	FileName      string       `json:"file_name"`
+	Title         string       `json:"title"`
+	OriginalTitle string       `json:"original_title"`
+	ShowTitle     string       `json:"show_title"`
+	EpisodeTitle  string       `json:"episode_title"`
+	Work          WorkIdentity `json:"work,omitempty"`
+	Special       bool         `json:"special,omitempty"`
+	Kind          string       `json:"kind"` // movie | episode
+	Year          int          `json:"year"`
+	Season        int          `json:"season"`
+	Episode       int          `json:"episode"`
+	Platform      string       `json:"platform"`
+	Refresh       bool         `json:"refresh,omitempty"`
+}
+
+// WorkIdentity describes the movie or the whole series, including for episode requests.
+type WorkIdentity struct {
+	Title         string   `json:"title"`
+	OriginalTitle string   `json:"original_title"`
+	Aliases       []string `json:"aliases"`
+	Year          int      `json:"year"`
+	SeasonYear    int      `json:"season_year,omitempty"`
+	TmdbID        string   `json:"tmdb_id"`
+	Genres        []string `json:"genres"`
 }
 
 type MatchItem struct {

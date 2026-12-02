@@ -223,17 +223,16 @@ func BuildUpstreamURL(base, token, apiPath string, query url.Values) (string, er
 func BuildMatchFileName(req MatchRequest) string {
 	base := strings.TrimSpace(req.FileName)
 	if base == "" {
-		title := firstNonEmpty(req.ShowTitle, req.Title, req.OriginalTitle)
+		title := firstNonEmpty(req.ShowTitle, req.Work.Title, req.Title, req.Work.OriginalTitle, req.OriginalTitle)
 		if title == "" {
 			return ""
 		}
-		kind := strings.ToLower(strings.TrimSpace(req.Kind))
-		if kind == "episode" || req.Episode > 0 {
+		if req.isEpisode() {
 			season := req.Season
-			if season <= 0 && req.Episode > 0 {
+			if season <= 0 && req.Episode > 0 && !req.Special {
 				season = 1
 			}
-			if season > 0 && req.Episode > 0 {
+			if (season > 0 || req.Special) && req.Episode > 0 {
 				base = fmt.Sprintf("%s S%02dE%02d", title, season, req.Episode)
 			} else if season > 0 {
 				base = fmt.Sprintf("%s S%02d", title, season)
@@ -241,8 +240,12 @@ func BuildMatchFileName(req MatchRequest) string {
 				base = title
 			}
 		} else {
-			if req.Year > 0 {
-				base = fmt.Sprintf("%s (%d)", title, req.Year)
+			year := req.Work.Year
+			if year <= 0 {
+				year = req.Year
+			}
+			if year > 0 {
+				base = fmt.Sprintf("%s (%d)", title, year)
 			} else {
 				base = title
 			}
@@ -339,7 +342,7 @@ func (s *Service) matchUpstream(ctx context.Context, cfg db.ServerSettings, file
 		})
 	}
 	return MatchResult{
-		Matched:   raw.IsMatched || len(matches) > 0,
+		Matched:   raw.IsMatched,
 		Matches:   matches,
 		QueryUsed: fileName,
 	}, nil

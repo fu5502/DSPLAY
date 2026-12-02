@@ -44,10 +44,7 @@ func (s *Server) handleDanmakuMatch(w http.ResponseWriter, r *http.Request) {
 		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "invalid JSON payload")
 		return
 	}
-	if strings.TrimSpace(req.FileName) == "" &&
-		strings.TrimSpace(req.Title) == "" &&
-		strings.TrimSpace(req.OriginalTitle) == "" &&
-		strings.TrimSpace(req.ShowTitle) == "" {
+	if danmaku.BuildMatchFileName(req) == "" {
 		writeErrCode(w, r, http.StatusBadRequest, "invalid_input", "file_name or title is required")
 		return
 	}
