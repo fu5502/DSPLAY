@@ -1829,8 +1829,10 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
           // No explicit controller: this picks up NestedScrollView's
           // PrimaryScrollController, which is what wires inner scroll deltas
           // through to the outer floating header.
-          // Allow focus decoration to render outside scroll bounds.
-          clipBehavior: Clip.none,
+          // Allow focus decoration to render outside scroll bounds on TV/desktop;
+          // phone has no D-pad focus ring and can host this tab outside a
+          // clipping TabBarView.
+          clipBehavior: _isPhone(context) ? Clip.hardEdge : Clip.none,
           slivers: [
             // Capture-only sliver: an invisible Builder whose context lives
             // inside this CustomScrollView, used to grab the per-tab

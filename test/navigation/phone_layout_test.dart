@@ -9,18 +9,22 @@ import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/i18n/strings.g.dart';
 import 'package:ttplay/library/local_library_client.dart';
 import 'package:ttplay/media/ids.dart';
+import 'package:ttplay/media/library_filter_result.dart';
+import 'package:ttplay/media/library_query.dart';
 import 'package:ttplay/media/media_backend.dart';
 import 'package:ttplay/media/media_hub.dart';
 import 'package:ttplay/media/media_item.dart';
 import 'package:ttplay/media/media_kind.dart';
 import 'package:ttplay/media/media_library.dart';
 import 'package:ttplay/media/media_server_client.dart';
+import 'package:ttplay/media/media_sort.dart';
 import 'package:ttplay/media/server_capabilities.dart';
 import 'package:ttplay/navigation/navigation_tabs.dart';
 import 'package:ttplay/providers/discover_provider.dart';
 import 'package:ttplay/providers/hidden_libraries_provider.dart';
 import 'package:ttplay/providers/libraries_provider.dart';
 import 'package:ttplay/providers/multi_server_provider.dart';
+import 'package:ttplay/screens/libraries/tabs/library_browse_tab.dart';
 import 'package:ttplay/screens/phone/phone_library_screen.dart';
 import 'package:ttplay/screens/phone/phone_servers_screen.dart';
 import 'package:ttplay/screens/settings/settings_screen.dart';
@@ -33,6 +37,7 @@ import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/theme/mono_theme.dart';
+import 'package:ttplay/utils/media_server_http_client.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/overlay_sheet.dart';
 
@@ -84,6 +89,21 @@ class _FakeLibraryClient implements MediaServerClient {
     bool includePlaybackHubs = true,
     HubFetchDiagnostics? diagnostics,
   }) async => const [];
+
+  @override
+  Future<LibraryFilterResult> fetchLibraryFiltersWithValues(String libraryId, {MediaKind? libraryKind}) async =>
+      LibraryFilterResult.empty;
+
+  @override
+  Future<List<MediaSort>> fetchSortOptions(String libraryId, {String? libraryType}) async => const [];
+
+  @override
+  Future<LibraryPage<MediaItem>> fetchLibraryPagedContent(
+    String libraryId, {
+    required LibraryQuery query,
+    MediaKind? libraryKind,
+    AbortController? abort,
+  }) async => const LibraryPage<MediaItem>(items: [], totalCount: 0);
 
   @override
   void close() {}
@@ -304,6 +324,104 @@ void main() {
       expect(find.text('动漫'), findsOneWidget);
       expect(find.text('综艺'), findsOneWidget);
       expect(find.text('未匹配'), findsOneWidget);
+    });
+
+    testWidgets('clips selected category browse grid below category chips on phone', (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(() {
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetPhysicalSize();
+      });
+
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      const mount = StorageMount(
+        id: 'local-1',
+        kind: StorageKind.local,
+        displayName: '本地影片',
+        config: {'rootPath': '/movies'},
+      );
+      final mountManager = MountManager(_FakeMountRegistry(db, [mount]));
+
+      final primaryLibs = [
+        MediaLibrary(
+          id: 'movie',
+          backend: MediaBackend.plex,
+          title: '电影',
+          kind: MediaKind.movie,
+          serverId: LocalLibraryClient.localServerId,
+          serverName: '本地媒体库',
+        ),
+        MediaLibrary(
+          id: 'anime',
+          backend: MediaBackend.plex,
+          title: '动漫',
+          kind: MediaKind.show,
+          serverId: LocalLibraryClient.localServerId,
+          serverName: '本地媒体库',
+        ),
+      ];
+
+      final client = _FakeLibraryClient(
+        id: ServerId(LocalLibraryClient.localServerId),
+        serverName: '本地媒体库',
+        backend: MediaBackend.plex,
+        libraries: primaryLibs,
+      );
+      final (:manager, :provider) = testMultiServer(clients: [client]);
+      final hiddenLibraries = HiddenLibrariesProvider();
+      await hiddenLibraries.ensureInitialized();
+      final librariesProvider = LibrariesProvider()..initialize(provider.aggregationService);
+      await librariesProvider.refresh();
+      final discoverProvider = DiscoverProvider(
+        provider,
+        hiddenLibraries,
+        librariesProvider,
+        profileId: null,
+        isProfileBinding: () => false,
+      );
+      addTearDown(() async {
+        discoverProvider.dispose();
+        librariesProvider.dispose();
+        hiddenLibraries.dispose();
+        await db.close();
+      });
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MultiProvider(
+            providers: [
+              Provider<MountManager>.value(value: mountManager),
+              ChangeNotifierProvider<MultiServerProvider>.value(value: provider),
+              ChangeNotifierProvider<HiddenLibrariesProvider>.value(value: hiddenLibraries),
+              ChangeNotifierProvider<LibrariesProvider>.value(value: librariesProvider),
+              ChangeNotifierProvider<DiscoverProvider>.value(value: discoverProvider),
+            ],
+            child: MaterialApp(
+              theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.android),
+              home: const OverlaySheetHost(canPop: false, child: PhoneLibraryScreen()),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await tester.tap(find.text('动漫'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final browseFinder = find.byType(LibraryBrowseTab);
+      expect(browseFinder, findsOneWidget);
+
+      final clipAncestors = find.ancestor(of: browseFinder, matching: find.byType(ClipRect));
+      expect(clipAncestors, findsAtLeastNWidgets(1));
+
+      final scrollViewFinder = find.descendant(of: browseFinder, matching: find.byType(CustomScrollView));
+      expect(scrollViewFinder, findsOneWidget);
+      final scrollView = tester.widget<CustomScrollView>(scrollViewFinder);
+      expect(scrollView.clipBehavior, Clip.hardEdge);
     });
   });
 

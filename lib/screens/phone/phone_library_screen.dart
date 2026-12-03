@@ -1026,19 +1026,21 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
       return provider.getClientForServer(serverId)?.capabilities.folderGrouping ?? false;
     });
 
-    return PrimaryScrollController.none(
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: LibraryBrowseTab(
-          key: _browseTabKey,
-          library: selectedLibrary,
-          canGroupByFolders: canGroupByFolders,
-          isActive: true,
-          suppressAutoFocus: true,
-          onFiltersActiveChanged: (active) {
-            if (_browseFiltersActive == active || !mounted) return;
-            setState(() => _browseFiltersActive = active);
-          },
+    return ClipRect(
+      child: PrimaryScrollController.none(
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: LibraryBrowseTab(
+            key: _browseTabKey,
+            library: selectedLibrary,
+            canGroupByFolders: canGroupByFolders,
+            isActive: true,
+            suppressAutoFocus: true,
+            onFiltersActiveChanged: (active) {
+              if (_browseFiltersActive == active || !mounted) return;
+              setState(() => _browseFiltersActive = active);
+            },
+          ),
         ),
       ),
     );
