@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>TTPlay · 四端界面图册</title>
+<link rel="icon" href="../../assets/ttplay_icon.png"><link rel="stylesheet" href="atlas.css"><link rel="stylesheet" href="screens.css">
+<script>window.atlasPages=[];</script>
+<script defer src="library.js"></script><script defer src="storage.js"></script><script defer src="settings.js"></script><script defer src="system.js"></script><script defer src="evidence.js"></script><script defer src="screens.js"></script><script defer src="atlas.js"></script>
+</head>
+<body>
+<header class="topbar">
+ <button id="openNav" class="square mobile-only" aria-label="打开页面目录" data-glyph="menu"></button>
+ <a class="brand" href="#desktop/home/after" aria-label="TTPlay 图册首页"><img src="../../assets/ttplay_icon.png" alt=""><b>TTPlay</b></a>
+ <i class="toprule"></i><span class="project">界面设计图册</span>
+ <div class="header-links"><button id="coverage" class="header-button"><span data-glyph="grid"></span><span>覆盖清单</span></button><button id="about" class="header-button"><span data-glyph="book"></span><span>设计依据</span></button></div>
+</header>
+<div class="layout">
+ <div id="scrim" hidden></div>
+ <aside class="sidebar" id="sidebar" aria-label="页面目录"><div class="side-head"><span>页面目录</span><span id="total"></span></div>
+  <div class="searchbox"><span data-glyph="search"></span><input id="findPage" type="search" aria-label="搜索页面" placeholder="搜索页面或功能"><kbd>/</kbd></div>
+  <nav id="tree"></nav>
+ </aside>
+ <main class="workspace" id="main">
+  <div class="context-row"><div class="crumb">界面图册 <i> / </i> <span id="group"></span></div><div class="pager"><button id="prev" class="square" aria-label="上一页" data-glyph="prev"></button><span id="pos"></span><button id="next" class="square" aria-label="下一页" data-glyph="next"></button></div></div>
+  <div class="page-title"><div><h1 id="pageTitle">首页</h1></div><div id="devices" class="devices" aria-label="设备类型"></div></div>
+  <section class="board" id="board" aria-label="页面设计画板">
+    <div class="boardbar"><div class="boardname"><span data-glyph="frame"></span><b id="boardTitle">界面预览</b></div>
+     <div class="view-actions"><div id="modes" class="modes" aria-label="对照方式"></div><button id="enlarge" class="square" title="放大画板" aria-label="放大画板" data-glyph="expand"></button></div>
+    </div>
+    <div id="canvases"></div>
+    <div class="footline"><span id="caption"></span><span id="resolution"></span></div>
+  </section>
+  <section class="design-note"><div class="noteicon" data-glyph="edit"></div><div><h2>改版说明</h2><p id="note"></p><p id="platformNote"></p></div></section>
+  <details class="evidence" id="evidence"><summary>查看现状依据与源文件</summary><div id="sources"></div></details>
+ </main>
+</div>
+<dialog id="info"><div class="dialog-heading"><h2>设计依据</h2><button id="closeInfo" class="square" aria-label="关闭" data-glyph="close"></button></div><div id="infoContent"></div></dialog>
+<noscript>打开浏览器的 JavaScript 后即可切换设备和页面。</noscript>
+</body></html>
