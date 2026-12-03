@@ -21,6 +21,21 @@ func (s *Service) enrichMatchWork(ctx context.Context, req *MatchRequest) {
 	if req.Work.TmdbID == "" {
 		return
 	}
+	if req.isEpisode() && req.Work.SeasonYear == 0 && req.Season > 0 {
+		var seasonPayload string
+		if s.store.ReadDB().QueryRowContext(ctx,
+			`SELECT payload_json FROM meta_seasons_cache WHERE provider='tmdb' AND external_id=? AND season_number=?
+			 ORDER BY fetched_at DESC LIMIT 1`, req.Work.TmdbID, req.Season).Scan(&seasonPayload) == nil {
+			var season struct {
+				AirDate string `json:"air_date"`
+			}
+			if json.Unmarshal([]byte(seasonPayload), &season) == nil && len(season.AirDate) >= 4 {
+				if y, err := strconv.Atoi(season.AirDate[:4]); err == nil && y > 0 {
+					req.Work.SeasonYear = y
+				}
+			}
+		}
+	}
 	kind := "movie"
 	if req.isEpisode() {
 		kind = "show"
@@ -52,8 +67,10 @@ var (
 	seasonSuffix   = regexp.MustCompile(`(?i)(第\s*[0-9零〇一二三四五六七八九十百两兩]+\s*季|(?:\bseason\s*|\bs)\d{1,2})\s*$`)
 	providerSuffix = regexp.MustCompile(`(?i)(?:】\s*|\s+)from\s+([\w.-]+)\s*$`)
 	categorySuffix = regexp.MustCompile(`【([^【】]+)】\s*$`)
-	episodePrefix  = regexp.MustCompile(`^【[^【】]+】\s*`)
-	extraLabel     = regexp.MustCompile(`(?i)(?:^|[\s【(：:集话話期])(?:预告片?|預告片?|花絮|片花|trailer|teaser|preview)(?:$|[\s】)播：:]|第)`)
+	episodePrefix    = regexp.MustCompile(`^【[^【】]+】\s*`)
+	extraLabel       = regexp.MustCompile(`(?i)(?:^|[\s【(：:集话話期])(?:预告片?|預告片?|花絮|片花|trailer|teaser|preview)(?:$|[\s】)播：:]|第)`)
+	varietySplitPart = regexp.MustCompile(`第\s*[0-9零〇一二三四五六七八九十百两兩]+\s*期\s*([上下])(?:$|[\s：:】(（!！,，|｜])`)
+	varietyExtraPart = regexp.MustCompile(`(?i)加更|先导|纯享|彩蛋|会员|plus|超前`)
 )
 
 func titleKey(s string) string {
@@ -201,7 +218,7 @@ func categoryClass(label string) string {
 	return ""
 }
 
-func (w matchTarget) matchesEpisode(label string, season *int) bool {
+func (w matchTarget) matchesEpisode(label string, season *int, variety bool) bool {
 	label = episodePrefix.ReplaceAllString(strings.TrimSpace(norm.NFKC.String(label)), "")
 	// Append an extension so a dotted episode marker is not parsed as one.
 	ep := library.ParseFileName(label + ".mkv")
@@ -225,7 +242,24 @@ func (w matchTarget) matchesEpisode(label string, season *int) bool {
 		number = ep.LooseEpisode
 	}
 	if number != nil && w.episode > 0 {
-		return *number == w.episode && ep.EpisodeEnd == nil
+		if ep.EpisodeEnd != nil {
+			return false
+		}
+		if *number == w.episode {
+			return true
+		}
+		// Platforms split one variety issue into 上/下 parts while TMDB and
+		// file names number the parts sequentially (第8期下 = E16).
+		if variety && !varietyExtraPart.MatchString(label) {
+			if m := varietySplitPart.FindStringSubmatch(label); m != nil {
+				mapped := *number * 2
+				if m[1] == "上" {
+					mapped--
+				}
+				return mapped == w.episode
+			}
+		}
+		return false
 	}
 	return w.episodeTitle != "" && titleKey(label) == w.episodeTitle
 }
@@ -238,7 +272,7 @@ func (w matchTarget) playable(item MatchItem, c candidateWork) bool {
 		return false
 	}
 	if w.series {
-		return c.category != "movie" && w.matchesEpisode(item.EpisodeTitle, c.season)
+		return c.category != "movie" && w.matchesEpisode(item.EpisodeTitle, c.season, c.category == "variety")
 	}
 	switch c.category {
 	case "series", "variety":
@@ -268,7 +302,10 @@ func (w matchTarget) selectMatches(raw MatchResult) (MatchResult, bool) {
 			continue
 		}
 		yearMatch := c.year > 0 && (c.year == w.year || (w.series && c.year == w.seasonYear))
-		if (w.year > 0 || w.seasonYear > 0) && c.year > 0 && !yearMatch {
+		// Without a season year, a later season tagged with the same season number
+		// carries its own air year, not the show's first-air year.
+		laterSeason := w.series && w.seasonYear == 0 && w.season > 1 && c.season != nil && *c.season == w.season && c.year >= w.year
+		if (w.year > 0 || w.seasonYear > 0) && c.year > 0 && !yearMatch && !laterSeason {
 			conflictingYear = true
 			continue
 		}

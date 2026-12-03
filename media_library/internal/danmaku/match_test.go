@@ -25,6 +25,12 @@ func TestAutoMatchIdentity(t *testing.T) {
 	item := func(title, label string) MatchItem {
 		return MatchItem{AnimeTitle: title, EpisodeTitle: label, EpisodeID: "1"}
 	}
+	variety := MatchRequest{Kind: "episode", ShowTitle: "现在就出发", Season: 4, Episode: 16}
+	varietyOdd := variety
+	varietyOdd.Episode = 15
+	varietyShowYear := variety
+	varietyShowYear.Work.Year = 2023
+	const varietyTitle = "现在就出发 第四季(2026)【综艺】from tencent"
 	correct := item("宝珠(2026)【国产剧】from qq", "【qq】 第3集")
 	wrong := item("小恐龙宝珠一家(2023)【动漫】from 360", "【youku】 第3集")
 	remake := item("宝珠(2023)【国产剧】from qq", "【qq】 第3集")
@@ -62,6 +68,14 @@ func TestAutoMatchIdentity(t *testing.T) {
 		{"filename-only legacy client", MatchRequest{FileName: "宝珠.S01E03.mkv"}, []MatchItem{correct}, correct.AnimeTitle},
 		{"number is part of the work title", MatchRequest{Kind: "movie", Title: "流浪地球2"}, []MatchItem{item("流浪地球", "正片")}, ""},
 		{"real numbered episode with subtitle", MatchRequest{Kind: "episode", ShowTitle: "两京十五日", Episode: 26, Season: 1}, []MatchItem{item("两京十五日(2026)【国产剧】from iqiyi", "【qiyi】 两京十五日第26集 香炉")}, "两京十五日(2026)【国产剧】from iqiyi"},
+		{"variety split second half", variety, []MatchItem{item(varietyTitle, "【qq】 第8期下：豪门虐恋！沈腾“拆散”安宇楚然")}, varietyTitle},
+		{"variety split first half", varietyOdd, []MatchItem{item(varietyTitle, "【qq】 第8期上：沈腾整蛊")}, varietyTitle},
+		{"variety split wrong half", variety, []MatchItem{item(varietyTitle, "【qq】 第8期上：沈腾整蛊")}, ""},
+		{"variety sequential numbering", variety, []MatchItem{item(varietyTitle, "【qq】 第16期")}, varietyTitle},
+		{"variety bonus part is not mapped", variety, []MatchItem{item(varietyTitle, "【qq】 第8期下 加更版")}, ""},
+		{"drama does not map split parts", sixth, []MatchItem{item(correct.AnimeTitle, "【qq】 第3期下")}, ""},
+		{"later season keeps its own year", varietyShowYear, []MatchItem{item(varietyTitle, "【qq】 第8期下：豪门虐恋！沈腾“拆散”安宇楚然")}, varietyTitle},
+		{"later season marker must match season", varietyShowYear, []MatchItem{item("现在就出发 第三季(2026)【综艺】from tencent", "【qq】 第8期下")}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, _ := newMatchTarget(tc.req).selectMatches(MatchResult{Matched: true, Matches: tc.items})
@@ -127,5 +141,30 @@ func TestMatchUsesWorkOnEveryCacheRead(t *testing.T) {
 	req.Work = WorkIdentity{Aliases: []string{"无关剧"}}
 	if got := match(req); got.Matched || len(got.Matches) > 0 {
 		t.Fatal("upstream negative overruled", got)
+	}
+}
+
+func TestEnrichMatchWorkSeasonYear(t *testing.T) {
+	store := openDanmuTestStore(t, "http://127.0.0.1:1", "", true)
+	svc := NewService(store)
+	for _, q := range []string{
+		`INSERT INTO meta_works_cache(provider,kind,external_id,lang,payload_json,status,fetched_at,expires_at)
+		 VALUES ('tmdb','show','231620','zh-CN','{"title":"现在就出发","aliases":["Natural High"],"year":2023}','Returning Series',1,2)`,
+		`INSERT INTO meta_seasons_cache(provider,external_id,season_number,lang,payload_json,fetched_at,expires_at)
+		 VALUES ('tmdb','231620',4,'zh-CN','{"number":4,"air_date":"2026-10-10"}',1,2)`,
+	} {
+		if _, err := store.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := MatchRequest{Kind: "episode", ShowTitle: "现在就出发", Season: 4, Episode: 16, Work: WorkIdentity{TmdbID: "231620"}}
+	svc.enrichMatchWork(context.Background(), &req)
+	if req.Work.Year != 2023 || req.Work.SeasonYear != 2026 {
+		t.Fatalf("work = %+v", req.Work)
+	}
+	got, _ := newMatchTarget(req).selectMatches(MatchResult{Matched: true, Matches: []MatchItem{{
+		AnimeTitle: "现在就出发 第四季(2026)【综艺】from tencent", EpisodeTitle: "【qq】 第8期下：豪门虐恋", EpisodeID: "10583"}}})
+	if !got.Matched || len(got.Matches) != 1 {
+		t.Fatalf("got %+v", got)
 	}
 }
