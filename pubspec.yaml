@@ -1,7 +1,7 @@
 name: ttplay
 description: "TTPlay - A modern Plex, Jellyfin, and Emby client for Flutter"
 publish_to: "none"
-version: 2.26.39+199
+version: 2.26.40+200
 
 environment:
   # Dart floor stays 3.12: freezed 3.x emits `final` constructor parameters,
@@ -165,6 +165,7 @@ flutter:
     - assets/shaders/anime4k/
     - assets/player_icons/
     - assets/rating_icons/
+    - assets/drive_icons/
     # App icon picker thumbnails; scripts/codegen/generate_app_icons.py renders them from
     # assets/app_icons/source, which stays out of the bundle.
     - assets/app_icons/previews/

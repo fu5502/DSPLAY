@@ -627,7 +627,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                       await controller.selectOfflineMode();
                       await binder?.syncFromSession();
                     } else if (action == 'sync') {
-                      await binder?.syncCloudProjection();
+                      await binder?.syncCloudProjection(refreshConfig: true);
                     }
                   } catch (error) {
                     if (context.mounted) showErrorSnackBar(context, error.toString());

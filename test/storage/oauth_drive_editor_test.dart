@@ -39,7 +39,9 @@ class _Binder extends ChangeNotifier implements TtplaySessionBinder {
   @override
   final CloudApiClient cloudApiClient;
   @override
-  Future<CloudSyncResult?> syncCloudProjection({bool full = false}) async => null;
+  bool get isMediaLibraryV1Active => false;
+  @override
+  Future<CloudSyncResult?> syncCloudProjection({bool full = false, bool refreshConfig = false}) async => null;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -153,7 +155,7 @@ void main() {
     }
   });
 
-  testWidgets('Desktop Quark defaults to FN stateless auth, picks multi-scan folders, and saves colon-free ID', (
+  testWidgets('Desktop Quark defaults to FN WebView auth, picks multi-scan folders, and saves colon-free ID', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 1050);
@@ -161,42 +163,22 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final launchedUrls = <Uri>[];
-    debugOAuthDriveUrlLauncher = (url) async {
-      launchedUrls.add(url);
-      return true;
-    };
-
     final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
-    final api = CloudApiClient(
-      baseUrl: 'https://ttplay.example',
-      accessToken: 'viewer',
-      httpClient: MockClient((req) async {
-        Object response;
-        switch (req.url.path) {
-          case '/api/v1/drive/oauth/quark-fn/start':
-            response = {'id': 'login', 'url': 'https://ttplay.example/begin', 'expires_in': 600};
-          case '/api/v1/drive/logins/login':
-            response = {
-              'status': 'complete',
-              'account': 'fn-sub-1',
-              'grant': {
-                'provider': 'quark-fn',
-                'subject': 'fn-sub-1',
-                'label': 'My drive',
-                'access_token': 'fn-access',
-                'refresh_token': 'fn-refresh',
-                'expires_at': nowUnix,
-                'fn_client_id': 'fn-client',
-                'fn_sign_key': 'fn-sign-key',
-              },
-            };
-          default:
-            throw StateError('Unexpected TTPlay API call: ${req.url.path}');
-        }
-        return http.Response(jsonEncode(response), 200);
-      }),
-    );
+    var runnerCalls = 0;
+    debugOplistWebViewAuthRunner = (context, {required provider, expectedAccountId, forceFreshSession = false}) async {
+      runnerCalls++;
+      expect(provider, OAuthDriveProvider.quarkFn);
+      return OAuthDriveGrant(
+        provider: 'quark-fn',
+        subject: 'fn-sub-1',
+        label: 'My drive',
+        accessToken: 'fn-access',
+        refreshToken: 'fn-refresh',
+        expiresAt: nowUnix,
+        fnClientId: 'fn-client',
+        fnSignKey: 'fn-sign-key',
+      );
+    };
 
     final driveHttp = MockClient((req) async {
       if (req.url.host == 'open-api-drive.quark.cn' && req.url.path == '/open/v1/file/list') {
@@ -218,16 +200,12 @@ void main() {
     });
 
     final registry = _Registry();
-    final manager = MountManager(registry, driveSession: () => api, driveHttpClientFactory: () => driveHttp);
-    final binder = _Binder(api);
+    final manager = MountManager(registry, driveHttpClientFactory: () => driveHttp);
     addTearDown(manager.dispose);
 
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<TtplaySessionBinder>.value(value: binder),
-          Provider<MountManager>.value(value: manager),
-        ],
+      Provider<MountManager>.value(
+        value: manager,
         child: InputModeTracker(
           child: MaterialApp(
             theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
@@ -256,18 +234,11 @@ void main() {
     // Unified UX: no standalone mount root picker card.
     expect(find.text('挂载目录'), findsNothing);
 
-    await tester.ensureVisible(find.text('浏览器验证登录'));
-    await tester.tap(find.text('浏览器验证登录'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.text('授权登录夸克 · 飞牛 FN'), findsOneWidget);
-    expect(find.text('正在等待浏览器完成验证…'), findsOneWidget);
-    expect(launchedUrls, [Uri.parse('https://ttplay.example/begin')]);
-    expect(find.byType(QrImageView), findsNothing);
-
-    await tester.pump(const Duration(seconds: 3));
+    await tester.ensureVisible(find.text('授权登录'));
+    await tester.tap(find.text('授权登录'));
     await tester.pumpAndSettle();
+
+    expect(runnerCalls, 1);
     expect(find.text('My drive'), findsOneWidget);
     // Closing before clicking save must leave nothing saved.
     expect(registry.saved, isNull);
@@ -309,42 +280,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    debugOAuthDriveUrlLauncher = (url) async => true;
     final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
     var returnedSubject = 'fn-dup-sub';
-    final api = CloudApiClient(
-      baseUrl: 'https://ttplay.example',
-      accessToken: 'viewer',
-      httpClient: MockClient((req) async {
-        const jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
-        return switch (req.url.path) {
-          '/api/v1/drive/oauth/quark-fn/start' => http.Response(
-            jsonEncode({'id': 'login', 'url': 'https://ttplay.example/begin', 'expires_in': 600}),
-            200,
-            headers: jsonHeaders,
-          ),
-          '/api/v1/drive/logins/login' => http.Response(
-            jsonEncode({
-              'status': 'complete',
-              'account': returnedSubject,
-              'grant': {
-                'provider': 'quark-fn',
-                'subject': returnedSubject,
-                'label': '老傅',
-                'access_token': 'fn-access',
-                'refresh_token': 'fn-refresh',
-                'expires_at': nowUnix,
-                'fn_client_id': 'fn-client',
-                'fn_sign_key': 'fn-sign-key',
-              },
-            }),
-            200,
-            headers: jsonHeaders,
-          ),
-          _ => throw StateError(req.url.path),
-        };
-      }),
-    );
+    debugOplistWebViewAuthRunner = (context, {required provider, expectedAccountId, forceFreshSession = false}) async {
+      return OAuthDriveGrant(
+        provider: 'quark-fn',
+        subject: returnedSubject,
+        label: '老傅',
+        accessToken: 'fn-access',
+        refreshToken: 'fn-refresh',
+        expiresAt: nowUnix,
+        fnClientId: 'fn-client',
+        fnSignKey: 'fn-sign-key',
+      );
+    };
 
     final registry = _Registry()
       ..existing.addAll([
@@ -361,16 +310,12 @@ void main() {
           config: {MountKeys.driveProvider: 'quark-fn', MountKeys.driveAccount: 'fn-dup-sub'},
         ),
       ]);
-    final manager = MountManager(registry, driveSession: () => api);
-    final binder = _Binder(api);
+    final manager = MountManager(registry);
     addTearDown(manager.dispose);
 
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<TtplaySessionBinder>.value(value: binder),
-          Provider<MountManager>.value(value: manager),
-        ],
+      Provider<MountManager>.value(
+        value: manager,
         child: InputModeTracker(
           child: MaterialApp(
             theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
@@ -385,11 +330,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Same quark-fn subject collides immediately by unique ID.
-    await tester.ensureVisible(find.text('浏览器验证登录'));
-    await tester.tap(find.text('浏览器验证登录'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(seconds: 3));
+    await tester.ensureVisible(find.text('授权登录'));
+    await tester.tap(find.text('授权登录'));
     await tester.pumpAndSettle();
 
     expect(find.text(t.storage.duplicateMount(name: '老傅夸克 FN')), findsOneWidget);
@@ -398,11 +340,8 @@ void main() {
 
     // 2. A distinct quark-fn subject coexists cleanly alongside the Quark PC mount.
     returnedSubject = 'fn-fresh-sub';
-    await tester.ensureVisible(find.text('浏览器验证登录'));
-    await tester.tap(find.text('浏览器验证登录'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(seconds: 3));
+    await tester.ensureVisible(find.text('授权登录'));
+    await tester.tap(find.text('授权登录'));
     await tester.pumpAndSettle();
 
     expect(find.text('老傅'), findsOneWidget);
@@ -757,5 +696,134 @@ void main() {
 
     expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
     expect(find.text('授权登录'), findsNothing);
+  });
+
+  testWidgets('115, 123, OneDrive, Baidu, and Quark FN use WebView auth on Windows without TTPlay login', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1050);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final providers = [
+      OAuthDriveProvider.pan115,
+      OAuthDriveProvider.pan123,
+      OAuthDriveProvider.oneDrivePersonal,
+      OAuthDriveProvider.baidu,
+      OAuthDriveProvider.quarkFn,
+    ];
+    final calledProviders = <OAuthDriveProvider>[];
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+
+    debugOplistWebViewAuthRunner = (context, {required provider, expectedAccountId, forceFreshSession = false}) async {
+      calledProviders.add(provider);
+      return OAuthDriveGrant(
+        provider: provider.id,
+        subject: 'sub-${provider.id}',
+        label: 'Account ${provider.id}',
+        accessToken: 'acc-${provider.id}',
+        refreshToken: 'ref-${provider.id}',
+        expiresAt: nowUnix,
+        fnClientId: provider == OAuthDriveProvider.quarkFn ? 'fn-c' : '',
+        fnSignKey: provider == OAuthDriveProvider.quarkFn ? 'fn-k' : '',
+        tokenSource: provider == OAuthDriveProvider.quarkFn ? '' : OAuthDriveGrant.tokenSourceOplist,
+      );
+    };
+
+    for (final provider in providers) {
+      await tester.pumpWidget(
+        InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: DriveMountSettingsPage.forProvider(provider, onSaved: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('需要先登录 TTPlay 账号'), findsNothing, reason: provider.id);
+      expect(find.text('授权登录'), findsOneWidget, reason: provider.id);
+      await tester.tap(find.text('授权登录'));
+      await tester.pumpAndSettle();
+      expect(find.text('Account ${provider.id}'), findsOneWidget, reason: provider.id);
+    }
+
+    expect(calledProviders, providers);
+  });
+
+  testWidgets('Linux keeps TTPlay server browser OAuth flow when signed into TTPlay', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1050);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final launchedUrls = <Uri>[];
+    debugOAuthDriveUrlLauncher = (url) async {
+      launchedUrls.add(url);
+      return true;
+    };
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    final api = CloudApiClient(
+      baseUrl: 'https://ttplay.example',
+      accessToken: 'viewer',
+      httpClient: MockClient((req) async {
+        return switch (req.url.path) {
+          '/api/v1/drive/oauth/115/start' => http.Response(
+            jsonEncode({'id': 'login-115', 'url': 'https://ttplay.example/begin-115', 'expires_in': 600}),
+            200,
+          ),
+          '/api/v1/drive/logins/login-115' => http.Response(
+            jsonEncode({
+              'status': 'complete',
+              'account': 'u115',
+              'grant': {
+                'provider': '115',
+                'subject': 'u115',
+                'label': 'Linux 115',
+                'access_token': 'acc-115',
+                'refresh_token': 'ref-115',
+                'expires_at': nowUnix,
+              },
+            }),
+            200,
+          ),
+          _ => throw StateError('Unexpected: ${req.url}'),
+        };
+      }),
+    );
+
+    final registry = _Registry();
+    final manager = MountManager(registry, driveSession: () => api);
+    final binder = _Binder(api);
+    addTearDown(manager.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<TtplaySessionBinder>.value(value: binder),
+          Provider<MountManager>.value(value: manager),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.linux),
+            home: DriveMountSettingsPage.forProvider(OAuthDriveProvider.pan115, onSaved: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('浏览器验证登录'), findsOneWidget);
+    await tester.tap(find.text('浏览器验证登录'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('授权登录115 网盘'), findsOneWidget);
+    expect(launchedUrls, [Uri.parse('https://ttplay.example/begin-115')]);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Linux 115'), findsOneWidget);
   });
 }

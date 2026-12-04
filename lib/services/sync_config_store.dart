@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
@@ -20,6 +21,7 @@ class SyncConfigStore {
 
   final StreamController<SyncConfigChange> _changes = StreamController<SyncConfigChange>.broadcast();
   bool _disposed = false;
+  static const _equality = DeepCollectionEquality();
 
   Stream<SyncConfigChange> get changes => _changes.stream;
 
@@ -212,6 +214,20 @@ class SyncConfigStore {
     final key = storageKey(scope, namespace, itemKey);
     final applied = await db.transaction(() async {
       if (await MemberSyncOutbox.hasPending(db, 'kv', key)) return false;
+      final existing = await (db.select(db.librarySettings)..where((t) => t.key.equals(key))).getSingleOrNull();
+      if (existing != null) {
+        try {
+          final decoded = jsonDecode(existing.value);
+          if (decoded is Map) {
+            final prevVal = decoded['v'];
+            final prevWk = (decoded['wk'] as String?)?.trim() ?? '';
+            final nextWk = workKey ?? '';
+            if (prevVal is Map && _equality.equals(prevVal, valueMap) && prevWk == nextWk) {
+              return false;
+            }
+          }
+        } catch (_) {}
+      }
       await db
           .into(db.librarySettings)
           .insertOnConflictUpdate(LibrarySettingsCompanion.insert(key: key, value: jsonEncode(payload)));
@@ -243,7 +259,7 @@ class SyncConfigStore {
       if (await MemberSyncOutbox.hasPending(db, 'kv', key)) return null;
       return (db.delete(db.librarySettings)..where((t) => t.key.equals(key))).go();
     });
-    if (deletedCount == null) return false;
+    if (deletedCount == null || deletedCount <= 0) return false;
     _emit(
       SyncConfigChange(
         scope: scope,
@@ -254,7 +270,7 @@ class SyncConfigStore {
         fromRemote: true,
       ),
     );
-    return deletedCount > 0;
+    return true;
   }
 
   /// Removes all KV entries from `library_settings` (used only by explicit tests/resets).

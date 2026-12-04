@@ -139,6 +139,111 @@ func TestMediaDocumentPagesAndConcurrentCursor(t *testing.T) {
 	}
 }
 
+func TestAccountLibraryConfigScope(t *testing.T) {
+	srv, _, _ := newTestAPIServer(t, "")
+	tok, accountID, devID := mustRegisterAndLoginDevice(t, srv, "config_scope", db.DeviceClassDesktop, "10.1.1.8:4000", true)
+	cipher := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	digest := strings.Repeat("d", 64)
+	records := []userdata.LibraryRecord{
+		{Kind: "mount", Key: fmt.Sprintf("%064x", 1), Digest: digest, Ciphertext: cipher},
+		{Kind: "media", Key: fmt.Sprintf("%064x", 2), Digest: digest, Ciphertext: cipher, SourceCount: 1},
+		{Kind: "range", Key: fmt.Sprintf("%064x", 3), Digest: digest, Ciphertext: cipher},
+		{Kind: "folder", Key: fmt.Sprintf("%064x", 4), Digest: digest, Ciphertext: cipher},
+		{Kind: "credential", Key: fmt.Sprintf("%064x", 5), Digest: digest, Ciphertext: cipher},
+		{Kind: "iptv", Key: fmt.Sprintf("%064x", 6), Digest: digest, Ciphertext: cipher},
+		{Kind: "connection", Key: fmt.Sprintf("%064x", 7), Digest: digest, Ciphertext: cipher},
+	}
+	res := doJSONReq(srv, http.MethodPost, "/api/v1/account/library", tok, "", nil, map[string]any{"items": records})
+	if res.Code != http.StatusOK {
+		t.Fatalf("post status=%d body=%s", res.Code, res.Body.String())
+	}
+	var postOut struct{ Acks []userdata.LibraryAck }
+	if err := json.Unmarshal(res.Body.Bytes(), &postOut); err != nil || len(postOut.Acks) != len(records) {
+		t.Fatalf("acks err=%v body=%s", err, res.Body.String())
+	}
+	// Mark one config record deleted to confirm tombstones appear under scope=config.
+	delRes := doJSONReq(srv, http.MethodPost, "/api/v1/account/library", tok, "", nil, map[string]any{
+		"items": []userdata.LibraryRecord{{
+			Kind:     "iptv",
+			Key:      records[5].Key,
+			Digest:   strings.Repeat("e", 64),
+			Revision: postOut.Acks[5].Revision,
+			Deleted:  true,
+		}},
+	})
+	if delRes.Code != http.StatusOK {
+		t.Fatalf("delete status=%d body=%s", delRes.Code, delRes.Body.String())
+	}
+
+	// Pin device cursor to 0 beforehand and verify scope=config leaves last_library_revision untouched.
+	if _, err := srv.Store.DB().Exec(`UPDATE devices SET last_library_revision = 0 WHERE id = ? AND account_id = ?`, devID, accountID); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgRes := doJSONReq(srv, http.MethodGet, "/api/v1/account/library?after=0&scope=config", tok, "", nil, nil)
+	if cfgRes.Code != http.StatusOK {
+		t.Fatalf("config get status=%d body=%s", cfgRes.Code, cfgRes.Body.String())
+	}
+	var cfgOut struct {
+		Scope string                   `json:"scope"`
+		Items []userdata.LibraryRecord `json:"items"`
+		More  bool                     `json:"more"`
+	}
+	if err := json.Unmarshal(cfgRes.Body.Bytes(), &cfgOut); err != nil {
+		t.Fatal(err)
+	}
+	if cfgOut.Scope != "config" || cfgOut.More {
+		t.Fatalf("unexpected scope/more: %+v", cfgOut)
+	}
+	seenKinds := make(map[string]bool)
+	var sawDeletedIptv bool
+	for _, it := range cfgOut.Items {
+		if it.Kind == "media" {
+			t.Fatalf("scope=config leaked media record: %+v", it)
+		}
+		seenKinds[it.Kind] = true
+		if it.Kind == "iptv" && it.Deleted {
+			sawDeletedIptv = true
+		}
+	}
+	for _, want := range []string{"mount", "range", "folder", "credential", "iptv", "connection"} {
+		if !seenKinds[want] {
+			t.Fatalf("missing kind %q in config scope: %+v", want, cfgOut.Items)
+		}
+	}
+	if !sawDeletedIptv {
+		t.Fatalf("expected deleted iptv tombstone in scope=config: %+v", cfgOut.Items)
+	}
+
+	var devRev int64
+	if err := srv.Store.ReadDB().QueryRow(`SELECT last_library_revision FROM devices WHERE id = ? AND account_id = ?`, devID, accountID).Scan(&devRev); err != nil {
+		t.Fatal(err)
+	}
+	if devRev != 0 {
+		t.Fatalf("expected scope=config not to overwrite device last_library_revision, got %d", devRev)
+	}
+
+	// Verify after pagination within scope=config.
+	tailRes := doJSONReq(srv, http.MethodGet, fmt.Sprintf("/api/v1/account/library?after=%d&scope=config", postOut.Acks[4].Revision), tok, "", nil, nil)
+	if tailRes.Code != http.StatusOK {
+		t.Fatalf("tail status=%d body=%s", tailRes.Code, tailRes.Body.String())
+	}
+	var tailOut struct {
+		Items []userdata.LibraryRecord `json:"items"`
+	}
+	if err := json.Unmarshal(tailRes.Body.Bytes(), &tailOut); err != nil {
+		t.Fatal(err)
+	}
+	if len(tailOut.Items) != 2 || tailOut.Items[0].Kind != "connection" || tailOut.Items[1].Kind != "iptv" {
+		t.Fatalf("unexpected tail items: %+v", tailOut.Items)
+	}
+
+	badRes := doJSONReq(srv, http.MethodGet, "/api/v1/account/library?scope=unknown", tok, "", nil, nil)
+	if badRes.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid scope, got %d body=%s", badRes.Code, badRes.Body.String())
+	}
+}
+
 func TestAccountProgressCursorAndConflicts(t *testing.T) {
 	srv, _, _ := newTestAPIServer(t, "")
 	_, progressAccountID, _ := mustRegisterAndLoginDevice(t, srv, "progress_cursor", db.DeviceClassDesktop, "10.2.1.1:4000", true)

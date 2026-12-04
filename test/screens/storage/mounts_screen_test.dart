@@ -247,17 +247,19 @@ void main() {
     expect(find.text('飞牛 FN 授权'), findsOneWidget);
     expect(find.text(t.storage.quarkModePc), findsOneWidget);
     expect(find.text(t.storage.quarkModeWeb), findsNothing);
-    // Desktop Quark defaults to FN OAuth.
-    expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
+    // Desktop Quark defaults to FN WebView OAuth (no TTPlay login required).
+    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    expect(find.text('授权登录'), findsOneWidget);
 
     await tester.tap(find.text(t.storage.quarkModePc));
     await tester.pumpAndSettle();
     expect(find.text(t.storage.quarkScan), findsOneWidget);
-    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    expect(find.text('授权登录'), findsNothing);
 
     await tester.tap(find.text('飞牛 FN 授权'));
     await tester.pumpAndSettle();
-    expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
+    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    expect(find.text('授权登录'), findsOneWidget);
 
     const legacyWebMount = StorageMount(
       id: 'quark',

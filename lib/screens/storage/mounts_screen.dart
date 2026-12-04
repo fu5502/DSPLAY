@@ -17,6 +17,7 @@ import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
+import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
@@ -87,6 +88,23 @@ class MountsScreen extends StatefulWidget {
 
 class _MountsScreenState extends State<MountsScreen> {
   final Set<String> _refreshingMountIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      TtplaySessionBinder? binder;
+      try {
+        binder = context.read<TtplaySessionBinder?>();
+      } on ProviderNotFoundException {
+        binder = null;
+      }
+      if (binder != null && binder.isMediaLibraryV1Active) {
+        unawaited(binder.syncCloudProjection(refreshConfig: true).catchError((Object _) => null));
+      }
+    });
+  }
 
   Future<void> _edit(BuildContext context, [StorageMount? mount]) {
     return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MountEditScreen(mount: mount)));

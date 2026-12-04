@@ -106,6 +106,7 @@ class TtplaySessionBinder extends ChangeNotifier {
   int _awaitingSync = 0;
   DateTime? _lastCompletedSync;
   Future<CloudSyncResult?>? _activeSync;
+  bool _hasInitialConfigRefresh = false;
   bool get needsReauthentication => _syncError is CloudApiException && (_syncError as CloudApiException).isUnauthorized;
   bool get needsLibraryKey =>
       sessionController.selfHostedSession?.accountId != null &&
@@ -445,18 +446,19 @@ class TtplaySessionBinder extends ChangeNotifier {
   /// Triggers a cloud-to-local snapshot or incremental projection sync for the
   /// active `media_library` v1 session, mounts any decrypted cloud Emby /
   /// Jellyfin servers directly, and refreshes [localLibraryClient].
-  Future<CloudSyncResult?> syncCloudProjection({bool full = false}) {
+  Future<CloudSyncResult?> syncCloudProjection({bool full = false, bool refreshConfig = false}) {
     final current = _activeSync;
     if (current != null) return current;
     final engine = _cloudProjectionEngine;
     if (_disposed || engine == null) return Future.value(null);
     final boundToken = sessionController.selfHostedSession?.accessToken;
-    final future = _runProjection(full: full)
+    final future = _runProjection(full: full, refreshConfig: refreshConfig)
         .then(
           (result) {
             if (identical(_cloudProjectionEngine, engine)) {
               _syncError = null;
               _lastCompletedSync = DateTime.now();
+              _hasInitialConfigRefresh = true;
             }
             return result;
           },
@@ -493,16 +495,17 @@ class TtplaySessionBinder extends ChangeNotifier {
     return future;
   }
 
-  Future<CloudSyncResult?> _runProjection({bool full = false}) async {
+  Future<CloudSyncResult?> _runProjection({bool full = false, bool refreshConfig = false}) async {
     final engine = _cloudProjectionEngine;
     if (engine == null || _disposed) return null;
     final totalSw = Stopwatch()..start();
     final engineSw = Stopwatch()..start();
     unawaited(sessionController.refreshAccountProfile());
+    final shouldRefreshConfig = full || refreshConfig || !_hasInitialConfigRefresh;
     final member = _memberLibrary;
-    await member?.run();
+    await member?.run(refreshConfig: shouldRefreshConfig);
     if (_disposed || engine != _cloudProjectionEngine) return null;
-    final res = full ? await engine.syncFullSnapshot() : await engine.syncIncremental();
+    final res = full ? await engine.syncFullSnapshot() : await engine.syncIncremental(refreshKv: shouldRefreshConfig);
     await _watchOutbox?.drain();
     final engineMs = engineSw.elapsedMilliseconds;
     var pendingWaitMs = 0;
@@ -794,6 +797,7 @@ class TtplaySessionBinder extends ChangeNotifier {
         : MemberSyncOutbox(localLibraryClient.repository.database, cloudApi, session.scopeKey);
     _watchOutbox = outbox;
     _lastCompletedSync = null;
+    _hasInitialConfigRefresh = false;
     final bridge = _CloudUserDataBridgeImpl(syncClient, engine, outbox, () async {
       if (!identical(_cloudProjectionEngine, engine)) return;
       if (_lastCompletedSync == null) await syncCloudProjection();
@@ -815,6 +819,7 @@ class TtplaySessionBinder extends ChangeNotifier {
     _activeSync = null;
     _syncError = null;
     _lastCompletedSync = null;
+    _hasInitialConfigRefresh = false;
     _awaitingSync = 0;
     final primaryRegistered = _primaryClient != null && serverManager.isSelfHostedServer(_primaryClient!.serverId);
     final staleApi = _apiClient;

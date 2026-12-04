@@ -180,4 +180,31 @@ void main() {
     expect(bridge.puts, isEmpty);
     expect(bridge.deletes, isEmpty);
   });
+
+  test('applyRemoteEntry deduplicates unchanged payloads and ignores deletes for absent keys', () async {
+    final events = <SyncConfigChange>[];
+    final sub = store.changes.listen(events.add);
+    addTearDown(sub.cancel);
+
+    final entry = {
+      'scope': 'account',
+      'namespace': 'work.speed',
+      'item_key': 'tmdb:movie:99',
+      'work_key': 'tmdb:movie:99',
+      'value': {'speed': 1.5},
+      'updated_at': 1700000000000,
+    };
+    expect(await store.applyRemoteEntry(entry), isTrue);
+    expect(await store.applyRemoteEntry({...entry, 'updated_at': 1700000005000}), isFalse);
+    expect(
+      await store.applyRemoteDelete(
+        scope: SyncConfigScope.account,
+        namespace: 'work.speed',
+        itemKey: 'tmdb:movie:missing',
+      ),
+      isFalse,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(events, hasLength(1));
+  });
 }

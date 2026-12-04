@@ -14,6 +14,7 @@ import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
 import '../../storage/drivers/oauth_drive_grant.dart';
 import '../../storage/drivers/oplist_oauth.dart';
+import '../../storage/drivers/quark_fn_oauth.dart';
 import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_mount.dart';
 import '../../utils/platform_detector.dart';
@@ -44,15 +45,16 @@ bool supportsOplistWebViewAuth(TargetPlatform platform) {
   };
 }
 
-/// Whether [provider] on [platform] should use the OpenList WebView OAuth flow.
+/// Whether [provider] on [platform] should use the embedded WebView OAuth flow.
 bool shouldUseOplistWebViewAuth(OAuthDriveProvider provider, TargetPlatform platform) {
-  if (oplistSpecFor(provider) == null) return false;
+  if (oplistSpecFor(provider) == null && provider != OAuthDriveProvider.quarkFn) return false;
   if (debugOplistWebViewAuthRunner != null) return true;
   return supportsOplistWebViewAuth(platform);
 }
 
 /// Opens a desktop native WebView window (`desktop_webview_window`) or an in-app
-/// mobile WebView route (`webview_flutter`) to authorize via `api.oplist.org`.
+/// mobile WebView route (`webview_flutter`) to authorize via `api.oplist.org`
+/// or directly via Feiniu (`quark-fn`).
 Future<OAuthDriveGrant?> showOplistWebViewAuth(
   BuildContext context, {
   required OAuthDriveProvider provider,
@@ -69,8 +71,8 @@ Future<OAuthDriveGrant?> showOplistWebViewAuth(
     );
   }
   final spec = oplistSpecFor(provider);
-  if (spec == null) {
-    throw UnsupportedError('OpenList WebView 暂不支持 ${provider.label}');
+  if (spec == null && provider != OAuthDriveProvider.quarkFn) {
+    throw UnsupportedError('内置 WebView 暂不支持 ${provider.label}');
   }
   final platform = Theme.of(context).platform;
   return switch (platform) {
@@ -78,6 +80,7 @@ Future<OAuthDriveGrant?> showOplistWebViewAuth(
       context: context,
       barrierDismissible: false,
       builder: (_) => _DesktopOplistAuthDialog(
+        provider: provider,
         spec: spec,
         expectedAccountId: expectedAccountId,
         forceFreshSession: forceFreshSession,
@@ -87,6 +90,7 @@ Future<OAuthDriveGrant?> showOplistWebViewAuth(
       MaterialPageRoute<OAuthDriveGrant>(
         settings: RouteSettings(name: '/mounts/oplist-auth/${provider.id}'),
         builder: (_) => _OplistMobileWebViewPage(
+          provider: provider,
           spec: spec,
           expectedAccountId: expectedAccountId,
           forceFreshSession: forceFreshSession,
@@ -106,15 +110,38 @@ Future<OAuthDriveGrant> _completeOplistCallback({
   final payload = parseOplistCallbackFragment(fragment);
   final client = createOplistHttpClient();
   try {
-    final grant = switch (spec.provider) {
-      OAuthDriveProvider.aliyun => await fetchAliyunIdentityAndBuildGrant(
-        httpClient: client,
-        tokens: payload,
-        origin: origin,
-        driverTxt: spec.driverTxt,
-      ),
-      _ => throw UnsupportedError('OpenList 暂未实现 ${spec.provider.label} 身份校验'),
-    };
+    final grant = await fetchOplistIdentityAndBuildGrant(
+      httpClient: client,
+      spec: spec,
+      tokens: payload,
+      origin: origin,
+    );
+    final expected = expectedAccountId?.trim() ?? '';
+    if (expected.isNotEmpty && grant.subject != expected) {
+      throw StateError('请选择原挂载绑定的网盘账号');
+    }
+    return grant;
+  } finally {
+    client.close();
+  }
+}
+
+Future<OAuthDriveGrant> _completeQuarkFnCallback({
+  required String? nonce,
+  required String? error,
+  required String? expectedAccountId,
+}) async {
+  final errText = error?.trim() ?? '';
+  if (errText.isNotEmpty) {
+    throw StateError('网盘授权已取消 ($errText)');
+  }
+  final cleanedNonce = nonce?.trim() ?? '';
+  if (cleanedNonce.isEmpty) {
+    throw StateError('飞牛未返回授权凭证，请重试');
+  }
+  final client = createOplistHttpClient();
+  try {
+    final grant = await exchangeQuarkFnNonceAndBuildGrant(httpClient: client, nonce: cleanedNonce);
     final expected = expectedAccountId?.trim() ?? '';
     if (expected.isNotEmpty && grant.subject != expected) {
       throw StateError('请选择原挂载绑定的网盘账号');
@@ -126,9 +153,15 @@ Future<OAuthDriveGrant> _completeOplistCallback({
 }
 
 class _DesktopOplistAuthDialog extends StatefulWidget {
-  const _DesktopOplistAuthDialog({required this.spec, this.expectedAccountId, this.forceFreshSession = false});
+  const _DesktopOplistAuthDialog({
+    required this.provider,
+    this.spec,
+    this.expectedAccountId,
+    this.forceFreshSession = false,
+  });
 
-  final OplistProviderSpec spec;
+  final OAuthDriveProvider provider;
+  final OplistProviderSpec? spec;
   final String? expectedAccountId;
   final bool forceFreshSession;
 
@@ -139,6 +172,7 @@ class _DesktopOplistAuthDialog extends StatefulWidget {
 class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
   Webview? _webview;
   VoidCallback? _navListener;
+  StreamSubscription<WebviewLoadError>? _loadErrorSub;
   bool _opening = true;
   bool _verifying = false;
   bool _completed = false;
@@ -147,7 +181,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
   int _generation = 0;
   String? _error;
 
-  String get _origin => widget.spec.defaultOrigin;
+  String get _origin => widget.spec?.defaultOrigin ?? OAuthDriveGrant.defaultOplistOrigin;
 
   @override
   void initState() {
@@ -163,6 +197,8 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
   void dispose() {
     _disposed = true;
     _generation++;
+    unawaited(_loadErrorSub?.cancel());
+    _loadErrorSub = null;
     unawaited(_closeWebview());
     super.dispose();
   }
@@ -179,8 +215,13 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
   Future<void> _closeWebview() async {
     final webview = _webview;
     final listener = _navListener;
+    final loadErrorSub = _loadErrorSub;
     _webview = null;
     _navListener = null;
+    _loadErrorSub = null;
+    if (loadErrorSub != null) {
+      unawaited(loadErrorSub.cancel());
+    }
     if (webview == null) return;
     _closingProgrammatically = true;
     if (listener != null) {
@@ -220,6 +261,20 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
         return;
       }
 
+      final spec = widget.spec;
+      final String launchUrl;
+      if (spec != null) {
+        launchUrl = buildOplistBootstrapUri(_origin).toString();
+      } else {
+        final client = createOplistHttpClient();
+        try {
+          launchUrl = (await fetchQuarkFnAuthUrl(httpClient: client)).toString();
+        } finally {
+          client.close();
+        }
+        if (_disposed || !mounted || gen != _generation) return;
+      }
+
       final userDataFolder = await _resolveUserDataFolder();
       if (_disposed || !mounted || gen != _generation) return;
 
@@ -232,7 +287,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
         configuration: CreateConfiguration(
           windowWidth: 960,
           windowHeight: 720,
-          title: '授权登录${widget.spec.provider.label}',
+          title: '授权登录${widget.provider.label}',
           brightness: brightness,
           titleBar: const TitleBarOptions(showNavigation: true, showReload: true, showTitle: true, showHost: true),
           windows: WindowsWebviewOptions(userDataFolder: userDataFolder),
@@ -255,33 +310,49 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
         unawaited(_handleCallback(gen, fragment));
       }
 
+      void onQuarkFnCallback(({String? nonce, String? error}) cb) {
+        if (handledCallback || _disposed || !mounted || gen != _generation) return;
+        handledCallback = true;
+        unawaited(_handleQuarkFnCallback(gen, nonce: cb.nonce, error: cb.error));
+      }
+
       void onErrorReported(String message) {
         if (handledCallback || _disposed || !mounted || gen != _generation) return;
         handledCallback = true;
         unawaited(_failAndCloseWebview(gen, message));
       }
 
-      webview.addJavaScriptMessageHandler('oplist_callback', (message) {
-        if (message.origin != _origin) return;
-        final data = message.data;
-        if (data is String && data.trim().isNotEmpty) {
-          onFragmentCaptured(data);
-        }
-      });
+      if (spec != null) {
+        webview.addJavaScriptMessageHandler('oplist_callback', (message) {
+          if (message.origin != _origin) return;
+          final data = message.data;
+          if (data is String && data.trim().isNotEmpty) {
+            onFragmentCaptured(data);
+          }
+        });
 
-      webview.addJavaScriptMessageHandler('oplist_error', (message) {
-        if (message.origin != _origin) return;
-        final data = message.data;
-        if (data is String && data.trim().isNotEmpty) {
-          onErrorReported(data.trim());
-        }
-      });
+        webview.addJavaScriptMessageHandler('oplist_error', (message) {
+          if (message.origin != _origin) return;
+          final data = message.data;
+          if (data is String && data.trim().isNotEmpty) {
+            onErrorReported(data.trim());
+          }
+        });
+      }
 
       await webview.setOnUrlRequestCallback((url) {
-        final fragment = tryExtractOplistCallbackFragment(url, _origin);
-        if (fragment != null) {
-          onFragmentCaptured(fragment);
-          return false;
+        if (spec != null) {
+          final fragment = tryExtractOplistCallbackFragment(url, _origin);
+          if (fragment != null) {
+            onFragmentCaptured(fragment);
+            return false;
+          }
+        } else {
+          final cb = tryParseQuarkFnCallbackUrl(url);
+          if (cb != null) {
+            onQuarkFnCallback(cb);
+            return false;
+          }
         }
         return true;
       });
@@ -289,14 +360,30 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
       void navListener() {
         final currentUrl = webview.navigationState.value.url;
         if (currentUrl == null) return;
-        final fragment = tryExtractOplistCallbackFragment(currentUrl, _origin);
-        if (fragment != null) {
-          onFragmentCaptured(fragment);
+        if (spec != null) {
+          final fragment = tryExtractOplistCallbackFragment(currentUrl, _origin);
+          if (fragment != null) {
+            onFragmentCaptured(fragment);
+          }
+        } else {
+          final cb = tryParseQuarkFnCallbackUrl(currentUrl);
+          if (cb != null) {
+            onQuarkFnCallback(cb);
+          }
         }
       }
 
       _navListener = navListener;
       webview.navigationState.addListener(navListener);
+
+      if (spec == null) {
+        _loadErrorSub = webview.onLoadError.listen((err) {
+          final cb = tryParseQuarkFnCallbackUrl(err.url);
+          if (cb != null) {
+            onQuarkFnCallback(cb);
+          }
+        });
+      }
 
       unawaited(
         webview.onClose.then((_) {
@@ -309,10 +396,12 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
         }),
       );
 
-      await webview.addScriptToExecuteOnDocumentCreated(buildOplistDesktopInitScript(_origin, widget.spec));
-      if (_disposed || !mounted || gen != _generation) return;
+      if (spec != null) {
+        await webview.addScriptToExecuteOnDocumentCreated(buildOplistDesktopInitScript(_origin, spec));
+        if (_disposed || !mounted || gen != _generation) return;
+      }
 
-      await webview.launch(buildOplistBootstrapUri(_origin).toString());
+      await webview.launch(launchUrl);
       if (_disposed || !mounted || gen != _generation) return;
 
       setState(() => _opening = false);
@@ -339,6 +428,8 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
   }
 
   Future<void> _handleCallback(int gen, String fragment) async {
+    final spec = widget.spec;
+    if (spec == null) return;
     await _closeWebview();
     if (_disposed || !mounted || gen != _generation) return;
     setState(() {
@@ -349,8 +440,34 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
     try {
       final grant = await _completeOplistCallback(
         fragment: fragment,
-        spec: widget.spec,
+        spec: spec,
         origin: _origin,
+        expectedAccountId: widget.expectedAccountId,
+      );
+      if (_disposed || !mounted || gen != _generation) return;
+      _completed = true;
+      Navigator.of(context).pop(grant);
+    } catch (e) {
+      if (_disposed || !mounted || gen != _generation) return;
+      setState(() {
+        _verifying = false;
+        _error = formatDriveUiError(e);
+      });
+    }
+  }
+
+  Future<void> _handleQuarkFnCallback(int gen, {required String? nonce, required String? error}) async {
+    await _closeWebview();
+    if (_disposed || !mounted || gen != _generation) return;
+    setState(() {
+      _opening = false;
+      _verifying = true;
+      _error = null;
+    });
+    try {
+      final grant = await _completeQuarkFnCallback(
+        nonce: nonce,
+        error: error,
         expectedAccountId: widget.expectedAccountId,
       );
       if (_disposed || !mounted || gen != _generation) return;
@@ -390,11 +507,11 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
         contentPadding: const EdgeInsets.fromLTRB(24, 6, 24, 12),
         title: Row(
           children: [
-            StorageKindBadge(kind: StorageKind.oauthDrive, provider: widget.spec.provider, size: 40),
+            StorageKindBadge(kind: StorageKind.oauthDrive, provider: widget.provider, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                reauth ? '重新授权${widget.spec.provider.label}' : '授权登录${widget.spec.provider.label}',
+                reauth ? '重新授权${widget.provider.label}' : '授权登录${widget.provider.label}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -427,7 +544,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
                         Expanded(
                           child: Text(
                             _verifying
-                                ? '正在验证${widget.spec.provider.label}账号信息…'
+                                ? '正在验证${widget.provider.label}账号信息…'
                                 : _opening
                                 ? '正在打开授权窗口…'
                                 : '请在弹出的授权窗口中完成登录与授权…',
@@ -474,9 +591,15 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
 }
 
 class _OplistMobileWebViewPage extends StatefulWidget {
-  const _OplistMobileWebViewPage({required this.spec, this.expectedAccountId, this.forceFreshSession = false});
+  const _OplistMobileWebViewPage({
+    required this.provider,
+    this.spec,
+    this.expectedAccountId,
+    this.forceFreshSession = false,
+  });
 
-  final OplistProviderSpec spec;
+  final OAuthDriveProvider provider;
+  final OplistProviderSpec? spec;
   final String? expectedAccountId;
   final bool forceFreshSession;
 
@@ -492,7 +615,7 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
   bool _initialized = false;
   String? _error;
 
-  String get _origin => widget.spec.defaultOrigin;
+  String get _origin => widget.spec?.defaultOrigin ?? OAuthDriveGrant.defaultOplistOrigin;
 
   @override
   void initState() {
@@ -518,6 +641,10 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
           },
           onPageFinished: _onPageFinished,
           onWebResourceError: (error) {
+            final errUrl = error.url;
+            if (errUrl != null && _tryCaptureUrl(errUrl)) {
+              return;
+            }
             if (error.isForMainFrame != true || _handledCallback || !mounted) return;
             setState(() => _error = '页面加载失败: ${error.description}');
           },
@@ -540,31 +667,60 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
       } catch (_) {}
     }
     if (!mounted) return;
+
+    final Uri targetUri;
+    final spec = widget.spec;
+    if (spec != null) {
+      targetUri = buildOplistBootstrapUri(_origin);
+    } else {
+      final client = createOplistHttpClient();
+      try {
+        targetUri = await fetchQuarkFnAuthUrl(httpClient: client);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _error = formatDriveUiError(e));
+        return;
+      } finally {
+        client.close();
+      }
+      if (!mounted) return;
+    }
+
     if (!_initialized) {
       setState(() => _initialized = true);
     }
-    await _controller.loadRequest(buildOplistBootstrapUri(_origin));
+    await _controller.loadRequest(targetUri);
   }
 
   bool _tryCaptureUrl(String url) {
     if (_handledCallback) return false;
-    final fragment = tryExtractOplistCallbackFragment(url, _origin);
-    if (fragment == null) return false;
+    final spec = widget.spec;
+    if (spec != null) {
+      final fragment = tryExtractOplistCallbackFragment(url, _origin);
+      if (fragment == null) return false;
+      _handledCallback = true;
+      unawaited(_handleCallback(fragment));
+      return true;
+    }
+    final cb = tryParseQuarkFnCallbackUrl(url);
+    if (cb == null) return false;
     _handledCallback = true;
-    unawaited(_handleCallback(fragment));
+    unawaited(_handleQuarkFnCallback(nonce: cb.nonce, error: cb.error));
     return true;
   }
 
   Future<void> _onPageFinished(String url) async {
     if (_handledCallback || !mounted) return;
     if (_tryCaptureUrl(url)) return;
+    final spec = widget.spec;
+    if (spec == null) return;
     final uri = Uri.tryParse(url);
     final originUri = Uri.tryParse(_origin);
     if (uri == null || originUri == null) return;
     if (uri.scheme != originUri.scheme || uri.host != originUri.host) return;
     final js = uri.queryParameters.containsKey('__ttplay_auth') && uri.fragment.isEmpty
-        ? buildOplistMobileBootstrapJs(widget.spec)
-        : buildOplistMobileInspectJs(widget.spec);
+        ? buildOplistMobileBootstrapJs(spec)
+        : buildOplistMobileInspectJs(spec);
     try {
       await _controller.runJavaScript(js);
     } catch (_) {}
@@ -588,7 +744,8 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
   }
 
   Future<void> _handleCallback(String fragment) async {
-    if (!mounted) return;
+    final spec = widget.spec;
+    if (spec == null || !mounted) return;
     setState(() {
       _verifying = true;
       _error = null;
@@ -596,8 +753,32 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     try {
       final grant = await _completeOplistCallback(
         fragment: fragment,
-        spec: widget.spec,
+        spec: spec,
         origin: _origin,
+        expectedAccountId: widget.expectedAccountId,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(grant);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _handledCallback = false;
+        _error = formatDriveUiError(e);
+      });
+    }
+  }
+
+  Future<void> _handleQuarkFnCallback({required String? nonce, required String? error}) async {
+    if (!mounted) return;
+    setState(() {
+      _verifying = true;
+      _error = null;
+    });
+    try {
+      final grant = await _completeQuarkFnCallback(
+        nonce: nonce,
+        error: error,
         expectedAccountId: widget.expectedAccountId,
       );
       if (!mounted) return;
@@ -618,7 +799,7 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     final error = _error;
     return Scaffold(
       appBar: AppBar(
-        title: Text(reauth ? '重新授权${widget.spec.provider.label}' : '授权登录${widget.spec.provider.label}'),
+        title: Text(reauth ? '重新授权${widget.provider.label}' : '授权登录${widget.provider.label}'),
         actions: [
           IconButton(
             tooltip: '清除登录态重试',
@@ -653,7 +834,7 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
                       children: [
                         const CircularProgressIndicator(),
                         const SizedBox(height: 14),
-                        Text('正在验证${widget.spec.provider.label}账号信息…'),
+                        Text('正在验证${widget.provider.label}账号信息…'),
                       ],
                     ),
                   ),

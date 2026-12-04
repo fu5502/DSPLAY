@@ -28,11 +28,26 @@ class MemberLibrarySync {
   static const _equality = DeepCollectionEquality();
   static const endpoint = '/api/v1/account/library';
   Future<void>? _running;
+  bool _pendingConfigRefresh = false;
   bool _closed = false;
   bool changed = false;
   String? lastMatchConflict;
 
-  Future<void> run() => _running ??= _run().whenComplete(() => _running = null);
+  Future<void> run({bool refreshConfig = false}) {
+    if (refreshConfig) _pendingConfigRefresh = true;
+    return _running ??= _drainRuns().whenComplete(() => _running = null);
+  }
+
+  Future<void> _drainRuns() async {
+    changed = false;
+    while (true) {
+      final wantConfig = _pendingConfigRefresh;
+      _pendingConfigRefresh = false;
+      await _run(refreshConfig: wantConfig);
+      if (!_pendingConfigRefresh) break;
+    }
+  }
+
   Future<void> close() async {
     _closed = true;
     try {
@@ -51,9 +66,8 @@ class MemberLibrarySync {
   Future<List<QueryRow>> _rows(String sql, [List<String> args = const []]) =>
       db.customSelect(sql, variables: args.map(Variable.withString).toList()).get();
 
-  Future<void> _run() async {
+  Future<void> _run({bool refreshConfig = false}) async {
     _check();
-    changed = false;
     await db.customStatement('INSERT OR IGNORE INTO member_library_device VALUES(1,?)', [device]);
     final originDevice = (await _rows(
       'SELECT id FROM member_library_device WHERE singleton=1',
@@ -242,9 +256,49 @@ class MemberLibrarySync {
     }
     final sourcesUploaded = await _pushSourceEdits();
     if (pending.isNotEmpty || sourcesUploaded) await _pull();
-    await _project();
+    if (refreshConfig) await _pullConfig();
+    await _project(reconcileConfig: refreshConfig);
     await _syncDocuments();
     await _projectMediaLinks();
+  }
+
+  Future<void> _pullConfig() async {
+    var cursor = 0;
+    while (true) {
+      _check();
+      final response = await api.getJson(endpoint, query: {'after': '$cursor', 'scope': 'config'});
+      final supportsConfigScope = response['scope'] == 'config';
+      final page = response['items'] as List;
+      if (page.isEmpty) break;
+      _check();
+      await db.transaction(() async {
+        for (final r in page.cast<Map<String, dynamic>>()) {
+          final rev = r['revision'] as int;
+          if (rev <= cursor) throw const FormatException('Invalid library config cursor');
+          cursor = rev;
+          final kind = r['kind'] as String?;
+          if (kind == null || kind == 'media') continue;
+          await db.customStatement(
+            '''INSERT INTO member_sync_records(scope,kind,k,rev,body,local_digest,dirty)
+               VALUES(?,?,?,?,?,?,1)
+               ON CONFLICT(scope,kind,k) DO UPDATE SET
+                 rev=excluded.rev,
+                 body=excluded.body,
+                 local_digest=COALESCE(member_sync_records.local_digest,excluded.local_digest),
+                 dirty=CASE
+                   WHEN member_sync_records.dirty=1
+                     OR member_sync_records.rev!=excluded.rev
+                     OR member_sync_records.body IS NOT excluded.body
+                   THEN 1
+                   ELSE 0
+                 END
+               WHERE excluded.rev >= member_sync_records.rev''',
+            [scope, kind, r['key'], rev, r['deleted'] == true ? null : r['ciphertext'], r['digest']],
+          );
+        }
+      });
+      if (!supportsConfigScope || (response['more'] != true && page.length < 100)) break;
+    }
   }
 
   Future<bool> _pull() async {
@@ -351,39 +405,82 @@ class MemberLibrarySync {
     return edits.isNotEmpty;
   }
 
-  Future<void> _projectSources() async {
+  Future<bool> _projectSources({bool reconcileAll = false}) async {
+    var mutated = false;
     await db.transaction(() async {
-      for (final row in await _rows(
-        "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv') AND dirty=1",
+      final rows = await _rows(
+        reconcileAll
+            ? "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv')"
+            : "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv') AND dirty=1",
         [scope],
-      )) {
+      );
+      for (final row in rows) {
         _check();
         final kind = row.read<String>('kind'), k = row.read<String>('k'), rev = row.read<int>('rev');
+        final isDirty = row.read<int>('dirty') == 1;
         if (row.data['body'] == null) {
-          await db.customStatement(
-            '''UPDATE member_source_configs SET revision=?,
-            body=CASE WHEN op IS NULL THEN NULL ELSE body END WHERE scope=? AND kind=? AND server_key=?''',
-            [rev, scope, kind, k],
-          );
+          final existing = (await _rows(
+            'SELECT body,op,revision FROM member_source_configs WHERE scope=? AND kind=? AND server_key=?',
+            [scope, kind, k],
+          )).firstOrNull;
+          if (existing != null) {
+            final existingRev = existing.read<int>('revision');
+            final existingBody = existing.readNullable<String>('body');
+            final existingOp = existing.readNullable<String>('op');
+            if (existingRev != rev || (existingOp == null && existingBody != null)) {
+              await db.customStatement(
+                '''UPDATE member_source_configs SET revision=?,
+                body=CASE WHEN op IS NULL THEN NULL ELSE body END WHERE scope=? AND kind=? AND server_key=?''',
+                [rev, scope, kind, k],
+              );
+              if (existingOp == null && existingBody != null) mutated = true;
+            }
+          }
         } else {
           final payload = await _open(row), id = payload['id'] as String;
           if (_hash([kind, id]) != k) throw const FormatException('Invalid source identity');
-          final body = await CredentialVault.protect(jsonEncode(payload));
-          await db.customStatement(
-            '''INSERT INTO member_source_configs(scope,kind,id,body,server_key,revision)
-            VALUES(?,?,?,?,?,?) ON CONFLICT(scope,kind,id) DO UPDATE SET revision=excluded.revision,
-            server_key=excluded.server_key,body=CASE WHEN op IS NULL THEN excluded.body ELSE member_source_configs.body END''',
-            [scope, kind, id, body, k, rev],
-          );
+          final existing = (await _rows(
+            'SELECT body,op,server_key,revision FROM member_source_configs WHERE scope=? AND kind=? AND id=?',
+            [scope, kind, id],
+          )).firstOrNull;
+          final clearJson = jsonEncode(payload);
+          var alreadyUpToDate = false;
+          if (existing != null &&
+              existing.read<int>('revision') == rev &&
+              existing.readNullable<String>('server_key') == k) {
+            if (existing.readNullable<String>('op') != null) {
+              alreadyUpToDate = true;
+            } else {
+              final existingSealed = existing.readNullable<String>('body');
+              if (existingSealed != null && await CredentialVault.reveal(existingSealed) == clearJson) {
+                alreadyUpToDate = true;
+              }
+            }
+          }
+          if (!alreadyUpToDate) {
+            final body = await CredentialVault.protect(clearJson);
+            await db.customStatement(
+              '''INSERT INTO member_source_configs(scope,kind,id,body,server_key,revision)
+              VALUES(?,?,?,?,?,?) ON CONFLICT(scope,kind,id) DO UPDATE SET revision=excluded.revision,
+              server_key=excluded.server_key,body=CASE WHEN op IS NULL THEN excluded.body ELSE member_source_configs.body END''',
+              [scope, kind, id, body, k, rev],
+            );
+            if (existing == null || existing.readNullable<String>('op') == null) {
+              mutated = true;
+            }
+          }
         }
-        await db.customStatement('UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind=? AND k=?', [
-          scope,
-          kind,
-          k,
-        ]);
+        if (isDirty) {
+          await db.customStatement('UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind=? AND k=?', [
+            scope,
+            kind,
+            k,
+          ]);
+        }
       }
-      MemberSourceStore(db).notify();
+      if (mutated) MemberSourceStore(db).notify();
     });
+    return mutated;
   }
 
   Future<Map<String, dynamic>> _open(QueryRow row) => CloudKeyring.decryptCredentialJson(
@@ -391,13 +488,29 @@ class MemberLibrarySync {
     ciphertextB64: row.read<String>('body'),
     aad: _aad(row.read<String>('kind'), row.read<String>('k')),
   );
-  Future<void> _project() async {
+  Future<void> _project({bool reconcileConfig = false}) async {
     final dirty = await _rows('SELECT kind FROM member_sync_records WHERE scope=? AND dirty=1 GROUP BY kind', [scope]);
-    if (dirty.isEmpty) return;
+    final missingMountProjection = (await _rows(
+      """SELECT 1 FROM member_sync_records r
+         WHERE r.scope=? AND r.kind='range' AND r.body IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM mounts m WHERE m.id = 'member:' || r.k)
+           AND NOT EXISTS (
+             SELECT 1 FROM member_mount_owners o JOIN mounts m ON m.id=o.local_id
+             WHERE o.scope=? AND o.range_key=r.k AND m.kind='local'
+           )
+         LIMIT 1""",
+      [scope, scope],
+    )).isNotEmpty;
+    if (dirty.isEmpty && !reconcileConfig && !missingMountProjection) return;
     _check();
     final kinds = dirty.map((r) => r.read<String>('kind')).toSet();
-    if (kinds.contains('iptv') || kinds.contains('connection')) await _projectSources();
-    if (kinds.any((k) => k == 'mount' || k == 'range' || k == 'folder' || k == 'credential')) {
+    var mutated = false;
+    if (reconcileConfig || kinds.contains('iptv') || kinds.contains('connection')) {
+      mutated |= await _projectSources(reconcileAll: reconcileConfig);
+    }
+    if (reconcileConfig ||
+        missingMountProjection ||
+        kinds.any((k) => k == 'mount' || k == 'range' || k == 'folder' || k == 'credential')) {
       final rows = await _rows(
         "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('mount','range','folder','credential')",
         [scope],
@@ -417,6 +530,7 @@ class MemberLibrarySync {
         if (!activeRanges.contains(id)) {
           await mounts.dropCachedDriver(id);
           await mounts.registry.remove(id);
+          mutated = true;
         }
       }
       final owned = {
@@ -426,11 +540,27 @@ class MemberLibrarySync {
         ))
           r.data['range_key']: r.read<String>('local_id'),
       };
+      final skippedRecords = <String>{};
+      for (final mountEntry in (byType['mount'] ?? {}).entries) {
+        if (StorageKind.fromId(mountEntry.value['kind'] as String) == null) {
+          skippedRecords.add('mount:${mountEntry.key}');
+        }
+      }
       for (final e in (byType['range'] ?? {}).entries) {
-        final range = e.value, source = byType['mount']?[range['source']];
+        final range = e.value, sourceKey = range['source'] as String?, source = byType['mount']?[sourceKey];
         if (source == null) continue;
         final kind = StorageKind.fromId(source['kind'] as String);
-        if (kind == null) continue;
+        if (kind == null) {
+          if (sourceKey != null) skippedRecords.add('mount:$sourceKey');
+          skippedRecords.add('range:${e.key}');
+          skippedRecords.add('credential:${e.key}');
+          for (final folderEntry in (byType['folder'] ?? {}).entries) {
+            if (folderEntry.value['range'] == e.key) {
+              skippedRecords.add('folder:${folderEntry.key}');
+            }
+          }
+          continue;
+        }
         final credential = byType['credential']?[e.key];
         final id = 'member:${e.key}';
         final existing = await mounts.registry.get(id);
@@ -448,6 +578,7 @@ class MemberLibrarySync {
               [scope, e.key, sealed],
             );
             await mounts.dropCachedDriver(original.id);
+            mutated = true;
           }
         }
         final folders = byType['folder']?.values.where((f) => f['range'] == e.key).toList() ?? [];
@@ -486,6 +617,7 @@ class MemberLibrarySync {
           if (original.displayName != merged.displayName || !_equality.equals(original.config, merged.config)) {
             // Preserve the device-owned credential under the account overlay.
             await mounts.registry.updateScanFolders(original.id, merged);
+            mutated = true;
           }
         }
         // A device may have independently authorized this cloud drive.
@@ -501,6 +633,7 @@ class MemberLibrarySync {
           await mounts.registry.upsert(
             StorageMount(id: id, kind: kind, displayName: source['name'] as String, config: config, secrets: secrets),
           );
+          mutated = true;
         }
         // A downloaded file can be matched manually before this device scans the mount.
         await db.customStatement(
@@ -508,11 +641,25 @@ class MemberLibrarySync {
           [id, scope, range['source'], e.key],
         );
       }
-      await db.customStatement(
-        "UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind IN ('mount','range','folder','credential')",
-        [scope],
-      );
+      if (skippedRecords.isEmpty) {
+        await db.customStatement(
+          "UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind IN ('mount','range','folder','credential')",
+          [scope],
+        );
+      } else {
+        for (final row in rows) {
+          if (row.read<int>('dirty') != 1) continue;
+          final rKind = row.read<String>('kind'), rKey = row.read<String>('k');
+          if (skippedRecords.contains('$rKind:$rKey')) continue;
+          await db.customStatement('UPDATE member_sync_records SET dirty=0 WHERE scope=? AND kind=? AND k=?', [
+            scope,
+            rKind,
+            rKey,
+          ]);
+        }
+      }
     }
+    if (!mutated) return;
     changed = true;
     db.markTablesUpdated([db.libraryItems, db.libraryFiles, db.mounts]);
   }

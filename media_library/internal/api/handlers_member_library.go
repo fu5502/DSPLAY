@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"ttplay/media_library/internal/userdata"
 )
 
@@ -22,12 +23,25 @@ func (s *Server) handleAccountLibrary(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		items, more, err := s.UserData.AccountLibraryPageWithLimit(p, after)
-		if err != nil {
-			writeMappedError(w, r, err)
-			return
+		scope := strings.TrimSpace(r.URL.Query().Get("scope"))
+		switch scope {
+		case "":
+			items, more, err := s.UserData.AccountLibraryPageWithLimit(p, after)
+			if err != nil {
+				writeMappedError(w, r, err)
+				return
+			}
+			writeJSON(w, r, 200, map[string]any{"code": 0, "items": items, "more": more})
+		case "config":
+			items, more, err := s.UserData.AccountLibraryConfigPage(p, after)
+			if err != nil {
+				writeMappedError(w, r, err)
+				return
+			}
+			writeJSON(w, r, 200, map[string]any{"code": 0, "scope": "config", "items": items, "more": more})
+		default:
+			writeMappedError(w, r, userdata.ErrInvalidInput)
 		}
-		writeJSON(w, r, 200, map[string]any{"code": 0, "items": items, "more": more})
 		return
 	}
 	var input struct {

@@ -484,7 +484,7 @@ class CloudProjectionEngine {
   /// applying changed items & files in place when possible and falling back to
   /// [_runFullSnapshotLocked] on `reset_required`, deletions/missing files,
   /// source changes, or unresolvable parents.
-  Future<CloudSyncResult> syncIncremental() async {
+  Future<CloudSyncResult> syncIncremental({bool refreshKv = false}) async {
     await _ensureSeqLoaded();
     if (syncClient.memberOnly ? !_hasMemberBaseline : _lastSeq <= 0) {
       return _withSyncLock(() => _runFullSnapshotLocked(reason: 'seq_zero'));
@@ -493,6 +493,7 @@ class CloudProjectionEngine {
       int items = 0, files = 0, pruned = 0;
       int? target;
       bool changed = false;
+      bool ranFullReset = false;
       while (true) {
         if (_closed) throw StateError('Account session closed');
         final prev = _lastSeq, fetch = Stopwatch()..start();
@@ -504,18 +505,45 @@ class CloudProjectionEngine {
         files += result.filesProjected;
         pruned += result.emptyShellsPruned;
         changed |= result.hasChanges;
-        if (result.fullReset || !page.hasMore || _lastSeq >= target) {
-          return CloudSyncResult(
-            fullReset: result.fullReset,
-            latestSeq: _lastSeq,
-            itemsProjected: items,
-            filesProjected: files,
-            emptyShellsPruned: pruned,
-            hasChanges: changed,
-          );
+        if (result.fullReset) {
+          ranFullReset = true;
+          break;
+        }
+        if (!page.hasMore || _lastSeq >= target) break;
+      }
+      if (!ranFullReset && refreshKv && !_closed) {
+        final kvChanged = await _syncKvFullFromServer();
+        if (kvChanged) {
+          changed = true;
+          (onUserDataUpdated ?? onLibraryUpdated)?.call();
         }
       }
+      return CloudSyncResult(
+        fullReset: ranFullReset,
+        latestSeq: _lastSeq,
+        itemsProjected: items,
+        filesProjected: files,
+        emptyShellsPruned: pruned,
+        hasChanges: changed,
+      );
     }, queueIfBusy: true);
+  }
+
+  Future<bool> _syncKvFullFromServer() async {
+    List<Map<String, dynamic>> kvList;
+    try {
+      kvList = await syncClient.listKv(includeDeleted: true);
+    } catch (e) {
+      appLogger.d('CloudProjectionEngine: full KV refresh unavailable, skipping: $e');
+      return false;
+    }
+    var applied = false;
+    for (final entry in kvList) {
+      if (await _syncConfigStore.applyRemoteEntry(entry)) {
+        applied = true;
+      }
+    }
+    return applied;
   }
 
   Future<CloudSyncResult> _applyChangesPage(CloudChangesPage changesPage, int fetchChangesMs) async {

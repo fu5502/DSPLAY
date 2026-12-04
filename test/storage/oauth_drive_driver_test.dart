@@ -918,4 +918,141 @@ void main() {
       expect(snapshot.memberTier, tc.wantTier, reason: tc.vipResponse.toString());
     }
   });
+
+  test(
+    'oplist grants for 115, 123, OneDrive, and Baidu refresh via renewapi with session null and retry 401',
+    () async {
+      final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+      final cases =
+          <
+            ({
+              String provider,
+              String driverTxt,
+              String renewPath,
+              String listHost,
+              String listPath,
+              Map<String, dynamic> listBody,
+            })
+          >[
+            (
+              provider: '115',
+              driverTxt: '115cloud_go',
+              renewPath: '/115cloud/renewapi',
+              listHost: 'proapi.115.com',
+              listPath: '/open/ufile/files',
+              listBody: {
+                'count': 1,
+                'data': [
+                  {'fid': '10', 'fn': 'Movies', 'fc': '0'},
+                ],
+              },
+            ),
+            (
+              provider: '123',
+              driverTxt: '123cloud_oa',
+              renewPath: '/123cloud/renewapi',
+              listHost: 'open-api.123pan.com',
+              listPath: '/api/v2/file/list',
+              listBody: {
+                'code': 0,
+                'data': {
+                  'lastFileId': -1,
+                  'fileList': [
+                    {'fileId': 10, 'filename': 'Movies', 'type': 1},
+                  ],
+                },
+              },
+            ),
+            (
+              provider: 'onedrive-personal',
+              driverTxt: 'onedrive_go',
+              renewPath: '/onedrive/renewapi',
+              listHost: 'graph.microsoft.com',
+              listPath: '/v1.0/me/drive/root/children',
+              listBody: {
+                'value': [
+                  {'id': '10', 'name': 'Movies', 'folder': {}},
+                ],
+              },
+            ),
+            (
+              provider: 'baidu',
+              driverTxt: 'baiduyun_go',
+              renewPath: '/baiduyun/renewapi',
+              listHost: 'pan.baidu.com',
+              listPath: '/rest/2.0/xpan/file',
+              listBody: {
+                'list': [
+                  {'fs_id': 10, 'path': '/Movies', 'server_filename': 'Movies', 'isdir': 1},
+                ],
+              },
+            ),
+          ];
+
+      for (final tc in cases) {
+        final proxy = StreamProxy();
+        final rotated = <OAuthDriveGrant>[];
+        var listCalls = 0;
+
+        final client = MockClient((req) async {
+          if (req.url.host == 'api.oplist.org' && req.url.path == tc.renewPath) {
+            expect(req.url.queryParameters['refresh_ui'], 'ref-1');
+            expect(req.url.queryParameters['driver_txt'], tc.driverTxt);
+            return http.Response(jsonEncode({'access_token': 'acc-2', 'refresh_token': 'ref-2'}), 200);
+          }
+          if (req.url.host == tc.listHost && req.url.path == tc.listPath) {
+            listCalls++;
+            final token = tc.provider == 'baidu'
+                ? req.url.queryParameters['access_token']
+                : req.headers['Authorization']?.replaceFirst('Bearer ', '');
+            if (token == 'acc-1') {
+              return http.Response(jsonEncode({'error': 'invalid_token'}), 401);
+            }
+            expect(token, 'acc-2');
+            return http.Response(jsonEncode(tc.listBody), 200);
+          }
+          throw StateError('Unexpected ${tc.provider} request: ${req.method} ${req.url}');
+        });
+
+        final mount = StorageMount(
+          id: 'm-oplist-${tc.provider}',
+          kind: StorageKind.oauthDrive,
+          displayName: tc.provider,
+          config: {MountKeys.driveProvider: tc.provider, MountKeys.driveAccount: 'sub-1', MountKeys.driveRoot: 'root'},
+          secrets: {
+            MountKeys.secretOAuthGrant: OAuthDriveGrant(
+              provider: tc.provider,
+              subject: 'sub-1',
+              label: 'Tester',
+              accessToken: 'acc-1',
+              refreshToken: 'ref-1',
+              expiresAt: nowUnix,
+              tokenSource: OAuthDriveGrant.tokenSourceOplist,
+              oplistDriver: tc.driverTxt,
+              oplistOrigin: 'https://api.oplist.org',
+            ).toJsonString(),
+          },
+        );
+
+        final driver = OAuthDriveDriver(
+          mount,
+          () => null,
+          proxy,
+          httpClient: client,
+          onGrantRotated: (g) => rotated.add(g),
+        );
+        final entries = await driver.list('/');
+        await driver.close();
+        await proxy.stop();
+
+        expect(entries, hasLength(1), reason: tc.provider);
+        expect(entries.single.name, 'Movies', reason: tc.provider);
+        expect(listCalls, 2, reason: tc.provider);
+        expect(rotated, hasLength(1), reason: tc.provider);
+        expect(rotated.single.accessToken, 'acc-2', reason: tc.provider);
+        expect(rotated.single.refreshToken, 'ref-2', reason: tc.provider);
+        expect(rotated.single.tokenSource, OAuthDriveGrant.tokenSourceOplist, reason: tc.provider);
+      }
+    },
+  );
 }

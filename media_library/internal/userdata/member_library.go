@@ -32,10 +32,22 @@ func (s *Service) AccountLibraryPage(p *account.Principal, after int64) ([]Libra
 }
 
 func (s *Service) AccountLibraryPageWithLimit(p *account.Principal, after int64) ([]LibraryRecord, bool, error) {
+	return s.accountLibraryPage(p, after, false)
+}
+
+func (s *Service) AccountLibraryConfigPage(p *account.Principal, after int64) ([]LibraryRecord, bool, error) {
+	return s.accountLibraryPage(p, after, true)
+}
+
+func (s *Service) accountLibraryPage(p *account.Principal, after int64, configOnly bool) ([]LibraryRecord, bool, error) {
 	if p == nil || p.AccountID == "" {
 		return nil, false, ErrUnauthorized
 	}
-	rows, err := s.store.ReadDB().Query("SELECT kind,entity_key,digest,ciphertext,deleted,revision FROM account_library_records WHERE account_id=? AND revision>? ORDER BY revision LIMIT 100", p.AccountID, after)
+	query := "SELECT kind,entity_key,digest,ciphertext,deleted,revision FROM account_library_records WHERE account_id=? AND revision>? ORDER BY revision LIMIT 100"
+	if configOnly {
+		query = "SELECT kind,entity_key,digest,ciphertext,deleted,revision FROM account_library_records WHERE account_id=? AND kind <> 'media' AND revision>? ORDER BY revision LIMIT 100"
+	}
+	rows, err := s.store.ReadDB().Query(query, p.AccountID, after)
 	if err != nil {
 		return nil, false, err
 	}
@@ -59,30 +71,40 @@ func (s *Service) AccountLibraryPageWithLimit(p *account.Principal, after int64)
 	more := len(out) == 100
 	if devID := strings.TrimSpace(p.DeviceID); devID != "" {
 		nowMs := s.nowFn().UnixMilli()
-		syncedRev := int64(0)
-		if len(out) > 0 {
-			syncedRev = out[len(out)-1].Revision
-		} else if after > 0 {
-			var headRev int64
-			if qErr := s.store.ReadDB().QueryRow(
-				`SELECT COALESCE(MAX(revision), 0) FROM account_library_records WHERE account_id = ?`,
-				p.AccountID,
-			).Scan(&headRev); qErr == nil {
-				if after < headRev {
-					syncedRev = after
-				} else {
-					syncedRev = headRev
+		if configOnly {
+			_, _ = s.store.DB().Exec(`
+				UPDATE devices
+				SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
+				    last_library_pull_at = MAX(COALESCE(last_library_pull_at, 0), ?)
+				WHERE id = ? AND account_id = ?`,
+				nowMs, nowMs, devID, p.AccountID,
+			)
+		} else {
+			syncedRev := int64(0)
+			if len(out) > 0 {
+				syncedRev = out[len(out)-1].Revision
+			} else if after > 0 {
+				var headRev int64
+				if qErr := s.store.ReadDB().QueryRow(
+					`SELECT COALESCE(MAX(revision), 0) FROM account_library_records WHERE account_id = ?`,
+					p.AccountID,
+				).Scan(&headRev); qErr == nil {
+					if after < headRev {
+						syncedRev = after
+					} else {
+						syncedRev = headRev
+					}
 				}
 			}
+			_, _ = s.store.DB().Exec(`
+				UPDATE devices
+				SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
+				    last_library_pull_at = MAX(COALESCE(last_library_pull_at, 0), ?),
+				    last_library_revision = MAX(last_library_revision, ?)
+				WHERE id = ? AND account_id = ?`,
+				nowMs, nowMs, syncedRev, devID, p.AccountID,
+			)
 		}
-		_, _ = s.store.DB().Exec(`
-			UPDATE devices
-			SET last_sync_at = MAX(COALESCE(last_sync_at, 0), ?),
-			    last_library_pull_at = MAX(COALESCE(last_library_pull_at, 0), ?),
-			    last_library_revision = MAX(last_library_revision, ?)
-			WHERE id = ? AND account_id = ?`,
-			nowMs, nowMs, syncedRev, devID, p.AccountID,
-		)
 	}
 	return out, more, nil
 }

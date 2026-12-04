@@ -9,7 +9,7 @@ import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
 import '../../widgets/app_icon.dart';
 
-/// Visual identity (tint + icon or short monogram) for a storage source.
+/// Visual identity (tint + Material icon or official brand asset) for a storage source.
 @immutable
 class StorageVisualSpec {
   const StorageVisualSpec({
@@ -17,14 +17,14 @@ class StorageVisualSpec {
     required this.tintLight,
     this.icon,
     this.iconFill = 0,
-    this.monogram,
-  }) : assert(icon != null || monogram != null);
+    this.assetPath,
+  }) : assert(icon != null || assetPath != null);
 
   final Color tintDark;
   final Color tintLight;
   final IconData? icon;
   final double iconFill;
-  final String? monogram;
+  final String? assetPath;
 
   Color tintFor(Brightness brightness) => brightness == Brightness.dark ? tintDark : tintLight;
 }
@@ -35,33 +35,32 @@ StorageVisualSpec storageVisualSpec(StorageKind kind, {OAuthDriveProvider? provi
       OAuthDriveProvider.quarkFn => const StorageVisualSpec(
         tintDark: Color(0xFF8B9CFF),
         tintLight: Color(0xFF4353E8),
-        monogram: '夸',
+        assetPath: 'assets/drive_icons/quark.png',
       ),
       OAuthDriveProvider.pan115 => const StorageVisualSpec(
         tintDark: Color(0xFF38BDF8),
         tintLight: Color(0xFF0284C7),
-        monogram: '115',
+        assetPath: 'assets/drive_icons/pan115.png',
       ),
       OAuthDriveProvider.pan123 => const StorageVisualSpec(
         tintDark: Color(0xFF60A5FA),
         tintLight: Color(0xFF2563EB),
-        monogram: '123',
+        assetPath: 'assets/drive_icons/pan123.png',
       ),
       OAuthDriveProvider.aliyun => const StorageVisualSpec(
         tintDark: Color(0xFFA78BFA),
         tintLight: Color(0xFF7C3AED),
-        monogram: '阿',
+        assetPath: 'assets/drive_icons/aliyun.png',
       ),
       OAuthDriveProvider.baidu => const StorageVisualSpec(
         tintDark: Color(0xFFF87171),
         tintLight: Color(0xFFDC2626),
-        monogram: '百',
+        assetPath: 'assets/drive_icons/baidu.png',
       ),
       OAuthDriveProvider.oneDrivePersonal => const StorageVisualSpec(
         tintDark: Color(0xFF38BDF8),
         tintLight: Color(0xFF0078D4),
-        icon: Symbols.cloud_rounded,
-        iconFill: 1,
+        assetPath: 'assets/drive_icons/onedrive.png',
       ),
     };
   }
@@ -85,7 +84,7 @@ StorageVisualSpec storageVisualSpec(StorageKind kind, {OAuthDriveProvider? provi
     StorageKind.quark => const StorageVisualSpec(
       tintDark: Color(0xFF8B9CFF),
       tintLight: Color(0xFF4353E8),
-      monogram: '夸',
+      assetPath: 'assets/drive_icons/quark.png',
     ),
     StorageKind.oauthDrive => const StorageVisualSpec(
       tintDark: Color(0xFF38BDF8),
@@ -118,7 +117,7 @@ StorageVisualSpec storageVisualSpec(StorageKind kind, {OAuthDriveProvider? provi
 String storageSourceDescription(StorageKind kind, {OAuthDriveProvider? provider, bool allowQuarkPc = false}) {
   if (kind == StorageKind.oauthDrive && provider != null) {
     return switch (provider) {
-      OAuthDriveProvider.quarkFn => '通过 TTPlay 浏览器验证授权，本机直连播放并加密同步多端',
+      OAuthDriveProvider.quarkFn => '通过飞牛 FN 授权绑定，本机直连播放并加密同步多端',
       OAuthDriveProvider.pan115 => '通过 115 官方网页授权绑定，本机直连播放并加密同步多端',
       OAuthDriveProvider.pan123 => '通过 123 云盘授权绑定，本机直连播放并加密同步多端',
       OAuthDriveProvider.aliyun => '通过阿里云盘授权绑定，本机直连播放并加密同步多端',
@@ -156,13 +155,29 @@ String formatDriveUiError(Object error) {
   return text.isEmpty ? '操作未完成，请重试' : text;
 }
 
-/// Rounded tinted badge with crisp stroke and icon or monogram per storage kind.
+/// Rounded badge with official brand artwork or tinted Material icon per storage kind.
 class StorageKindBadge extends StatelessWidget {
   const StorageKindBadge({super.key, required this.kind, this.provider, this.size = 44});
 
   final StorageKind kind;
   final OAuthDriveProvider? provider;
   final double size;
+
+  Widget _buildIconBadge(Color tint, bool isDark, BorderRadius radius, {required IconData icon, double fill = 1}) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: isDark ? 0.16 : 0.11),
+        border: Border.all(color: tint.withValues(alpha: isDark ? 0.30 : 0.22)),
+        borderRadius: radius,
+      ),
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: AppIcon(icon, size: size * 0.52, fill: fill, color: tint),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -172,34 +187,33 @@ class StorageKindBadge extends StatelessWidget {
     final tint = spec.tintFor(brightness);
     final radius = BorderRadius.circular(size * 0.28);
 
-    Widget emblem;
-    if (spec.monogram != null) {
-      final text = spec.monogram!;
-      final fontSize = text.length >= 3 ? size * 0.30 : size * 0.42;
-      emblem = Text(
-        text,
-        style: TextStyle(
-          color: tint,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w700,
-          letterSpacing: text.length >= 3 ? -0.4 : 0,
-          height: 1.0,
+    if (spec.assetPath != null) {
+      return SizedBox.square(
+        dimension: size,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: isDark ? Colors.white.withValues(alpha: 0.14) : Colors.black.withValues(alpha: 0.08),
+            ),
+            borderRadius: radius,
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Image.asset(
+              spec.assetPath!,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) =>
+                  _buildIconBadge(tint, isDark, radius, icon: spec.icon ?? Symbols.cloud_rounded),
+            ),
+          ),
         ),
       );
-    } else {
-      emblem = AppIcon(spec.icon!, size: size * 0.52, fill: spec.iconFill, color: tint);
     }
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: isDark ? 0.16 : 0.11),
-        border: Border.all(color: tint.withValues(alpha: isDark ? 0.30 : 0.22)),
-        borderRadius: radius,
-      ),
-      child: SizedBox.square(
-        dimension: size,
-        child: Center(child: emblem),
-      ),
-    );
+    return _buildIconBadge(tint, isDark, radius, icon: spec.icon!, fill: spec.iconFill);
   }
 }

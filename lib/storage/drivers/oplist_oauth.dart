@@ -17,12 +17,14 @@ class OplistProviderSpec {
     required this.routePrefix,
     required this.driverTxt,
     this.defaultOrigin = OAuthDriveGrant.defaultOplistOrigin,
+    this.includeSecretKeyParam = false,
   });
 
   final OAuthDriveProvider provider;
   final String routePrefix;
   final String driverTxt;
   final String defaultOrigin;
+  final bool includeSecretKeyParam;
 }
 
 /// Providers currently enabled for OpenList WebView authorization & refresh.
@@ -31,6 +33,27 @@ const Map<OAuthDriveProvider, OplistProviderSpec> oplistProviderSpecs = {
     provider: OAuthDriveProvider.aliyun,
     routePrefix: 'alicloud',
     driverTxt: 'alicloud_go',
+  ),
+  OAuthDriveProvider.pan115: OplistProviderSpec(
+    provider: OAuthDriveProvider.pan115,
+    routePrefix: '115cloud',
+    driverTxt: '115cloud_go',
+  ),
+  OAuthDriveProvider.pan123: OplistProviderSpec(
+    provider: OAuthDriveProvider.pan123,
+    routePrefix: '123cloud',
+    driverTxt: '123cloud_oa',
+  ),
+  OAuthDriveProvider.oneDrivePersonal: OplistProviderSpec(
+    provider: OAuthDriveProvider.oneDrivePersonal,
+    routePrefix: 'onedrive',
+    driverTxt: 'onedrive_go',
+  ),
+  OAuthDriveProvider.baidu: OplistProviderSpec(
+    provider: OAuthDriveProvider.baidu,
+    routePrefix: 'baiduyun',
+    driverTxt: 'baiduyun_go',
+    includeSecretKeyParam: true,
   ),
 };
 
@@ -50,7 +73,12 @@ http.Client Function()? debugOplistHttpClientFactory;
 http.Client createOplistHttpClient() => debugOplistHttpClientFactory?.call() ?? http.Client();
 
 const Duration _oplistRequestTimeout = Duration(seconds: 20);
+const String _driveUserAgent = 'TTPlay/1.0';
 const String _aliyunDriveInfoEndpoint = 'https://openapi.alipan.com/adrive/v1.0/user/getDriveInfo';
+const String _pan115UserInfoEndpoint = 'https://proapi.115.com/open/user/info';
+const String _pan123UserInfoEndpoint = 'https://open-api.123pan.com/api/v1/user/info';
+const String _graphDriveEndpoint = 'https://graph.microsoft.com/v1.0/me/drive';
+const String _baiduNasEndpoint = 'https://pan.baidu.com/rest/2.0/xpan/nas';
 
 String normalizeOplistOrigin(String? raw) {
   final trimmed = raw?.trim().replaceFirst(RegExp(r'/+$'), '') ?? '';
@@ -63,11 +91,13 @@ Uri buildOplistBootstrapUri(String origin) {
 }
 
 String buildOplistRequestsPath(OplistProviderSpec spec) {
+  final secretPart = spec.includeSecretKeyParam ? '&secret_key=' : '';
   return '/${spec.routePrefix}/requests'
       '?driver_txt=${Uri.encodeQueryComponent(spec.driverTxt)}'
       '&server_use=true'
       '&client_uid='
-      '&client_key=';
+      '&client_key='
+      '$secretPart';
 }
 
 Uri buildOplistRenewUri(String origin, OplistProviderSpec spec, String refreshToken, {String? driverTxtOverride}) {
@@ -75,13 +105,15 @@ Uri buildOplistRenewUri(String origin, OplistProviderSpec spec, String refreshTo
   final driverTxt = (driverTxtOverride != null && driverTxtOverride.trim().isNotEmpty)
       ? driverTxtOverride.trim()
       : spec.driverTxt;
+  final secretPart = spec.includeSecretKeyParam ? '&secret_key=' : '';
   return Uri.parse(
     '$normalized/${spec.routePrefix}/renewapi'
     '?refresh_ui=${Uri.encodeQueryComponent(refreshToken)}'
     '&server_use=true'
     '&driver_txt=${Uri.encodeQueryComponent(driverTxt)}'
     '&client_uid='
-    '&client_key=',
+    '&client_key='
+    '$secretPart',
   );
 }
 
@@ -340,60 +372,149 @@ String buildOplistMobileInspectJs(OplistProviderSpec spec) {
 ''';
 }
 
-Future<OAuthDriveGrant> fetchAliyunIdentityAndBuildGrant({
+Future<OAuthDriveGrant> fetchOplistIdentityAndBuildGrant({
   required http.Client httpClient,
+  required OplistProviderSpec spec,
   required OplistCallbackPayload tokens,
   required String origin,
-  required String driverTxt,
+  String? driverTxtOverride,
   DateTime? now,
 }) async {
-  final http.Response resp;
-  try {
-    resp = await httpClient
-        .post(
-          Uri.parse(_aliyunDriveInfoEndpoint),
-          headers: {
-            'Authorization': 'Bearer ${tokens.accessToken}',
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: '{}',
-        )
-        .timeout(_oplistRequestTimeout);
-  } on TimeoutException {
-    throw const StorageException(StorageErrorKind.network, '获取阿里云盘账号信息超时，请重试');
-  } on SocketException catch (e) {
-    throw StorageException(StorageErrorKind.network, '无法连接阿里云盘服务器: ${e.message}');
-  } on http.ClientException catch (e) {
-    throw StorageException(StorageErrorKind.network, '获取阿里云盘账号信息失败: ${e.message}');
+  final providerLabel = spec.provider.label;
+  final Map<String, dynamic> map;
+  switch (spec.provider) {
+    case OAuthDriveProvider.aliyun:
+      map = await _requestIdentityJson(
+        httpClient: httpClient,
+        method: 'POST',
+        uri: Uri.parse(_aliyunDriveInfoEndpoint),
+        providerLabel: providerLabel,
+        headers: {
+          'Authorization': 'Bearer ${tokens.accessToken}',
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      );
+    case OAuthDriveProvider.pan115:
+      map = await _requestIdentityJson(
+        httpClient: httpClient,
+        method: 'GET',
+        uri: Uri.parse(_pan115UserInfoEndpoint),
+        providerLabel: providerLabel,
+        headers: {
+          'Authorization': 'Bearer ${tokens.accessToken}',
+          'User-Agent': _driveUserAgent,
+          'Accept': 'application/json',
+        },
+      );
+    case OAuthDriveProvider.pan123:
+      map = await _requestIdentityJson(
+        httpClient: httpClient,
+        method: 'GET',
+        uri: Uri.parse(_pan123UserInfoEndpoint),
+        providerLabel: providerLabel,
+        headers: {
+          'Authorization': 'Bearer ${tokens.accessToken}',
+          'Platform': 'open_platform',
+          'Accept': 'application/json',
+        },
+      );
+    case OAuthDriveProvider.oneDrivePersonal:
+      map = await _requestIdentityJson(
+        httpClient: httpClient,
+        method: 'GET',
+        uri: Uri.parse(_graphDriveEndpoint),
+        providerLabel: providerLabel,
+        headers: {'Authorization': 'Bearer ${tokens.accessToken}', 'Accept': 'application/json'},
+      );
+    case OAuthDriveProvider.baidu:
+      map = await _requestIdentityJson(
+        httpClient: httpClient,
+        method: 'GET',
+        uri: Uri.parse(
+          _baiduNasEndpoint,
+        ).replace(queryParameters: {'method': 'uinfo', 'access_token': tokens.accessToken}),
+        providerLabel: providerLabel,
+        headers: const {'Accept': 'application/json'},
+      );
+    case OAuthDriveProvider.quarkFn:
+      throw StorageException(StorageErrorKind.unsupported, 'OpenList 暂不支持 ${spec.provider.label} 身份校验');
   }
 
-  if (resp.statusCode == 401 || resp.statusCode == 403) {
-    throw const StorageException(StorageErrorKind.unauthorized, '阿里云盘授权凭据无效，请重新授权');
-  }
-  if (resp.statusCode == 429) {
-    throw const StorageException(StorageErrorKind.rateLimited, '阿里云盘请求受限，请稍后重试');
-  }
+  final String subject;
+  final String label;
+  var space = '';
 
-  final dynamic decoded;
-  try {
-    decoded = jsonDecode(utf8.decode(resp.bodyBytes));
-  } catch (_) {
-    throw const StorageException(StorageErrorKind.other, '阿里云盘返回了无法解析的账号信息');
+  switch (spec.provider) {
+    case OAuthDriveProvider.aliyun:
+      subject = _str(map['user_id']).trim();
+      if (subject.isEmpty) {
+        throw const StorageException(StorageErrorKind.other, '未能获取阿里云盘账号标识');
+      }
+      space = _firstNonEmpty([_str(map['default_drive_id']), _str(map['resource_drive_id'])]);
+      if (space.isEmpty) {
+        throw const StorageException(StorageErrorKind.other, '未能获取阿里云盘空间标识');
+      }
+      label = _firstNonEmpty([_str(map['name']), _str(map['nick_name']), _str(map['user_name']), subject]);
+
+    case OAuthDriveProvider.pan115:
+      final code = _str(map['code']).trim();
+      if (map['state'] == false) {
+        if (code == '99' || code.startsWith('401')) {
+          throw StorageException(StorageErrorKind.unauthorized, '$providerLabel授权凭据无效，请重新授权');
+        }
+        throw StorageException(StorageErrorKind.other, '获取$providerLabel账号信息失败');
+      }
+      final data = _asMap(map['data']) ?? const <String, dynamic>{};
+      subject = _str(data['user_id']).trim();
+      if (subject.isEmpty) {
+        throw StorageException(StorageErrorKind.other, '未能获取$providerLabel账号标识');
+      }
+      label = _firstNonEmpty([_str(data['user_name']), subject]);
+
+    case OAuthDriveProvider.pan123:
+      final code = _str(map['code']).trim();
+      if (code.isNotEmpty && code != '0') {
+        if (code == '401') {
+          throw StorageException(StorageErrorKind.unauthorized, '$providerLabel授权凭据无效，请重新授权');
+        }
+        throw StorageException(StorageErrorKind.other, '获取$providerLabel账号信息失败');
+      }
+      final data = _asMap(map['data']) ?? const <String, dynamic>{};
+      subject = _str(data['uid']).trim();
+      if (subject.isEmpty) {
+        throw StorageException(StorageErrorKind.other, '未能获取$providerLabel账号标识');
+      }
+      label = _firstNonEmpty([_str(data['nickname']), subject]);
+
+    case OAuthDriveProvider.oneDrivePersonal:
+      subject = _str(map['id']).trim();
+      if (subject.isEmpty) {
+        throw StorageException(StorageErrorKind.other, '未能获取$providerLabel账号标识');
+      }
+      final owner = _asMap(map['owner']);
+      final user = _asMap(owner?['user']);
+      label = _firstNonEmpty([_str(user?['displayName']), subject]);
+
+    case OAuthDriveProvider.baidu:
+      final errno = _str(map['errno']).trim();
+      final errorCode = _str(map['error_code']).trim();
+      if (errno == '-6' || errno == '111' || errno == '11001' || errorCode == '110' || errorCode == '111') {
+        throw StorageException(StorageErrorKind.unauthorized, '$providerLabel授权凭据无效，请重新授权');
+      }
+      if ((errno.isNotEmpty && errno != '0') || (errorCode.isNotEmpty && errorCode != '0')) {
+        throw StorageException(StorageErrorKind.other, '获取$providerLabel账号信息失败');
+      }
+      subject = _str(map['uk']).trim();
+      if (subject.isEmpty) {
+        throw StorageException(StorageErrorKind.other, '未能获取$providerLabel账号标识');
+      }
+      label = _firstNonEmpty([_str(map['netdisk_name']), _str(map['baidu_name']), subject]);
+
+    case OAuthDriveProvider.quarkFn:
+      throw StorageException(StorageErrorKind.unsupported, 'OpenList 暂不支持 ${spec.provider.label} 身份校验');
   }
-  if (resp.statusCode ~/ 100 != 2 || decoded is! Map) {
-    throw const StorageException(StorageErrorKind.other, '获取阿里云盘账号信息失败');
-  }
-  final map = decoded.cast<String, dynamic>();
-  final subject = _str(map['user_id']).trim();
-  if (subject.isEmpty) {
-    throw const StorageException(StorageErrorKind.other, '未能获取阿里云盘账号标识');
-  }
-  final space = _firstNonEmpty([_str(map['default_drive_id']), _str(map['resource_drive_id'])]);
-  if (space.isEmpty) {
-    throw const StorageException(StorageErrorKind.other, '未能获取阿里云盘空间标识');
-  }
-  final label = _firstNonEmpty([_str(map['name']), _str(map['nick_name']), _str(map['user_name']), subject]);
 
   final currentUnix = (now ?? clock.now()).millisecondsSinceEpoch ~/ 1000;
   final timestamps = _resolveGrantTimestamps(
@@ -401,9 +522,12 @@ Future<OAuthDriveGrant> fetchAliyunIdentityAndBuildGrant({
     accessToken: tokens.accessToken,
     nowUnix: currentUnix,
   );
+  final effectiveDriver = (driverTxtOverride != null && driverTxtOverride.trim().isNotEmpty)
+      ? driverTxtOverride.trim()
+      : spec.driverTxt;
 
   return OAuthDriveGrant(
-    provider: OAuthDriveProvider.aliyun.id,
+    provider: spec.provider.id,
     subject: subject,
     label: label,
     accessToken: tokens.accessToken,
@@ -412,9 +536,67 @@ Future<OAuthDriveGrant> fetchAliyunIdentityAndBuildGrant({
     issuedAt: timestamps.issuedAt,
     space: space,
     tokenSource: OAuthDriveGrant.tokenSourceOplist,
-    oplistDriver: driverTxt.trim(),
+    oplistDriver: effectiveDriver,
     oplistOrigin: normalizeOplistOrigin(origin),
   );
+}
+
+Future<OAuthDriveGrant> fetchAliyunIdentityAndBuildGrant({
+  required http.Client httpClient,
+  required OplistCallbackPayload tokens,
+  required String origin,
+  required String driverTxt,
+  DateTime? now,
+}) {
+  return fetchOplistIdentityAndBuildGrant(
+    httpClient: httpClient,
+    spec: oplistProviderSpecs[OAuthDriveProvider.aliyun]!,
+    tokens: tokens,
+    origin: origin,
+    driverTxtOverride: driverTxt,
+    now: now,
+  );
+}
+
+Future<Map<String, dynamic>> _requestIdentityJson({
+  required http.Client httpClient,
+  required String method,
+  required Uri uri,
+  required String providerLabel,
+  required Map<String, String> headers,
+  String? body,
+}) async {
+  final http.Response resp;
+  try {
+    resp = switch (method) {
+      'POST' => await httpClient.post(uri, headers: headers, body: body).timeout(_oplistRequestTimeout),
+      _ => await httpClient.get(uri, headers: headers).timeout(_oplistRequestTimeout),
+    };
+  } on TimeoutException {
+    throw StorageException(StorageErrorKind.network, '获取$providerLabel账号信息超时，请重试');
+  } on SocketException catch (e) {
+    throw StorageException(StorageErrorKind.network, '无法连接$providerLabel服务器: ${e.message}');
+  } on http.ClientException catch (e) {
+    throw StorageException(StorageErrorKind.network, '获取$providerLabel账号信息失败: ${e.message}');
+  }
+
+  if (resp.statusCode == 401 || resp.statusCode == 403) {
+    throw StorageException(StorageErrorKind.unauthorized, '$providerLabel授权凭据无效，请重新授权');
+  }
+  if (resp.statusCode == 429) {
+    throw StorageException(StorageErrorKind.rateLimited, '$providerLabel请求受限，请稍后重试');
+  }
+
+  final dynamic decoded;
+  try {
+    decoded = jsonDecode(utf8.decode(resp.bodyBytes));
+  } catch (_) {
+    throw StorageException(StorageErrorKind.other, '$providerLabel返回了无法解析的账号信息');
+  }
+  if (resp.statusCode ~/ 100 != 2 || decoded is! Map) {
+    throw StorageException(StorageErrorKind.other, '获取$providerLabel账号信息失败');
+  }
+  return decoded.cast<String, dynamic>();
 }
 
 Future<OAuthDriveGrant> refreshOplistGrant({
@@ -530,6 +712,9 @@ bool _looksUnauthorizedOplistError(String detail) {
   }
   return (expiresAt: 0, issuedAt: 0);
 }
+
+Map<String, dynamic>? _asMap(Object? value) =>
+    value is Map<String, dynamic> ? value : (value is Map ? value.cast<String, dynamic>() : null);
 
 String _firstNonEmpty(List<String> candidates) {
   for (final item in candidates) {

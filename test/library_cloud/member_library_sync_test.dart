@@ -11,6 +11,7 @@ import 'package:ttplay/library/deterministic_keys.dart';
 import 'package:ttplay/library/library_repository.dart';
 import 'package:ttplay/library/local_library_client.dart';
 import 'package:ttplay/library_cloud/cloud_api_client.dart';
+import 'package:ttplay/library_cloud/cloud_keyring.dart';
 import 'package:ttplay/library_cloud/member_library_sync.dart';
 import 'package:ttplay/library_cloud/member_sync_outbox.dart';
 import 'package:ttplay/services/credential_vault.dart';
@@ -713,6 +714,185 @@ void main() {
       final mergedB = (await b.mounts.registry.get('quark_fn_fn-shared-uid'))!;
       expect(mergedA.configStringList(MountKeys.includePaths), ['/Anime', '/Movies']);
       expect(mergedB.configStringList(MountKeys.includePaths), ['/Anime', '/Movies']);
+    },
+  );
+
+  test(
+    'config reconciliation recovers skipped oauth_drive mounts, respects scope=config, and keeps unknown kind dirty',
+    () async {
+      resetSharedPreferencesForTest();
+      CredentialVault.resetKeyForTesting();
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      final server = <String, Map<String, dynamic>>{};
+      var revision = 0;
+      final getQueries = <Map<String, String>>[];
+      final transport = MockClient((req) async {
+        if (req.method == 'GET') {
+          getQueries.add(req.url.queryParameters);
+          final after = int.parse(req.url.queryParameters['after']!);
+          final scopeParam = req.url.queryParameters['scope'];
+          final items =
+              server.values
+                  .where((r) => (r['revision'] as int) > after && (scopeParam != 'config' || r['kind'] != 'media'))
+                  .toList()
+                ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int));
+          return http.Response(
+            jsonEncode({'code': 0, if (scopeParam == 'config') 'scope': 'config', 'items': items, 'more': false}),
+            200,
+          );
+        }
+        final acks = <Map<String, dynamic>>[];
+        for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+          final id = '${record['kind']}:${record['key']}';
+          final old = server[id];
+          if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+            server[id] = {...record, 'revision': ++revision};
+          }
+          acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+        }
+        return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+      });
+
+      final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+      final key = Uint8List.fromList(List.filled(32, 33));
+      String hashKey(Object value) => CloudKeyring.computeIdentityKey(key, jsonEncode(['carol', value]));
+      Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final mounts = MountManager(MountRegistry(db));
+        await db.customStatement("INSERT INTO member_sync_active VALUES(1,'carol')");
+        final sync = MemberLibrarySync(db, mounts, api, 'carol', id, key);
+        addTearDown(() async {
+          await sync.close();
+          await mounts.dispose();
+          await db.close();
+        });
+        return (db: db, mounts: mounts, sync: sync);
+      }
+
+      final a = await device('dev-a');
+      final aliyunGrant = const OAuthDriveGrant(
+        provider: 'aliyun',
+        subject: 'ali-uid-1',
+        label: 'My Aliyun',
+        accessToken: 'ali-access',
+        refreshToken: 'ali-refresh',
+        expiresAt: 1999999999,
+      );
+      await a.mounts.registry.upsert(
+        StorageMount(
+          id: 'drive_aliyun_ali_uid_1',
+          kind: StorageKind.oauthDrive,
+          displayName: '阿里云盘',
+          config: const {
+            MountKeys.driveProvider: 'aliyun',
+            MountKeys.driveAccount: 'ali-uid-1',
+            MountKeys.driveAccountLabel: 'My Aliyun',
+            MountKeys.driveRoot: 'root',
+            MountKeys.driveFolder: '/',
+          },
+          secrets: {MountKeys.secretOAuthGrant: aliyunGrant.toJsonString()},
+        ),
+      );
+      await a.sync.run();
+
+      // Add a media record with a higher revision than the config records.
+      final mediaKey = hashKey(['media', 'tmdb:movie:555']);
+      final mediaPayload = {
+        'media_id': 'tmdb:movie:555',
+        'library_type': 'movie',
+        'sources': {
+          'f1': {'range': 'r', 'path': '/movie.mkv'},
+        },
+      };
+      server['media:$mediaKey'] = {
+        'kind': 'media',
+        'key': mediaKey,
+        'digest': hashKey(['media', mediaKey, mediaPayload]),
+        'revision': ++revision,
+        'ciphertext': await CloudKeyring.encryptCredentialJson(
+          masterKey: key,
+          payload: mediaPayload,
+          aad: 'account-library:v1:carol:media:$mediaKey',
+          compressed: true,
+        ),
+      };
+      final cursorAfterMedia = revision;
+
+      // 1) Simulate device B after upgrading from an older version:
+      //    config records were cached with dirty=0 and cursor caught up to latest,
+      //    but no `member:*` mount was ever created for the oauth_drive range.
+      final b = await device('dev-b');
+      for (final rec in server.values.where((r) => r['kind'] != 'media')) {
+        await b.db.customStatement(
+          'INSERT INTO member_sync_records(scope,kind,k,rev,body,local_digest,dirty) VALUES(?,?,?,?,?,?,0)',
+          ['carol', rec['kind'], rec['key'], rec['revision'], rec['ciphertext'], rec['digest']],
+        );
+      }
+      await b.db.customStatement('INSERT INTO member_sync_cursor VALUES(?,?)', ['carol', cursorAfterMedia]);
+
+      await b.sync.run();
+      expect(b.sync.changed, isTrue);
+      final recovered = await b.mounts.registry.list();
+      expect(recovered, hasLength(1));
+      expect(recovered.single.kind, StorageKind.oauthDrive);
+      expect(recovered.single.displayName, '阿里云盘');
+
+      // 2) Device C already had cursor past mount records (e.g. cursor = cursorAfterMedia)
+      //    and never cached the config rows: refreshConfig=true pulls after=0&scope=config,
+      //    skips media, preserves cursor, recovers the mount, and is idempotent on repeat.
+      final c = await device('dev-c');
+      await c.db.customStatement('INSERT INTO member_sync_cursor VALUES(?,?)', ['carol', cursorAfterMedia]);
+      getQueries.clear();
+
+      await c.sync.run(refreshConfig: true);
+      expect(c.sync.changed, isTrue);
+      expect(
+        getQueries.any((q) => q['after'] == '0' && q['scope'] == 'config'),
+        isTrue,
+        reason: 'refreshConfig should query ?after=0&scope=config',
+      );
+      final cCursor = (await c.db.customSelect('SELECT rev FROM member_sync_cursor').getSingle()).read<int>('rev');
+      expect(cCursor, cursorAfterMedia);
+      expect((await c.mounts.registry.list()).single.kind, StorageKind.oauthDrive);
+
+      // Repeating refreshConfig=true with unchanged server state must be a no-op.
+      await c.sync.run(refreshConfig: true);
+      expect(c.sync.changed, isFalse);
+
+      // 3) Future unknown StorageKind records stay dirty=1 so upgrading later can project them.
+      final futSrcKey = hashKey(['source', 'future_drive_1']);
+      final futRangeKey = hashKey(['range', futSrcKey, '/']);
+      Future<void> putCfg(String kind, String k, Map<String, dynamic> payload) async {
+        server['$kind:$k'] = {
+          'kind': kind,
+          'key': k,
+          'digest': hashKey([kind, k, payload]),
+          'revision': ++revision,
+          'ciphertext': await CloudKeyring.encryptCredentialJson(
+            masterKey: key,
+            payload: payload,
+            aad: 'account-library:v1:carol:$kind:$k',
+          ),
+        };
+      }
+
+      await putCfg('mount', futSrcKey, {'kind': 'future_drive', 'name': 'Future Drive'});
+      await putCfg('range', futRangeKey, {'source': futSrcKey, 'kind': 'future_drive', 'config': {}});
+      await putCfg('folder', hashKey(['folders', futRangeKey, 'dev-a']), {
+        'range': futRangeKey,
+        'includes': ['/'],
+        'excludes': <String>[],
+      });
+      await putCfg('credential', futRangeKey, {'config': {}, 'secrets': {}});
+
+      await c.sync.run();
+      expect(c.sync.changed, isFalse);
+      final dirtyUnknown = await c.db
+          .customSelect("SELECT kind, k FROM member_sync_records WHERE scope='carol' AND dirty=1")
+          .get();
+      expect(dirtyUnknown, hasLength(4));
+      await c.sync.run();
+      expect(c.sync.changed, isFalse);
     },
   );
 }
