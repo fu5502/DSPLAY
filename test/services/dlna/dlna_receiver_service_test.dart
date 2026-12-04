@@ -435,5 +435,110 @@ void main() {
       expect(service.isRunning, isFalse);
       expect(lockReleased, 1);
     });
+
+    test(
+      'local Happy-Eyeballs relay streams media, handles 302 redirects, rewrites HLS, and validates tokens',
+      () async {
+        final upstreamServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => upstreamServer.close(force: true));
+
+        upstreamServer.listen((req) async {
+          final path = req.uri.path;
+          if (path == '/redirect') {
+            req.response.statusCode = HttpStatus.found;
+            req.response.headers.set(HttpHeaders.locationHeader, '/live/stream.flv?ok=1');
+            await req.response.close();
+            return;
+          }
+          if (path == '/live/stream.flv') {
+            final range = req.headers.value(HttpHeaders.rangeHeader);
+            if (range == 'bytes=0-3') {
+              req.response.statusCode = HttpStatus.partialContent;
+              req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-3/10');
+              req.response.add(utf8.encode('FLV!'));
+            } else {
+              req.response.statusCode = HttpStatus.ok;
+              req.response.headers.set(HttpHeaders.contentTypeHeader, 'video/x-flv');
+              req.response.add(utf8.encode('FLV-STREAM-DATA'));
+            }
+            await req.response.close();
+            return;
+          }
+          if (path == '/hls/master.m3u8') {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.headers.set(HttpHeaders.contentTypeHeader, 'application/vnd.apple.mpegurl');
+            req.response.write(
+              '#EXTM3U\n'
+              '#EXT-X-KEY:METHOD=AES-128,URI="enc.key"\n'
+              '#EXTINF:5.0,\n'
+              'seg1.ts?token=abc\n'
+              '#EXTINF:5.0,\n'
+              'http://127.0.0.1:${upstreamServer.port}/hls/seg2.ts\n',
+            );
+            await req.response.close();
+            return;
+          }
+          req.response.statusCode = HttpStatus.notFound;
+          await req.response.close();
+        });
+
+        final prodService = DlnaReceiverService(
+          isSupportedOverride: true,
+          enableSsdp: false,
+          bindAddress: InternetAddress.loopbackIPv4,
+          preferredPort: 0,
+          udnProvider: () async => 'prod-relay-udn',
+          friendlyNameProvider: () async => 'TTPlay Prod TV',
+          acquireMulticastLock: () async => true,
+          releaseMulticastLock: () async {},
+        );
+        addTearDown(prodService.dispose);
+        await prodService.start();
+        // Production service refuses loopback targets to prevent SSRF loops.
+        expect(prodService.buildLocalRelayUrl('http://127.0.0.1:${upstreamServer.port}/live/stream.flv'), isNull);
+        expect(prodService.buildLocalRelayUrl('http://localhost:8080/a.mp4'), isNull);
+        expect(prodService.buildLocalRelayUrl('https://cdn.example.com/live.flv'), isNotNull);
+
+        final relayService = DlnaReceiverService(
+          isSupportedOverride: true,
+          enableSsdp: false,
+          bindAddress: InternetAddress.loopbackIPv4,
+          preferredPort: 0,
+          allowLoopbackRelayTargetsForTesting: true,
+          udnProvider: () async => 'test-relay-udn',
+          friendlyNameProvider: () async => 'TTPlay Relay TV',
+          acquireMulticastLock: () async => true,
+          releaseMulticastLock: () async {},
+        );
+        addTearDown(relayService.dispose);
+        await relayService.start();
+
+        // 1. Direct FLV relay + redirect follow + Range forwarding
+        final redirectRelayUrl = relayService.buildLocalRelayUrl('http://127.0.0.1:${upstreamServer.port}/redirect')!;
+        final directResp = await http.get(Uri.parse(redirectRelayUrl));
+        expect(directResp.statusCode, 200);
+        expect(directResp.body, 'FLV-STREAM-DATA');
+
+        final rangeResp = await http.get(Uri.parse(redirectRelayUrl), headers: {HttpHeaders.rangeHeader: 'bytes=0-3'});
+        expect(rangeResp.statusCode, 206);
+        expect(rangeResp.headers[HttpHeaders.contentRangeHeader], 'bytes 0-3/10');
+        expect(rangeResp.body, 'FLV!');
+
+        // 2. HLS playlist URI rewriting (key URI + relative segment + absolute segment)
+        final hlsRelayUrl = relayService.buildLocalRelayUrl('http://127.0.0.1:${upstreamServer.port}/hls/master.m3u8')!;
+        final hlsResp = await http.get(Uri.parse(hlsRelayUrl));
+        expect(hlsResp.statusCode, 200);
+        expect(hlsResp.body, contains('URI="http://127.0.0.1:${relayService.port}/dlna/relay?token='));
+        final segmentLines = hlsResp.body.split('\n').where((l) => l.isNotEmpty && !l.startsWith('#')).toList();
+        expect(segmentLines, hasLength(2));
+        for (final seg in segmentLines) {
+          expect(seg, startsWith('http://127.0.0.1:${relayService.port}/dlna/relay?token='));
+        }
+
+        // 3. Unknown relay token -> 404
+        final badResp = await http.get(Uri.parse('http://127.0.0.1:${relayService.port}/dlna/relay?token=nonexistent'));
+        expect(badResp.statusCode, 404);
+      },
+    );
   });
 }

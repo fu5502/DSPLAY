@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/device_channel.dart';
 import '../../utils/device_identity.dart';
+import '../../utils/happy_eyeballs.dart';
 import '../../utils/platform_detector.dart';
 import '../base_shared_preferences_service.dart';
 import 'dlna_ssdp_server.dart';
@@ -88,9 +90,13 @@ class DlnaReceiverService extends ChangeNotifier {
     this.preferredPort = 49152,
     this.stopCloseDelay = const Duration(milliseconds: 1500),
     http.Client? eventHttpClient,
+    HttpClient? relayHttpClient,
+    this.allowLoopbackRelayTargetsForTesting = false,
   }) : _bindAddress = bindAddress ?? InternetAddress.anyIPv4,
        _eventHttpClient = eventHttpClient ?? http.Client(),
-       _ownsEventHttpClient = eventHttpClient == null;
+       _ownsEventHttpClient = eventHttpClient == null,
+       _relayHttpClient = relayHttpClient,
+       _ownsRelayHttpClient = relayHttpClient == null;
 
   static bool isPlatformSupported({bool? isAndroidOverride, bool? isTvOverride}) =>
       (isAndroidOverride ?? Platform.isAndroid) && (isTvOverride ?? PlatformDetector.isTV());
@@ -107,6 +113,11 @@ class DlnaReceiverService extends ChangeNotifier {
   final Duration stopCloseDelay;
   final http.Client _eventHttpClient;
   final bool _ownsEventHttpClient;
+  HttpClient? _relayHttpClient;
+  final bool _ownsRelayHttpClient;
+  @visibleForTesting
+  final bool allowLoopbackRelayTargetsForTesting;
+  final Map<String, Uri> _relayTargets = <String, Uri>{};
 
   static const _uuid = Uuid();
 
@@ -230,8 +241,13 @@ class DlnaReceiverService extends ChangeNotifier {
     _desiredPlaying = false;
     _fallbackTransportState = DlnaTransportState.noMediaPresent;
     _subscriptions.clear();
+    _relayTargets.clear();
     _lastAvEventKey = null;
     _lastRcEventKey = null;
+    if (_ownsRelayHttpClient) {
+      _relayHttpClient?.close(force: true);
+      _relayHttpClient = null;
+    }
 
     final ssdp = _ssdpServer;
     _ssdpServer = null;
@@ -444,7 +460,65 @@ class DlnaReceiverService extends ChangeNotifier {
     }
   }
 
+  static const int _maxRelayTargets = 128;
+  static const int _maxHlsPlaylistBytes = 4 * 1024 * 1024;
+  static final RegExp _hlsAttributeUriPattern = RegExp(r'''URI=(["'])([^"']+)\1''');
+
+  HttpClient _ensureRelayHttpClient() {
+    final existing = _relayHttpClient;
+    if (existing != null) return existing;
+    final client = HttpClient()
+      ..connectionFactory = happyEyeballsConnectionFactory
+      ..connectionTimeout = const Duration(seconds: 12)
+      ..autoUncompress = false;
+    _relayHttpClient = client;
+    return client;
+  }
+
+  /// Registers [remoteUrl] for loopback-only Happy-Eyeballs proxying and
+  /// returns its local `http://127.0.0.1:<port>/dlna/relay?token=...` URL, or
+  /// `null` if the server is stopped or [remoteUrl] is invalid/loopback.
+  String? buildLocalRelayUrl(String remoteUrl) {
+    final server = _httpServer;
+    if (server == null || _disposed) return null;
+
+    final parsed = Uri.tryParse(remoteUrl.trim());
+    if (parsed == null || (!parsed.isScheme('http') && !parsed.isScheme('https')) || parsed.host.isEmpty) {
+      return null;
+    }
+    if (!allowLoopbackRelayTargetsForTesting && _isLoopbackHost(parsed.host)) {
+      return null;
+    }
+
+    for (final entry in _relayTargets.entries) {
+      if (entry.value == parsed) {
+        return 'http://127.0.0.1:${server.port}/dlna/relay?token=${entry.key}';
+      }
+    }
+
+    if (_relayTargets.length >= _maxRelayTargets) {
+      _relayTargets.remove(_relayTargets.keys.first);
+    }
+    final token = _uuid.v4().replaceAll('-', '');
+    _relayTargets[token] = parsed;
+    return 'http://127.0.0.1:${server.port}/dlna/relay?token=$token';
+  }
+
+  static bool _isLoopbackHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    if (normalized == 'localhost' || normalized == '127.0.0.1' || normalized == '::1') {
+      return true;
+    }
+    final addr = InternetAddress.tryParse(normalized);
+    return addr != null && addr.isLoopback;
+  }
+
   Future<void> _handleGet(HttpRequest request, String path) async {
+    if (path == '/dlna/relay') {
+      await _handleRelayRequest(request);
+      return;
+    }
+
     String? body;
     switch (path) {
       case '/dlna/device.xml':
@@ -463,6 +537,166 @@ class DlnaReceiverService extends ChangeNotifier {
     }
 
     await _sendXmlResponse(request.response, HttpStatus.ok, body);
+  }
+
+  static bool _isHlsPlaylist(Uri effectiveUri, String? mimeType) {
+    final path = effectiveUri.path.toLowerCase();
+    if (path.endsWith('.m3u8') || path.endsWith('.m3u')) return true;
+    final lowerMime = mimeType?.toLowerCase() ?? '';
+    return lowerMime.contains('mpegurl');
+  }
+
+  Future<void> _handleRelayRequest(HttpRequest request) async {
+    final remoteAddr = request.connectionInfo?.remoteAddress;
+    if (remoteAddr == null || !remoteAddr.isLoopback) {
+      request.response.statusCode = HttpStatus.forbidden;
+      await request.response.close();
+      return;
+    }
+
+    final token = request.uri.queryParameters['token'];
+    final targetUri = token == null ? null : _relayTargets[token];
+    if (targetUri == null) {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+      return;
+    }
+
+    final client = _ensureRelayHttpClient();
+    HttpClientRequest? upstreamReq;
+    var responseStarted = false;
+    var streamCompleted = false;
+
+    try {
+      upstreamReq = await client.openUrl(request.method, targetUri);
+      upstreamReq.followRedirects = true;
+      upstreamReq.maxRedirects = 8;
+
+      for (final headerName in const [
+        HttpHeaders.rangeHeader,
+        HttpHeaders.ifRangeHeader,
+        HttpHeaders.acceptHeader,
+        HttpHeaders.userAgentHeader,
+      ]) {
+        final values = request.headers[headerName];
+        if (values != null && values.isNotEmpty) {
+          upstreamReq.headers.set(headerName, values.join(', '));
+        }
+      }
+
+      final upstreamRes = await upstreamReq.close();
+      var effectiveUri = targetUri;
+      for (final redirect in upstreamRes.redirects) {
+        effectiveUri = effectiveUri.resolveUri(redirect.location);
+      }
+
+      if (request.method.toUpperCase() == 'GET' &&
+          upstreamRes.statusCode == HttpStatus.ok &&
+          _isHlsPlaylist(effectiveUri, upstreamRes.headers.contentType?.mimeType)) {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in upstreamRes) {
+          if (builder.length + chunk.length > _maxHlsPlaylistBytes) {
+            upstreamReq.abort();
+            request.response.statusCode = HttpStatus.badGateway;
+            await request.response.close();
+            return;
+          }
+          builder.add(chunk);
+        }
+
+        final originalText = utf8.decode(builder.takeBytes(), allowMalformed: true);
+        final rewritten = _rewriteHlsPlaylist(originalText, effectiveUri);
+        final encoded = utf8.encode(rewritten);
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers.set(HttpHeaders.contentTypeHeader, 'application/vnd.apple.mpegurl; charset=utf-8');
+        request.response.headers.set(HttpHeaders.contentLengthHeader, '${encoded.length}');
+        request.response.add(encoded);
+        streamCompleted = true;
+        await request.response.close();
+        return;
+      }
+
+      responseStarted = true;
+      request.response.statusCode = upstreamRes.statusCode;
+      for (final headerName in const [
+        HttpHeaders.contentTypeHeader,
+        HttpHeaders.contentLengthHeader,
+        HttpHeaders.contentRangeHeader,
+        HttpHeaders.acceptRangesHeader,
+        HttpHeaders.etagHeader,
+        HttpHeaders.lastModifiedHeader,
+      ]) {
+        final values = upstreamRes.headers[headerName];
+        if (values != null && values.isNotEmpty) {
+          request.response.headers.set(headerName, values.join(', '));
+        }
+      }
+
+      if (request.method.toUpperCase() == 'HEAD') {
+        await upstreamRes.drain<void>();
+        streamCompleted = true;
+        await request.response.close();
+        return;
+      }
+
+      request.response.bufferOutput = false;
+      final activeReq = upstreamReq;
+      unawaited(
+        request.response.done.then<void>((_) {}, onError: (_) {}).whenComplete(() {
+          if (!streamCompleted) {
+            try {
+              activeReq.abort();
+            } catch (_) {}
+          }
+        }),
+      );
+
+      await request.response.addStream(upstreamRes);
+      streamCompleted = true;
+      await request.response.close();
+    } catch (e) {
+      appLogger.w('DLNA relay error for $targetUri', error: e);
+      try {
+        upstreamReq?.abort();
+      } catch (_) {}
+      if (!responseStarted) {
+        try {
+          request.response.statusCode = HttpStatus.badGateway;
+          await request.response.close();
+        } catch (_) {}
+      } else {
+        try {
+          await request.response.close();
+        } catch (_) {}
+      }
+    }
+  }
+
+  String _rewriteHlsPlaylist(String playlist, Uri baseUri) {
+    final hasTrailingNewline = playlist.endsWith('\n');
+    final lines = const LineSplitter().convert(playlist);
+    final out = <String>[];
+    for (final line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) {
+        out.add(line);
+      } else if (trimmed.startsWith('#')) {
+        out.add(
+          line.replaceAllMapped(_hlsAttributeUriPattern, (match) {
+            final quote = match.group(1)!;
+            final rawRef = match.group(2)!;
+            final resolved = baseUri.resolve(rawRef).toString();
+            final proxied = buildLocalRelayUrl(resolved) ?? resolved;
+            return 'URI=$quote$proxied$quote';
+          }),
+        );
+      } else {
+        final resolved = baseUri.resolve(trimmed).toString();
+        out.add(buildLocalRelayUrl(resolved) ?? resolved);
+      }
+    }
+    final joined = out.join('\n');
+    return hasTrailingNewline ? '$joined\n' : joined;
   }
 
   Future<String> _resolveBaseUrl(HttpRequest request) async {
@@ -1039,10 +1273,15 @@ class DlnaReceiverService extends ChangeNotifier {
     _stopCloseTimer?.cancel();
     _stopCloseTimer = null;
     _subscriptions.clear();
+    _relayTargets.clear();
     unawaited(_ssdpServer?.stop());
     _ssdpServer = null;
     unawaited(_httpServer?.close(force: true));
     _httpServer = null;
+    if (_ownsRelayHttpClient) {
+      _relayHttpClient?.close(force: true);
+      _relayHttpClient = null;
+    }
     if (_multicastLockHeld) {
       _multicastLockHeld = false;
       if (releaseMulticastLock != null) {
