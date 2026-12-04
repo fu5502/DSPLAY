@@ -57,6 +57,7 @@ import '../models/plex/plex_subtitle_search_result.dart';
 import '../models/plex/plex_match_result.dart';
 import '../utils/codec_utils.dart';
 import '../utils/content_utils.dart';
+import '../utils/subtitle_forced_semantics.dart';
 import '../media/media_sort.dart';
 import '../models/audio_quality_preset.dart';
 import '../models/plex/plex_video_playback_data.dart';
@@ -3976,6 +3977,21 @@ class PlexClient
         return null;
       case SubtitleIntentPreference(:final intent):
         return findSourceTrackForIntent(intent, info.subtitleTracks) ?? _selectedSubtitleTrack(info);
+      case SubtitleExactPreference(:final exact):
+        final embeddedRows = info.subtitleTracks.where((row) => !row.isExternal).toList(growable: false);
+        final ordinal = exact.ordinal;
+        if (ordinal != null && ordinal >= 0 && ordinal < embeddedRows.length) {
+          final candidate = embeddedRows[ordinal];
+          if (candidate.effectiveForced == exact.forced) {
+            return candidate;
+          }
+        }
+        final intent = exact.toIntent();
+        if (intent != null) {
+          final matched = findSourceTrackForIntent(intent, embeddedRows);
+          if (matched != null) return matched;
+        }
+        return _selectedSubtitleTrack(info);
       case SubtitleTrackPreference(:final track):
         const sourcePrefix = 'source:';
         MediaSubtitleTrack? matched;

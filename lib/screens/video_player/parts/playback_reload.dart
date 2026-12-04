@@ -306,6 +306,67 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
         }
         rememberSourceAudioPreference();
         rememberSourceSubtitlePreference();
+        if (isSubtitleChange &&
+            mounted &&
+            _currentMetadata.globalKey == versionItem.globalKey &&
+            await TrackManager.shouldPersistTrackSelections() &&
+            mounted &&
+            _currentMetadata.globalKey == versionItem.globalKey) {
+          final onlineStore = _tryOnlineSubtitleStore();
+          if (onlineStore != null) {
+            unawaited(
+              onlineStore
+                  .clearSelection(versionItem.globalKey, mediaSourceId: effectiveMediaSourceId)
+                  .catchError((Object e) => appLogger.d('Failed clearing online subtitle selection', error: e)),
+            );
+          }
+          final itemStore = _tryItemTrackPrefsStore();
+          if (newSubtitleChoice.isOff) {
+            if (itemStore != null) {
+              unawaited(
+                itemStore
+                    .savePrimarySubtitle(
+                      versionItem.globalKey,
+                      const SavedSubtitleChoice.off(),
+                      mediaSourceId: effectiveMediaSourceId,
+                    )
+                    .catchError((Object e) => appLogger.d('Failed saving off subtitle preference', error: e)),
+              );
+            }
+            unawaited(_persistLocalWorkSubtitlePref(SubtitleTrack.off));
+          } else {
+            final subtitleRows = _currentMediaInfo?.subtitleTracks ?? const <MediaSubtitleTrack>[];
+            MediaSubtitleTrack? pickedRow;
+            for (final row in subtitleRows) {
+              if (row.id == newSubtitleChoice.sourceStreamId) {
+                pickedRow = row;
+                break;
+              }
+            }
+            final embeddedRows = subtitleRows.where((r) => !r.isExternal).toList(growable: false);
+            final embeddedOrdinal = (pickedRow != null && !pickedRow.isExternal)
+                ? embeddedRows.indexWhere((r) => r.id == pickedRow!.id)
+                : -1;
+            if (itemStore != null && newSubtitleChoice.sourceStreamId != null) {
+              final choice = SavedSubtitleChoice.sourceStream(
+                sourceStreamId: newSubtitleChoice.sourceStreamId!,
+                embeddedOrdinal: embeddedOrdinal >= 0 ? embeddedOrdinal : null,
+                language: pickedRow?.languageCode ?? pickedRow?.language,
+                title: pickedRow?.title ?? pickedRow?.displayTitle,
+                codec: pickedRow?.codec,
+                forced: pickedRow?.effectiveForced ?? false,
+              );
+              unawaited(
+                itemStore
+                    .savePrimarySubtitle(versionItem.globalKey, choice, mediaSourceId: effectiveMediaSourceId)
+                    .catchError((Object e) => appLogger.d('Failed saving source subtitle preference', error: e)),
+              );
+            }
+            if (pickedRow != null) {
+              unawaited(_persistLocalWorkSubtitlePref(PlaybackSubtitleResolver.subtitleTrackForSource(pickedRow)));
+            }
+          }
+        }
       }
       return switch (outcome) {
         MediaReloadOutcome.opened => PlaybackSourceChangeOutcome.applied,
@@ -699,6 +760,7 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
                 previousPartId: previousPartId,
                 next: result.mediaInfo!,
               ),
+          allowSavedItemPreference: preferredSubtitleTrackOverride == null,
         );
         if (!isCurrentReload()) return MediaReloadOutcome.superseded;
 

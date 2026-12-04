@@ -15,6 +15,7 @@ import 'package:ttplay/services/playback_initialization_types.dart';
 import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/services/subtitle_preference.dart';
 import 'package:ttplay/services/track_manager.dart';
+import 'package:ttplay/utils/subtitle_matching_utils.dart';
 
 import '../test_helpers/prefs.dart';
 import '../test_helpers/media_items.dart';
@@ -136,6 +137,8 @@ TrackManager _make({
   Future<void> Function()? waitForProfileSettings,
   AudioTrack? preferredAudioTrack,
   SubtitleTrack? preferredSubtitleTrack,
+  SubtitlePreference? preferredSubtitlePreference,
+  Set<String> expectedExternalSubtitleUris = const {},
   void Function(String, {Duration? duration})? showMessage,
   TrackPreferencePersister? persister,
   // The MediaBrowser shape: no per-part persister, picks ride the progress
@@ -154,7 +157,8 @@ TrackManager _make({
     metadata: metadata ?? _meta(),
     mediaInfo: mediaInfo,
     preferredAudioTrack: preferredAudioTrack,
-    preferredSubtitleTrack: SubtitlePreference.trackOrNull(preferredSubtitleTrack),
+    preferredSubtitleTrack: preferredSubtitlePreference ?? SubtitlePreference.trackOrNull(preferredSubtitleTrack),
+    expectedExternalSubtitleUris: expectedExternalSubtitleUris,
     primarySubtitleIsServerRendered: primarySubtitleIsServerRendered,
     preferredSecondarySubtitleTrack: SubtitlePreference.trackOrNull(preferredSecondarySubtitleTrack),
     showMessage: showMessage,
@@ -328,9 +332,11 @@ void main() {
       );
       await _drainAsync();
 
-      expect(player.selectedSecondarySubtitle.map((track) => track.id), [
-        '10',
-      ], reason: 'the wait stayed armed, so the late secondary still landed');
+      expect(
+        player.selectedSecondarySubtitle.map((track) => track.id),
+        ['10'],
+        reason: 'the wait stayed armed, so the late secondary still landed',
+      );
     });
 
     test('a sidecar-backed secondary source row resolves against its loaded track', () async {
@@ -377,9 +383,11 @@ void main() {
       );
       await _drainAsync();
 
-      expect(player.selectedSecondarySubtitle.map((track) => track.id), [
-        '1',
-      ], reason: 'the extracted file is the secondary row, however the two sides label it');
+      expect(
+        player.selectedSecondarySubtitle.map((track) => track.id),
+        ['1'],
+        reason: 'the extracted file is the secondary row, however the two sides label it',
+      );
     });
 
     test('complete metadata-free direct catalog applies tracks without the five-second fallback', () async {
@@ -1989,6 +1997,106 @@ void main() {
       final mgr = _make(player: _FakePlayer());
       mgr.dispose();
       expect(mgr.dispose, returnsNormally);
+    });
+  });
+
+  group('online/external and exact embedded subtitle waiting', () {
+    test('waits for expected external/online subtitle even when embedded same-language track arrives first', () async {
+      await SettingsService.getInstance();
+      final player = _FakePlayer(
+        tracks: const Tracks(
+          audio: [AudioTrack(id: '1', language: 'ja')],
+          subtitle: [SubtitleTrack(id: '10', language: 'zh', title: 'Embedded CHS', codec: 'ass')],
+        ),
+      );
+      const requested = SubtitleTrack(
+        id: r'external:C:\subs\online.ass',
+        title: 'Online CHS',
+        language: 'zh',
+        codec: 'ass',
+        isExternal: true,
+        uri: r'C:\subs\online.ass',
+      );
+      final mgr = _make(
+        player: player,
+        metadata: testMediaItem(id: 'local1', backend: MediaBackend.jellyfin, kind: MediaKind.movie),
+        mediaInfo: MediaSourceInfo(
+          videoUrl: 'file:///movie.mkv',
+          audioTracks: const [],
+          subtitleTracks: const [],
+          chapters: const [],
+        ),
+        preferredSubtitleTrack: requested,
+        expectedExternalSubtitleUris: {normalizeSubtitleUriKey(requested.uri!)},
+      );
+      addTearDown(mgr.dispose);
+
+      mgr.applyTrackSelectionWhenReady();
+      await _drainAsync();
+
+      // Must NOT fall back to embedded track or Off while external sidecar is still loading.
+      expect(player.selectedSubtitle, isEmpty);
+
+      final arrivedExternal = SubtitleTrack(
+        id: '99',
+        title: 'Online CHS',
+        language: 'zh',
+        codec: 'ass',
+        isExternal: true,
+        uri: 'c:/subs/online.ass',
+      );
+      player.emitTracks(
+        Tracks(
+          audio: const [AudioTrack(id: '1', language: 'ja')],
+          subtitle: [
+            const SubtitleTrack(id: '10', language: 'zh', title: 'Embedded CHS', codec: 'ass'),
+            arrivedExternal,
+          ],
+        ),
+      );
+      await _drainAsync();
+
+      expect(player.selectedSubtitle, [arrivedExternal]);
+    });
+
+    test('waits for embedded tracks and restores exact ordinal for SubtitleExactPreference', () async {
+      await SettingsService.getInstance();
+      final player = _FakePlayer(
+        tracks: const Tracks(
+          audio: [AudioTrack(id: '1', language: 'ja')],
+        ),
+      );
+      final mgr = _make(
+        player: player,
+        metadata: testMediaItem(id: 'local2', backend: MediaBackend.jellyfin, kind: MediaKind.movie),
+        mediaInfo: MediaSourceInfo(
+          videoUrl: 'file:///movie.mkv',
+          audioTracks: const [],
+          subtitleTracks: const [],
+          chapters: const [],
+        ),
+        preferredSubtitlePreference: const SubtitlePreference.exact(
+          SubtitleExactMatch(ordinal: 1, language: 'chi', codec: 'ass'),
+        ),
+      );
+      addTearDown(mgr.dispose);
+
+      mgr.applyTrackSelectionWhenReady();
+      await _drainAsync();
+      expect(player.selectedSubtitle, isEmpty);
+
+      player.emitTracks(
+        const Tracks(
+          audio: [AudioTrack(id: '1', language: 'ja')],
+          subtitle: [
+            SubtitleTrack(id: '1', language: 'chi', codec: 'ass'),
+            SubtitleTrack(id: '2', language: 'chi', codec: 'ass'),
+          ],
+        ),
+      );
+      await _drainAsync();
+
+      expect(player.selectedSubtitle.map((t) => t.id), ['2']);
     });
   });
 }

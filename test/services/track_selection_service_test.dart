@@ -6,8 +6,11 @@ import 'package:ttplay/media/media_kind.dart';
 import 'package:ttplay/media/media_server_user_profile.dart';
 import 'package:ttplay/media/media_source_info.dart';
 import 'package:ttplay/mpv/mpv.dart';
+import 'package:ttplay/services/playback_subtitle_resolver.dart';
+import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/services/subtitle_preference.dart';
 import 'package:ttplay/services/track_selection_service.dart';
+import 'package:ttplay/utils/subtitle_matching_utils.dart';
 import '../test_helpers/media_items.dart';
 
 // Covers the pure language, track-matching, and audio/subtitle priority helpers,
@@ -134,12 +137,20 @@ class _StubPlayer implements Player {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-TrackSelectionService _svc({MediaItem? metadata, MediaServerUserProfile? profile, MediaSourceInfo? info}) {
+TrackSelectionService _svc({
+  MediaItem? metadata,
+  MediaServerUserProfile? profile,
+  MediaSourceInfo? info,
+  Set<String> expectedExternalSubtitleUris = const {},
+  PreferredSubtitleLanguage? globalPreferredSubtitleLanguage,
+}) {
   return TrackSelectionService(
     player: _StubPlayer(),
     metadata: metadata ?? _meta(),
     profileSettings: profile,
     plexMediaInfo: info,
+    expectedExternalSubtitleUris: expectedExternalSubtitleUris,
+    globalPreferredSubtitleLanguage: globalPreferredSubtitleLanguage,
   );
 }
 
@@ -1419,6 +1430,108 @@ void main() {
     test('stereo player track maps to the 2-channel Plex stream', () {
       final match = findPlexTrackForMpvAudio(mpvStereo, plexTracks, allMpvTracks: allMpv);
       expect(match?.id, 20);
+    });
+  });
+
+  group('single-file exact embedded & external subtitle matching', () {
+    test('SubtitleExactPreference restores exact ordinal among identical untitled chi/ass tracks', () {
+      final tracks = [_sub('1', lang: 'chi', codec: 'ass'), _sub('2', lang: 'chi', codec: 'ass')];
+      const pref = SubtitlePreference.exact(SubtitleExactMatch(ordinal: 1, language: 'chi', codec: 'ass'));
+      final result = _svc(metadata: _meta(backend: MediaBackend.jellyfin)).selectSubtitleTrack(tracks, pref, null)!;
+      expect(result.priority, TrackSelectionPriority.navigation);
+      expect(result.track.id, '2');
+    });
+
+    test('SubtitleExactPreference restores untagged embedded track (null lang, null title) by ordinal', () {
+      final tracks = [_sub('1'), _sub('2')];
+      const pref = SubtitlePreference.exact(SubtitleExactMatch(ordinal: 1));
+      final result = _svc(metadata: _meta(backend: MediaBackend.jellyfin)).selectSubtitleTrack(tracks, pref, null)!;
+      expect(result.priority, TrackSelectionPriority.navigation);
+      expect(result.track.id, '2');
+    });
+
+    test('external SubtitleTrack.uri matches across Windows/POSIX normalized paths and never grabs embedded', () {
+      final embeddedSameLang = _sub('1', lang: 'zh', title: 'CHS', codec: 'ass');
+      final externalTarget = SubtitleTrack.uri('c:/subs/abc.ass', title: 'CHS', language: 'zh', codec: 'ass');
+      const preferred = SubtitleTrack(
+        id: r'external:C:\Subs\ABC.ASS',
+        title: 'CHS',
+        language: 'zh',
+        codec: 'ass',
+        isExternal: true,
+        uri: r'C:\Subs\ABC.ASS',
+      );
+      final svc = _svc(
+        metadata: _meta(backend: MediaBackend.jellyfin),
+        expectedExternalSubtitleUris: {normalizeSubtitleUriKey(preferred.uri!)},
+      );
+
+      // Before external arrives, does not falsely grab embedded same-language track; waits (null).
+      expect(svc.selectSubtitleTrack([embeddedSameLang], SubtitlePreference.track(preferred), null), isNull);
+
+      // Once external arrives, matches via normalized URI.
+      final resolved = svc.selectSubtitleTrack(
+        [embeddedSameLang, externalTarget],
+        SubtitlePreference.track(preferred),
+        null,
+      )!;
+      expect(resolved.priority, TrackSelectionPriority.navigation);
+      expect(resolved.track, externalTarget);
+    });
+  });
+
+  group('Chinese tie-breaking and global preferred subtitle language', () {
+    test('when no server subtitle catalog exists, Chinese full intent prefers Simplified/Bilingual ASS over PGS', () {
+      final tracks = [
+        _sub('1', lang: 'chi', title: '繁體中文', codec: 'pgs'),
+        _sub('2', lang: 'chi', title: '简英双语', codec: 'ass'),
+      ];
+      const intent = SubtitlePreference.intent(SubtitleIntent(language: 'chi', forced: false, codec: 'ass'));
+      final result = _svc(metadata: _meta(backend: MediaBackend.jellyfin)).selectSubtitleTrack(tracks, intent, null)!;
+      expect(result.priority, TrackSelectionPriority.navigation);
+      expect(result.track.id, '2');
+    });
+
+    test('tie-broken Chinese intent still refuses forced-only tracks when intent is non-forced', () {
+      final tracks = [_sub('1', lang: 'chi', title: '简体 Forced', codec: 'ass', isForced: true)];
+      const intent = SubtitlePreference.intent(SubtitleIntent(language: 'chi', forced: false));
+      final result = _svc(metadata: _meta(backend: MediaBackend.jellyfin)).selectSubtitleTrack(tracks, intent, null)!;
+      expect(result.priority, TrackSelectionPriority.off);
+      expect(result.track.id, 'no');
+    });
+
+    test('global PreferredSubtitleLanguage.zhHans prefers Simplified/external text over Traditional/bitmap', () {
+      final tracks = [
+        _sub('1', lang: 'chi', title: '繁體中文', codec: 'pgs', isDefault: true),
+        _sub('2', lang: 'chi', title: '简体中文', codec: 'ass'),
+        SubtitleTrack.uri('/subs/ep1.chs.ass', title: '简体外挂', language: 'zh', codec: 'ass'),
+      ];
+      final result = _svc(
+        metadata: _meta(backend: MediaBackend.jellyfin),
+        globalPreferredSubtitleLanguage: PreferredSubtitleLanguage.zhHans,
+      ).selectSubtitleTrack(tracks, null, null)!;
+      expect(result.priority, TrackSelectionPriority.profile);
+      expect(result.track.uri, '/subs/ep1.chs.ass');
+    });
+
+    test('global PreferredSubtitleLanguage.off turns subtitles off even when a track has isDefault', () {
+      final tracks = [_sub('1', lang: 'chi', title: '简体中文', codec: 'ass', isDefault: true)];
+      final result = _svc(
+        metadata: _meta(backend: MediaBackend.jellyfin),
+        globalPreferredSubtitleLanguage: PreferredSubtitleLanguage.off,
+      ).selectSubtitleTrack(tracks, null, null)!;
+      expect(result.priority, TrackSelectionPriority.profile);
+      expect(result.track.id, 'no');
+    });
+
+    test('PlaybackSubtitleResolver sets offIsAuthoritative=false when local-library has no catalog and no pref', () {
+      final selection = PlaybackSubtitleResolver.resolve(
+        metadata: _meta(backend: MediaBackend.jellyfin),
+        mediaInfo: _info(subs: const []),
+        sidecars: const [],
+      );
+      expect(selection.isOff, isTrue);
+      expect(selection.offIsAuthoritative, isFalse);
     });
   });
 }

@@ -145,6 +145,7 @@ class PlaybackSettingsScreen extends StatelessWidget {
             SettingsGroup(
               title: t.settings.subtitles,
               children: [
+                _preferredSubtitleLanguageTile(context),
                 SettingNavigationTile(
                   icon: Symbols.subtitles_rounded,
                   title: t.settings.subtitleStyling,
@@ -165,6 +166,34 @@ class PlaybackSettingsScreen extends StatelessWidget {
       },
     );
   }
+
+  Widget _preferredSubtitleLanguageTile(BuildContext context) {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    return SettingSelectionTile<PreferredSubtitleLanguage>(
+      pref: SettingsService.preferredSubtitleLanguage,
+      icon: Symbols.translate_rounded,
+      title: isZh ? '首选字幕语言' : 'Preferred Subtitle Language',
+      subtitleBuilder: (pref) => _preferredSubtitleLanguageLabel(pref, isZh: isZh),
+      options: PreferredSubtitleLanguage.values
+          .map(
+            (p) => DialogOption(
+              value: p,
+              title: _preferredSubtitleLanguageLabel(p, isZh: isZh),
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  String _preferredSubtitleLanguageLabel(PreferredSubtitleLanguage pref, {required bool isZh}) => switch (pref) {
+    PreferredSubtitleLanguage.auto => isZh ? '自动（跟随媒体默认）' : 'Auto (Follow Media Default)',
+    PreferredSubtitleLanguage.zhHans => isZh ? '简体中文' : 'Simplified Chinese',
+    PreferredSubtitleLanguage.zhHant => isZh ? '繁体中文' : 'Traditional Chinese',
+    PreferredSubtitleLanguage.zh => isZh ? '中文' : 'Chinese',
+    PreferredSubtitleLanguage.en => isZh ? '英文' : 'English',
+    PreferredSubtitleLanguage.ja => isZh ? '日文' : 'Japanese',
+    PreferredSubtitleLanguage.off => isZh ? '默认关闭字幕' : 'Subtitles Off by Default',
+  };
 
   Widget _seekAndTimingGroup() => SettingsGroup(
     title: t.settings.seekAndTiming,

@@ -35,6 +35,7 @@ import '../services/jellyfin_client.dart';
 import '../media/account_preferences.dart';
 import '../media/account_ref.dart';
 import '../utils/session_identifier.dart';
+import '../utils/subtitle_forced_semantics.dart';
 import '../database/app_database.dart';
 import '../media/media_version.dart';
 import '../media/stream_quality.dart';
@@ -81,6 +82,7 @@ import '../services/sleep_timer_service.dart';
 import '../services/subtitle_preference.dart';
 import '../services/sync_config_store.dart';
 import '../services/online_subtitle_store.dart';
+import '../services/item_track_prefs_store.dart';
 import '../services/danmaku/danmaku_controller.dart';
 import '../services/work_playback_prefs_store.dart';
 import '../services/work_track_prefs_store.dart';
@@ -112,6 +114,7 @@ import '../services/companion_remote/remote_host_catalog_handler.dart';
 import '../services/companion_remote/remote_playback_launcher.dart';
 import '../services/work_skip_settings_store.dart';
 import '../storage/mount_manager.dart';
+import '../utils/subtitle_matching_utils.dart';
 import '../utils/track_label_builder.dart';
 import '../widgets/app_bar_back_button.dart';
 import '../widgets/companion_remote/remote_device_menu.dart';
@@ -1785,12 +1788,14 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       final debugLoggingEnabled = settingsService.read(SettingsService.enableDebugLogging);
       final useExoPlayer = settingsService.read(SettingsService.useExoPlayer);
 
-      if (!widget.isLive &&
-          _currentMetadata.serverId == WorkIdentity.localSource &&
-          (_preferredAudioTrack == null || _preferredSubtitleTrack == null)) {
+      if (!widget.isLive && _currentMetadata.serverId == WorkIdentity.localSource && _preferredAudioTrack == null) {
         await _hydrateLocalWorkTrackPreferencesIfNeeded();
         if (!mounted || !_isPlayerInitializationCurrent(generation)) return;
       }
+      final initialNegotiationSubtitlePref = widget.isLive
+          ? _preferredSubtitleTrack
+          : await _resolveInitialNegotiationSubtitlePref(_currentMetadata, mediaSourceId: _requestedMediaSourceId);
+      if (!mounted || !_isPlayerInitializationCurrent(generation)) return;
 
       // Kick off getPlaybackData() before the Windows display-mode sync, the
       // music-session teardown in claimVideo(), player construction, and the
@@ -1843,7 +1848,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             streamQuality: _selectedStreamQuality,
             selectedAudioStreamId: _selectedAudioStreamId,
             preferredAudioTrack: _preferredAudioTrack,
-            preferredSubtitleTrack: _preferredSubtitleTrack,
+            preferredSubtitleTrack: initialNegotiationSubtitlePref,
             sessionIdentifier: _playbackSessionIdentifier,
             transcodeSessionId: _playbackTranscodeSessionId,
             // The same resume the open will land on (see
@@ -2895,10 +2900,21 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     await _trackManager?.onAudioTrackSelectedByUser(track);
   }
 
+  String? get _effectiveMediaSourceId => _playbackSession?.mediaSourceId ?? _requestedMediaSourceId;
+
   OnlineSubtitleStore? _tryOnlineSubtitleStore() {
     try {
       final db = Provider.of<AppDatabase?>(context, listen: false);
       return db == null ? null : OnlineSubtitleStore(db);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ItemTrackPrefsStore? _tryItemTrackPrefsStore() {
+    try {
+      final db = Provider.of<AppDatabase?>(context, listen: false);
+      return db == null ? null : ItemTrackPrefsStore(db);
     } catch (_) {
       return null;
     }
@@ -2938,7 +2954,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Future<void> _hydrateLocalWorkTrackPreferencesIfNeeded() async {
     if (widget.isLive || _currentMetadata.serverId != WorkIdentity.localSource) return;
-    if (_preferredAudioTrack != null && _preferredSubtitleTrack != null) return;
+    if (_preferredAudioTrack != null) return;
     if (!await TrackManager.shouldPersistTrackSelections()) return;
     final store = _tryWorkTrackPrefsStore();
     if (store == null) return;
@@ -2946,10 +2962,216 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       final prefs = await store.readForItem(_currentMetadata);
       if (prefs == null || !mounted) return;
       _preferredAudioTrack ??= prefs.toPreferredAudioTrack();
-      _preferredSubtitleTrack ??= prefs.toSubtitlePreference();
     } catch (e) {
       appLogger.d('Failed loading synced work track preferences', error: e);
     }
+  }
+
+  Future<SubtitlePreference?> _resolveInitialNegotiationSubtitlePref(
+    MediaItem metadata, {
+    String? mediaSourceId,
+  }) async {
+    if (_preferredSubtitleTrack != null) return _preferredSubtitleTrack;
+    if (!await TrackManager.shouldPersistTrackSelections()) return null;
+
+    final itemPref = await _tryItemTrackPrefsStore()?.readForItem(metadata.globalKey, mediaSourceId: mediaSourceId);
+    final primary = itemPref?.primarySubtitle;
+    if (primary != null) {
+      switch (primary.kind) {
+        case SavedSubtitleKind.off:
+          return const SubtitlePreference.off();
+        case SavedSubtitleKind.sourceStream:
+          if (primary.sourceStreamId != null) {
+            return SubtitlePreference.track(
+              SubtitleTrack(
+                id: 'source:${primary.sourceStreamId}',
+                title: primary.title,
+                language: primary.language,
+                codec: primary.codec,
+                isForced: primary.forced,
+              ),
+            );
+          }
+          break;
+        case SavedSubtitleKind.embedded:
+          return SubtitlePreference.exact(
+            SubtitleExactMatch(
+              ordinal: primary.embeddedOrdinal,
+              language: primary.language,
+              title: primary.title,
+              codec: primary.codec,
+              forced: primary.forced,
+            ),
+          );
+        case SavedSubtitleKind.online:
+          final cached = await _tryOnlineSubtitleStore()?.listForItem(metadata.globalKey, mediaSourceId: mediaSourceId);
+          if (cached != null && cached.any((e) => e.isSelected)) {
+            return const SubtitlePreference.off();
+          }
+          break;
+        case SavedSubtitleKind.externalUri:
+          return const SubtitlePreference.off();
+      }
+    }
+
+    final cached = await _tryOnlineSubtitleStore()?.listForItem(metadata.globalKey, mediaSourceId: mediaSourceId);
+    if (cached != null && cached.any((e) => e.isSelected)) {
+      return const SubtitlePreference.off();
+    }
+
+    if (metadata.serverId == WorkIdentity.localSource) {
+      final workPrefs = await _tryWorkTrackPrefsStore()?.readForItem(metadata);
+      return workPrefs?.toSubtitlePreference();
+    }
+    return null;
+  }
+
+  SavedSubtitleChoice _buildSavedSubtitleChoice(
+    SubtitleTrack track, {
+    int? sourceStreamId,
+    CachedOnlineSubtitle? matchedOnline,
+    List<SubtitleTrack>? nativeTracksSnapshot,
+  }) {
+    if (track.id == SubtitleTrack.off.id) {
+      return const SavedSubtitleChoice.off();
+    }
+    if (matchedOnline != null) {
+      return SavedSubtitleChoice.online(
+        onlineRowId: matchedOnline.id,
+        onlineSha256: matchedOnline.sha256,
+        uri: matchedOnline.absPath,
+        language: matchedOnline.language,
+        title: matchedOnline.title,
+        codec: matchedOnline.format,
+      );
+    }
+
+    final info = _currentMediaInfo;
+    final nativeTracks = nativeTracksSnapshot ?? player?.state.tracks.subtitle ?? const <SubtitleTrack>[];
+    final effectiveSourceId =
+        sourceStreamId ??
+        (info == null ? null : findPlexTrackForMpvSubtitle(track, info.subtitleTracks, allMpvTracks: nativeTracks)?.id);
+
+    final embeddedTracks = nativeTracks
+        .where((t) => t.id != SubtitleTrack.auto.id && t.id != SubtitleTrack.off.id && (!t.isExternal || t.isContainer))
+        .toList(growable: false);
+    final embeddedOrdinal = embeddedTracks.indexWhere((t) => t.id == track.id);
+
+    if (effectiveSourceId != null) {
+      return SavedSubtitleChoice.sourceStream(
+        sourceStreamId: effectiveSourceId,
+        embeddedOrdinal: embeddedOrdinal >= 0 ? embeddedOrdinal : null,
+        language: track.language,
+        title: track.title,
+        codec: track.codec,
+        forced: track.effectiveForced,
+      );
+    }
+
+    if (track.isExternal && !track.isContainer && track.uri != null && track.uri!.isNotEmpty) {
+      return SavedSubtitleChoice.externalUri(
+        uri: track.uri!,
+        language: track.language,
+        title: track.title,
+        codec: track.codec,
+        forced: track.effectiveForced,
+      );
+    }
+
+    return SavedSubtitleChoice.embedded(
+      embeddedOrdinal: embeddedOrdinal >= 0 ? embeddedOrdinal : null,
+      language: track.language,
+      title: track.title,
+      codec: track.codec,
+      forced: track.effectiveForced,
+    );
+  }
+
+  Future<void> _persistItemSubtitlePreference(
+    SubtitleTrack track, {
+    required _SubtitleSelectionSlot slot,
+    int? sourceStreamId,
+    CachedOnlineSubtitle? matchedOnline,
+    List<SubtitleTrack>? nativeTracksSnapshot,
+  }) async {
+    if (widget.isLive) return;
+    if (!await TrackManager.shouldPersistTrackSelections()) return;
+    final store = _tryItemTrackPrefsStore();
+    if (store == null) return;
+    final choice = _buildSavedSubtitleChoice(
+      track,
+      sourceStreamId: sourceStreamId,
+      matchedOnline: matchedOnline,
+      nativeTracksSnapshot: nativeTracksSnapshot,
+    );
+    final sourceId = _effectiveMediaSourceId;
+    try {
+      switch (slot) {
+        case _SubtitleSelectionSlot.primary:
+          await store.savePrimarySubtitle(_currentMetadata.globalKey, choice, mediaSourceId: sourceId);
+        case _SubtitleSelectionSlot.secondary:
+          await store.saveSecondarySubtitle(_currentMetadata.globalKey, choice, mediaSourceId: sourceId);
+      }
+    } catch (e) {
+      appLogger.d('Failed persisting per-item subtitle preference', error: e);
+    }
+  }
+
+  Future<CachedOnlineSubtitle?> _findCachedOnlineSubtitleForTrack(SubtitleTrack track) async {
+    final uri = track.uri;
+    if (!track.isExternal || uri == null || uri.isEmpty) return null;
+    final store = _tryOnlineSubtitleStore();
+    if (store == null) return null;
+    try {
+      final cached = await store.listForItem(_currentMetadata.globalKey, mediaSourceId: _effectiveMediaSourceId);
+      final targetKey = _normalizeOnlineSubtitleUriKey(uri);
+      for (final item in cached) {
+        if (_normalizeOnlineSubtitleUriKey(item.absPath) == targetKey) {
+          return item;
+        }
+      }
+    } catch (e) {
+      appLogger.d('Failed checking online subtitle cache on track change', error: e);
+    }
+    return null;
+  }
+
+  Future<CachedOnlineSubtitle?> _syncLocalSubtitleStoresOnUserPick(SubtitleTrack track, {int? sourceStreamId}) async {
+    final tracksSnapshot = player?.state.tracks.subtitle;
+    final effectiveSourceId = _effectiveMediaSourceId;
+    final store = _tryOnlineSubtitleStore();
+    final matched = await _findCachedOnlineSubtitleForTrack(track);
+    if (store != null) {
+      if (matched != null) {
+        try {
+          await store.markSelected(
+            matched.id,
+            itemGlobalKey: _currentMetadata.globalKey,
+            mediaSourceId: effectiveSourceId,
+          );
+        } catch (e) {
+          appLogger.d('Failed marking online subtitle selected', error: e);
+        }
+      } else {
+        unawaited(
+          store
+              .clearSelection(_currentMetadata.globalKey, mediaSourceId: effectiveSourceId)
+              .catchError((Object e) => appLogger.d('Failed clearing online subtitle selection', error: e)),
+        );
+      }
+    }
+
+    unawaited(
+      _persistItemSubtitlePreference(
+        track,
+        slot: _SubtitleSelectionSlot.primary,
+        sourceStreamId: sourceStreamId,
+        matchedOnline: matched,
+        nativeTracksSnapshot: tracksSnapshot,
+      ),
+    );
+    unawaited(_persistLocalWorkSubtitlePref(track));
+    return matched;
   }
 
   Future<void> _persistLocalWorkSubtitlePref(SubtitleTrack track) async {
@@ -2970,15 +3192,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
-  static String _normalizeOnlineSubtitleUriKey(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.startsWith('file://')) {
-      try {
-        return Uri.parse(trimmed).toFilePath().replaceAll('\\', '/').toLowerCase();
-      } catch (_) {}
-    }
-    return trimmed.replaceAll('\\', '/').toLowerCase();
-  }
+  static String _normalizeOnlineSubtitleUriKey(String raw) => normalizeSubtitleUriKey(raw);
 
   Future<SubtitleDownloadApplyOutcome> _applyOnlineSubtitle(CachedOnlineSubtitle subtitle) async {
     final currentPlayer = player;
@@ -3009,6 +3223,13 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
           transitionLease: transitionLease,
           reason: 'online subtitle',
         );
+        if (outcome == MediaReloadOutcome.opened && mounted) {
+          _sessionSubtitlePreference = SubtitlePreference.track(track);
+          unawaited(
+            _persistItemSubtitlePreference(track, slot: _SubtitleSelectionSlot.primary, matchedOnline: subtitle),
+          );
+          unawaited(_persistLocalWorkSubtitlePref(track));
+        }
         return switch (outcome) {
           MediaReloadOutcome.opened => SubtitleDownloadApplyOutcome.applied,
           MediaReloadOutcome.rejected => SubtitleDownloadApplyOutcome.busy,
@@ -3028,6 +3249,8 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (!mounted || player != currentPlayer) return SubtitleDownloadApplyOutcome.superseded;
 
     _sessionSubtitlePreference = SubtitlePreference.track(track);
+    unawaited(_persistItemSubtitlePreference(track, slot: _SubtitleSelectionSlot.primary, matchedOnline: subtitle));
+    unawaited(_persistLocalWorkSubtitlePref(track));
     final session = _playbackSession;
     if (session != null) {
       final sidecar = PlaybackSubtitleSidecar(sourceStreamId: null, track: track, preload: true);
@@ -3057,50 +3280,12 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _onSubtitleTrackChanged(SubtitleTrack track, {int? sourceStreamId}) async {
-    final store = _tryOnlineSubtitleStore();
-    if (store != null) {
-      final uri = track.uri;
-      CachedOnlineSubtitle? matched;
-      if (track.isExternal && uri != null && uri.isNotEmpty) {
-        try {
-          final cached = await store.listForItem(_currentMetadata.globalKey, mediaSourceId: _requestedMediaSourceId);
-          final targetKey = _normalizeOnlineSubtitleUriKey(uri);
-          for (final item in cached) {
-            if (_normalizeOnlineSubtitleUriKey(item.absPath) == targetKey) {
-              matched = item;
-              break;
-            }
-          }
-        } catch (e) {
-          appLogger.d('Failed checking online subtitle cache on track change', error: e);
-        }
-      }
-
-      if (matched != null) {
-        try {
-          await store.markSelected(
-            matched.id,
-            itemGlobalKey: _currentMetadata.globalKey,
-            mediaSourceId: _requestedMediaSourceId,
-          );
-        } catch (e) {
-          appLogger.d('Failed marking online subtitle selected', error: e);
-        }
-        _rememberNativeSubtitleSelection(track, sourceStreamId: sourceStreamId);
-        unawaited(_persistLocalWorkSubtitlePref(track));
-        await _trackManager?.invalidatePendingSelection();
-        return;
-      }
-
-      unawaited(
-        store
-            .clearSelection(_currentMetadata.globalKey, mediaSourceId: _requestedMediaSourceId)
-            .catchError((Object e) => appLogger.d('Failed clearing online subtitle selection', error: e)),
-      );
-    }
-
+    final matched = await _syncLocalSubtitleStoresOnUserPick(track, sourceStreamId: sourceStreamId);
     _rememberNativeSubtitleSelection(track, sourceStreamId: sourceStreamId);
-    unawaited(_persistLocalWorkSubtitlePref(track));
+    if (matched != null) {
+      await _trackManager?.invalidatePendingSelection();
+      return;
+    }
     await _trackManager?.onSubtitleTrackSelectedByUser(track, sourceStreamId: sourceStreamId);
   }
 
@@ -3113,8 +3298,18 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _onSecondarySubtitleTrackChanged(SubtitleTrack track) {
+    final tracksSnapshot = player?.state.tracks.subtitle;
     _rememberNativeSubtitleSelectionForSlot(track, slot: _SubtitleSelectionSlot.secondary);
     _trackManager?.onSecondarySubtitleTrackChanged(track);
+    unawaited(() async {
+      final matched = await _findCachedOnlineSubtitleForTrack(track);
+      await _persistItemSubtitlePreference(
+        track,
+        slot: _SubtitleSelectionSlot.secondary,
+        matchedOnline: matched,
+        nativeTracksSnapshot: tracksSnapshot,
+      );
+    }());
   }
 
   void _rememberNativeSubtitleSelectionForSlot(

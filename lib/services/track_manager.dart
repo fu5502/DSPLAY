@@ -12,6 +12,7 @@ import '../services/settings_service.dart';
 import '../services/subtitle_preference.dart';
 import '../services/track_selection_service.dart';
 import '../utils/app_logger.dart';
+import '../utils/subtitle_matching_utils.dart';
 import '../utils/track_label_builder.dart';
 
 /// Persists a track choice for the current part to the server and reports
@@ -79,6 +80,7 @@ class TrackManager {
   AudioTrack? preferredAudioTrack;
   SubtitlePreference? preferredSubtitleTrack;
   SubtitlePreference? preferredSecondarySubtitleTrack;
+  Set<String> expectedExternalSubtitleUris;
 
   /// The primary subtitle is burned into the video by the server, so it needs no native track and
   /// none is ever coming. Set on a transcode whose selected row has no sidecar.
@@ -135,6 +137,7 @@ class TrackManager {
     this.preferredAudioTrack,
     this.preferredSubtitleTrack,
     this.preferredSecondarySubtitleTrack,
+    this.expectedExternalSubtitleUris = const {},
     this.primarySubtitleIsServerRendered = false,
     this.persistAutomaticSubtitleSelection = true,
     this.showMessage,
@@ -205,7 +208,8 @@ class TrackManager {
 
       final tracks = player.state.tracks;
       final waitingForAdvertisedSubtitles =
-          mediaInfo?.subtitleTracks.isNotEmpty == true && !_tracksReadyForSelection(tracks);
+          (mediaInfo?.subtitleTracks.isNotEmpty == true || _expectsPendingSubtitles()) &&
+          !_tracksReadyForSelection(tracks);
       if (!waitingForAdvertisedSubtitles) {
         _trackLoadingSubscription?.cancel();
         _trackLoadingSubscription = null;
@@ -231,11 +235,36 @@ class TrackManager {
     });
   }
 
+  bool _expectsPendingSubtitles() {
+    if (expectedExternalSubtitleUris.isNotEmpty) return true;
+    final primary = preferredSubtitleTrack;
+    if (primary is SubtitleExactPreference) return true;
+    if (primary is SubtitleTrackPreference && primary.track.isExternal && (primary.track.uri?.isNotEmpty ?? false)) {
+      return true;
+    }
+    final secondary = preferredSecondarySubtitleTrack;
+    if (secondary is SubtitleExactPreference) return true;
+    if (secondary is SubtitleTrackPreference &&
+        secondary.track.isExternal &&
+        (secondary.track.uri?.isNotEmpty ?? false)) {
+      return true;
+    }
+    return false;
+  }
+
+  PreferredSubtitleLanguage? _readGlobalPreferredSubtitleLanguage() =>
+      SettingsService.instanceOrNull?.read(SettingsService.preferredSubtitleLanguage);
+
   bool _tracksReadyForSelection(Tracks tracks) {
     final realSubtitleTracks = tracks.subtitle
         .where((track) => track.id != SubtitleTrack.auto.id && track.id != SubtitleTrack.off.id)
         .toList(growable: false);
-    final service = TrackSelectionService(metadata: metadata, plexMediaInfo: mediaInfo);
+    final service = TrackSelectionService(
+      metadata: metadata,
+      plexMediaInfo: mediaInfo,
+      expectedExternalSubtitleUris: expectedExternalSubtitleUris,
+      globalPreferredSubtitleLanguage: _readGlobalPreferredSubtitleLanguage(),
+    );
 
     // A burned-in primary is already in the picture, so no native track is ever coming for it.
     // Waiting for one holds up audio and rate setup for the five-second fallback and then logs a
@@ -265,7 +294,20 @@ class TrackManager {
 
     // Selection owns the catalog-completeness decision. A null subtitle result
     // is the only state in which a requested source track can still arrive.
-    return service.selectSubtitleTrack(realSubtitleTracks, preferredSubtitleTrack, selectedAudioTrack) != null;
+    if (service.selectSubtitleTrack(realSubtitleTracks, preferredSubtitleTrack, selectedAudioTrack) == null) {
+      return false;
+    }
+    return _secondaryExpectedExternalPresent(realSubtitleTracks);
+  }
+
+  bool _secondaryExpectedExternalPresent(List<SubtitleTrack> realSubtitleTracks) {
+    final secondary = preferredSecondarySubtitleTrack;
+    if (secondary is! SubtitleTrackPreference) return true;
+    final uri = secondary.track.uri;
+    if (!secondary.track.isExternal || uri == null || uri.isEmpty) return true;
+    final expectedKey = normalizeSubtitleUriKey(uri);
+    if (!expectedExternalSubtitleUris.contains(expectedKey)) return true;
+    return realSubtitleTracks.any((t) => t.uri != null && normalizeSubtitleUriKey(t.uri!) == expectedKey);
   }
 
   /// Whether the carried secondary subtitle, if there is one, has a native track to land on.
@@ -279,6 +321,7 @@ class TrackManager {
       SubtitleTrackPreference(:final track) =>
         track.id == 'no' ? null : service.findBestSubtitleMatch(realSubtitleTracks, track),
       SubtitleIntentPreference(:final intent) => findNativeTrackForIntent(intent, realSubtitleTracks),
+      SubtitleExactPreference(:final exact) => findNativeTrackForExact(exact, realSubtitleTracks),
     };
     return match != null && match.id != 'no';
   }
@@ -343,6 +386,8 @@ class TrackManager {
         profileSettings: profileSettings,
         metadata: metadata,
         plexMediaInfo: mediaInfo,
+        expectedExternalSubtitleUris: expectedExternalSubtitleUris,
+        globalPreferredSubtitleLanguage: SettingsService.instance.read(SettingsService.preferredSubtitleLanguage),
       );
 
       return await trackService.selectAndApplyTracks(

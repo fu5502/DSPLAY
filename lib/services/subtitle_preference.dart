@@ -53,18 +53,61 @@ final class SubtitleIntent {
   String toString() => 'SubtitleIntent($language, forced: $forced, title: $title, codec: $codec)';
 }
 
+/// File-local embedded subtitle descriptor used for restoring the exact
+/// embedded stream on replay of the same media file/source.
+///
+/// [ordinal] is the 0-based index among embedded subtitle tracks
+/// (`!isExternal || isContainer`). Never crosses an item/source boundary —
+/// [SubtitlePreference.demoteToIntent] strips [ordinal] and converts it to
+/// [SubtitleIntent] (or null when no semantic metadata exists).
+final class SubtitleExactMatch {
+  final int? ordinal;
+  final String? language;
+  final String? title;
+  final String? codec;
+  final bool forced;
+
+  const SubtitleExactMatch({this.ordinal, this.language, this.title, this.codec, this.forced = false});
+
+  SubtitleIntent? toIntent() {
+    final hasSemanticMetadata =
+        (language?.isNotEmpty ?? false) || (title?.isNotEmpty ?? false) || (codec?.isNotEmpty ?? false);
+    if (!hasSemanticMetadata) return null;
+    return SubtitleIntent(language: language, forced: forced, title: title, codec: codec, isExternal: false);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SubtitleExactMatch &&
+      other.ordinal == ordinal &&
+      other.language == language &&
+      other.title == title &&
+      other.codec == codec &&
+      other.forced == forced;
+
+  @override
+  int get hashCode => Object.hash(ordinal, language, title, codec, forced);
+
+  @override
+  String toString() =>
+      'SubtitleExactMatch(ordinal: $ordinal, $language, forced: $forced, title: $title, codec: $codec)';
+}
+
 /// What the next open/selection pass should aim for, subtitle-wise.
 ///
 /// [SubtitlePreference.track] is an identity reference (`source:` row, sidecar
 /// URI, or raw native track) valid only within the current item and media
-/// source. [SubtitlePreference.intent] carries semantics alone and is the only
-/// form that may cross an item/source boundary — see [demoteToIntent].
+/// source. [SubtitlePreference.exact] is a file-local embedded track
+/// descriptor (ordinal + metadata) valid only for the same item/source.
+/// [SubtitlePreference.intent] carries semantics alone and is the only form
+/// that may cross an item/source boundary — see [demoteToIntent].
 sealed class SubtitlePreference {
   const SubtitlePreference();
 
   const factory SubtitlePreference.off() = SubtitleOffPreference;
   const factory SubtitlePreference.track(SubtitleTrack track) = SubtitleTrackPreference;
   const factory SubtitlePreference.intent(SubtitleIntent intent) = SubtitleIntentPreference;
+  const factory SubtitlePreference.exact(SubtitleExactMatch exact) = SubtitleExactPreference;
 
   /// Identity-ref wrapper: null stays null, the off sentinel becomes [off].
   static SubtitlePreference? trackOrNull(SubtitleTrack? track) {
@@ -74,14 +117,17 @@ sealed class SubtitlePreference {
   }
 
   /// Crossing an item/source boundary: identity references lose their meaning
-  /// there, so every track reference becomes a semantic intent (or null when
-  /// it has no semantics). Off and existing intents pass through.
+  /// there, so every track/exact reference becomes a semantic intent (or null
+  /// when it has no semantics). Off and existing intents pass through.
   static SubtitlePreference? demoteToIntent(SubtitlePreference? preference) {
     switch (preference) {
       case null || SubtitleOffPreference() || SubtitleIntentPreference():
         return preference;
       case SubtitleTrackPreference(:final track):
         final intent = SubtitleIntent.fromTrack(track);
+        return intent == null ? null : SubtitlePreference.intent(intent);
+      case SubtitleExactPreference(:final exact):
+        final intent = exact.toIntent();
         return intent == null ? null : SubtitlePreference.intent(intent);
     }
   }
@@ -128,4 +174,19 @@ final class SubtitleIntentPreference extends SubtitlePreference {
 
   @override
   String toString() => 'SubtitlePreference.intent($intent)';
+}
+
+final class SubtitleExactPreference extends SubtitlePreference {
+  final SubtitleExactMatch exact;
+
+  const SubtitleExactPreference(this.exact);
+
+  @override
+  bool operator ==(Object other) => other is SubtitleExactPreference && other.exact == exact;
+
+  @override
+  int get hashCode => exact.hashCode;
+
+  @override
+  String toString() => 'SubtitlePreference.exact($exact)';
 }

@@ -235,6 +235,10 @@ extension DeinterlaceModeMpvValue on DeinterlaceMode {
   };
 }
 
+/// Global fallback subtitle language preference used when no per-item or
+/// work-level subtitle selection applies.
+enum PreferredSubtitleLanguage { auto, zhHans, zhHant, zh, en, ja, off }
+
 const String _bufferSizeMigratedKey = 'buffer_size_migrated_to_auto';
 const String _legacyBufferSizeKey = 'buffer_size';
 const String _legacyDemuxerModeKey = 'demuxer_mode';
@@ -653,6 +657,11 @@ class SettingsService extends BaseSharedPreferencesService {
   static const audioSyncOffset = IntPref('audio_sync_offset');
   static const subtitleSyncOffset = IntPref('subtitle_sync_offset');
   static const subtitleSearchLanguage = NullableStringPref('subtitle_search_language');
+  static const preferredSubtitleLanguage = EnumPref<PreferredSubtitleLanguage>(
+    'preferred_subtitle_language',
+    values: PreferredSubtitleLanguage.values,
+    defaultValue: PreferredSubtitleLanguage.auto,
+  );
   static const volume = DoublePref('volume', defaultValue: 100.0);
   static const rotationLocked = BoolPref('rotation_locked', defaultValue: true);
   static const subtitleFontSize = IntPref('subtitle_font_size', defaultValue: 38);
@@ -1515,6 +1524,7 @@ class SettingsService extends BaseSharedPreferencesService {
     audioSyncOffset,
     subtitleSyncOffset,
     subtitleSearchLanguage,
+    preferredSubtitleLanguage,
     volume,
     subtitleFontSize,
     subtitleTextColor,

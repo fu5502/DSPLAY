@@ -116,28 +116,31 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     SubtitlePreference? preferredSubtitleTrack,
     SubtitlePreference? preferredSecondarySubtitleTrack,
     bool preserveSubtitleSourceIdentity = true,
+    bool allowSavedItemPreference = true,
   }) async {
     await _waitForProfileSettingsIfNeeded();
     if (!mounted) return const PlaybackSubtitleSelection.off();
 
     final mergedSidecars = <PlaybackSubtitleSidecar>[...result.subtitleSidecars];
     var effectivePreferredSubtitleTrack = preferredSubtitleTrack;
+    var effectivePreferredSecondarySubtitleTrack = preferredSecondarySubtitleTrack;
+    final effectiveSourceId =
+        result.selectedMediaSourceId ?? result.mediaInfo?.mediaSourceId ?? _requestedMediaSourceId;
+    final forExo = player?.playerType == 'exoplayer';
 
+    List<CachedOnlineSubtitle> cachedOnline = const [];
+    SubtitleTrack? selectedCachedTrack;
     final store = _tryOnlineSubtitleStore();
     if (store != null) {
       try {
-        final effectiveSourceId =
-            result.selectedMediaSourceId ?? result.mediaInfo?.mediaSourceId ?? _requestedMediaSourceId;
-        final cached = await store.listForItem(metadata.globalKey, mediaSourceId: effectiveSourceId);
+        cachedOnline = await store.listForItem(metadata.globalKey, mediaSourceId: effectiveSourceId);
         if (!mounted) return const PlaybackSubtitleSelection.off();
-        final forExo = player?.playerType == 'exoplayer';
         final existingUriKeys = <String>{
           for (final s in mergedSidecars)
             if (s.track.uri != null && s.track.uri!.isNotEmpty)
               VideoPlayerScreenState._normalizeOnlineSubtitleUriKey(s.track.uri!),
         };
-        SubtitleTrack? selectedCachedTrack;
-        for (final item in cached) {
+        for (final item in cachedOnline) {
           final uri = item.playableUri(forExoPlayer: forExo);
           final track = SubtitleTrack.uri(uri, title: item.title, language: item.language, codec: item.format);
           if (item.isSelected && selectedCachedTrack == null) {
@@ -148,13 +151,54 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
             mergedSidecars.add(PlaybackSubtitleSidecar(sourceStreamId: null, track: track, preload: true));
           }
         }
-        if (effectivePreferredSubtitleTrack == null && selectedCachedTrack != null) {
-          effectivePreferredSubtitleTrack = SubtitlePreference.track(selectedCachedTrack);
-        }
       } catch (e) {
         appLogger.d('Failed loading cached online subtitles for open', error: e);
       }
     }
+
+    if (allowSavedItemPreference && await TrackManager.shouldPersistTrackSelections()) {
+      if (!mounted) return const PlaybackSubtitleSelection.off();
+      final itemPref = await _tryItemTrackPrefsStore()?.readForItem(
+        metadata.globalKey,
+        mediaSourceId: effectiveSourceId,
+      );
+      if (!mounted) return const PlaybackSubtitleSelection.off();
+      final workPref = metadata.serverId == WorkIdentity.localSource
+          ? await _tryWorkTrackPrefsStore()?.readForItem(metadata)
+          : null;
+      if (!mounted) return const PlaybackSubtitleSelection.off();
+
+      if (effectivePreferredSubtitleTrack == null) {
+        effectivePreferredSubtitleTrack =
+            itemPref?.primarySubtitle?.toSubtitlePreference(
+              cachedOnline: cachedOnline,
+              forExoPlayer: forExo,
+              sidecars: mergedSidecars,
+              mediaInfo: result.mediaInfo,
+            ) ??
+            (selectedCachedTrack != null ? SubtitlePreference.track(selectedCachedTrack) : null) ??
+            workPref?.toSubtitlePreference();
+      } else if (!preserveSubtitleSourceIdentity && selectedCachedTrack != null) {
+        if (itemPref == null || itemPref.primarySubtitle?.kind == SavedSubtitleKind.online) {
+          effectivePreferredSubtitleTrack = SubtitlePreference.track(selectedCachedTrack);
+        }
+      }
+
+      effectivePreferredSecondarySubtitleTrack ??= itemPref?.secondarySubtitle?.toSubtitlePreference(
+        cachedOnline: cachedOnline,
+        forExoPlayer: forExo,
+        sidecars: mergedSidecars,
+        mediaInfo: result.mediaInfo,
+      );
+    } else if (effectivePreferredSubtitleTrack == null && selectedCachedTrack != null) {
+      effectivePreferredSubtitleTrack = SubtitlePreference.track(selectedCachedTrack);
+    }
+
+    if (!mounted) return const PlaybackSubtitleSelection.off();
+
+    final globalPreferredSubtitleLanguage = SettingsService.instanceOrNull?.read(
+      SettingsService.preferredSubtitleLanguage,
+    );
 
     return PlaybackSubtitleResolver.resolve(
       metadata: metadata,
@@ -163,7 +207,8 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       profileSettings: context.read<AccountPreferencesController>().activePreferences,
       preferredAudioTrack: preferredAudioTrack,
       preferredSubtitleTrack: effectivePreferredSubtitleTrack,
-      preferredSecondarySubtitleTrack: preferredSecondarySubtitleTrack,
+      preferredSecondarySubtitleTrack: effectivePreferredSecondarySubtitleTrack,
+      globalPreferredSubtitleLanguage: globalPreferredSubtitleLanguage,
       preserveSourceIdentity: preserveSubtitleSourceIdentity,
       isTranscoding: result.isTranscoding,
     );
@@ -745,6 +790,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     AudioTrack? preferredAudioTrack,
     SubtitlePreference? preferredSubtitleTrack,
     SubtitlePreference? preferredSecondarySubtitleTrack,
+    Set<String> expectedExternalSubtitleUris = const {},
     bool primarySubtitleIsServerRendered = false,
     bool persistAutomaticSubtitleSelection = true,
   }) {
@@ -765,6 +811,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       preferredAudioTrack: preferredAudioTrack,
       preferredSubtitleTrack: preferredSubtitleTrack,
       preferredSecondarySubtitleTrack: preferredSecondarySubtitleTrack,
+      expectedExternalSubtitleUris: expectedExternalSubtitleUris,
       primarySubtitleIsServerRendered: primarySubtitleIsServerRendered,
       persistAutomaticSubtitleSelection: persistAutomaticSubtitleSelection,
       resolveWorkPlaybackSpeed: metadata.serverId == WorkIdentity.localSource
@@ -1171,6 +1218,11 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     // Track manager: owns track selection and Plex immediate stream writes.
     // Jellyfin persists selected stream indexes through playback progress
     // reports instead.
+    final expectedExternalSubtitleUris = <String>{
+      for (final track in openSubtitleSelection.sidecarsAtOpen)
+        if (track.uri != null && track.uri!.isNotEmpty)
+          VideoPlayerScreenState._normalizeOnlineSubtitleUriKey(track.uri!),
+    };
     final trackManager = _buildTrackManager(
       forPlayer: currentPlayer,
       metadata: metadata,
@@ -1180,11 +1232,16 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       // A declined preference stays alive for the native passes instead of
       // being frozen into off: the resolver's off verdict would turn a
       // metadata mismatch into a navigation-priority off that no late track
-      // can undo (#1785).
+      // can undo (#1785). Similarly, an unauthoritative off on a source with
+      // no embedded subtitle catalog lets native passes evaluate global/default
+      // subtitle preferences.
       preferredSubtitleTrack:
           openSubtitleSelection.declinedPreference ??
-          SubtitlePreference.trackOrNull(openSubtitleSelection.primaryTrack),
+          (openSubtitleSelection.isOff && !openSubtitleSelection.offIsAuthoritative
+              ? null
+              : SubtitlePreference.trackOrNull(openSubtitleSelection.primaryTrack)),
       preferredSecondarySubtitleTrack: SubtitlePreference.trackOrNull(openSubtitleSelection.secondaryTrack),
+      expectedExternalSubtitleUris: expectedExternalSubtitleUris,
       // A source-backed primary with no sidecar on a transcode is one the
       // server burned into the picture: it is already visible, and no native
       // track will ever arrive to match it.

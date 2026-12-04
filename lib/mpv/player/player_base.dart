@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/audio_channel_limit.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/subtitle_matching_utils.dart';
 import '../../utils/track_label_builder.dart';
 import '../font_loader.dart';
 import '../models.dart';
@@ -935,15 +936,7 @@ abstract class PlayerBase with PlayerStreamControllersMixin implements Player {
     _externalSubtitleMetadataByUri = metadataByUri;
   }
 
-  static String _normalizeSubtitlePathKey(String uri) {
-    final trimmed = uri.trim();
-    if (trimmed.startsWith('file://')) {
-      try {
-        return Uri.parse(trimmed).toFilePath().replaceAll('\\', '/').toLowerCase();
-      } catch (_) {}
-    }
-    return trimmed.replaceAll('\\', '/').toLowerCase();
-  }
+  static String _normalizeSubtitlePathKey(String uri) => normalizeSubtitleUriKey(uri);
 
   List<SubtitleTrack>? _lookupExternalSubtitleMetadata(String? externalFilename) {
     if (externalFilename == null || externalFilename.isEmpty) return null;

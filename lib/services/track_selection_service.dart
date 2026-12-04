@@ -10,6 +10,8 @@ import '../utils/future_extensions.dart';
 import '../utils/app_logger.dart';
 import '../utils/language_codes.dart';
 import '../utils/subtitle_forced_semantics.dart';
+import '../utils/subtitle_matching_utils.dart';
+import 'settings_service.dart';
 import 'subtitle_preference.dart';
 
 // These functions match MPV tracks to Plex tracks by properties (language,
@@ -362,6 +364,9 @@ MediaSubtitleTrack? findPlexTrackForMpvSubtitle(
 /// declines rather than guesses — in every band, so two indistinguishable
 /// same-language rows never latch by catalog order.
 MediaSubtitleTrack? findSourceTrackForIntent(SubtitleIntent intent, List<MediaSubtitleTrack> sourceTracks) {
+  final intentChineseStyle = classifyChineseSubtitleStyle(language: intent.language, title: intent.title);
+  final isChineseIntent =
+      isChineseSubtitleLanguage(intent.language) || intentChineseStyle != ChineseSubtitleStyle.unknown;
   return _findTrackByEvidenceBands(
     sourceTracks,
     intentLanguage: intent.language,
@@ -369,6 +374,15 @@ MediaSubtitleTrack? findSourceTrackForIntent(SubtitleIntent intent, List<MediaSu
     classMatches: (row) => row.effectiveForced == intent.forced,
     language: (row) => row.languageCode ?? row.language,
     titleScore: (row) => _titleScore(intent.title, row.title, row.displayTitle),
+    chineseStyleScore: isChineseIntent
+        ? (row) => chineseStylePreferenceScore(
+            classifyChineseSubtitleStyle(
+              language: row.languageCode ?? row.language,
+              title: row.title ?? row.displayTitle,
+            ),
+            preferred: intentChineseStyle,
+          )
+        : null,
     codecMatches: (row) => _subtitleCodecsMatch(intent.codec, row.codec),
     extraScore: (row) => intent.isExternal == row.isExternal ? 1 : 0,
   );
@@ -377,6 +391,9 @@ MediaSubtitleTrack? findSourceTrackForIntent(SubtitleIntent intent, List<MediaSu
 /// Native-track twin of [findSourceTrackForIntent], for catalogs the source
 /// side cannot describe (legacy offline sidecars) and late-arriving tracks.
 SubtitleTrack? findNativeTrackForIntent(SubtitleIntent intent, List<SubtitleTrack> tracks) {
+  final intentChineseStyle = classifyChineseSubtitleStyle(language: intent.language, title: intent.title);
+  final isChineseIntent =
+      isChineseSubtitleLanguage(intent.language) || intentChineseStyle != ChineseSubtitleStyle.unknown;
   return _findTrackByEvidenceBands(
     tracks,
     intentLanguage: intent.language,
@@ -384,9 +401,155 @@ SubtitleTrack? findNativeTrackForIntent(SubtitleIntent intent, List<SubtitleTrac
     classMatches: (track) => track.effectiveForced == intent.forced,
     language: (track) => track.language,
     titleScore: (track) => _titleScore(intent.title, track.title, null),
+    chineseStyleScore: isChineseIntent
+        ? (track) => chineseStylePreferenceScore(
+            classifyChineseSubtitleStyle(
+              language: track.language,
+              title: track.title,
+              uri: track.isExternal ? track.uri : null,
+            ),
+            preferred: intentChineseStyle,
+          )
+        : null,
     codecMatches: (track) => _subtitleCodecsMatch(intent.codec, track.codec),
     extraScore: (track) => intent.isExternal == track.isExternal ? 1 : 0,
   );
+}
+
+/// File-local exact embedded track matcher. Uses [SubtitleExactMatch.ordinal]
+/// among embedded tracks (`!isExternal || isContainer`) when facts are
+/// compatible, falling back to the closest compatible embedded track by
+/// language, title, Chinese style, and codec.
+SubtitleTrack? findNativeTrackForExact(SubtitleExactMatch exact, List<SubtitleTrack> tracks) {
+  final embedded = tracks
+      .where((t) => t.id != SubtitleTrack.auto.id && t.id != SubtitleTrack.off.id && (!t.isExternal || t.isContainer))
+      .toList(growable: false);
+  if (embedded.isEmpty) return null;
+
+  bool isCompatible(SubtitleTrack candidate) {
+    if (candidate.effectiveForced != exact.forced) return false;
+    final candLang = candidate.language?.trim();
+    final exactLang = exact.language?.trim();
+    if (candLang != null &&
+        candLang.isNotEmpty &&
+        exactLang != null &&
+        exactLang.isNotEmpty &&
+        !_languagesMatch(candLang, exactLang)) {
+      return false;
+    }
+    final candCodec = candidate.codec?.trim();
+    final exactCodec = exact.codec?.trim();
+    if (candCodec != null &&
+        candCodec.isNotEmpty &&
+        exactCodec != null &&
+        exactCodec.isNotEmpty &&
+        !_subtitleCodecsMatch(candCodec, exactCodec)) {
+      return false;
+    }
+    final candTitle = candidate.title?.trim();
+    final exactTitle = exact.title?.trim();
+    if (candTitle != null &&
+        candTitle.isNotEmpty &&
+        exactTitle != null &&
+        exactTitle.isNotEmpty &&
+        _titleScore(exactTitle, candTitle, null) == 0) {
+      return false;
+    }
+    return true;
+  }
+
+  final ordinal = exact.ordinal;
+  if (ordinal != null && ordinal >= 0 && ordinal < embedded.length && isCompatible(embedded[ordinal])) {
+    return embedded[ordinal];
+  }
+
+  final exactChineseStyle = classifyChineseSubtitleStyle(language: exact.language, title: exact.title);
+  final isChineseExact = isChineseSubtitleLanguage(exact.language) || exactChineseStyle != ChineseSubtitleStyle.unknown;
+
+  SubtitleTrack? best;
+  var bestScore = -1;
+  var bestDistance = 1 << 30;
+  for (var i = 0; i < embedded.length; i++) {
+    final candidate = embedded[i];
+    if (!isCompatible(candidate)) continue;
+    var score = 0;
+    if (exact.language != null && candidate.language != null && _languagesMatch(candidate.language, exact.language)) {
+      score += 10;
+      if (_languageCodesExactMatch(candidate.language, exact.language)) score += 1;
+    }
+    if (exact.title != null && exact.title!.isNotEmpty) {
+      score += _titleScore(exact.title, candidate.title, null) * 3;
+    }
+    if (isChineseExact) {
+      score += chineseStylePreferenceScore(
+        classifyChineseSubtitleStyle(language: candidate.language, title: candidate.title, uri: candidate.uri),
+        preferred: exactChineseStyle,
+      );
+    }
+    if (exact.codec != null && candidate.codec != null && _subtitleCodecsMatch(candidate.codec, exact.codec)) {
+      score += 4;
+    }
+    final distance = ordinal == null ? i : (i - ordinal).abs();
+    if (score > bestScore || (score == bestScore && distance < bestDistance)) {
+      bestScore = score;
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+/// Class-preserving tie-broken native intent matcher used when the item has no
+/// server subtitle catalog (e.g. `local-library`). Enforces the same language
+/// and forced-ness gates as [findNativeTrackForIntent], then breaks remaining
+/// ties by Chinese style, text-over-bitmap codec, external parity, default
+/// flag, and track order instead of declining to Off.
+SubtitleTrack? findBestTieBrokenNativeTrackForIntent(SubtitleIntent intent, List<SubtitleTrack> tracks) {
+  final intentChineseStyle = classifyChineseSubtitleStyle(language: intent.language, title: intent.title);
+  final isChineseIntent =
+      isChineseSubtitleLanguage(intent.language) || intentChineseStyle != ChineseSubtitleStyle.unknown;
+
+  SubtitleTrack? bestMatch;
+  List<int>? bestKey;
+  for (final candidate in tracks) {
+    if (candidate.id == SubtitleTrack.auto.id || candidate.id == SubtitleTrack.off.id) continue;
+    if (candidate.effectiveForced != intent.forced) continue;
+
+    final candidateLanguage = candidate.language;
+    final candidateTitleScore = _titleScore(intent.title, candidate.title, null);
+    final hasLanguageParity = intent.language != null && candidateLanguage != null;
+    if (hasLanguageParity) {
+      if (!_languagesMatch(intent.language, candidateLanguage)) continue;
+    } else if (candidateTitleScore < 3) {
+      continue;
+    }
+
+    final chineseScore = isChineseIntent
+        ? chineseStylePreferenceScore(
+            classifyChineseSubtitleStyle(
+              language: candidateLanguage,
+              title: candidate.title,
+              uri: candidate.isExternal ? candidate.uri : null,
+            ),
+            preferred: intentChineseStyle,
+          )
+        : 0;
+
+    final key = [
+      hasLanguageParity ? 1 : 0,
+      candidateTitleScore,
+      chineseScore,
+      _subtitleCodecsMatch(intent.codec, candidate.codec) ? 1 : 0,
+      isTextSubtitleCodec(candidate.codec) ? 1 : 0,
+      intent.isExternal == candidate.isExternal ? 1 : 0,
+      candidate.isDefault ? 1 : 0,
+    ];
+    if (bestKey == null || _compareEvidenceKeys(key, bestKey) > 0) {
+      bestKey = key;
+      bestMatch = candidate;
+    }
+  }
+  return bestMatch;
 }
 
 /// Audio twin of [findSourceTrackForIntent]: the source-catalog row that
@@ -450,6 +613,7 @@ T? _findTrackByEvidenceBands<T extends Object>(
   required bool Function(T) classMatches,
   required String? Function(T) language,
   required int Function(T) titleScore,
+  int Function(T)? chineseStyleScore,
   required bool Function(T) codecMatches,
   required int Function(T) extraScore,
 }) {
@@ -475,6 +639,7 @@ T? _findTrackByEvidenceBands<T extends Object>(
     final key = [
       hasLanguageParity ? 1 : 0,
       candidateTitleScore,
+      chineseStyleScore?.call(candidate) ?? 0,
       codecMatches(candidate) ? 1 : 0,
       extraScore(candidate),
     ];
@@ -691,8 +856,17 @@ class TrackSelectionService {
   final MediaServerUserProfile? profileSettings;
   final MediaItem metadata;
   final MediaSourceInfo? plexMediaInfo;
+  final Set<String> expectedExternalSubtitleUris;
+  final PreferredSubtitleLanguage? globalPreferredSubtitleLanguage;
 
-  TrackSelectionService({this.player, this.profileSettings, required this.metadata, this.plexMediaInfo});
+  TrackSelectionService({
+    this.player,
+    this.profileSettings,
+    required this.metadata,
+    this.plexMediaInfo,
+    this.expectedExternalSubtitleUris = const {},
+    this.globalPreferredSubtitleLanguage,
+  });
 
   /// The profile's preferred language for one track kind, or null when unset.
   static String? _preferredLanguage(MediaServerUserProfile profile, {required bool isAudio}) {
@@ -883,8 +1057,11 @@ class TrackSelectionService {
       // waits for the intended one to be discovered.
       final sidecarUri = preferred.uri;
       if (sidecarUri != null && sidecarUri.isNotEmpty) {
+        final targetKey = normalizeSubtitleUriKey(sidecarUri);
         final uriMatches = availableTracks
-            .where((track) => track.uri == sidecarUri && !track.isContainer)
+            .where(
+              (track) => track.uri != null && normalizeSubtitleUriKey(track.uri!) == targetKey && !track.isContainer,
+            )
             .toList(growable: false);
         if (uriMatches.length == 1) return uriMatches.single;
       }
@@ -894,9 +1071,15 @@ class TrackSelectionService {
     }
 
     final preferredUri = preferred.uri;
-    if (preferredUri != null) {
-      final uriMatches = availableTracks.where((track) => track.uri == preferredUri).toList(growable: false);
+    if (preferredUri != null && preferredUri.isNotEmpty) {
+      final targetKey = normalizeSubtitleUriKey(preferredUri);
+      final uriMatches = availableTracks
+          .where((track) => track.uri != null && normalizeSubtitleUriKey(track.uri!) == targetKey)
+          .toList(growable: false);
       if (uriMatches.length == 1) return uriMatches.single;
+    }
+    if (preferred.isExternal && !preferred.isContainer) {
+      return null;
     }
 
     return findBestTrackMatch<SubtitleTrack>(
@@ -934,6 +1117,70 @@ class TrackSelectionService {
 
     // Check if track's base code matches any variation
     return variations.contains(trackBase);
+  }
+
+  bool _allExpectedExternalUrisPresent(List<SubtitleTrack> availableTracks) {
+    if (expectedExternalSubtitleUris.isEmpty) return true;
+    final presentKeys = <String>{
+      for (final track in availableTracks)
+        if (track.uri != null && track.uri!.isNotEmpty) normalizeSubtitleUriKey(track.uri!),
+    };
+    return expectedExternalSubtitleUris.every(presentKeys.contains);
+  }
+
+  /// Picks the best subtitle track matching the global [PreferredSubtitleLanguage]
+  /// setting, preferring Simplified/Traditional style alignment, external files,
+  /// text codecs over bitmap codecs, and default tracks.
+  SubtitleTrack? findBestTrackForGlobalLanguage(PreferredSubtitleLanguage pref, List<SubtitleTrack> availableTracks) {
+    if (pref == PreferredSubtitleLanguage.off) return SubtitleTrack.off;
+    if (pref == PreferredSubtitleLanguage.auto) return null;
+
+    final targetIso = switch (pref) {
+      PreferredSubtitleLanguage.zhHans || PreferredSubtitleLanguage.zhHant || PreferredSubtitleLanguage.zh => 'zh',
+      PreferredSubtitleLanguage.en => 'en',
+      PreferredSubtitleLanguage.ja => 'ja',
+      PreferredSubtitleLanguage.auto || PreferredSubtitleLanguage.off => null,
+    };
+    if (targetIso == null) return null;
+
+    final preferredChineseStyle = switch (pref) {
+      PreferredSubtitleLanguage.zhHans => ChineseSubtitleStyle.simplified,
+      PreferredSubtitleLanguage.zhHant => ChineseSubtitleStyle.traditional,
+      _ => null,
+    };
+
+    SubtitleTrack? best;
+    List<int>? bestKey;
+    for (final track in availableTracks) {
+      if (track.id == SubtitleTrack.auto.id || track.id == SubtitleTrack.off.id) continue;
+      if (track.effectiveForced) continue;
+
+      final style = targetIso == 'zh'
+          ? classifyChineseSubtitleStyle(
+              language: track.language,
+              title: track.title,
+              uri: track.isExternal ? track.uri : null,
+            )
+          : ChineseSubtitleStyle.unknown;
+      final langMatches = languageMatches(track.language, targetIso);
+      final untaggedChineseMatch =
+          targetIso == 'zh' &&
+          (track.language == null || track.language!.trim().isEmpty) &&
+          style != ChineseSubtitleStyle.unknown;
+      if (!langMatches && !untaggedChineseMatch) continue;
+
+      final key = [
+        targetIso == 'zh' ? chineseStylePreferenceScore(style, preferred: preferredChineseStyle) : 0,
+        (track.isExternal && !track.isContainer) ? 1 : 0,
+        isTextSubtitleCodec(track.codec) ? 1 : 0,
+        track.isDefault ? 1 : 0,
+      ];
+      if (bestKey == null || _compareEvidenceKeys(key, bestKey) > 0) {
+        bestKey = key;
+        best = track;
+      }
+    }
+    return best;
   }
 
   /// Select the best audio track based on priority:
@@ -1063,15 +1310,32 @@ class TrackSelectionService {
             return TrackSelectionResult(subtitleToSelect, TrackSelectionPriority.navigation);
           }
         }
-        if (waitForPendingSource && track.id.startsWith('source:')) {
-          // Only a row this catalog actually advertises can still show up
-          // natively. An id the catalog does not carry — a stale preference
-          // from another media source — resolves the same way on every retry,
-          // so waiting for it would defer selection forever.
-          final sourceTrack = _sourceSubtitleTrack(track.id);
-          if (sourceTrack != null && !_hasCompleteDirectSourceCatalogFor(sourceTrack, availableTracks)) {
+        if (waitForPendingSource) {
+          if (track.id.startsWith('source:')) {
+            // Only a row this catalog actually advertises can still show up
+            // natively. An id the catalog does not carry — a stale preference
+            // from another media source — resolves the same way on every retry,
+            // so waiting for it would defer selection forever.
+            final sourceTrack = _sourceSubtitleTrack(track.id);
+            if (sourceTrack != null && !_hasCompleteDirectSourceCatalogFor(sourceTrack, availableTracks)) {
+              return null;
+            }
+          } else if (track.isExternal &&
+              track.uri != null &&
+              track.uri!.isNotEmpty &&
+              expectedExternalSubtitleUris.contains(normalizeSubtitleUriKey(track.uri!))) {
             return null;
           }
+        }
+      case SubtitleExactPreference(:final exact):
+        if (availableTracks.isNotEmpty) {
+          final match = findNativeTrackForExact(exact, availableTracks);
+          if (match != null) {
+            return TrackSelectionResult(match, TrackSelectionPriority.navigation);
+          }
+        }
+        if (waitForPendingSource && !availableTracks.any((t) => !t.isExternal || t.isContainer)) {
+          return null;
         }
       case SubtitleIntentPreference(:final intent):
         if (availableTracks.isNotEmpty) {
@@ -1080,6 +1344,7 @@ class TrackSelectionService {
             return TrackSelectionResult(match, TrackSelectionPriority.navigation);
           }
         }
+        final hasServerSubtitleCatalog = plexMediaInfo != null && plexMediaInfo!.subtitleTracks.isNotEmpty;
         if (waitForPendingSource) {
           // Mirror of the source-id rule above: only an intent this catalog
           // can actually serve may still show up natively. A class-preserving
@@ -1090,6 +1355,17 @@ class TrackSelectionService {
           final servableRow = findSourceTrackForIntent(intent, plexMediaInfo?.subtitleTracks ?? const []);
           if (servableRow != null && !_hasCompleteDirectSourceCatalogFor(servableRow, availableTracks)) {
             return null;
+          }
+          if (!hasServerSubtitleCatalog &&
+              expectedExternalSubtitleUris.isNotEmpty &&
+              !_allExpectedExternalUrisPresent(availableTracks)) {
+            return null;
+          }
+        }
+        if (!hasServerSubtitleCatalog && availableTracks.isNotEmpty) {
+          final tieBroken = findBestTieBrokenNativeTrackForIntent(intent, availableTracks);
+          if (tieBroken != null) {
+            return TrackSelectionResult(tieBroken, TrackSelectionPriority.navigation);
           }
         }
         appLogger.d('Subtitle intent declined: $intent');
@@ -1154,6 +1430,24 @@ class TrackSelectionService {
     // a mode: PMS already folded it into `selected` above.
     final profileSelectedTrack = _selectSubtitleTrackByProfile(availableTracks, selectedAudioTrack);
     if (profileSelectedTrack != null) return profileSelectedTrack;
+
+    // Priority 3.5: Global preferred subtitle language setting (used for local
+    // library / offline / backends without an explicit server selection).
+    final globalPref = globalPreferredSubtitleLanguage;
+    if (globalPref != null && globalPref != PreferredSubtitleLanguage.auto) {
+      if (globalPref == PreferredSubtitleLanguage.off) {
+        return const TrackSelectionResult(SubtitleTrack.off, TrackSelectionPriority.profile);
+      }
+      if (waitForPendingSource &&
+          expectedExternalSubtitleUris.isNotEmpty &&
+          !_allExpectedExternalUrisPresent(availableTracks)) {
+        return null;
+      }
+      final globalMatch = findBestTrackForGlobalLanguage(globalPref, availableTracks);
+      if (globalMatch != null) {
+        return TrackSelectionResult(globalMatch, TrackSelectionPriority.profile);
+      }
+    }
 
     // Priority 4: Check for default subtitle
     final defaultTrack = _findDefaultSubtitleTrack(availableTracks);
@@ -1273,6 +1567,7 @@ class TrackSelectionService {
         SubtitleTrackPreference(:final track) =>
           track.id == 'no' ? null : findBestSubtitleMatch(realSubtitleTracks, track),
         SubtitleIntentPreference(:final intent) => findNativeTrackForIntent(intent, realSubtitleTracks),
+        SubtitleExactPreference(:final exact) => findNativeTrackForExact(exact, realSubtitleTracks),
       };
       if (secondaryMatch != null && secondaryMatch.id != 'no') {
         appLogger.d(

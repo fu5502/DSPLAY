@@ -15,7 +15,10 @@ extension _VideoPlayerCompanionRemoteMethods on VideoPlayerScreenState {
 
   void _cycleSubtitleTrackNatively() {
     final cycled = _trackManager?.cycleSubtitleTrack();
-    if (cycled != null) _rememberNativeSubtitleSelection(cycled);
+    if (cycled != null) {
+      unawaited(_syncLocalSubtitleStoresOnUserPick(cycled));
+      _rememberNativeSubtitleSelection(cycled);
+    }
     _pushRemotePlayerSnapshot();
   }
 

@@ -30,6 +30,7 @@ class CloudSyncedSettingsBridge {
     SettingsService.continueWatchingAction,
     SettingsService.episodeAction,
     // Subtitle styling
+    SettingsService.preferredSubtitleLanguage,
     SettingsService.subtitleFontSize,
     SettingsService.subtitleTextColor,
     SettingsService.subtitleBorderSize,

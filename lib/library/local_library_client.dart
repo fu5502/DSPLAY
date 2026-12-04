@@ -1800,7 +1800,9 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
         mediaSourceId: '${candidate.file.id}',
         mediaIndex: candidate.index,
       ),
-      subtitleSidecars: [for (final track in subtitles) PlaybackSubtitleSidecar(sourceStreamId: null, track: track)],
+      subtitleSidecars: [
+        for (final track in subtitles) PlaybackSubtitleSidecar(sourceStreamId: null, track: track, preload: true),
+      ],
       playMethod: variant == null ? 'DirectPlay' : 'DirectStream',
       selectedMediaIndex: candidate.index,
       selectedMediaSourceId: '${candidate.file.id}',

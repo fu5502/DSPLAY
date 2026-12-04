@@ -522,6 +522,17 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
         return -1;
       case SubtitleIntentPreference(:final intent):
         return findSourceTrackForIntent(intent, mediaInfo.subtitleTracks)?.id;
+      case SubtitleExactPreference(:final exact):
+        final embeddedRows = mediaInfo.subtitleTracks.where((row) => !row.isExternal).toList(growable: false);
+        final ordinal = exact.ordinal;
+        if (ordinal != null && ordinal >= 0 && ordinal < embeddedRows.length) {
+          final candidate = embeddedRows[ordinal];
+          if (candidate.effectiveForced == exact.forced) {
+            return candidate.id;
+          }
+        }
+        final intent = exact.toIntent();
+        return intent == null ? null : findSourceTrackForIntent(intent, embeddedRows)?.id;
       case SubtitleTrackPreference(:final track):
         const sourcePrefix = 'source:';
         final intent = SubtitleIntent.fromTrack(track);

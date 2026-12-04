@@ -5,7 +5,9 @@ import '../media/media_server_user_profile.dart';
 import '../media/media_source_info.dart';
 import '../mpv/mpv.dart';
 import '../utils/subtitle_forced_semantics.dart';
+import '../utils/subtitle_matching_utils.dart';
 import 'playback_initialization_types.dart';
+import 'settings_service.dart';
 import 'subtitle_preference.dart';
 import 'track_selection_service.dart';
 
@@ -60,6 +62,12 @@ class PlaybackSubtitleSelection {
   /// back to the server (#2323).
   final bool primaryHonorsPreference;
 
+  /// Whether an off selection represents a real decision (user off, server
+  /// off, profile off, or an inspected non-empty source catalog) rather than
+  /// "catalog had no embedded tracks yet" (such as `local-library` before the
+  /// native player opens the file).
+  final bool offIsAuthoritative;
+
   const PlaybackSubtitleSelection({
     required this.primaryTrack,
     this.primarySourceStreamId,
@@ -70,12 +78,14 @@ class PlaybackSubtitleSelection {
     this.preloadedSidecars = const [],
     this.declinedPreference,
     this.primaryHonorsPreference = false,
+    this.offIsAuthoritative = true,
   });
 
   const PlaybackSubtitleSelection.off({
     this.preloadedSidecars = const [],
     this.declinedPreference,
     this.primaryHonorsPreference = false,
+    this.offIsAuthoritative = false,
   }) : primaryTrack = SubtitleTrack.off,
        primarySourceStreamId = null,
        primarySidecar = null,
@@ -134,6 +144,29 @@ class PlaybackSubtitleResolver {
         return pref;
       case SubtitleIntentPreference():
         return resolveIntent(pref);
+      case SubtitleExactPreference(:final exact):
+        final embeddedRows = (mediaInfo?.subtitleTracks ?? const <MediaSubtitleTrack>[])
+            .where((row) => !row.isExternal)
+            .toList(growable: false);
+        final ordinal = exact.ordinal;
+        if (ordinal != null && ordinal >= 0 && ordinal < embeddedRows.length) {
+          final row = embeddedRows[ordinal];
+          if (row.effectiveForced == exact.forced) {
+            for (final candidate in candidates) {
+              if (candidate.sourceStreamId == row.id) return SubtitlePreference.track(candidate.track);
+            }
+          }
+        }
+        final intent = exact.toIntent();
+        if (intent != null) {
+          final row = findSourceTrackForIntent(intent, embeddedRows);
+          if (row != null) {
+            for (final candidate in candidates) {
+              if (candidate.sourceStreamId == row.id) return SubtitlePreference.track(candidate.track);
+            }
+          }
+        }
+        return pref;
       case SubtitleTrackPreference(:final track):
         if (track.id.startsWith('source:')) {
           final sourceStreamId = int.tryParse(track.id.substring('source:'.length));
@@ -170,6 +203,7 @@ class PlaybackSubtitleResolver {
     AudioTrack? preferredAudioTrack,
     SubtitlePreference? preferredSubtitleTrack,
     SubtitlePreference? preferredSecondarySubtitleTrack,
+    PreferredSubtitleLanguage? globalPreferredSubtitleLanguage,
     bool preserveSourceIdentity = true,
     bool isTranscoding = false,
   }) {
@@ -198,11 +232,17 @@ class PlaybackSubtitleResolver {
     }
 
     final preloadedSidecars = sidecars.where((sidecar) => sidecar.preload).toList(growable: false);
+    final expectedExternalUris = <String>{
+      for (final sidecar in preloadedSidecars)
+        if (sidecar.track.uri != null && sidecar.track.uri!.isNotEmpty) normalizeSubtitleUriKey(sidecar.track.uri!),
+    };
     final availableTracks = candidates.map((candidate) => candidate.track).toList(growable: false);
     final service = TrackSelectionService(
       profileSettings: profileSettings,
       metadata: metadata,
       plexMediaInfo: mediaInfo,
+      expectedExternalSubtitleUris: expectedExternalUris,
+      globalPreferredSubtitleLanguage: globalPreferredSubtitleLanguage,
     );
     final selectedAudio = service.selectAudioTrack(audioTracksForSource(mediaInfo), preferredAudioTrack)?.track;
     final primaryPreference = _sourceBackedPreference(
@@ -211,10 +251,18 @@ class PlaybackSubtitleResolver {
       candidates,
       preserveSourceIdentity: preserveSourceIdentity,
     );
-    final primaryResult = service.selectSubtitleTrack(availableTracks, primaryPreference, selectedAudio);
+    final primaryResult = service.selectSubtitleTrack(
+      availableTracks,
+      primaryPreference,
+      selectedAudio,
+      waitForPendingSource: false,
+    );
     final primary = primaryResult?.track;
     // `navigation` is the ladder's only preference-driven priority.
     final primaryHonorsPreference = primaryResult?.priority == TrackSelectionPriority.navigation;
+    final offIsAuthoritative =
+        (primaryResult != null && primaryResult.priority != TrackSelectionPriority.off) ||
+        (mediaInfo?.subtitleTracks.isNotEmpty ?? false);
     // A non-off preference that still lands on off (or resolves to a track
     // this catalog cannot back) was declined, not chosen — keep it on the
     // selection so the open flow can retry it against native tracks (#1785).
@@ -226,6 +274,7 @@ class PlaybackSubtitleResolver {
         preloadedSidecars: preloadedSidecars,
         declinedPreference: declinedPreference,
         primaryHonorsPreference: primaryHonorsPreference,
+        offIsAuthoritative: offIsAuthoritative,
       );
     }
 
@@ -235,6 +284,7 @@ class PlaybackSubtitleResolver {
         preloadedSidecars: preloadedSidecars,
         declinedPreference: declinedPreference,
         primaryHonorsPreference: primaryHonorsPreference,
+        offIsAuthoritative: offIsAuthoritative,
       );
     }
 
@@ -250,6 +300,7 @@ class PlaybackSubtitleResolver {
         SubtitleOffPreference() => null,
         SubtitleTrackPreference(:final track) => service.findBestSubtitleMatch(availableTracks, track),
         SubtitleIntentPreference(:final intent) => findNativeTrackForIntent(intent, availableTracks),
+        SubtitleExactPreference(:final exact) => findNativeTrackForExact(exact, availableTracks),
       };
       secondaryCandidate = candidates
           .where((candidate) => candidate.track.id == secondary?.id && candidate.track.id != primary.id)
