@@ -10,6 +10,9 @@ import (
 //go:embed account_schema.sql
 var accountSchema string
 
+//go:embed drive_schema.sql
+var driveSchema string
+
 func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
 	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
@@ -18,12 +21,12 @@ func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			cid      int
-			name     string
-			colType  string
-			notNull  int
-			dflt     sql.NullString
-			pk       int
+			cid     int
+			name    string
+			colType string
+			notNull int
+			dflt    sql.NullString
+			pk      int
 		)
 		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
 			return err
@@ -53,8 +56,18 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	switch version {
-	case 12:
+	case 14:
 		return tx.Commit()
+	case 13:
+		if _, err = tx.Exec("DROP TABLE IF EXISTS drive_accounts"); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (14,'stateless_oauth_drives',?)", s.NowMs()); err != nil {
+			return err
+		}
+		return tx.Commit()
+	case 12:
+		// Existing databases only need the drive tables.
 	case 11:
 		for _, spec := range []struct {
 			table, column, stmt string
@@ -79,15 +92,20 @@ func (s *Store) runMigrations() error {
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (12,'user_sync_telemetry',?)", s.NowMs()); err != nil {
 			return err
 		}
-		return tx.Commit()
 	case 0:
+		if _, err = tx.Exec(accountSchema); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (12,'user_sync_telemetry',?)", s.NowMs()); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("schema v%d requires a separate fresh data directory for the account server", version)
 	}
-	if _, err = tx.Exec(accountSchema); err != nil {
+	if _, err = tx.Exec(driveSchema); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (12,'user_sync_telemetry',?)", s.NowMs()); err != nil {
+	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (14,'stateless_oauth_drives',?)", s.NowMs()); err != nil {
 		return err
 	}
 	return tx.Commit()

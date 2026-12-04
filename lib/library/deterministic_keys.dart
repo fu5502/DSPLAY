@@ -55,6 +55,20 @@ abstract final class DeterministicKeys {
   /// Creates a persistent UUID v4 local mount row identifier.
   static String newSourceId() => const Uuid().v4();
 
+  static final RegExp _safeSourceIdSegment = RegExp(r'^[a-zA-Z0-9_-]{1,64}$');
+
+  static String _oauthDrivePrefix(String? provider) => switch (provider?.trim()) {
+    'quark-fn' => 'quark_fn',
+    '115' => 'drive_115',
+    '123' => 'drive_123',
+    'aliyun' => 'drive_aliyun',
+    'baidu' => 'drive_baidu',
+    'onedrive-personal' => 'drive_onedrive',
+    final other? when other.isNotEmpty =>
+      'drive_${other.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '')}',
+    _ => 'drive_unknown',
+  };
+
   /// Computes a canonical fingerprint for deduplicating mounts added
   /// independently on multiple devices before synchronization.
   ///
@@ -62,12 +76,16 @@ abstract final class DeterministicKeys {
   /// are routes to the same source and do not change its identity.
   static String canonicalSourceKey(StorageMount mount) {
     switch (mount.kind) {
+      case StorageKind.oauthDrive:
+        final prefix = _oauthDrivePrefix(mount.configString(MountKeys.driveProvider));
+        final subject = (mount.configString(MountKeys.driveAccount) ?? '').trim();
+        return '${prefix}_$subject';
       case StorageKind.local:
         final root = normalizeMountPath(mount.configString(MountKeys.rootPath) ?? '/');
         return 'local:$root';
       case StorageKind.quark:
         final uid = extractQuarkUid(mount) ?? _extractQuarkUid(mount.secret(MountKeys.secretCookie));
-        return 'quark:$uid';
+        return 'quark_pc_$uid';
       case StorageKind.smb:
         final host = (mount.configString(MountKeys.host) ?? '').trim().toLowerCase();
         final share = (mount.configString(MountKeys.share) ?? '').trim().toLowerCase();
@@ -90,8 +108,9 @@ abstract final class DeterministicKeys {
     }
   }
 
-  /// Normalizes legacy canonical source keys (e.g. `quark:<uid>:<rootFolderId>`)
-  /// so comparisons stay compatible across upgrades and peers.
+  /// Normalizes legacy canonical source keys (e.g. `quark:<uid>:<rootFolderId>`,
+  /// `quark_<uid>`, `drive:<provider>:<subject>:<root>`) so comparisons stay
+  /// compatible across upgrades and peers.
   static String normalizeCanonicalSourceKey(String rawKey) {
     final trimmed = rawKey.trim();
     if (trimmed.isEmpty) return '';
@@ -99,7 +118,18 @@ abstract final class DeterministicKeys {
       final rest = trimmed.substring('quark:'.length);
       final sep = rest.indexOf(':');
       final uid = sep == -1 ? rest : rest.substring(0, sep);
-      return 'quark:$uid';
+      return 'quark_pc_$uid';
+    }
+    if (trimmed.startsWith('quark_') && !trimmed.startsWith('quark_pc_') && !trimmed.startsWith('quark_fn_')) {
+      return 'quark_pc_${trimmed.substring('quark_'.length)}';
+    }
+    if (trimmed.startsWith('drive:')) {
+      final parts = trimmed.split(':');
+      if (parts.length >= 3) {
+        final prefix = _oauthDrivePrefix(parts[1]);
+        final subject = parts[2].trim();
+        return '${prefix}_$subject';
+      }
     }
     if (trimmed.startsWith('smb://')) {
       final rest = trimmed.substring('smb://'.length);
@@ -118,8 +148,9 @@ abstract final class DeterministicKeys {
     return na.isNotEmpty && na == nb;
   }
 
-  /// Computes a colon-free deterministic mount identifier (`quark_<uid>`,
-  /// `smb_<hash24>`, `webdav_<hash24>`, `local_<hash24>`).
+  /// Computes a colon-free deterministic mount identifier (`quark_pc_<uid>`,
+  /// `quark_fn_<uid>`, `drive_115_<uid>`, `smb_<hash24>`, `webdav_<hash24>`,
+  /// `local_<hash24>`).
   ///
   /// Colons are forbidden because `mount:<mountId>:<path>` artwork sources
   /// split on `':'`.
@@ -129,10 +160,17 @@ abstract final class DeterministicKeys {
     switch (mount.kind) {
       case StorageKind.quark:
         final uid = extractQuarkUid(mount) ?? _extractQuarkUid(mount.secret(MountKeys.secretCookie));
-        if (uid != 'anonymous' && RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(uid)) {
-          return 'quark_$uid';
+        if (uid != 'anonymous' && _safeSourceIdSegment.hasMatch(uid)) {
+          return 'quark_pc_$uid';
         }
-        return 'quark_$hash';
+        return 'quark_pc_$hash';
+      case StorageKind.oauthDrive:
+        final prefix = _oauthDrivePrefix(mount.configString(MountKeys.driveProvider));
+        final subject = (mount.configString(MountKeys.driveAccount) ?? '').trim();
+        if (subject.isNotEmpty && _safeSourceIdSegment.hasMatch(subject)) {
+          return '${prefix}_$subject';
+        }
+        return '${prefix}_$hash';
       case StorageKind.smb:
         return 'smb_$hash';
       case StorageKind.webdav:

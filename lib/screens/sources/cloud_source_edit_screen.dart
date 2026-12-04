@@ -22,6 +22,7 @@ import '../../storage/storage_path.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
+import '../storage/mount_form_widgets.dart';
 import '../storage/mounts_screen.dart';
 import '../storage/quark_account_details.dart';
 import '../storage/quark_mode_picker.dart';
@@ -666,6 +667,12 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (PlatformDetector.isTV()) {
+      return buildTvMountReadOnlyScaffold(context, title: _editing ? '编辑媒体源' : '添加家庭共享媒体源');
+    }
+    if (!PlatformDetector.isDesktop(context) && _editing && _kind == 'quark') {
+      return buildDesktopOnlyQuarkPcReadOnlyScaffold(context, title: '编辑 ${widget.existingSource!.name}');
+    }
     final kind = _kind;
     final showTypePickerOnBack = !_editing && kind != null;
     return PopScope(
@@ -723,9 +730,10 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
   Widget _buildKindPicker(BuildContext context) {
     final theme = Theme.of(context);
     final allowed = widget.allowedKinds;
-    final visibleKinds = allowed == null
-        ? _kinds
-        : _kinds.where((k) => allowed.contains(k.kind)).toList(growable: false);
+    final allowQuarkPc = !PlatformDetector.isTV() && PlatformDetector.isDesktop(context);
+    final visibleKinds = _kinds
+        .where((k) => (allowed == null || allowed.contains(k.kind)) && (allowQuarkPc || k.kind != 'quark'))
+        .toList(growable: false);
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: visibleKinds.length,

@@ -839,6 +839,75 @@ void main() {
         });
       },
     );
+
+    test('authExpired mounts are marked unreachable in MountManager and skipped in multi-version playback', () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = LibraryRepository(db);
+      final mounts = _TestMountManager(MountRegistry(db));
+      addTearDown(mounts.dispose);
+      final client = LocalLibraryClient(repository: repo, mounts: mounts);
+
+      await mounts.registry.upsert(
+        const StorageMount(
+          id: 'quark-expired',
+          kind: StorageKind.oauthDrive,
+          displayName: 'Expired Drive',
+          config: {MountKeys.driveProvider: 'quark-fn', MountKeys.driveAccount: 'sub-exp'},
+        ),
+      );
+      await mounts.registry.upsert(
+        const StorageMount(
+          id: 'local-ok',
+          kind: StorageKind.local,
+          displayName: 'Local OK',
+          config: {MountKeys.rootPath: '/tmp/ok'},
+        ),
+      );
+      mounts.setStatus('quark-expired', MountOnlineStatus.authExpired);
+      mounts.setStatus('local-ok', MountOnlineStatus.onlinePrimary);
+
+      expect(mounts.isMountOnline('quark-expired'), isFalse);
+      expect(mounts.offlineMountIds, contains('quark-expired'));
+      mounts.setShowOfflineMounts(false);
+      expect(mounts.hiddenOfflineMountIds, contains('quark-expired'));
+      mounts.setShowOfflineMounts(true);
+
+      final itemId = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.movie,
+          libraryType: LibraryTypes.movie,
+          title: 'Token Film',
+          sortTitle: 'token film',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final expiredFile = await repo.upsertFile(
+        mountId: 'quark-expired',
+        path: '/Token.mkv',
+        role: LibraryFileRoles.video,
+        scanId: 1,
+        size: 5000,
+      );
+      final localFile = await repo.upsertFile(
+        mountId: 'local-ok',
+        path: '/Token.mkv',
+        role: LibraryFileRoles.video,
+        scanId: 1,
+        size: 2000,
+      );
+      await repo.linkFile(expiredFile, itemId);
+      await repo.linkFile(localFile, itemId);
+      await client.refreshMounts();
+
+      final item = (await client.fetchItem('$itemId'))!;
+      final init = await client.getPlaybackInitialization(
+        PlaybackInitializationOptions(metadata: item, selectedMediaIndex: 0, selectedMediaSourceId: '$expiredFile'),
+      );
+      expect(init.selectedMediaSourceId, '$localFile');
+      expect(mounts.checkCalls['quark-expired'], isNull);
+    });
   });
 }
 

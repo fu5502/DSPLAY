@@ -3,16 +3,20 @@ import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../services/connectivity_probe.dart';
 import '../utils/app_logger.dart';
 import 'drivers/local_storage_driver.dart';
+import 'drivers/oauth_drive_grant.dart';
 import 'drivers/quark_pc_device_store.dart';
 import 'drivers/quark_pc_session.dart';
 import 'drivers/quark_storage_driver.dart';
 import 'drivers/smb_storage_driver.dart';
 import 'drivers/webdav_storage_driver.dart';
 import 'http_range_reader.dart';
+import '../library_cloud/cloud_api_client.dart';
+import 'drivers/oauth_drive_driver.dart';
 import 'mount_registry.dart';
 import 'storage_driver.dart';
 import 'storage_mount.dart';
@@ -38,9 +42,21 @@ typedef MountDriverFactory = StorageDriver Function(StorageMount mount, {bool us
 /// storage through here so each mount has exactly one driver instance — and
 /// therefore one request throttle and one link cache.
 class MountManager {
-  MountManager(this.registry, {StreamProxy? proxy, BulkReadOptions Function()? bulkOptions, this._driverFactory})
-    : proxy = proxy ?? StreamProxy(bulkOptions: bulkOptions);
+  MountManager(
+    this.registry, {
+    StreamProxy? proxy,
+    BulkReadOptions Function()? bulkOptions,
+    this._driverFactory,
+    this.driveSession,
+    this.onCredentialsRotated,
+    this.syncCredentials,
+    this.driveHttpClientFactory,
+  }) : proxy = proxy ?? StreamProxy(bulkOptions: bulkOptions);
 
+  final CloudApiClient? Function()? driveSession;
+  final VoidCallback? onCredentialsRotated;
+  final Future<void> Function()? syncCredentials;
+  final http.Client Function()? driveHttpClientFactory;
   final MountRegistry registry;
   final StreamProxy proxy;
   final MountDriverFactory? _driverFactory;
@@ -51,12 +67,32 @@ class MountManager {
   final Map<String, int> _activeEndpointIndex = {};
   final Map<String, int> _probedEndpointIndex = {};
   final Map<String, DateTime> _lastQuarkOnlineAt = {};
-  final Map<String, DriveAccountSnapshot> _accountSnapshots = {};
   final Map<String, Future<MountOnlineStatus>> _inFlightProbes = {};
   final Map<String, int> _mountGenerations = {};
   final ValueNotifier<Map<String, MountOnlineStatus>> onlineStatuses = ValueNotifier(const {});
+  final ValueNotifier<Map<String, DriveAccountSnapshot>> accountSnapshots = ValueNotifier(const {});
 
-  DriveAccountSnapshot? accountSnapshotOf(String mountId) => _accountSnapshots[mountId];
+  DriveAccountSnapshot? accountSnapshotOf(String mountId) => accountSnapshots.value[mountId];
+
+  void _setAccountSnapshot(String mountId, DriveAccountSnapshot snapshot) {
+    if (_disposed) return;
+    accountSnapshots.value = {...accountSnapshots.value, mountId: snapshot};
+  }
+
+  void _removeAccountSnapshot(String mountId) {
+    if (_disposed || !accountSnapshots.value.containsKey(mountId)) return;
+    final next = Map<String, DriveAccountSnapshot>.from(accountSnapshots.value)..remove(mountId);
+    accountSnapshots.value = next;
+  }
+
+  /// Records a freshly probed [snapshot] for [mountId] and seeds its live driver.
+  void recordAccountSnapshot(String mountId, DriveAccountSnapshot snapshot) {
+    if (_disposed) return;
+    _setAccountSnapshot(mountId, snapshot);
+    if (_drivers[mountId] case final AccountProbeSource liveProbe) {
+      liveProbe.seedAccountSnapshot(snapshot);
+    }
+  }
 
   int _generationOf(String mountId) => _mountGenerations[mountId] ?? 0;
 
@@ -86,7 +122,10 @@ class MountManager {
 
   MountOnlineStatus statusOf(String mountId) => onlineStatuses.value[mountId] ?? MountOnlineStatus.unknown;
 
-  bool isMountOnline(String mountId) => statusOf(mountId) != MountOnlineStatus.offline;
+  bool isMountOnline(String mountId) {
+    final status = statusOf(mountId);
+    return status != MountOnlineStatus.offline && status != MountOnlineStatus.authExpired;
+  }
 
   bool isMountVerifiedOnline(String mountId) {
     final status = statusOf(mountId);
@@ -95,7 +134,7 @@ class MountManager {
 
   Set<String> get offlineMountIds => {
     for (final entry in onlineStatuses.value.entries)
-      if (entry.value == MountOnlineStatus.offline) entry.key,
+      if (entry.value == MountOnlineStatus.offline || entry.value == MountOnlineStatus.authExpired) entry.key,
   };
 
   Set<String> get hiddenOfflineMountIds => _showOfflineMounts ? const {} : offlineMountIds;
@@ -179,6 +218,15 @@ class MountManager {
       driver = _driverFactory(routedMount, useFallback: effectiveFallback);
     } else {
       driver = switch (mount.kind) {
+        StorageKind.oauthDrive => OAuthDriveDriver(
+          routedMount,
+          driveSession ?? () => null,
+          proxy,
+          httpClient: driveHttpClientFactory?.call(),
+          onGrantRotated: mount.id.isEmpty ? null : (grant) => _persistOAuthGrant(mount.id, grant),
+          syncLatestGrant: mount.id.isEmpty ? null : () => _syncLatestOAuthGrant(mount.id),
+          onAuthExpired: mount.id.isEmpty ? null : () => unawaited(_markAuthExpired(mount.id, mount.kind)),
+        ),
         StorageKind.local => LocalStorageDriver.fromMount(routedMount),
         StorageKind.webdav => WebDavStorageDriver.fromMount(routedMount, useFallback: effectiveFallback),
         StorageKind.quark => QuarkStorageDriver.fromMount(
@@ -189,7 +237,7 @@ class MountManager {
         StorageKind.smb => SmbStorageDriver.fromMount(routedMount, useFallback: effectiveFallback),
       };
     }
-    final snapshot = _accountSnapshots[mount.id];
+    final snapshot = accountSnapshotOf(mount.id);
     if (snapshot != null) {
       if (driver case final AccountProbeSource probeSource) {
         probeSource.seedAccountSnapshot(snapshot);
@@ -253,7 +301,7 @@ class MountManager {
   /// the new settings.
   Future<void> save(StorageMount mount) async {
     _bumpMountGeneration(mount.id);
-    _accountSnapshots.remove(mount.id);
+    _removeAccountSnapshot(mount.id);
     _lastQuarkOnlineAt.remove(mount.id);
     _activeEndpointIndex.remove(mount.id);
     await registry.saveUserEdit(mount);
@@ -270,7 +318,7 @@ class MountManager {
   Future<void> remove(String mountId) async {
     _bumpMountGeneration(mountId);
     _lastQuarkOnlineAt.remove(mountId);
-    _accountSnapshots.remove(mountId);
+    _removeAccountSnapshot(mountId);
     _activeEndpointIndex.remove(mountId);
     await registry.remove(mountId);
     await _dropDriver(mountId);
@@ -278,6 +326,37 @@ class MountManager {
       final updated = Map<String, MountOnlineStatus>.from(onlineStatuses.value)..remove(mountId);
       onlineStatuses.value = updated;
     }
+  }
+
+  /// Forces an OAuth token refresh for [mountId], persists the rotated grant,
+  /// and re-probes reachability and account metadata.
+  Future<OAuthDriveGrant> refreshOAuthToken(String mountId) async {
+    final mount = await registry.get(mountId);
+    if (mount == null) {
+      throw const StorageException(StorageErrorKind.notFound, '网盘挂载不存在');
+    }
+    if (mount.kind != StorageKind.oauthDrive) {
+      throw const StorageException(StorageErrorKind.unsupported, '该挂载不支持 OAuth 令牌刷新');
+    }
+    final driver = driverFor(mount);
+    if (driver is! OAuthDriveDriver) {
+      throw const StorageException(StorageErrorKind.unsupported, '该挂载驱动不支持令牌刷新');
+    }
+    final OAuthDriveGrant refreshed;
+    try {
+      refreshed = await driver.refreshToken();
+    } on StorageException catch (e) {
+      if (e.kind == StorageErrorKind.unauthorized) {
+        await _markAuthExpired(mountId, mount.kind);
+      }
+      rethrow;
+    }
+    _bumpMountGeneration(mountId);
+    _removeAccountSnapshot(mountId);
+    final latestMount = await registry.get(mountId) ?? mount;
+    final probed = await probeMount(latestMount, timeout: const Duration(seconds: 10));
+    await applyProbeStatus(mountId, probed, kind: latestMount.kind);
+    return refreshed;
   }
 
   /// Probes whether [mount] (and any configured fallback URL/host) is reachable
@@ -315,6 +394,7 @@ class MountManager {
         } finally {
           await driver?.close();
         }
+      case StorageKind.oauthDrive:
       case StorageKind.quark:
         StorageDriver? driver;
         bool isCurrent() => !_disposed && _generationOf(mount.id) == generation;
@@ -323,7 +403,7 @@ class MountManager {
           if (driver case final AccountProbeSource accountProbe) {
             final snapshot = await accountProbe.probeAccount().timeout(timeout);
             if (isCurrent()) {
-              _accountSnapshots[mount.id] = snapshot;
+              _setAccountSnapshot(mount.id, snapshot);
               _lastQuarkOnlineAt[mount.id] = clock.now();
               if (_drivers[mount.id] case final AccountProbeSource liveProbe) {
                 liveProbe.seedAccountSnapshot(snapshot);
@@ -350,7 +430,7 @@ class MountManager {
           if (isCurrent()) {
             _lastQuarkOnlineAt.remove(mount.id);
             if (status == MountOnlineStatus.authExpired) {
-              _accountSnapshots.remove(mount.id);
+              _removeAccountSnapshot(mount.id);
               appLogger.w('Mount credentials expired: mount=${mount.id} kind=${mount.kind.name}');
             }
           }
@@ -534,7 +614,13 @@ class MountManager {
     // Remove deleted mounts that disappeared while probing.
     nextStatuses.removeWhere((id, _) => !activeIds.contains(id));
     _lastQuarkOnlineAt.removeWhere((id, _) => !activeIds.contains(id));
-    _accountSnapshots.removeWhere((id, _) => !activeIds.contains(id));
+    final currentSnapshots = accountSnapshots.value;
+    if (currentSnapshots.keys.any((id) => !activeIds.contains(id))) {
+      accountSnapshots.value = {
+        for (final entry in currentSnapshots.entries)
+          if (activeIds.contains(entry.key)) entry.key: entry.value,
+      };
+    }
     _probedEndpointIndex.removeWhere((id, _) => !activeIds.contains(id));
     _activeEndpointIndex.removeWhere((id, _) => !activeIds.contains(id));
     _mountGenerations.removeWhere((id, _) => !activeIds.contains(id));
@@ -565,7 +651,7 @@ class MountManager {
   }) async {
     _bumpMountGeneration(mountId);
     _lastQuarkOnlineAt.remove(mountId);
-    _accountSnapshots.remove(mountId);
+    _removeAccountSnapshot(mountId);
     _activeEndpointIndex.remove(mountId);
     await _dropDriver(mountId);
     if (_disposed) return;
@@ -591,13 +677,58 @@ class MountManager {
     }
   }
 
+  Future<void> _persistOAuthGrant(String mountId, OAuthDriveGrant rotated) async {
+    try {
+      final raw = rotated.toJsonString();
+      final mounts = await registry.list();
+      final targetIds = <String>{
+        mountId,
+        for (final m in mounts)
+          if (m.kind == StorageKind.oauthDrive &&
+              m.configString(MountKeys.driveProvider) == rotated.provider &&
+              m.configString(MountKeys.driveAccount) == rotated.subject)
+            m.id,
+      };
+      for (final targetId in targetIds) {
+        await registry.updateSecret(targetId, MountKeys.secretOAuthGrant, raw);
+        final cached = _drivers[targetId];
+        if (cached is OAuthDriveDriver) {
+          cached.adoptGrant(rotated);
+        }
+      }
+      onCredentialsRotated?.call();
+    } catch (e) {
+      appLogger.w('Failed to persist rotated OAuth grant for mount $mountId: $e');
+    }
+  }
+
+  Future<OAuthDriveGrant?> _syncLatestOAuthGrant(String mountId) async {
+    final sync = syncCredentials;
+    if (sync == null || mountId.isEmpty) return null;
+    try {
+      await sync();
+      final updated = await registry.get(mountId);
+      return OAuthDriveGrant.tryParseJson(updated?.secret(MountKeys.secretOAuthGrant));
+    } catch (e) {
+      appLogger.w('Failed to sync latest OAuth grant for mount $mountId: $e');
+      return null;
+    }
+  }
+
+  Future<void> _markAuthExpired(String mountId, StorageKind kind) async {
+    await Future<void>.microtask(() {});
+    if (_disposed) return;
+    _removeAccountSnapshot(mountId);
+    await applyProbeStatus(mountId, MountOnlineStatus.authExpired, kind: kind);
+  }
+
   Future<void> dispose() async {
     _disposed = true;
     await _connectivitySub?.cancel();
     _connectivitySub = null;
     _inFlightProbes.clear();
-    _accountSnapshots.clear();
     _mountGenerations.clear();
+    accountSnapshots.dispose();
     onlineStatuses.dispose();
     await proxy.stop();
     final drivers = _drivers.values.toList();

@@ -10,14 +10,15 @@ import 'package:provider/provider.dart';
 import '../../focus/focusable_button.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../i18n/strings.g.dart';
-import '../../library/library_scan_service.dart';
 import '../../library/deterministic_keys.dart';
+import '../../library/library_scan_service.dart';
 import '../../services/file_picker_service.dart';
 import '../../storage/drivers/quark_pc_session.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/drivers/smb_storage_driver.dart';
 import '../../storage/drivers/webdav_storage_driver.dart';
 import '../../storage/mount_manager.dart';
+import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
@@ -26,11 +27,15 @@ import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/settings_section.dart';
+import 'drive_mount_settings_page.dart';
+import 'mount_form_widgets.dart';
 import 'mounts_screen.dart';
+import 'oauth_drive_form.dart';
 import 'quark_account_details.dart';
 import 'quark_mode_picker.dart';
 import 'quark_qr_login_dialog.dart';
 import 'storage_folder_picker.dart';
+import 'storage_visuals.dart';
 
 /// Adds a mount or edits an existing one.
 ///
@@ -49,18 +54,16 @@ class MountEditScreen extends StatefulWidget {
 }
 
 class _MountEditScreenState extends State<MountEditScreen> {
-  static const List<StorageKind> _selectableKinds = [
-    StorageKind.local,
-    StorageKind.webdav,
-    StorageKind.smb,
-    StorageKind.quark,
-  ];
   static const double _fieldGap = 14;
 
   final _formKey = GlobalKey<FormState>();
+  final _oauthFormKey = GlobalKey<OAuthDriveFormState>();
 
   /// Null while a new mount is still on the type picker.
   StorageKind? _kind;
+  bool _quarkFn = false;
+  OAuthDriveFormSnapshot _oauthSnapshot = (canSave: false, busy: false, error: null);
+
   late bool _allowInsecureTls;
   late bool _autoIncrementalScan;
   late final TextEditingController _name;
@@ -86,21 +89,19 @@ class _MountEditScreenState extends State<MountEditScreen> {
   bool _saving = false;
   String? _error;
 
-  /// The form's first control. On TV it takes focus whenever the form
-  /// appears: `autofocus` cannot, since the type picker's tile still holds
-  /// focus while the form builds, and a remote landing on the app bar's back
-  /// button has no reliable way down into the form.
   final _firstFocus = FocusNode(debugLabel: 'mount-form-first');
 
   bool get _editing => widget.mount != null;
+
+  bool _canUseQuarkPc(BuildContext context) => !PlatformDetector.isTV() && PlatformDetector.isDesktop(context);
 
   @override
   void initState() {
     super.initState();
     final mount = widget.mount;
-    // Offline/local mode supports all standalone storage kinds (Local, WebDAV,
-    // SMB, Quark).
-    _kind = mount?.kind;
+    _quarkFn =
+        mount?.kind == StorageKind.oauthDrive && mount?.configString('driveProvider') == OAuthDriveProvider.quarkFn.id;
+    _kind = _quarkFn ? StorageKind.quark : mount?.kind;
     _allowInsecureTls = mount?.configBool(MountKeys.allowInsecureTls) ?? false;
     _autoIncrementalScan = mount?.configBool(MountKeys.autoIncrementalScan) ?? false;
     _name = TextEditingController(text: mount?.displayName ?? '');
@@ -157,22 +158,22 @@ class _MountEditScreenState extends State<MountEditScreen> {
       text:
           '${mount?.configInt(MountKeys.requestIntervalMs) ?? QuarkStorageDriver.defaultRequestInterval.inMilliseconds}',
     );
-    if (_kind == StorageKind.quark) {
+    if (_kind == StorageKind.quark && !_quarkFn) {
       _initialQuarkMount = _buildMount(StorageKind.quark);
     }
-    if (_kind != null) _focusFormOnTv();
-  }
-
-  void _focusFormOnTv() {
-    if (!PlatformDetector.isTV()) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _firstFocus.context != null) _firstFocus.requestFocus();
-    });
   }
 
   void _chooseKind(StorageKind kind) {
-    setState(() => _kind = kind);
-    _focusFormOnTv();
+    setState(() {
+      _kind = kind;
+      _error = null;
+      if (kind == StorageKind.quark) {
+        // Default to FN OAuth on both Desktop and Mobile; Desktop can switch to PC QR login.
+        _quarkFn = true;
+      } else {
+        _quarkFn = false;
+      }
+    });
   }
 
   @override
@@ -238,6 +239,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       if (excludes.isNotEmpty) MountKeys.excludePaths: excludes,
     };
     final (Map<String, Object?> config, Map<String, String> secrets) = switch (kind) {
+      StorageKind.oauthDrive => throw StateError("OAuthDriveForm owns this mount"),
       StorageKind.local => (
         {MountKeys.rootPath: _rootPath.text.trim(), MountKeys.autoIncrementalScan: _autoIncrementalScan},
         const <String, String>{},
@@ -313,7 +315,12 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
   Future<void> _save() async {
     final kind = _kind;
-    if (kind == null || _saving || !(_formKey.currentState?.validate() ?? false)) return;
+    if (kind == null) return;
+    if (kind == StorageKind.quark && _quarkFn) {
+      await _oauthFormKey.currentState?.submit();
+      return;
+    }
+    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
     if (kind == StorageKind.quark) {
       final cookie = _cookie.text.trim();
       if (cookie.isEmpty) {
@@ -376,12 +383,11 @@ class _MountEditScreenState extends State<MountEditScreen> {
         if (binder != null) {
           unawaited(binder.syncCloudProjection().catchError((Object _) => null));
         }
-        // Do not auto-scan on add/edit; user manually triggers initial scan.
       }
     } on StorageException catch (e) {
       error = e.message;
     } catch (e) {
-      error = '$e';
+      error = formatDriveUiError(e);
     }
 
     if (!mounted) return;
@@ -546,6 +552,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
           setState(() => _error = e.message);
           return;
         }
+      case StorageKind.oauthDrive:
       case StorageKind.local:
         return;
     }
@@ -577,17 +584,17 @@ class _MountEditScreenState extends State<MountEditScreen> {
     });
   }
 
-  Widget _scanFoldersTile(StorageKind kind) => _ScanFoldersTile(
+  Widget _scanFoldersTile(StorageKind kind) => MountFoldersCard(
+    title: t.storage.mountFolder,
+    emptyText: t.storage.allFolders,
     paths: _selectedDirs,
+    addLabel: t.storage.addScanFolder,
     onAdd: _saving ? null : () => _addScanFolder(kind),
     onRemove: _saving ? null : _removeScanFolder,
   );
 
   static String? _required(String? value) => (value == null || value.trim().isEmpty) ? t.storage.required : null;
 
-  // Every field here sets TvTextInputAutoOpenBehavior.never: on Android TV
-  // the keyboard otherwise opens as the remote lands on a field and keeps
-  // its arrows, so the form could only be left with Back. OK starts typing.
   static InputDecoration _decoration(String label, {String? hint, String? helper, Widget? suffixIcon}) {
     return InputDecoration(
       labelText: label,
@@ -624,8 +631,6 @@ class _MountEditScreenState extends State<MountEditScreen> {
   List<Widget> _connectionFields(StorageKind kind) {
     switch (kind) {
       case StorageKind.local:
-        // Android's picker returns SAF URIs this driver cannot read; a path
-        // has to be typed there until the SAF driver exists.
         final canBrowse = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
         return [
           FocusableTextFormField(
@@ -734,26 +739,50 @@ class _MountEditScreenState extends State<MountEditScreen> {
           const SizedBox(height: _fieldGap),
           _scanFoldersTile(StorageKind.smb),
         ];
+      case StorageKind.oauthDrive:
+        return const [];
       case StorageKind.quark:
+        final allowPc = _canUseQuarkPc(context);
+        final showModePicker = (!_editing && allowPc) || (_editing && _quarkFn && allowPc);
         return [
-          QuarkModePicker(
-            mode: _quarkMode,
-            firstFocus: _firstFocus,
-            onChanged: _saving
-                ? null
-                : (mode) => setState(() {
-                    // Each mode signs in its own way; the old login is of no use.
-                    _quarkMode = mode;
-                    _cookie.clear();
-                  }),
-          ),
-          const SizedBox(height: _fieldGap),
-          _quarkLoginFields(),
+          if (showModePicker) ...[
+            QuarkModePicker(
+              mode: _quarkMode,
+              fnSelected: _quarkFn,
+              onSelectFn: _editing || _saving ? null : () => setState(() => _quarkFn = true),
+              firstFocus: _firstFocus,
+              onChanged: _saving || (_editing && _quarkFn)
+                  ? null
+                  : (mode) => setState(() {
+                      _quarkFn = false;
+                      if (_quarkMode != mode) {
+                        _quarkMode = mode;
+                        _cookie.clear();
+                      }
+                    }),
+            ),
+            const SizedBox(height: _fieldGap),
+          ],
+          if (_quarkFn)
+            OAuthDriveForm(
+              key: _oauthFormKey,
+              provider: OAuthDriveProvider.quarkFn,
+              mount: widget.mount,
+              externalSubmit: true,
+              onStateChanged: (next) {
+                if (mounted) setState(() => _oauthSnapshot = next);
+              },
+              onSavingChanged: (saving) => setState(() => _saving = saving),
+              onSwitchToQuarkPc: !_editing && allowPc ? () => setState(() => _quarkFn = false) : null,
+              onSaved: () => _finishSave(ModalRoute.of(context)!),
+            )
+          else
+            _quarkLoginFields(allowPcQr: allowPc),
         ];
     }
   }
 
-  Widget _quarkLoginFields() {
+  Widget _quarkLoginFields({required bool allowPcQr}) {
     final cookie = _cookie.text.trim();
     final saved = widget.mount;
     final usesSavedLogin =
@@ -765,17 +794,30 @@ class _MountEditScreenState extends State<MountEditScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _QuarkLoginTile(signedIn: cookie.isNotEmpty, onScan: _saving ? null : _scanQuark, snapshot: snapshot),
+          _QuarkLoginTile(
+            signedIn: cookie.isNotEmpty,
+            onScan: _saving || !allowPcQr ? null : _scanQuark,
+            allowPcQr: allowPcQr,
+            snapshot: snapshot,
+          ),
           const SizedBox(height: _fieldGap),
           _scanFoldersTile(StorageKind.quark),
           const SizedBox(height: _fieldGap),
-          FocusableSwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: false,
-            title: const Text('自动增量扫描'),
-            subtitle: const Text('完成首次扫描后定时检查夸克文件变更。关闭后仍可从首页手动刷新。'),
-            value: _autoIncrementalScan,
-            onChanged: _saving ? null : (value) => setState(() => _autoIncrementalScan = value),
+          Material(
+            color: storageThemeColors(context).surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: storageThemeColors(context).outline),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: FocusableSwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              dense: false,
+              title: const Text('自动增量扫描'),
+              subtitle: const Text('完成首次扫描后定时检查夸克文件变更。关闭后仍可从首页手动刷新。'),
+              value: _autoIncrementalScan,
+              onChanged: _saving ? null : (value) => setState(() => _autoIncrementalScan = value),
+            ),
           ),
         ],
       );
@@ -791,14 +833,13 @@ class _MountEditScreenState extends State<MountEditScreen> {
   }
 
   List<Widget> _pathFilterFields() {
-    final maxLines = PlatformDetector.isTV() ? 1 : 3;
     return [
       FocusableTextFormField(
         tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
         controller: _includePaths,
         decoration: _decoration(t.storage.includePaths, hint: '/Movies, /Anime', helper: t.storage.includePathsHelp),
         minLines: 1,
-        maxLines: maxLines,
+        maxLines: 3,
         autocorrect: false,
         onChanged: (value) {
           final parsed = _parsePaths(value);
@@ -815,7 +856,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
           helper: t.storage.excludePathsHelp,
         ),
         minLines: 1,
-        maxLines: maxLines,
+        maxLines: 3,
         autocorrect: false,
       ),
     ];
@@ -823,6 +864,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
   List<Widget> _advancedFields(StorageKind kind) {
     switch (kind) {
+      case StorageKind.oauthDrive:
       case StorageKind.local:
         return const [];
       case StorageKind.webdav:
@@ -873,132 +915,256 @@ class _MountEditScreenState extends State<MountEditScreen> {
             controller: _cookie,
             decoration: _decoration(t.storage.quarkCookieManual),
             minLines: 1,
-            // One line on TV, so the remote's up/down leave the field instead
-            // of moving the caret between lines.
-            maxLines: PlatformDetector.isTV() ? 1 : 3,
+            maxLines: 3,
             autocorrect: false,
             enableSuggestions: false,
-            // Keeps the sign-in tile's state in step with a pasted cookie.
             onChanged: (_) => setState(() {}),
           ),
         ];
     }
   }
 
-  Widget _picker() {
-    if (PlatformDetector.isPhone(context)) {
-      Widget kindTile(StorageKind kind) => FocusableListTile(
-        dense: false,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: StorageKindBadge(kind: kind, size: 38),
-        title: Text(storageKindLabel(kind)),
-        trailing: const AppIcon(Symbols.chevron_right_rounded),
-        onTap: () => _chooseKind(kind),
-      );
+  Future<void> _openDriveSettings(OAuthDriveProvider provider) async {
+    final route = ModalRoute.of(context)!;
+    final saved = await DriveMountSettingsPage.open(context, provider);
+    if (mounted && saved == true) _finishSave(route);
+  }
 
+  bool _hasTtplayAccount(BuildContext context) {
+    try {
+      return context.watch<TtplaySessionBinder?>()?.cloudApiClient != null;
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
+  Widget _picker() {
+    final phone = PlatformDetector.isPhone(context);
+    final allowPc = _canUseQuarkPc(context);
+    final signedIn = _hasTtplayAccount(context);
+    final colors = storageThemeColors(context);
+    final theme = Theme.of(context);
+
+    Widget phoneTile(StorageKind kind, {OAuthDriveProvider? provider, bool autofocus = false}) {
+      return FocusableListTile(
+        autofocus: autofocus,
+        dense: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        leading: StorageKindBadge(kind: kind, provider: provider, size: 40),
+        title: Text(storageKindLabel(kind, provider: provider)),
+        subtitle: Text(
+          storageSourceDescription(kind, provider: provider, allowQuarkPc: allowPc),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const AppIcon(Symbols.chevron_right_rounded),
+        onTap: provider == null ? () => _chooseKind(kind) : () => _openDriveSettings(provider),
+      );
+    }
+
+    Widget desktopCard(StorageKind kind, {OAuthDriveProvider? provider, bool autofocus = false}) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border.all(color: colors.outline),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            autofocus: autofocus,
+            onTap: provider == null ? () => _chooseKind(kind) : () => _openDriveSettings(provider),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              child: Row(
+                children: [
+                  StorageKindBadge(kind: kind, provider: provider, size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          storageKindLabel(kind, provider: provider),
+                          style: theme.textTheme.titleSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          storageSourceDescription(kind, provider: provider, allowQuarkPc: allowPc),
+                          style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  AppIcon(Symbols.chevron_right_rounded, size: 20, color: colors.textMuted),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final cloudProviders = [
+      for (final provider in OAuthDriveProvider.values)
+        if (provider != OAuthDriveProvider.quarkFn) provider,
+    ];
+
+    if (phone) {
       return ListView(
         padding: const EdgeInsets.only(top: 4, bottom: 24),
         children: [
-          SettingsGroup(title: '本地存储', children: [kindTile(StorageKind.local)]),
-          SettingsGroup(title: '网络存储', children: [kindTile(StorageKind.smb), kindTile(StorageKind.webdav)]),
-          SettingsGroup(title: '云盘存储', children: [kindTile(StorageKind.quark)]),
+          SettingsGroup(title: '本地存储', children: [phoneTile(StorageKind.local, autofocus: true)]),
+          SettingsGroup(title: '网络存储', children: [phoneTile(StorageKind.smb), phoneTile(StorageKind.webdav)]),
+          SettingsGroup(
+            title: '云盘存储',
+            children: [
+              phoneTile(StorageKind.quark),
+              for (final provider in cloudProviders) phoneTile(StorageKind.oauthDrive, provider: provider),
+            ],
+          ),
         ],
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-          child: Text(t.storage.chooseType, style: Theme.of(context).textTheme.titleMedium),
-        ),
-        for (final (index, kind) in _selectableKinds.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: FocusableListTile(
-                autofocus: index == 0,
-                dense: false,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                leading: StorageKindBadge(kind: kind),
-                title: Text(storageKindLabel(kind)),
-                subtitle: Text(storageKindDescription(kind)),
-                trailing: const AppIcon(Symbols.chevron_right_rounded),
-                onTap: () => _chooseKind(kind),
-              ),
+    Widget groupHeader(String title, {String? badge}) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        child: Row(
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.labelLarge?.copyWith(color: colors.textMuted, fontWeight: FontWeight.w600),
             ),
-          ),
+            if (badge != null) ...[
+              const SizedBox(width: 8),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.text.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  child: Text(badge, style: theme.textTheme.labelSmall?.copyWith(color: colors.textMuted)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    Widget grid(List<Widget> cards) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final twoColumns = constraints.maxWidth >= 500;
+          if (!twoColumns) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < cards.length; i++) ...[if (i > 0) const SizedBox(height: 10), cards[i]],
+              ],
+            );
+          }
+          const gap = 10.0;
+          final rows = <Widget>[];
+          for (var i = 0; i < cards.length; i += 2) {
+            final first = cards[i];
+            final second = i + 1 < cards.length ? cards[i + 1] : null;
+            rows.add(
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: first),
+                      const SizedBox(width: gap),
+                      Expanded(child: second ?? const SizedBox.shrink()),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+          return Column(children: rows);
+        },
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      children: [
+        groupHeader('本地与局域网存储'),
+        grid([
+          desktopCard(StorageKind.local, autofocus: true),
+          desktopCard(StorageKind.smb),
+          desktopCard(StorageKind.webdav),
+        ]),
+        groupHeader('云盘存储', badge: signedIn ? null : '网盘授权需登录 TTPlay'),
+        grid([
+          desktopCard(StorageKind.quark),
+          for (final provider in cloudProviders) desktopCard(StorageKind.oauthDrive, provider: provider),
+        ]),
       ],
     );
   }
 
   void _changeType() => setState(() {
     _kind = null;
+    _quarkFn = false;
     _error = null;
   });
 
   Widget _form(StorageKind kind) {
     final theme = Theme.of(context);
-    final advanced = _advancedFields(kind);
+    final allowPc = _canUseQuarkPc(context);
+    final advanced = _quarkFn ? const <Widget>[] : _advancedFields(kind);
+    final headerProvider = (kind == StorageKind.quark && _quarkFn) ? OAuthDriveProvider.quarkFn : null;
+    final headerKind = (kind == StorageKind.quark && _quarkFn) ? StorageKind.oauthDrive : kind;
     return Form(
       key: _formKey,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Row(
-            children: [
-              StorageKindBadge(kind: kind),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(storageKindLabel(kind), style: theme.textTheme.titleMedium),
-                    Text(
-                      storageKindDescription(kind),
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              // The kind decides which driver owns the stored settings, so it
-              // is fixed once the mount exists.
-              if (!_editing)
-                FocusableButton(
-                  onPressed: _saving ? null : _changeType,
-                  child: TextButton(onPressed: _saving ? null : _changeType, child: Text(t.storage.changeType)),
-                ),
-            ],
+          MountHeaderCard(
+            kind: headerKind,
+            provider: headerProvider,
+            title: storageKindLabel(kind),
+            subtitle: storageSourceDescription(kind, provider: headerProvider, allowQuarkPc: allowPc),
+            onChangeType: !_editing && !_saving ? _changeType : null,
           ),
-          _SectionTitle(t.storage.sectionConnection),
+          MountSectionTitle(t.storage.sectionConnection),
           ..._connectionFields(kind),
-          _SectionTitle(t.storage.sectionLibrary),
-          FocusableTextFormField(
-            tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
-            controller: _name,
-            decoration: _decoration(t.storage.fieldName, hint: storageKindLabel(kind), helper: t.storage.nameHint),
-          ),
-          // A remote cannot reach into a collapsed section, so TV lays the
-          // advanced settings out in the open.
-          if (advanced.isNotEmpty && PlatformDetector.isTV()) ...[
-            _SectionTitle(t.storage.sectionAdvanced),
-            ...advanced,
-          ] else if (advanced.isNotEmpty)
+          if (!_quarkFn) ...[
+            MountSectionTitle(t.storage.sectionLibrary),
+            FocusableTextFormField(
+              tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
+              controller: _name,
+              decoration: _decoration(t.storage.fieldName, hint: storageKindLabel(kind), helper: t.storage.nameHint),
+            ),
+          ],
+          if (advanced.isNotEmpty) ...[
+            const SizedBox(height: 12),
             Theme(
-              // ExpansionTile draws its own dividers; the section spacing is enough.
               data: theme.copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(top: 6, bottom: 8),
-                // Collapsed children are not validated, so keep them built.
                 maintainState: true,
                 title: Text(t.storage.sectionAdvanced, style: theme.textTheme.titleSmall),
                 children: advanced,
               ),
             ),
+          ],
         ],
       ),
     );
@@ -1006,23 +1172,48 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    if (PlatformDetector.isTV()) {
+      return buildTvMountReadOnlyScaffold(context, title: _editing ? t.storage.editMount : t.storage.addMount);
+    }
+    if (!_canUseQuarkPc(context) && _editing && _kind == StorageKind.quark && !_quarkFn) {
+      return buildDesktopOnlyQuarkPcReadOnlyScaffold(context, title: t.storage.editMount);
+    }
+
     final kind = _kind;
-    final error = _error;
+    if (kind == StorageKind.oauthDrive) {
+      final provider = OAuthDriveProvider.fromId(widget.mount?.configString('driveProvider'));
+      if (provider == null) {
+        return Scaffold(
+          appBar: AppBar(title: Text(t.storage.editMount)),
+          body: const Center(child: Text('此网盘类型暂不支持编辑')),
+        );
+      }
+      return DriveMountSettingsPage.forProvider(
+        provider,
+        mount: widget.mount,
+        onSaved: () => _finishSave(ModalRoute.of(context)!),
+      );
+    }
+
+    final isOAuthQuark = kind == StorageKind.quark && _quarkFn;
+    final effectiveSaving = isOAuthQuark ? _oauthSnapshot.busy : _saving;
+    final effectiveError = isOAuthQuark ? _oauthSnapshot.error : _error;
+    final effectiveEnabled = !isOAuthQuark || _oauthSnapshot.canSave;
     final showTypePickerOnBack = !_editing && kind != null;
+
     return PopScope(
-      canPop: !_saving && !showTypePickerOnBack,
+      canPop: !effectiveSaving && !showTypePickerOnBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_saving && showTypePickerOnBack) _changeType();
+        if (!didPop && !effectiveSaving && showTypePickerOnBack) _changeType();
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_editing ? t.storage.editMount : t.storage.addMount),
+          title: Text(_editing ? t.storage.editMount : (kind == null ? t.storage.chooseType : t.storage.addMount)),
           leading: showTypePickerOnBack
               ? IconButton(
                   tooltip: t.common.back,
                   icon: const AppIcon(Symbols.arrow_back_rounded),
-                  onPressed: _saving ? null : _changeType,
+                  onPressed: effectiveSaving ? null : _changeType,
                 )
               : null,
         ),
@@ -1035,205 +1226,42 @@ class _MountEditScreenState extends State<MountEditScreen> {
         ),
         bottomNavigationBar: kind == null
             ? null
-            : SafeArea(
-                child: Align(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (error != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.errorContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Row(
-                                    children: [
-                                      AppIcon(Symbols.error_rounded, color: theme.colorScheme.onErrorContainer),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(error, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          FocusableButton(
-                            useBackgroundFocus: true,
-                            onPressed: _saving ? null : _save,
-                            child: FilledButton(
-                              onPressed: _saving ? null : _save,
-                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                              child: _saving
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(strokeWidth: 2),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Text(t.storage.connecting),
-                                      ],
-                                    )
-                                  : Text(t.storage.testAndSave),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+            : MountBottomActionBar(
+                saving: effectiveSaving,
+                enabled: effectiveEnabled,
+                error: effectiveError,
+                onPressed: _save,
               ),
       ),
     );
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 28, bottom: 12),
-      child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
-    );
-  }
-}
-
-/// Visual multi-directory list for scan include paths, with folder-picker add
-/// and per-folder removal.
-class _ScanFoldersTile extends StatelessWidget {
-  const _ScanFoldersTile({required this.paths, required this.onAdd, required this.onRemove});
-
-  final List<String> paths;
-  final VoidCallback? onAdd;
-  final void Function(String path)? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.fromBorderSide(BorderSide(color: scheme.outlineVariant)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                AppIcon(Symbols.folder_rounded, color: scheme.outline, size: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t.storage.mountFolder,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      if (paths.isEmpty) Text(t.storage.allFolders, style: theme.textTheme.titleSmall),
-                    ],
-                  ),
-                ),
-                FocusableButton(
-                  onPressed: onAdd,
-                  child: OutlinedButton.icon(
-                    onPressed: onAdd,
-                    icon: const AppIcon(Symbols.add_rounded, size: 18),
-                    label: Text(t.storage.addScanFolder),
-                  ),
-                ),
-              ],
-            ),
-            if (paths.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              for (final dir in paths)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      child: Row(
-                        children: [
-                          AppIcon(Symbols.subdirectory_arrow_right_rounded, size: 16, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              dir,
-                              style: theme.textTheme.bodyMedium,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          FocusableButton(
-                            onPressed: onRemove == null ? null : () => onRemove!(dir),
-                            child: IconButton(
-                              tooltip: t.storage.remove,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                              icon: const AppIcon(Symbols.close_rounded, size: 18),
-                              onPressed: onRemove == null ? null : () => onRemove!(dir),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Sign-in state for a Quark mount with the button that starts a QR login.
+/// Sign-in state for a Quark PC-protocol mount with the button that starts a QR login.
 class _QuarkLoginTile extends StatelessWidget {
-  const _QuarkLoginTile({required this.signedIn, required this.onScan, this.snapshot});
+  const _QuarkLoginTile({required this.signedIn, required this.onScan, required this.allowPcQr, this.snapshot});
 
   final bool signedIn;
   final VoidCallback? onScan;
+  final bool allowPcQr;
   final AsyncSnapshot<QuarkAccountInfo?>? snapshot;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final colors = storageThemeColors(context);
     final errorLabel = quarkAccountErrorLabel(snapshot);
     final (title, icon, iconColor) = switch (errorLabel) {
       final error? => (error, Symbols.error_rounded, scheme.error),
       _ when signedIn => (t.storage.quarkSignedIn, Symbols.check_circle_rounded, scheme.primary),
-      _ => (t.storage.quarkSignedOut, Symbols.account_circle_rounded, scheme.outline),
+      _ => (t.storage.quarkSignedOut, Symbols.account_circle_rounded, colors.textMuted),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.fromBorderSide(BorderSide(color: scheme.outlineVariant)),
-        borderRadius: BorderRadius.circular(12),
+        color: colors.surface,
+        border: Border.all(color: errorLabel != null ? scheme.error.withValues(alpha: 0.6) : colors.outline),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1253,25 +1281,29 @@ class _QuarkLoginTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     QuarkAccountDetails(snapshot: snapshot!),
                   ],
+                  if (!allowPcQr) ...[
+                    const SizedBox(height: 4),
+                    Text('PC 客户端扫码登录仅支持在电脑端操作', style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted)),
+                  ],
                 ],
               ),
             ),
-            FocusableButton(
-              // On TV the form focuses its first row instead.
-              autofocus: !signedIn && !PlatformDetector.isTV(),
-              onPressed: onScan,
-              child: signedIn
-                  ? OutlinedButton.icon(
-                      onPressed: onScan,
-                      icon: const AppIcon(Symbols.qr_code_scanner_rounded, size: 18),
-                      label: Text(t.storage.quarkRescan),
-                    )
-                  : FilledButton.icon(
-                      onPressed: onScan,
-                      icon: const AppIcon(Symbols.qr_code_scanner_rounded, size: 18),
-                      label: Text(t.storage.quarkScan),
-                    ),
-            ),
+            if (allowPcQr)
+              FocusableButton(
+                autofocus: !signedIn,
+                onPressed: onScan,
+                child: signedIn
+                    ? OutlinedButton.icon(
+                        onPressed: onScan,
+                        icon: const AppIcon(Symbols.qr_code_scanner_rounded, size: 18),
+                        label: Text(t.storage.quarkRescan),
+                      )
+                    : FilledButton.icon(
+                        onPressed: onScan,
+                        icon: const AppIcon(Symbols.qr_code_scanner_rounded, size: 18),
+                        label: Text(t.storage.quarkScan),
+                      ),
+              ),
           ],
         ),
       ),

@@ -1354,7 +1354,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     ),
 
                 if (_onDeck.isEmpty && _hubs.isEmpty && !_areHubsLoading)
-                  if (PlatformDetector.isDesktop(context))
+                  if (!PlatformDetector.isTV() && PlatformDetector.isDesktop(context))
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: Center(

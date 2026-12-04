@@ -612,6 +612,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     }
 
     final isTv = PlatformDetector.isTV();
+    final isDesktop = !isTv && PlatformDetector.isDesktop(context);
     final theme = Theme.of(context);
     final runner = binder?.cloudScanRunner;
 
@@ -690,8 +691,14 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                   padding: const EdgeInsets.all(16),
                   itemCount: _sources.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 14),
-                  itemBuilder: (context, index) =>
-                      _buildSourceCard(context, _sources[index], isTv: isTv, runner: runner, binder: binder),
+                  itemBuilder: (context, index) => _buildSourceCard(
+                    context,
+                    _sources[index],
+                    isTv: isTv,
+                    isDesktop: isDesktop,
+                    runner: runner,
+                    binder: binder,
+                  ),
                 ),
               ),
             ),
@@ -800,12 +807,14 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     BuildContext context,
     CloudSource src, {
     required bool isTv,
+    required bool isDesktop,
     required CloudScanSessionRunner? runner,
     required TtplaySessionBinder? binder,
   }) {
     final theme = Theme.of(context);
+    final cardReadOnly = isTv || (!isDesktop && src.kind == 'quark');
     final isScannable = _isScannableKind(src.kind);
-    final canScan = !isTv && isScannable;
+    final canScan = !cardReadOnly && isScannable;
     final credStatus = src.credentialMeta?.status ?? 'valid';
     final credBad = credStatus != 'valid';
 
@@ -831,7 +840,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
         children: [
           // Clickable header -> opens CloudSourceEditScreen for editing name, credentials, folders, etc.
           InkWell(
-            onTap: isTv ? null : () => _openEditSource(src),
+            onTap: cardReadOnly ? null : () => _openEditSource(src),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
               child: Row(
@@ -853,7 +862,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                               ),
                             ),
                             _buildReachabilityBadge(context, src, binder),
-                            if (!isTv) ...[
+                            if (!cardReadOnly) ...[
                               const SizedBox(width: 4),
                               AppIcon(
                                 Symbols.chevron_right_rounded,
@@ -895,7 +904,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                       onPressed: () => _pickAndAddFolder(src),
                     ),
                   ],
-                  if (!isTv)
+                  if (!cardReadOnly)
                     IconButton(
                       tooltip: '删除媒体源',
                       icon: const AppIcon(Symbols.delete_rounded),
@@ -929,7 +938,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
             ),
 
           // Per-mount automatic incremental scan switch
-          if (isScannable && !isTv) ...[
+          if (isScannable && !cardReadOnly) ...[
             const Divider(height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(44, 6, 16, 6),
@@ -990,7 +999,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
 
           // Per-folder rows (one folder per line, each with independent scan button, live status & result)
           if (isScannable) ...[
-            Divider(height: 1, indent: isTv ? 0 : 44, endIndent: isTv ? 0 : 16),
+            Divider(height: 1, indent: cardReadOnly ? 0 : 44, endIndent: cardReadOnly ? 0 : 16),
             if (src.folders.isEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(44, 12, 16, 12),
@@ -1000,7 +1009,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '暂未添加独立目录（可点击右上角文件夹图标添加目录，或点击「扫描全部」扫描根目录）',
+                        cardReadOnly ? '暂未添加独立目录' : '暂未添加独立目录（可点击右上角文件夹图标添加目录，或点击「扫描全部」扫描根目录）',
                         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
@@ -1009,7 +1018,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
               )
             else
               for (var i = 0; i < src.folders.length; i++) ...[
-                _buildFolderRow(context, src, src.folders[i], isTv: isTv, runner: runner),
+                _buildFolderRow(context, src, src.folders[i], readOnly: cardReadOnly, runner: runner),
                 if (i < src.folders.length - 1) const Divider(height: 1, indent: 76, endIndent: 16),
               ],
           ],
@@ -1031,7 +1040,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     BuildContext context,
     CloudSource src,
     CloudSourceFolder folder, {
-    required bool isTv,
+    required bool readOnly,
     required CloudScanSessionRunner? runner,
   }) {
     final theme = Theme.of(context);
@@ -1076,7 +1085,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          if (!isTv) ...[
+          if (!readOnly) ...[
             OutlinedButton.icon(
               onPressed: (starting || cancelling) ? null : () => _startScan(src, folder: folder),
               icon: AppIcon(scanning ? Symbols.stop_rounded : Symbols.play_arrow_rounded, size: 16),

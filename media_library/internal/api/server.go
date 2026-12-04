@@ -18,6 +18,7 @@ import (
 	"ttplay/media_library/internal/clientlogs"
 	"ttplay/media_library/internal/danmaku"
 	"ttplay/media_library/internal/db"
+	"ttplay/media_library/internal/drive"
 	"ttplay/media_library/internal/events"
 	"ttplay/media_library/internal/feed"
 	"ttplay/media_library/internal/keyring"
@@ -53,7 +54,8 @@ const (
 )
 
 type Server struct {
-	Store      *db.Store
+	Drive drive.Client
+	Store *db.Store
 	Meta       *metadata.Service
 	Scraper    *library.Scraper
 	Hub        *events.Hub
@@ -114,6 +116,7 @@ func NewServer(
 		clientLogsSvc = clientlogs.NewService(store)
 	}
 	s := &Server{
+		Drive:         drive.NewClient(),
 		Store:         store,
 		Meta:          metaSvc,
 		Scraper:       scraper,
@@ -133,7 +136,6 @@ func NewServer(
 	return s
 }
 
-
 func (s *Server) buildMux() http.Handler {
 	mux := http.NewServeMux()
 
@@ -141,6 +143,15 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.HandleFunc("GET /api/v1/public/bootstrap", s.handleBootstrap)
+
+	mux.HandleFunc("GET /api/admin/drive-apps", s.requireAdminReady(s.driveAdmin))
+	mux.HandleFunc("PUT /api/admin/drive-apps/{provider}", s.requireAdminReady(s.driveAdmin))
+	mux.HandleFunc("POST /api/v1/drive/oauth/{provider}/start", s.requireUser(s.driveStart))
+	mux.HandleFunc("GET /api/v1/drive/oauth/{provider}/begin", s.driveBegin)
+	mux.HandleFunc("GET /api/v1/drive/oauth/{provider}/callback", s.driveCallback)
+	mux.HandleFunc("POST /api/v1/drive/oauth/{provider}/refresh", s.requireUser(s.driveRefresh))
+	mux.HandleFunc("DELETE /api/v1/drive/logins/{id}", s.requireUser(s.drivePoll))
+	mux.HandleFunc("GET /api/v1/drive/logins/{id}", s.requireUser(s.drivePoll))
 
 	// Public client diagnostic log upload (unauthenticated, independent of allow_public_metadata)
 	mux.HandleFunc("POST /logs", s.handleUploadClientLog)
@@ -219,7 +230,6 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("POST /api/v1/metadata/identify", s.requireUserMetadataQuota(s.handleUserMetadataIdentify))
 	mux.HandleFunc("GET /api/v1/metadata/artwork", s.requireUserOrQueryToken(s.handlePublicMetadataArtwork))
 
-
 	mux.HandleFunc("GET /api/v1/library/changes", s.requireUser(s.handleGetLibraryChanges))
 	mux.HandleFunc("GET /api/v1/events", s.requireUser(s.handleEventsSSE))
 
@@ -278,7 +288,6 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("GET /api/admin/metadata/tables/{table}", s.requireAdminReady(s.handleAdminQueryMetadataTable))
 	mux.HandleFunc("GET /api/admin/metadata/tables/{table}/row", s.requireAdminReady(s.handleAdminGetMetadataJSON))
 	mux.HandleFunc("DELETE /api/admin/metadata/tables/{table}/row", s.requireAdminReady(s.handleAdminDeleteMetadataCacheRow))
-
 
 	mux.HandleFunc("GET /api/admin/logs", s.requireAdminReady(s.handleAdminGetSystemLogs))
 	mux.HandleFunc("POST /api/admin/logs/clear", s.requireAdminReady(s.handleAdminClearSystemLogs))
@@ -362,7 +371,6 @@ func (s *Server) requireUserOrQueryToken(next http.HandlerFunc) http.HandlerFunc
 		next(w, r.WithContext(ctx))
 	}
 }
-
 
 func (s *Server) requireAdminIP(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -540,7 +548,7 @@ func (s *Server) withRequestLogging(next http.Handler) http.Handler {
 		}
 
 		target := p
-		if r.URL.RawQuery != "" {
+		if r.URL.RawQuery != "" && !strings.HasPrefix(p, "/api/v1/drive/oauth/") {
 			target += "?" + applog.RedactQuery(r.URL.RawQuery)
 		}
 

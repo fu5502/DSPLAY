@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:ttplay/storage/drivers/oauth_drive_driver.dart';
+import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
 import 'package:ttplay/storage/direct_url_source.dart';
 import 'package:ttplay/storage/http_range_reader.dart';
 import 'package:ttplay/storage/native_stream_engine.dart';
@@ -202,6 +207,118 @@ void main() {
       expect(stats, hasLength(1));
       expect((stats.single['upstream_bytes'] as num).toInt(), greaterThan(0));
       expect((stats.single['delivered_bytes'] as num).toInt(), greaterThan(0));
+    },
+    skip: !(Platform.isWindows && windowsDll.existsSync()) ? 'Native Windows DLL not built' : false,
+  );
+
+  test(
+    'OAuth mount paginates its chosen root and reads a small file through Rust after the CDN link expires',
+    () async {
+      final origin = _DirectOrigin(Uint8List.fromList(List<int>.generate(4096, (i) => i % 251)));
+      await origin.start();
+      addTearDown(origin.stop);
+      final engine = NativeStreamEngine.create(libraryPathOverride: windowsDll.absolute.path);
+      final proxy = StreamProxy(nativeEngine: engine);
+      addTearDown(proxy.stop);
+      var linkCalls = 0;
+      final client = MockClient((request) async {
+        expect(request.headers['x-pan-client-id'], 'fn-client');
+        expect(request.url.queryParameters['access_token'], 'fn-access');
+        final data = jsonDecode(request.body) as Map;
+        if (request.url.path == '/open/v1/file/list') {
+          expect(data['parent_fid'], 'selected-folder');
+          if (data['query_cursor'] == null) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'file_list': <dynamic>[],
+                  'next_query_cursor': {'token': 'next-page'},
+                  'last_page': false,
+                },
+              }),
+              200,
+            );
+          }
+          expect((data['query_cursor'] as Map)['token'], 'next-page');
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'file_list': [
+                  {'fid': 'file-node', 'filename': 'film.mp4', 'file_type': '1', 'size': 4096},
+                ],
+                'last_page': true,
+              },
+            }),
+            200,
+          );
+        }
+        expect(request.url.path, '/open/v1/file/get_download_url');
+        expect(data['fid'], 'file-node');
+        linkCalls++;
+        return http.Response(
+          jsonEncode({
+            'data': {'download_url': (linkCalls == 1 ? origin.entryUri : origin.freshUri).toString()},
+          }),
+          200,
+        );
+      });
+      final grant = OAuthDriveGrant(
+        provider: 'quark-fn',
+        subject: 'own-account',
+        label: 'Movies',
+        accessToken: 'fn-access',
+        refreshToken: 'fn-refresh',
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+        fnClientId: 'fn-client',
+        fnSignKey: 'fn-sign-key',
+      );
+      final mount = StorageMount(
+        id: 'oauth',
+        kind: StorageKind.oauthDrive,
+        displayName: 'Movies',
+        config: const {
+          MountKeys.driveAccount: 'own-account',
+          MountKeys.driveProvider: 'quark-fn',
+          MountKeys.driveRoot: 'selected-folder',
+        },
+        secrets: {MountKeys.secretOAuthGrant: grant.toJsonString()},
+      );
+      final driver = OAuthDriveDriver(mount, () => null, proxy, httpClient: client, allowTestUrls: true);
+      addTearDown(driver.close);
+      final file = (await driver.list('/')).single;
+      expect(file.path, '/film.mp4');
+      final uri = await proxy.register(mountId: mount.id, driver: driver, entry: file);
+      expect(uri.port, engine.port);
+      final viewer = HttpClient();
+      addTearDown(() => viewer.close(force: true));
+      final request = await viewer.getUrl(uri);
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=11-31');
+      final response = await request.close();
+      expect(response.statusCode, 206);
+      expect(await response.expand((x) => x).toList(), origin.content.sublist(11, 32));
+      expect(linkCalls, greaterThanOrEqualTo(2));
+      final bulk = await proxy.register(
+        mountId: mount.id,
+        driver: driver,
+        entry: file,
+        bulk: true,
+        downloadETag: 'etag',
+      );
+      expect(proxy.isRegisteredDownloadUrl(bulk.toString()), isTrue);
+      final download = await viewer.getUrl(bulk);
+      download.headers.set(HttpHeaders.rangeHeader, 'bytes=23-31');
+      download.headers.set(HttpHeaders.ifMatchHeader, 'etag');
+      final body = await download.close();
+      expect(body.statusCode, 206);
+      expect(await body.expand((x) => x).toList(), origin.content.sublist(23, 32));
+
+      final missingCredDriver = OAuthDriveDriver(
+        StorageMount(id: 'oauth-empty', kind: StorageKind.oauthDrive, displayName: 'Empty', config: mount.config),
+        () => null,
+        proxy,
+      );
+      addTearDown(missingCredDriver.close);
+      await expectLater(missingCredDriver.resolveDirectPlayback(file), throwsA(isA<StorageException>()));
     },
     skip: !(Platform.isWindows && windowsDll.existsSync()) ? 'Native Windows DLL not built' : false,
   );

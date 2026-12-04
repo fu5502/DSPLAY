@@ -39,7 +39,11 @@ class MountRegistry {
   /// (ignoring [ignoreId] when editing an existing mount), or null if none collides.
   Future<StorageMount?> findDuplicate(StorageMount candidate, {String? ignoreId}) async {
     final targetKey = DeterministicKeys.canonicalSourceKey(candidate);
-    if (targetKey == 'quark:anonymous') return null;
+    if (targetKey == 'quark_pc_anonymous' || targetKey == 'quark:anonymous') return null;
+    if (candidate.kind == StorageKind.oauthDrive &&
+        (candidate.configString(MountKeys.driveAccount)?.trim().isEmpty ?? true)) {
+      return null;
+    }
     final candidateOriginalId = candidate.configString('originalMountId');
     for (final existing in await list()) {
       if (ignoreId != null &&
@@ -90,6 +94,9 @@ class MountRegistry {
         }
       } else if (mount.hasPortableCredentials &&
           DeterministicKeys.canonicalSourceKey(mount) != DeterministicKeys.canonicalSourceKey(prior)) {
+        if (mount.kind == StorageKind.oauthDrive) {
+          throw StateError('原挂载绑定的网盘账号或目录不可更改，请保存为新来源。');
+        }
         throw StateError('主地址或用户名已更改，请保存为新来源。');
       }
       final changedFolders = jsonEncode(prior.folderSelection) != jsonEncode(mount.folderSelection);
@@ -178,12 +185,40 @@ class MountRegistry {
   }
 
   /// Replaces one secret without touching the rest of the row — used when a
-  /// driver reports rotated credentials (Quark refreshes its session cookie).
+  /// driver reports rotated credentials (Quark session cookie or OAuth tokens).
   Future<void> updateSecret(String id, String key, String value) => _db.transaction(() async {
     final mount = await get(id);
     if (mount == null) return;
-    final secrets = await CredentialVault.protect(jsonEncode({...mount.secrets, key: value}));
-    await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(secrets: Value(secrets)));
+    final nextSecrets = {...mount.secrets, key: value};
+    final sealed = await CredentialVault.protect(jsonEncode(nextSecrets));
+    await (_db.update(_db.mounts)..where((t) => t.id.equals(id))).write(MountsCompanion(secrets: Value(sealed)));
+    final updated = mount.copyWith(secrets: nextSecrets);
+    if (!updated.hasSyncableCredentials) return;
+    final row = await _db
+        .customSelect(
+          """SELECT a.scope,
+                    COALESCE(o.range_key, CASE WHEN ? GLOB 'member:*' THEN substr(?, 8) END) AS k,
+                    COALESCE(r.rev, 0) AS rev
+             FROM member_sync_active a
+             LEFT JOIN member_mount_owners o ON o.scope=a.scope AND o.local_id=?
+             LEFT JOIN member_sync_records r ON r.scope=a.scope AND r.kind='credential'
+               AND r.k=COALESCE(o.range_key, CASE WHEN ? GLOB 'member:*' THEN substr(?, 8) END)""",
+          variables: [
+            Variable.withString(id),
+            Variable.withString(id),
+            Variable.withString(id),
+            Variable.withString(id),
+            Variable.withString(id),
+          ],
+        )
+        .getSingleOrNull();
+    final rangeKey = row?.readNullable<String>('k');
+    if (row == null || rangeKey == null || rangeKey.isEmpty) return;
+    final body = await CredentialVault.protect(jsonEncode(updated.portableCredentials()));
+    await _db.customStatement(
+      'INSERT INTO member_portable_credentials(scope,range_key,body,op,base_rev) VALUES(?,?,?,?,?) ON CONFLICT(scope,range_key) DO UPDATE SET body=excluded.body,op=excluded.op,base_rev=excluded.base_rev',
+      [row.read<String>('scope'), rangeKey, body, newId(), row.read<int>('rev')],
+    );
   });
 
   Future<bool> updateQuarkOptions(String id, {required bool autoIncrementalScan}) => _db.transaction(() async {

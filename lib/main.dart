@@ -1672,6 +1672,9 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
     _mountManager = MountManager(
       MountRegistry(_appDatabase),
+      driveSession: () => _ttplaySessionBinder.cloudApiClient,
+      onCredentialsRotated: () => unawaited(_ttplaySessionBinder.syncCloudProjection().catchError((Object _) => null)),
+      syncCredentials: () => _ttplaySessionBinder.syncCloudProjection().then((_) {}),
       bulkOptions: () => SettingsService.instanceOrNull?.bulkReadOptions ?? BulkReadOptions.defaults,
     );
     _libraryRepository = LibraryRepository(_appDatabase)..hiddenMountIds = () => _mountManager.hiddenOfflineMountIds;

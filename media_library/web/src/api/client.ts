@@ -99,7 +99,13 @@ async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
   return json as T;
 }
 
+export interface DriveAppSettingsRecord {
+  client_id: string; origin: string; fn_app: string; secret_set: boolean;
+}
 export const api = {
+  driveApps: () => request<{ providers: Record<string, DriveAppSettingsRecord> }>('/api/admin/drive-apps'),
+  saveDriveApp: (provider: string, settings: Pick<DriveAppSettingsRecord, 'client_id' | 'origin' | 'fn_app'> & { secret: string }) =>
+    request<{ code: number }>(`/api/admin/drive-apps/${provider}`, { method: 'PUT', body: JSON.stringify(settings) }),
   bootstrap: () => request<BootstrapInfo>('/api/v1/public/bootstrap'),
 
   login: (username: string, password: string) =>

@@ -109,7 +109,7 @@ class MemberLibrarySync {
       if (m == null) continue;
       var source = owner.readNullable<String>('source_key');
       var authenticatedUid = m.kind == StorageKind.quark ? DeterministicKeys.extractQuarkUid(m) : null;
-      if (m.kind == StorageKind.webdav || m.kind == StorageKind.smb) {
+      if (m.kind == StorageKind.webdav || m.kind == StorageKind.smb || m.kind == StorageKind.oauthDrive) {
         source = _hash(['source', DeterministicKeys.canonicalSourceKey(m)]);
       }
       if (m.kind == StorageKind.quark && authenticatedUid != null) {
@@ -164,6 +164,16 @@ class MemberLibrarySync {
       }
       if (!restored) {
         final config = <String, dynamic>{
+          if (m.kind == StorageKind.oauthDrive)
+            for (final k in [
+              MountKeys.driveProvider,
+              MountKeys.driveServer,
+              MountKeys.driveAccount,
+              MountKeys.driveAccountLabel,
+              MountKeys.driveRoot,
+              MountKeys.driveFolder,
+            ])
+              if (m.config[k] != null) k: m.config[k],
           for (final k in [MountKeys.rootFolderId, MountKeys.rootFolderPath, MountKeys.quarkMode])
             if (m.kind == StorageKind.quark && m.config[k] != null) k: m.config[k],
         };

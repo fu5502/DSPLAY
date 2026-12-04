@@ -1655,14 +1655,14 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final mountId = file.mountId;
     if (_unavailableOnDevice(file, _mountsById[mountId]) != null) return 100;
     final status = _mountManager.statusOf(mountId);
-    if (status == MountOnlineStatus.offline) return 99;
+    if (status == MountOnlineStatus.offline || status == MountOnlineStatus.authExpired) return 99;
     if (status == MountOnlineStatus.unknown || status == MountOnlineStatus.probing) return 40;
     final mount = _mountsById[mountId];
     if (mount == null) return 50;
     return switch (mount.kind) {
       StorageKind.local => 0,
       StorageKind.smb || StorageKind.webdav => status == MountOnlineStatus.onlineFallback ? 2 : 1,
-      StorageKind.quark => 3,
+      StorageKind.quark || StorageKind.oauthDrive => 3,
     };
   }
 
@@ -1759,7 +1759,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     if (status == MountOnlineStatus.onlinePrimary || status == MountOnlineStatus.onlineFallback) {
       return true;
     }
-    if (status == MountOnlineStatus.offline) {
+    if (status == MountOnlineStatus.offline || status == MountOnlineStatus.authExpired) {
       if (!probeIfOffline) return false;
       final probed = await _mountManager.probeMount(mount);
       await _mountManager.applyProbeStatus(mount.id, probed, kind: mount.kind);

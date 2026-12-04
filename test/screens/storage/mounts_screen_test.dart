@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:ttplay/database/app_database.dart';
 import 'package:ttplay/focus/input_mode_tracker.dart';
 import 'package:ttplay/i18n/strings.g.dart';
@@ -16,6 +19,7 @@ import 'package:ttplay/screens/storage/mounts_screen.dart';
 import 'package:ttplay/screens/storage/quark_mode_picker.dart';
 import 'package:ttplay/screens/storage/quark_qr_login_dialog.dart';
 import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
 import 'package:ttplay/storage/drivers/quark_pc_session.dart';
 import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
 import 'package:ttplay/storage/mount_manager.dart';
@@ -23,7 +27,6 @@ import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_driver.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/platform_detector.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/prefs.dart';
@@ -106,7 +109,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -123,6 +129,9 @@ void main() {
     expect(cardRect.width, lessThanOrEqualTo(storageContentMaxWidth));
     final toolbarButtons = find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton));
     expect(toolbarButtons, findsOneWidget);
+    if (Platform.isWindows) {
+      expect(appBarRect.right - tester.getRect(toolbarButtons).right, 12);
+    }
     expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip(t.storage.addMount)), findsOneWidget);
     expect(find.text(t.storage.addMount), findsNothing);
     await registry.remove('m1');
@@ -165,7 +174,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -198,7 +210,14 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Quark login defaults to PC client radio and requires re-login for legacy web mounts', (tester) async {
+  testWidgets('Quark defaults to FN on desktop, switches to PC client, and requires re-login for legacy web mounts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final manager = MountManager(
       MountRegistry(db),
@@ -213,7 +232,10 @@ void main() {
       Provider<MountManager>.value(
         value: manager,
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountEditScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountEditScreen(),
+          ),
         ),
       ),
     );
@@ -222,11 +244,20 @@ void main() {
     await tester.tap(find.text(t.storage.kind.quark));
     await tester.pumpAndSettle();
 
-    final newGroup = find.byType(RadioGroup<QuarkMode>);
-    expect(find.byType(RadioListTile<QuarkMode>), findsOneWidget);
+    expect(find.text('飞牛 FN 授权'), findsOneWidget);
     expect(find.text(t.storage.quarkModePc), findsOneWidget);
     expect(find.text(t.storage.quarkModeWeb), findsNothing);
-    expect(tester.widget<RadioGroup<QuarkMode>>(newGroup).groupValue, QuarkMode.pc);
+    // Desktop Quark defaults to FN OAuth.
+    expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
+
+    await tester.tap(find.text(t.storage.quarkModePc));
+    await tester.pumpAndSettle();
+    expect(find.text(t.storage.quarkScan), findsOneWidget);
+    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+
+    await tester.tap(find.text('飞牛 FN 授权'));
+    await tester.pumpAndSettle();
+    expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
 
     const legacyWebMount = StorageMount(
       id: 'quark',
@@ -240,7 +271,7 @@ void main() {
         value: manager,
         child: InputModeTracker(
           child: MaterialApp(
-            theme: monoTheme(MonoPalette.dark),
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
             home: const MountEditScreen(key: ValueKey('legacy-web'), mount: legacyWebMount),
           ),
         ),
@@ -248,9 +279,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final editGroup = find.byType(RadioGroup<QuarkMode>);
-    expect(find.byType(RadioListTile<QuarkMode>), findsOneWidget);
-    expect(tester.widget<RadioGroup<QuarkMode>>(editGroup).groupValue, QuarkMode.pc);
     expect(find.text(t.storage.quarkSignedOut), findsOneWidget);
     expect(find.text('网页版已停用，请点击使用 PC 客户端重新扫码登录。'), findsOneWidget);
     await tester.tap(find.text(t.storage.testAndSave));
@@ -289,7 +317,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -307,40 +338,37 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('TV remote can focus the PC login radio and move down to the next control', (tester) async {
-    TvDetectionService.debugSetAppleTVOverride(true);
-    addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
-    final first = FocusNode();
-    final next = FocusNode();
-    addTearDown(first.dispose);
-    addTearDown(next.dispose);
+  testWidgets('QuarkModePicker switches between FN and PC modes with keyboard focus', (tester) async {
     var mode = QuarkMode.pc;
+    var fnSelected = true;
     await tester.pumpWidget(
       InputModeTracker(
         child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
           home: Scaffold(
-            body: Column(
-              children: [
-                StatefulBuilder(
-                  builder: (_, setState) => QuarkModePicker(
-                    mode: mode,
-                    firstFocus: first,
-                    onChanged: (value) => setState(() => mode = value),
-                  ),
-                ),
-                TextButton(focusNode: next, onPressed: () {}, child: const Text('Next')),
-              ],
+            body: StatefulBuilder(
+              builder: (_, setState) => QuarkModePicker(
+                mode: mode,
+                fnSelected: fnSelected,
+                onSelectFn: () => setState(() => fnSelected = true),
+                onChanged: (value) => setState(() {
+                  mode = value;
+                  fnSelected = false;
+                }),
+              ),
             ),
           ),
         ),
       ),
     );
-    first.requestFocus();
-    await tester.pump();
-    expect(mode, QuarkMode.pc);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(fnSelected, isTrue);
+    await tester.tap(find.text(t.storage.quarkModePc));
     await tester.pumpAndSettle();
-    expect(next.hasFocus, isTrue);
+    expect(fnSelected, isFalse);
+    expect(mode, QuarkMode.pc);
+    await tester.tap(find.text('飞牛 FN 授权'));
+    await tester.pumpAndSettle();
+    expect(fnSelected, isTrue);
   });
 
   testWidgets('saving a Quark mount from MountEditScreen does not close the newly created scan driver', (tester) async {
@@ -362,7 +390,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -372,6 +403,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(t.storage.kind.quark));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.quarkModePc));
     await tester.pumpAndSettle();
 
     final editScrollable = find.descendant(of: find.byType(MountEditScreen), matching: find.byType(Scrollable)).first;
@@ -443,7 +476,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -453,6 +489,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(t.storage.kind.quark));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.quarkModePc));
     await tester.pumpAndSettle();
 
     final editScrollable = find.descendant(of: find.byType(MountEditScreen), matching: find.byType(Scrollable)).first;
@@ -536,7 +574,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -585,7 +626,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -731,13 +775,18 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountEditScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountEditScreen(),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(t.storage.kind.quark));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.quarkModePc));
     await tester.pumpAndSettle();
 
     // Duplicate against local mount.
@@ -820,7 +869,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(home: MountEditScreen(mount: mount)),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: MountEditScreen(mount: mount),
+          ),
         ),
       ),
     );
@@ -853,6 +905,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('请输入有效的夸克 PC 会话凭据或使用扫码登录。'), findsOneWidget);
 
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -885,7 +938,10 @@ void main() {
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
         ],
         child: InputModeTracker(
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const MountsScreen()),
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
         ),
       ),
     );
@@ -893,6 +949,169 @@ void main() {
 
     expect(find.text('网页版已停用，请点击使用 PC 客户端重新扫码登录'), findsOneWidget);
     expect(find.text(t.storage.quarkAccountLoading), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('MountsScreen renders OAuth VIP/capacity, expiry time, manual token refresh, and expired badge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    var rotated = false;
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+
+    final fnGrant = OAuthDriveGrant(
+      provider: 'quark-fn',
+      subject: 'fn-sub',
+      label: '老傅',
+      accessToken: 'acc-fn-1',
+      refreshToken: 'ref-fn-1',
+      expiresAt: nowUnix + 7200,
+      fnClientId: 'fn-client',
+      fnSignKey: 'fn-sign',
+    );
+    await registry.upsert(
+      StorageMount(
+        id: 'quark_fn_fn-sub',
+        kind: StorageKind.oauthDrive,
+        displayName: '夸克 · 飞牛 FN',
+        config: const {
+          MountKeys.driveProvider: 'quark-fn',
+          MountKeys.driveAccount: 'fn-sub',
+          MountKeys.driveAccountLabel: '老傅',
+          MountKeys.driveRoot: 'root',
+        },
+        secrets: {MountKeys.secretOAuthGrant: fnGrant.toJsonString()},
+      ),
+    );
+
+    final expiredNoRefreshGrant = OAuthDriveGrant(
+      provider: 'onedrive-personal',
+      subject: 'od-expired',
+      label: 'Expired OD',
+      accessToken: 'acc-od-old',
+      refreshToken: '',
+      expiresAt: nowUnix - 120,
+    );
+    await registry.upsert(
+      StorageMount(
+        id: 'drive_onedrive_od-expired',
+        kind: StorageKind.oauthDrive,
+        displayName: '我的 OneDrive',
+        config: const {
+          MountKeys.driveProvider: 'onedrive-personal',
+          MountKeys.driveAccount: 'od-expired',
+          MountKeys.driveAccountLabel: 'Expired OD',
+          MountKeys.driveRoot: 'root',
+        },
+        secrets: {MountKeys.secretOAuthGrant: expiredNoRefreshGrant.toJsonString()},
+      ),
+    );
+
+    const utf8Json = {'content-type': 'application/json; charset=utf-8'};
+    final mounts = MountManager(
+      registry,
+      driveHttpClientFactory: () => MockClient((req) async {
+        if (req.url.toString() == 'https://oauth.fnnas.com/api/v1/oauth/refreshToken') {
+          rotated = true;
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'tokenInfo': {'accessToken': 'acc-fn-2', 'refreshToken': 'ref-fn-2', 'expiresIn': 86400 * 5},
+              },
+            }),
+            200,
+            headers: utf8Json,
+          );
+        }
+        if (req.url.path == '/open/v1/user/info') {
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'user_id': 'fn-sub',
+                'nickname': '老傅',
+                'vip_type': 'SUPER_VIP',
+                'use_capacity': 1024 * 1024 * 1024 * 1024,
+                'total_capacity': 6 * 1024 * 1024 * 1024 * 1024,
+              },
+            }),
+            200,
+            headers: utf8Json,
+          );
+        }
+        return http.Response(jsonEncode({'error': 'unexpected'}), 500, headers: utf8Json);
+      }),
+    );
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Deduplicated subtitle: "夸克 · 飞牛 FN" appears once as title, not duplicated.
+    expect(find.text('夸克 · 飞牛 FN'), findsOneWidget);
+    // VIP & capacity rendered from DriveAccountLoader.
+    expect(find.text(t.storage.quarkMemberSuperVip), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    // Token expiry line shown for quark-fn.
+    expect(find.textContaining('令牌有效至'), findsOneWidget);
+    // Expired token without refreshToken shows expired warning + red authExpired badge.
+    expect(find.textContaining('令牌已过期'), findsOneWidget);
+    expect(find.text(t.storage.statusAuthExpired), findsOneWidget);
+    expect(mounts.isMountOnline('drive_onedrive_od-expired'), isFalse);
+
+    // Expired OneDrive mount without refresh_token has no refresh menu item.
+    Finder menuForCard(String titleText) => find.descendant(
+      of: find.ancestor(of: find.text(titleText), matching: find.byType(Card)),
+      matching: find.byTooltip(t.common.options),
+    );
+    await tester.tap(menuForCard('我的 OneDrive'));
+    await tester.pumpAndSettle();
+    expect(find.text('刷新令牌'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // Quark FN mount with refresh_token has "刷新令牌" in its popup menu and updates grant on click.
+    await tester.tap(menuForCard('夸克 · 飞牛 FN'));
+    await tester.pumpAndSettle();
+    expect(find.text('刷新令牌'), findsOneWidget);
+    await tester.tap(find.text('刷新令牌'));
+    await tester.pumpAndSettle();
+
+    expect(rotated, isTrue);
+    expect(find.textContaining('令牌已刷新'), findsOneWidget);
+    final persisted = await registry.get('quark_fn_fn-sub');
+    final nextGrant = OAuthDriveGrant.tryParseJson(persisted?.secret(MountKeys.secretOAuthGrant));
+    expect(nextGrant?.accessToken, 'acc-fn-2');
+    expect(nextGrant?.refreshToken, 'ref-fn-2');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

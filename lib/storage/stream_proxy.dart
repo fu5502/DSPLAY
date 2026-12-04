@@ -145,9 +145,10 @@ class StreamProxy {
     final key = '$mountId\u0000${entry.path}${downloadETag == null ? '' : '\u0000$downloadETag'}';
     final token = _tokensByKey.putIfAbsent(key, _newToken);
 
+    final nativeRequired = driver is NativeOnlyPlaybackSource;
     if (!bulk) {
       if (driver case final DirectUrlReadSource directSource) {
-        if (directSource.nativeStreamEnabled && (entry.size ?? 0) >= 1024 * 1024) {
+        if (directSource.nativeStreamEnabled && (nativeRequired || (entry.size ?? 0) >= 1024 * 1024)) {
           final resolved = await directSource.resolveDirectPlayback(entry);
           if (resolved.totalSize <= 0) {
             throw const StorageException(StorageErrorKind.other, 'Direct playback source returned invalid totalSize');
@@ -186,6 +187,11 @@ class StreamProxy {
       }
     }
 
+    // Downloads keep the /d resume and ETag contract. This driver implements
+    // openRead by reading the native loopback stream.
+    if (nativeRequired && !bulk) {
+      throw const StorageException(StorageErrorKind.unsupported, '网盘播放需要 Rust 拉流引擎');
+    }
     final server = await _ensureServer();
     _sources[token] = _Source(driver, entry, downloadETag: downloadETag);
     return Uri(

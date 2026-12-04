@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ class SourceSettingsPage extends StatelessWidget {
     required this.onAdd,
     required this.itemCount,
     required this.itemBuilder,
+    this.header,
     this.isLoading = false,
     this.actions = const [],
   });
@@ -31,9 +33,10 @@ class SourceSettingsPage extends StatelessWidget {
   final String emptyTitle;
   final String emptyDescription;
   final String addLabel;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
+  final Widget? header;
   final bool isLoading;
   final List<Widget> actions;
 
@@ -57,8 +60,9 @@ class SourceSettingsPage extends StatelessWidget {
       title: Text(title),
       actions: [
         ...actions,
-        if (itemCount > 0)
+        if (itemCount > 0 && onAdd != null)
           IconButton(autofocus: true, tooltip: addLabel, onPressed: onAdd, icon: const AppIcon(Symbols.add_rounded)),
+        if (Platform.isWindows && ((itemCount > 0 && onAdd != null) || actions.isNotEmpty)) const SizedBox(width: 12),
       ],
     );
     return Focus(
@@ -77,8 +81,14 @@ class SourceSettingsPage extends StatelessWidget {
               if (itemCount > 0)
                 _padToContent(
                   SliverList.separated(
-                    itemCount: itemCount,
-                    itemBuilder: itemBuilder,
+                    itemCount: itemCount + (header == null ? 0 : 1),
+                    itemBuilder: (context, index) {
+                      if (header != null) {
+                        if (index == 0) return header!;
+                        return itemBuilder(context, index - 1);
+                      }
+                      return itemBuilder(context, index);
+                    },
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                   ),
                   vertical: 16,
@@ -107,14 +117,16 @@ class SourceSettingsPage extends StatelessWidget {
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                   ),
-                                  const SizedBox(height: 24),
-                                  FilledButton.icon(
-                                    autofocus: true,
-                                    onPressed: onAdd,
-                                    style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
-                                    icon: const AppIcon(Symbols.add_rounded),
-                                    label: Text(addLabel),
-                                  ),
+                                  if (onAdd != null) ...[
+                                    const SizedBox(height: 24),
+                                    FilledButton.icon(
+                                      autofocus: true,
+                                      onPressed: onAdd,
+                                      style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
+                                      icon: const AppIcon(Symbols.add_rounded),
+                                      label: Text(addLabel),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

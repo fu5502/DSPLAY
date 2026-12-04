@@ -100,3 +100,6 @@ abstract interface class DirectUrlReadSource {
 
   Future<DirectPlaybackSource> resolveDirectPlayback(StorageEntry entry, {bool forceRefresh = false});
 }
+
+/// All upstream file reads for this source use the native Rust engine, including small files.
+abstract interface class NativeOnlyPlaybackSource implements DirectUrlReadSource {}

@@ -242,7 +242,8 @@ class LibraryScanService extends ChangeNotifier {
           _ when !local(mount) => '此挂载不在本机扫描',
           _ when allowedMountIds != null && !allowedMountIds.contains(mount.id) => '不在本次检查范围',
           _ when !force && !mount.configBool(MountKeys.autoIncrementalScan) => '未开启自动增量扫描',
-          _ when !_mountManager.isMountOnline(mount.id) => '挂载离线',
+          _ when !_mountManager.isMountOnline(mount.id) =>
+            _mountManager.statusOf(mount.id) == MountOnlineStatus.authExpired ? '登录已过期' : '挂载离线',
           _ when !supportsIncremental(mount) => '当前夸克模式不支持增量',
           _ when cookie == null => '缺少登录凭据',
           _ => null,

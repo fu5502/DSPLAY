@@ -5,7 +5,8 @@ enum StorageKind {
   local('local'),
   webdav('webdav'),
   quark('quark'),
-  smb('smb');
+  smb('smb'),
+  oauthDrive('oauth_drive');
 
   const StorageKind(this.id);
 
@@ -44,7 +45,11 @@ class StorageMount {
   bool get canScanOnDevice {
     if (!id.startsWith('member:')) return true;
     if (kind == StorageKind.local || configString('originalMountId') != null) return false;
-    return kind != StorageKind.quark || secret(MountKeys.secretCookie) != null;
+    return switch (kind) {
+      StorageKind.quark => secret(MountKeys.secretCookie) != null,
+      StorageKind.oauthDrive => secret(MountKeys.secretOAuthGrant) != null,
+      _ => true,
+    };
   }
 
   Map<String, dynamic> get folderSelection => {
@@ -52,11 +57,16 @@ class StorageMount {
     'excludes': configStringList(MountKeys.excludePaths),
   };
 
-  bool get hasPortableCredentials => kind == StorageKind.webdav || kind == StorageKind.smb || kind == StorageKind.quark;
+  bool get hasPortableCredentials =>
+      kind == StorageKind.webdav ||
+      kind == StorageKind.smb ||
+      kind == StorageKind.quark ||
+      kind == StorageKind.oauthDrive;
 
   bool get hasSyncableCredentials => switch (kind) {
     StorageKind.webdav || StorageKind.smb => true,
     StorageKind.quark => secret(MountKeys.secretCookie) != null,
+    StorageKind.oauthDrive => secret(MountKeys.secretOAuthGrant) != null,
     StorageKind.local => false,
   };
 
@@ -81,6 +91,20 @@ class StorageMount {
         MountKeys.secretCookie: ?secrets[MountKeys.secretCookie],
         'verifiedAccountUid': ?secrets['verifiedAccountUid'],
       },
+    },
+    StorageKind.oauthDrive => {
+      'config': {
+        for (final k in [
+          MountKeys.driveProvider,
+          MountKeys.driveServer,
+          MountKeys.driveAccount,
+          MountKeys.driveAccountLabel,
+          MountKeys.driveRoot,
+          MountKeys.driveFolder,
+        ])
+          k: ?config[k],
+      },
+      'secrets': {MountKeys.secretOAuthGrant: ?secrets[MountKeys.secretOAuthGrant]},
     },
     _ => {
       'config': {for (final k in connectionKeys) k: ?config[k]},
@@ -234,8 +258,16 @@ abstract final class MountKeys {
     return '$minutes 分钟';
   }
 
+  static const String driveProvider = 'driveProvider';
+  static const String driveServer = 'driveServer';
+  static const String driveAccount = 'driveAccount';
+  static const String driveAccountLabel = 'driveAccountLabel';
+  static const String driveRoot = 'driveRoot';
+  static const String driveFolder = 'driveFolder';
+
   static const String secretPassword = 'password';
   static const String secretCookie = 'cookie';
+  static const String secretOAuthGrant = 'oauthGrant';
 }
 
 extension StorageMountFallbacks on StorageMount {

@@ -10,6 +10,7 @@ import {
   Sparkles,
   Wifi,
 } from 'lucide-react';
+import { DriveAppSettings } from '../components/DriveAppSettings';
 import { api } from '../api/client';
 import { CustomSelect, RadioCardGroup } from '../components/CustomSelect';
 import { CardListSkeleton } from '../components/Skeletons';
@@ -36,7 +37,7 @@ const ToggleSwitch: React.FC<{ checked: boolean; onChange: (next: boolean) => vo
 
 export const SettingsPage: React.FC = () => {
   const { accentTheme, setAccentTheme, setServerNameLocal, toast } = useApp();
-  const [tab, setTab] = useState<'scraper' | 'danmaku' | 'recognition' | 'appearance'>('scraper');
+  const [tab, setTab] = useState<'scraper' | 'danmaku' | 'recognition' | 'appearance' | 'drives'>('scraper');
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -559,7 +560,7 @@ export const SettingsPage: React.FC = () => {
   ];
 
   return (
-    <form onSubmit={handleSave} className="page-stack" style={{ maxWidth: 1080 }}>
+    <form onSubmit={tab === 'drives' ? e => e.preventDefault() : handleSave} className="page-stack" style={{ maxWidth: 1080 }}>
       <div className="page-header">
         <div>
           <h1 className="page-title">刮削与平台设置</h1>
@@ -567,10 +568,10 @@ export const SettingsPage: React.FC = () => {
             配置影视刮削、字幕与弹幕服务、识别词库及站点外观。
           </p>
         </div>
-        <button type="submit" className="btn btn-primary" disabled={saving || loading}>
+        {tab !== 'drives' && <button type="submit" className="btn btn-primary" disabled={saving || loading}>
           {saving ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
           {saving ? '正在保存...' : '保存全部设置'}
-        </button>
+        </button>}
       </div>
 
       {/* Segmented Tabs */}
@@ -578,6 +579,9 @@ export const SettingsPage: React.FC = () => {
         <div className="tab-bar">
           <button type="button" className={`tab-btn ${tab === 'scraper' ? 'active' : ''}`} onClick={() => setTab('scraper')}>
             <Sparkles size={14} /> 刮削与数据源
+          </button>
+          <button type="button" className={`tab-btn ${tab === 'drives' ? 'active' : ''}`} onClick={() => setTab('drives')}>
+            网盘授权
           </button>
           <button type="button" className={`tab-btn ${tab === 'danmaku' ? 'active' : ''}`} onClick={() => setTab('danmaku')}>
             <MessageSquareText size={14} /> 弹幕聚合服务
@@ -595,6 +599,7 @@ export const SettingsPage: React.FC = () => {
         <CardListSkeleton count={3} />
       ) : (
         <>
+          {tab === 'drives' && <DriveAppSettings />}
           {tab === 'scraper' && (
             <div className="page-stack">
               {/* TMDB Core Card */}

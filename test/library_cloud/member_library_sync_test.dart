@@ -14,6 +14,7 @@ import 'package:ttplay/library_cloud/cloud_api_client.dart';
 import 'package:ttplay/library_cloud/member_library_sync.dart';
 import 'package:ttplay/library_cloud/member_sync_outbox.dart';
 import 'package:ttplay/services/credential_vault.dart';
+import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
 import 'package:ttplay/storage/drivers/quark_pc_session.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
@@ -568,6 +569,150 @@ void main() {
       // Logout clears synced Quark credentials on device B.
       await b.db.transaction(() => LibraryAccountState(b.db).removeCloudCatalog());
       expect(await b.mounts.registry.list(), isEmpty);
+    },
+  );
+
+  test(
+    'Two devices E2EE-sync OAuth drive credentials without leaking tokens and propagate rotated refresh tokens',
+    () async {
+      resetSharedPreferencesForTest();
+      CredentialVault.resetKeyForTesting();
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      final server = <String, Map<String, dynamic>>{};
+      var revision = 0;
+      final transport = MockClient((req) async {
+        if (req.method == 'GET') {
+          final after = int.parse(req.url.queryParameters['after']!);
+          final items = server.values.where((r) => (r['revision'] as int) > after).toList()
+            ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int));
+          return http.Response(jsonEncode({'code': 0, 'items': items}), 200);
+        }
+        expect(req.body, isNot(contains('oauth-secret-access')));
+        expect(req.body, isNot(contains('oauth-secret-refresh')));
+        expect(req.body, isNot(contains('oauth-rotated-refresh')));
+        final acks = <Map<String, dynamic>>[];
+        for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+          final id = '${record['kind']}:${record['key']}';
+          final old = server[id];
+          if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+            server[id] = {...record, 'revision': ++revision};
+          }
+          acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+        }
+        return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+      });
+
+      final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+      final key = Uint8List.fromList(List.filled(32, 24));
+      Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final mounts = MountManager(MountRegistry(db));
+        await db.customStatement("INSERT INTO member_sync_active VALUES(1,'bob')");
+        final sync = MemberLibrarySync(db, mounts, api, 'bob', id, key);
+        addTearDown(() async {
+          await sync.close();
+          await mounts.dispose();
+          await db.close();
+        });
+        return (db: db, mounts: mounts, sync: sync);
+      }
+
+      final a = await device('dev-a'), b = await device('dev-b');
+      final initialGrant = const OAuthDriveGrant(
+        provider: '115',
+        subject: 'uid-115',
+        label: 'My 115',
+        accessToken: 'oauth-secret-access',
+        refreshToken: 'oauth-secret-refresh',
+        expiresAt: 1999999999,
+      );
+      final mountA = StorageMount(
+        id: 'drive_115_1',
+        kind: StorageKind.oauthDrive,
+        displayName: '115 网盘',
+        config: const {
+          MountKeys.driveProvider: '115',
+          MountKeys.driveAccount: 'uid-115',
+          MountKeys.driveAccountLabel: 'My 115',
+          MountKeys.driveRoot: 'root',
+          MountKeys.driveFolder: '/',
+        },
+        secrets: {MountKeys.secretOAuthGrant: initialGrant.toJsonString()},
+      );
+      await a.mounts.registry.upsert(mountA);
+      await a.sync.run();
+      await b.sync.run();
+
+      final syncedB = (await b.mounts.registry.list()).single;
+      expect(syncedB.id, startsWith('member:'));
+      expect(syncedB.canScanOnDevice, isTrue);
+      final parsedB = OAuthDriveGrant.tryParseJson(syncedB.secret(MountKeys.secretOAuthGrant));
+      expect(parsedB, initialGrant);
+
+      // Simulate token rotation on device B via updateSecret and verify A receives rotated tokens.
+      final rotatedGrant = initialGrant.copyWith(
+        accessToken: 'oauth-rotated-access',
+        refreshToken: 'oauth-rotated-refresh',
+      );
+      await b.mounts.registry.updateSecret(syncedB.id, MountKeys.secretOAuthGrant, rotatedGrant.toJsonString());
+      await b.sync.run();
+      await a.sync.run();
+
+      final updatedA = (await a.mounts.registry.get('drive_115_1'))!;
+      final parsedA = OAuthDriveGrant.tryParseJson(updatedA.secret(MountKeys.secretOAuthGrant));
+      expect(parsedA, rotatedGrant);
+
+      // Two devices adding the same Quark FN account with different folders merge their includePaths.
+      final fnGrant = const OAuthDriveGrant(
+        provider: 'quark-fn',
+        subject: 'fn-shared-uid',
+        label: '老傅 FN',
+        accessToken: 'fn-access-1',
+        refreshToken: 'fn-refresh-1',
+        expiresAt: 1999999999,
+        fnClientId: 'fn-client',
+        fnSignKey: 'fn-key',
+      );
+      await a.mounts.registry.upsert(
+        StorageMount(
+          id: 'quark_fn_fn-shared-uid',
+          kind: StorageKind.oauthDrive,
+          displayName: '夸克 FN',
+          config: const {
+            MountKeys.driveProvider: 'quark-fn',
+            MountKeys.driveAccount: 'fn-shared-uid',
+            MountKeys.driveAccountLabel: '老傅 FN',
+            MountKeys.driveRoot: 'root',
+            MountKeys.driveFolder: '/',
+            MountKeys.includePaths: ['/Movies'],
+          },
+          secrets: {MountKeys.secretOAuthGrant: fnGrant.toJsonString()},
+        ),
+      );
+      await b.mounts.registry.upsert(
+        StorageMount(
+          id: 'quark_fn_fn-shared-uid',
+          kind: StorageKind.oauthDrive,
+          displayName: '夸克 FN',
+          config: const {
+            MountKeys.driveProvider: 'quark-fn',
+            MountKeys.driveAccount: 'fn-shared-uid',
+            MountKeys.driveAccountLabel: '老傅 FN',
+            MountKeys.driveRoot: 'root',
+            MountKeys.driveFolder: '/',
+            MountKeys.includePaths: ['/Anime'],
+          },
+          secrets: {MountKeys.secretOAuthGrant: fnGrant.toJsonString()},
+        ),
+      );
+      await a.sync.run();
+      await b.sync.run();
+      await a.sync.run();
+
+      final mergedA = (await a.mounts.registry.get('quark_fn_fn-shared-uid'))!;
+      final mergedB = (await b.mounts.registry.get('quark_fn_fn-shared-uid'))!;
+      expect(mergedA.configStringList(MountKeys.includePaths), ['/Anime', '/Movies']);
+      expect(mergedB.configStringList(MountKeys.includePaths), ['/Anime', '/Movies']);
     },
   );
 }
