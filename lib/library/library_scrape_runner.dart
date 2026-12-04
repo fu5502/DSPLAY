@@ -134,7 +134,12 @@ class LibraryScrapeRunner {
                    AND d.source_count>0
                    AND (d.media_id GLOB 'tmdb:*' OR d.media_id GLOB 'douban:*' OR d.media_id GLOB 'bangumi:*')
                    AND (c.id IS NULL OR c.title=c.work_key)
-                 ORDER BY COALESCE(NULLIF(d.changed_at,0),d.rowid) DESC
+                 ORDER BY COALESCE(
+                   NULLIF(json_extract(d.overlay,'\$.source_added_at'),0),
+                   NULLIF(json_extract(d.snapshot,'\$.source_added_at'),0),
+                   NULLIF(d.changed_at,0),
+                   d.rowid
+                 ) DESC
                  LIMIT ?''',
               variables: [Variable.withInt(maxItems)],
             )

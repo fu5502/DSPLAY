@@ -851,7 +851,8 @@ void main() {
           .customSelect("SELECT document,sync_mark,changed_at FROM library_items WHERE media_id='tmdb:show:9876'")
           .getSingle();
       final doc = jsonDecode(row.read<String>('document')) as Map;
-      expect(doc.keys, unorderedEquals(['media_id', 'library_type', 'seasons', 'changed_at']));
+      expect(doc.keys, unorderedEquals(['media_id', 'library_type', 'seasons', 'changed_at', 'source_added_at']));
+      expect(doc['source_added_at'], greaterThan(0));
       final changedAt = row.read<int>('changed_at');
       expect(changedAt, greaterThan(0));
       expect(doc['changed_at'], changedAt);

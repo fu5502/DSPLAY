@@ -8,12 +8,30 @@ class _MediaDocument {
   _MediaDocument(this.id) : shelf = id.contains(':show:') ? 'show' : 'movie';
   String shelf;
   int? changedAt;
+  int? sourceAddedAt;
   final String id;
   final sources = SplayTreeMap<String, _Json>();
+
+  int? get maxSourceMtime {
+    int? latest;
+    for (final src in sources.values) {
+      final mtime = (src['mtime'] as num?)?.toInt();
+      if (mtime != null && mtime > 0 && (latest == null || mtime > latest)) {
+        latest = mtime;
+      }
+    }
+    return latest;
+  }
+
+  void refreshSourceAddedAt() {
+    sourceAddedAt = maxSourceMtime ?? (sources.isEmpty ? null : 0);
+  }
 
   static _MediaDocument decode(_Json json) {
     final result = _MediaDocument(json['media_id'] as String);
     result.changedAt = json['changed_at'] as int?;
+    final rawSourceAdded = (json['source_added_at'] as num?)?.toInt();
+    result.sourceAddedAt = rawSourceAdded != null && rawSourceAdded >= 0 ? rawSourceAdded : null;
     result.shelf = json['library_type'] as String? ?? result.shelf;
     void read(Map? entries, int? season, int? episode) {
       for (final entry in (entries ?? const {}).entries) {
@@ -45,9 +63,11 @@ class _MediaDocument {
         ((seasons['${season ?? 1}'] ??= {})['$episode'] ??= {})[entry.key] = facts;
       }
     }
+    final effectiveSourceAdded = maxSourceMtime ?? (sources.isEmpty ? null : sourceAddedAt);
     return {
       'media_id': id,
       'changed_at': ?changedAt,
+      'source_added_at': ?effectiveSourceAdded,
       'library_type': shelf,
       if (seasons.isNotEmpty) 'seasons': seasons,
       if (movies.isNotEmpty) 'sources': movies,
@@ -143,10 +163,57 @@ extension _MediaSync on MemberLibrarySync {
         doc.sources.length,
       ],
     );
+    final docSourceAdded = (payload['source_added_at'] as num?)?.toInt();
+    if (docSourceAdded != null) {
+      await db.customStatement(
+        """UPDATE library_catalog_entries
+           SET source_added_at=?
+           WHERE work_key=? AND kind IN ('movie','show')
+             AND COALESCE(source_added_at,-1)<>?
+             AND NOT EXISTS (
+               SELECT 1 FROM library_catalog_entries leaf
+               JOIN library_files f ON f.item_id=leaf.id AND f.role='video'
+               WHERE leaf.id=library_catalog_entries.id OR leaf.show_id=library_catalog_entries.id
+             )""",
+        [docSourceAdded, doc.id, docSourceAdded],
+      );
+    }
     changed = true;
   }
 
+  Future<void> _backfillMissingSourceTimes() async {
+    await db.customStatement(
+      '''INSERT INTO library_items(scope,media_id,pending,overlay,sync_mark)
+         SELECT v.scope,v.media_id,
+           json_object(CAST(v.local_file AS TEXT),json(
+             CASE WHEN v.fid <> 'local:'||v.local_file THEN json_object('edit',json(v.edit))
+                  WHEN v.leaf_kind='episode' THEN json_array(v.sn,v.en,v.fid) ELSE json_array(v.fid) END)),
+           CASE WHEN v.leaf_kind='episode' THEN json_object('media_id',v.media_id,'library_type',v.shelf,'changed_at',$mediaChangeTimeSql,'seasons',json_object(CAST(v.sn AS TEXT),
+             json_object(CAST(v.en AS TEXT),json_object(v.fid,json(v.edit)))))
+           ELSE json_object('media_id',v.media_id,'library_type',v.shelf,'changed_at',$mediaChangeTimeSql,'sources',json_object(v.fid,json(v.edit))) END,
+           hex(randomblob(16))
+         FROM member_local_media_sources v
+         JOIN library_items d ON d.scope=v.scope AND d.media_id=v.media_id
+         JOIN member_mount_owners o ON o.local_id=json_extract(v.edit,'\$.mount') AND o.scope=v.scope AND o.range_key IS NOT NULL
+         LEFT JOIN member_media_observed obs ON obs.scope=v.scope AND obs.local_file=v.local_file
+         WHERE v.scope=?
+           AND d.sync_mark IS NULL
+           AND d.snapshot<>'{}'
+           AND json_extract(v.edit,'\$.mtime') > 0
+           AND (
+             COALESCE(json_extract(d.snapshot,'\$.source_added_at'),0) <= 0
+             OR (obs.local_file IS NOT NULL AND COALESCE(json_extract(obs.facts,'\$.mtime'),0) <= 0)
+           )
+         ON CONFLICT(scope,media_id) DO UPDATE SET
+           overlay=json_patch(library_items.overlay,excluded.overlay),
+           pending=json_patch(library_items.pending,excluded.pending),
+           sync_mark=excluded.sync_mark''',
+      [scope],
+    );
+  }
+
   Future<void> _syncDocuments() async {
+    await _backfillMissingSourceTimes();
     final owners = {
       for (final r in await _rows(
         'SELECT o.local_id,o.source_key,o.range_key,m.kind FROM member_mount_owners o JOIN mounts m ON m.id=o.local_id WHERE o.scope=?',
@@ -237,12 +304,15 @@ extension _MediaSync on MemberLibrarySync {
           final owner = owners[raw['mount']];
           final range = owner?.data['range_key'] ?? raw['range'], kind = owner?.data['kind'];
           final key = raw['file_key'] as String?;
+          final rawMtime = (raw['mtime'] as num?)?.toInt();
+          final mtime = rawMtime != null && rawMtime > 0 ? rawMtime : null;
           final facts = <String, dynamic>{
             'range': range,
             'path': kind == 'local' ? '/device-file-$fid' : raw['path'],
             if (raw['remote'] != null && (kind == 'quark' || localId.startsWith('remote:'))) 'remote': raw['remote'],
             if (raw['size'] != null) 'size': raw['size'],
             if (raw['version'] != null) 'version': raw['version'],
+            'mtime': ?mtime,
           };
           final incoming = <String, dynamic>{
             ...facts,
@@ -314,6 +384,13 @@ extension _MediaSync on MemberLibrarySync {
                 MemberLibrarySync._equality.equals(jsonDecode(observed.read<String>('facts')), facts);
             // Remote placement and locally observed path/size have independent lifetimes.
             final selectedFacts = unchangedFacts || observed == null ? Map.of(prior) : Map.of(facts);
+            if (selectedFacts['mtime'] == null && facts['mtime'] != null) {
+              selectedFacts['mtime'] = facts['mtime'];
+            } else if (selectedFacts['mtime'] == null &&
+                prior['mtime'] != null &&
+                selectedFacts['size'] == prior['size']) {
+              selectedFacts['mtime'] = prior['mtime'];
+            }
             final placement = keepRemote ? prior : incoming;
             selectedFacts.remove('season');
             selectedFacts.remove('episode');
@@ -330,12 +407,18 @@ extension _MediaSync on MemberLibrarySync {
           final destination = await load(target);
           if (!MemberLibrarySync._equality.equals(destination.document.sources[fid], result)) {
             destination.document.sources[fid] = result;
+            destination.document.refreshSourceAddedAt();
             destination.editedSources.add(fid);
+            destination.markChanged(editTime);
+          } else if (destination.document.maxSourceMtime case final maxMtime?
+              when destination.document.sourceAddedAt != maxMtime) {
+            destination.document.sourceAddedAt = maxMtime;
             destination.markChanged(editTime);
           }
           if (previousId != null && previousId != target) {
             final previous = await load(previousId);
             previous.document.sources.remove(fid);
+            previous.document.refreshSourceAddedAt();
             previous.markChanged(editTime);
           }
           if (!raw['mount'].toString().startsWith('member:') || key?.startsWith('member:') != true) {
@@ -551,11 +634,12 @@ extension _MediaSync on MemberLibrarySync {
               matchRev = row.read<int>('match_rev');
           final observed = await _rows(
             '''SELECT f.id,f.path,f.size,f.remote_id,f.version_label,f.file_key,f.mount_id,f.item_id,f.match_locked,
+            f.modified_at,f.source_created_at,
             o.range_key,m.kind,1 AS scanned FROM member_media_observed a JOIN library_files f ON f.id=a.local_file
             JOIN member_mount_owners o ON o.local_id=f.mount_id JOIN mounts m ON m.id=f.mount_id
             WHERE a.scope=?1 AND a.fid=?2
             UNION ALL SELECT b.file_id,b.path,NULL,b.remote_id,NULL,json_extract(a.origin,'\$.file_key'),
-              b.mount_id,b.item_id,b.locked,NULL,NULL,0
+              b.mount_id,b.item_id,b.locked,NULL,NULL,NULL,NULL,0
               FROM member_media_observed a JOIN library_source_bindings b ON b.file_id=a.local_file
               WHERE a.scope=?1 AND a.fid=?2 AND NOT EXISTS(SELECT 1 FROM library_files WHERE id=b.file_id)''',
             [scope, after],
@@ -598,12 +682,18 @@ extension _MediaSync on MemberLibrarySync {
                   [leaf, media, locked, src['season'], src['episode'], id],
                 );
               }
+              final rawModifiedAt = f.data['modified_at'] as int?;
+              final rawCreatedAt = f.data['source_created_at'] as int?;
+              final mtime = rawModifiedAt != null && rawModifiedAt > 0
+                  ? rawModifiedAt
+                  : (rawCreatedAt != null && rawCreatedAt > 0 ? rawCreatedAt : null);
               final facts = {
                 'range': f.data['range_key'],
                 'path': f.data['kind'] == 'local' ? '/device-file-$after' : f.data['path'],
                 if (f.data['kind'] == 'quark' && f.data['remote_id'] != null) 'remote': f.data['remote_id'],
                 if (f.data['size'] != null) 'size': f.data['size'],
                 if (f.data['version_label'] != null) 'version': f.data['version_label'],
+                'mtime': ?mtime,
               };
               await db.customStatement(
                 'UPDATE member_media_observed SET match_rev=?,facts=? WHERE scope=? AND local_file=?',

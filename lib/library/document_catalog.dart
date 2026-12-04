@@ -72,6 +72,15 @@ class LibraryDocumentCatalog {
       ? '$wk:s$season'
       : '$wk:s$season:e$ep';
 
+  static int? _mergeSourceAddedAt(int? local, int? doc) {
+    if (local != null && local > 0 && doc != null && doc > 0) {
+      return local > doc ? local : doc;
+    }
+    if (doc != null && doc > 0) return doc;
+    if (local != null && local > 0) return local;
+    return local ?? doc;
+  }
+
   LibraryItemRow _node(
     int rid,
     String wk,
@@ -81,10 +90,17 @@ class LibraryDocumentCatalog {
     Map<String, LibraryItemRow> cache,
     String shelf, {
     int? changedAt,
+    int? sourceAddedAt,
   }) {
     final key = _key(wk, season, ep);
     final known = cache[key];
-    if (known != null) return known.libraryType == shelf ? known : known.copyWith(libraryType: shelf);
+    if (known != null) {
+      final mergedSourceAdded = (season == null && ep == null)
+          ? _mergeSourceAddedAt(known.sourceAddedAt, sourceAddedAt)
+          : known.sourceAddedAt;
+      if (known.libraryType == shelf && known.sourceAddedAt == mergedSourceAdded) return known;
+      return known.copyWith(libraryType: shelf, sourceAddedAt: Value(mergedSourceAdded));
+    }
     final root = cache[wk], parts = wk.split(':'), provider = parts.first, external = parts.last;
     final parsedNfo = (season == null && ep == null) ? DeterministicKeys.parseNfoWorkKey(wk) : null;
     final title = ep != null
@@ -122,6 +138,7 @@ class LibraryDocumentCatalog {
       metadataSource: provider,
       locked: false,
       addedAt: timestamp,
+      sourceAddedAt: season == null && ep == null ? sourceAddedAt : null,
       updatedAt: timestamp,
       scrapedAt: 0,
     );
@@ -152,6 +169,7 @@ class LibraryDocumentCatalog {
       cache,
       row.read<String>('library_type'),
       changedAt: body['changed_at'] as int?,
+      sourceAddedAt: (body['source_added_at'] as num?)?.toInt(),
     );
     if (!item.locked &&
         (item.kind == 'movie' || episode != null) &&
@@ -212,17 +230,24 @@ class LibraryDocumentCatalog {
               [path, DateTime.now().millisecondsSinceEpoch, before],
             );
           }
+          final mtime = (src['mtime'] as num?)?.toInt();
+          final hasMtime = mtime != null && mtime > 0;
           await db.customStatement(
             '''INSERT INTO library_items(scope,media_id,pending,overlay,sync_mark)
-            VALUES($scopeSql,?,json_object(?,json_object('edit',json(?))),json_set(json_object('media_id',?,'changed_at',?),?,json(?)),hex(randomblob(16)))
+            VALUES($scopeSql,?,json_object(?,json_object('edit',json(?))),json_set(json_object('media_id',?,'changed_at',?${hasMtime ? ",'source_added_at',?" : ''}),?,json(?)),hex(randomblob(16)))
             ON CONFLICT(scope,media_id) DO UPDATE SET pending=json_patch(pending,excluded.pending),
-            overlay=json_patch(overlay,excluded.overlay),sync_mark=excluded.sync_mark''',
+            overlay=json_set(json_patch(overlay,excluded.overlay),'\$.source_added_at',CASE
+              WHEN COALESCE(json_extract(library_items.overlay,'\$.source_added_at'),0)>COALESCE(json_extract(excluded.overlay,'\$.source_added_at'),0)
+              THEN json_extract(library_items.overlay,'\$.source_added_at')
+              ELSE json_extract(excluded.overlay,'\$.source_added_at') END),
+            sync_mark=excluded.sync_mark''',
             [
               after,
               'remote:$fid',
               jsonEncode(raw),
               after,
               DateTime.now().millisecondsSinceEpoch,
+              if (hasMtime) mtime,
               path,
               jsonEncode(updated),
             ],
@@ -424,6 +449,7 @@ class LibraryDocumentCatalog {
           path: (physical?['path'] ?? src['path']) as String,
           remoteId: (physical?['remote'] ?? src['remote']) as String?,
           size: src['size'] as int?,
+          modifiedAt: (src['mtime'] as num?)?.toInt(),
           versionLabel: src['version'] as String?,
           durationMs: tech?['duration'] as int?,
           width: tech?['width'] as int?,
@@ -450,11 +476,13 @@ class LibraryDocumentCatalog {
     final localType = [if (kind != null) 'AND c.kind=?', if (shelf != null) 'AND c.library_type=?'].join(' ');
     return """WITH roots AS (
       SELECT d.rowid rid,d.media_id wk,d.media_type kind,COALESCE(c.id,-(d.rowid<<32)) node,
-        d.library_type shelf,d.changed_at doc_changed_at,CASE WHEN d.overlay='{}' THEN d.episode_count
+        d.library_type shelf,d.changed_at doc_changed_at,
+        COALESCE(NULLIF(json_extract(d.overlay,'\$.source_added_at'),0),json_extract(d.snapshot,'\$.source_added_at')) doc_source_added_at,
+        CASE WHEN d.overlay='{}' THEN d.episode_count
           ELSE (SELECT COUNT(*) FROM json_each(d.document,'\$.seasons') s,json_each(s.value) e WHERE e.value<>'{}') END episodes
       FROM library_items d LEFT JOIN library_catalog_entries c ON c.work_key=d.media_id
       WHERE d.scope=$scopeSql $docType AND (CASE WHEN d.overlay='{}' THEN d.source_count>0 ELSE EXISTS(SELECT 1 FROM json_tree(d.document) WHERE key='path') END)
-      UNION ALL SELECT NULL,c.work_key,c.kind,c.id,c.library_type,NULL,0
+      UNION ALL SELECT NULL,c.work_key,c.kind,c.id,c.library_type,NULL,NULL,0
       FROM library_catalog_entries c WHERE c.kind IN ('movie','show') AND c.id>0 $localType
         AND NOT EXISTS(SELECT 1 FROM library_items d WHERE d.media_id=c.work_key AND d.scope=$scopeSql)
     )""";
@@ -522,12 +550,21 @@ class LibraryDocumentCatalog {
     }
     final from =
         'FROM roots r LEFT JOIN library_catalog_entries c ON c.id=r.node LEFT JOIN library_user_states u ON u.item_id=r.node ${filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}'}';
+    const effectiveSourceAddedAt = '''CASE
+      WHEN COALESCE(c.source_added_at,0)>0 AND COALESCE(r.doc_source_added_at,0)>0
+        THEN MAX(c.source_added_at,r.doc_source_added_at)
+      WHEN COALESCE(r.doc_source_added_at,0)>0
+        THEN r.doc_source_added_at
+      WHEN COALESCE(c.source_added_at,0)>0
+        THEN c.source_added_at
+      ELSE COALESCE(c.source_added_at,r.doc_source_added_at)
+    END''';
     final order = switch (q.sort) {
       LibrarySort.title => 'COALESCE(c.sort_title,r.wk)',
       LibrarySort.year => 'c.year',
       LibrarySort.releaseDate => 'c.release_date',
       LibrarySort.rating => 'c.rating',
-      LibrarySort.addedAt => 'COALESCE(c.source_added_at,NULLIF(c.added_at,0),NULLIF(r.doc_changed_at,0),r.rid)',
+      LibrarySort.addedAt => 'COALESCE($effectiveSourceAddedAt,NULLIF(c.added_at,0),NULLIF(r.doc_changed_at,0),r.rid)',
       LibrarySort.lastPlayed => 'u.last_played_at',
     };
     final cte = _roots(kind, shelf);
@@ -563,8 +600,13 @@ class LibraryDocumentCatalog {
     }
     for (final r in selected) {
       final id = r.read<int>('node'), kind = r.read<String>('kind');
+      final docSourceAddedAt = r.readNullable<int>('doc_source_added_at');
+      final cached = cache[id];
       final node =
-          cache[id]?.copyWith(libraryType: r.read<String>('shelf')) ??
+          cached?.copyWith(
+            libraryType: r.read<String>('shelf'),
+            sourceAddedAt: Value(_mergeSourceAddedAt(cached.sourceAddedAt, docSourceAddedAt)),
+          ) ??
           _node(
             r.read<int>('rid'),
             r.read<String>('wk'),
@@ -574,6 +616,7 @@ class LibraryDocumentCatalog {
             {},
             r.read<String>('shelf'),
             changedAt: r.readNullable<int>('doc_changed_at'),
+            sourceAddedAt: docSourceAddedAt,
           );
       var count = r.read<int>('episodes'), watchedCount = 0;
       if (countsByShow[id] case final counts?) {

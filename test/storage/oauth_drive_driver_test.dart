@@ -1055,4 +1055,227 @@ void main() {
       }
     },
   );
+
+  test('all 6 OAuth drive providers parse modifiedAt and createdAt timestamps', () async {
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    final cases =
+        <
+          ({
+            String provider,
+            String space,
+            String fnClientId,
+            String fnSignKey,
+            String listPath,
+            Map<String, dynamic> listBody,
+            int? expectedModifiedMs,
+            int? expectedCreatedMs,
+            int? secondModifiedMs,
+            int? secondCreatedMs,
+          })
+        >[
+          (
+            provider: 'onedrive-personal',
+            space: '',
+            fnClientId: '',
+            fnSignKey: '',
+            listPath: '/v1.0/me/drive/root/children',
+            listBody: {
+              'value': [
+                {
+                  'id': '1',
+                  'name': 'alpha.mkv',
+                  'size': 1024,
+                  'lastModifiedDateTime': '2026-10-01T12:00:00Z',
+                  'createdDateTime': '2026-09-20T08:30:00Z',
+                },
+                {'id': '2', 'name': 'empty.mkv', 'size': 512, 'lastModifiedDateTime': '', 'createdDateTime': null},
+              ],
+            },
+            expectedModifiedMs: DateTime.utc(2026, 10, 1, 12, 0, 0).millisecondsSinceEpoch,
+            expectedCreatedMs: DateTime.utc(2026, 9, 20, 8, 30, 0).millisecondsSinceEpoch,
+            secondModifiedMs: null,
+            secondCreatedMs: null,
+          ),
+          (
+            provider: 'aliyun',
+            space: 'space-1',
+            fnClientId: '',
+            fnSignKey: '',
+            listPath: '/adrive/v1.0/openFile/list',
+            listBody: {
+              'items': [
+                {
+                  'file_id': '1',
+                  'name': 'alpha.mkv',
+                  'type': 'file',
+                  'size': 1024,
+                  'updated_at': '2026-10-02T05:00:00.250Z',
+                  'created_at': '2026-09-21T01:00:00Z',
+                },
+                {'file_id': '2', 'name': 'empty.mkv', 'type': 'file', 'size': 512},
+              ],
+            },
+            expectedModifiedMs: DateTime.utc(2026, 10, 2, 5, 0, 0, 250).millisecondsSinceEpoch,
+            expectedCreatedMs: DateTime.utc(2026, 9, 21, 1, 0, 0).millisecondsSinceEpoch,
+            secondModifiedMs: null,
+            secondCreatedMs: null,
+          ),
+          (
+            provider: 'quark-fn',
+            space: '',
+            fnClientId: 'fn-client',
+            fnSignKey: 'fn-secret',
+            listPath: '/open/v1/file/list',
+            listBody: {
+              'data': {
+                'file_list': [
+                  {
+                    'fid': '1',
+                    'filename': 'alpha.mkv',
+                    'file_type': '1',
+                    'size': 1024,
+                    'updated_at': 1760000000123,
+                    'created_at': 1759000000456,
+                  },
+                  {
+                    'fid': '2',
+                    'filename': 'empty.mkv',
+                    'file_type': '1',
+                    'size': 512,
+                    'updated_at': 0,
+                    'created_at': 0,
+                  },
+                ],
+                'last_page': true,
+              },
+            },
+            expectedModifiedMs: 1760000000123,
+            expectedCreatedMs: 1759000000456,
+            secondModifiedMs: null,
+            secondCreatedMs: null,
+          ),
+          (
+            provider: 'baidu',
+            space: '',
+            fnClientId: '',
+            fnSignKey: '',
+            listPath: '/rest/2.0/xpan/file',
+            listBody: {
+              'list': [
+                {
+                  'fs_id': 1,
+                  'server_filename': 'alpha.mkv',
+                  'isdir': 0,
+                  'size': 1024,
+                  'server_mtime': 1760000000,
+                  'server_ctime': 1759000000,
+                },
+                {'fs_id': 2, 'server_filename': 'empty.mkv', 'isdir': 0, 'size': 512, 'server_mtime': 0},
+              ],
+            },
+            expectedModifiedMs: 1760000000 * 1000,
+            expectedCreatedMs: 1759000000 * 1000,
+            secondModifiedMs: null,
+            secondCreatedMs: null,
+          ),
+          (
+            provider: '123',
+            space: '',
+            fnClientId: '',
+            fnSignKey: '',
+            listPath: '/api/v2/file/list',
+            listBody: {
+              'code': 0,
+              'data': {
+                'lastFileId': -1,
+                'fileList': [
+                  {
+                    'fileId': 1,
+                    'filename': 'alpha.mkv',
+                    'type': 0,
+                    'size': 1024,
+                    'updateAt': '2026-10-03 10:20:30',
+                    'createAt': '2026-10-01 08:00:00',
+                  },
+                  {'fileId': 2, 'filename': 'empty.mkv', 'type': 0, 'size': 512},
+                ],
+              },
+            },
+            expectedModifiedMs: DateTime.parse('2026-10-03 10:20:30').millisecondsSinceEpoch,
+            expectedCreatedMs: DateTime.parse('2026-10-01 08:00:00').millisecondsSinceEpoch,
+            secondModifiedMs: null,
+            secondCreatedMs: null,
+          ),
+          (
+            provider: '115',
+            space: '',
+            fnClientId: '',
+            fnSignKey: '',
+            listPath: '/open/ufile/files',
+            listBody: {
+              'count': 2,
+              'data': [
+                {
+                  'fid': '1',
+                  'fn': 'alpha.mkv',
+                  'fc': '1',
+                  'pc': 'p1',
+                  'fs': '1024',
+                  'upt': '1760000005',
+                  'uppt': '1759000005',
+                },
+                {'fid': '2', 'fn': 'empty.mkv', 'fc': '1', 'pc': 'p2', 'fs': '512', 'upt': '0', 'uppt': ''},
+              ],
+            },
+            expectedModifiedMs: 1760000005 * 1000,
+            expectedCreatedMs: 1759000005 * 1000,
+            secondModifiedMs: null,
+            secondCreatedMs: null,
+          ),
+        ];
+
+    for (final tc in cases) {
+      final proxy = StreamProxy();
+      final client = MockClient((req) async {
+        if (req.url.path == tc.listPath) {
+          if (tc.provider == 'onedrive-personal') {
+            final select = req.url.queryParameters[r'$select'] ?? '';
+            expect(select, contains('lastModifiedDateTime'));
+            expect(select, contains('createdDateTime'));
+          }
+          return http.Response(jsonEncode(tc.listBody), 200);
+        }
+        throw StateError('Unexpected ${tc.provider} request: ${req.method} ${req.url}');
+      });
+
+      final grant = OAuthDriveGrant(
+        provider: tc.provider,
+        subject: 'user-1',
+        label: 'Test',
+        accessToken: 'access-1',
+        refreshToken: 'refresh-1',
+        expiresAt: nowUnix,
+        space: tc.space,
+        fnClientId: tc.fnClientId,
+        fnSignKey: tc.fnSignKey,
+      );
+      final mount = StorageMount(
+        id: 'm-ts-${tc.provider}',
+        kind: StorageKind.oauthDrive,
+        displayName: tc.provider,
+        config: {MountKeys.driveProvider: tc.provider, MountKeys.driveAccount: 'user-1', MountKeys.driveRoot: 'root'},
+        secrets: {MountKeys.secretOAuthGrant: grant.toJsonString()},
+      );
+      final driver = OAuthDriveDriver(mount, () => null, proxy, httpClient: client);
+      final entries = await driver.list('/');
+      await driver.close();
+      await proxy.stop();
+
+      expect(entries, hasLength(2), reason: tc.provider);
+      expect(entries.first.modifiedAt?.millisecondsSinceEpoch, tc.expectedModifiedMs, reason: tc.provider);
+      expect(entries.first.createdAt?.millisecondsSinceEpoch, tc.expectedCreatedMs, reason: tc.provider);
+      expect(entries.last.modifiedAt?.millisecondsSinceEpoch, tc.secondModifiedMs, reason: tc.provider);
+      expect(entries.last.createdAt?.millisecondsSinceEpoch, tc.secondCreatedMs, reason: tc.provider);
+    }
+  });
 }

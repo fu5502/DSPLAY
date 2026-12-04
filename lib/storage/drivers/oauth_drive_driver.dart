@@ -721,6 +721,8 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
             isDirectory: item.isDirectory,
             id: item.id,
             size: item.size,
+            createdAt: item.createdAt,
+            modifiedAt: item.modifiedAt,
           ),
         );
       }
@@ -758,7 +760,7 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           endpoint = parentId == 'root'
               ? '$_graphApi/root/children'
               : '$_graphApi/items/${Uri.encodeComponent(parentId)}/children';
-          q = const {r'$select': 'id,name,size,folder,file,package'};
+          q = const {r'$select': 'id,name,size,folder,file,package,lastModifiedDateTime,createdDateTime'};
         }
         o = await _api(grant, 'GET', endpoint, query: q);
         rawList = _asList(o['value']);
@@ -844,6 +846,8 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
       String name = '';
       bool isDirectory = false;
       int? size;
+      DateTime? modifiedAt;
+      DateTime? createdAt;
 
       switch (grant.provider) {
         case 'onedrive-personal':
@@ -851,27 +855,37 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           isDirectory = f['folder'] != null;
           name = _str(f['name']);
           size = isDirectory ? null : _intOrNull(f['size']);
+          modifiedAt = _parseTimestamp(f['lastModifiedDateTime']);
+          createdAt = _parseTimestamp(f['createdDateTime']);
         case 'aliyun':
           id = _str(f['file_id']);
           isDirectory = _str(f['type']) == 'folder';
           name = _str(f['name']);
           size = isDirectory ? null : _intOrNull(f['size']);
+          modifiedAt = _firstTimestamp([f['updated_at'], f['local_modified_at']]);
+          createdAt = _firstTimestamp([f['created_at'], f['local_created_at']]);
         case 'quark-fn':
           id = _str(f['fid']);
           isDirectory = _str(f['file_type']) == '0';
           name = _str(f['filename']);
           size = isDirectory ? null : _intOrNull(f['size']);
+          modifiedAt = _firstTimestamp([f['updated_at'], f['update_time'], f['l_updated_at'], f['mtime']]);
+          createdAt = _firstTimestamp([f['created_at'], f['create_time'], f['l_created_at'], f['ctime']]);
         case 'baidu':
           isDirectory = _str(f['isdir']) == '1';
           id = isDirectory ? _str(f['path']) : _str(f['fs_id']);
           name = _str(f['server_filename']);
           size = isDirectory ? null : _intOrNull(f['size']);
+          modifiedAt = _firstTimestamp([f['server_mtime'], f['local_mtime']]);
+          createdAt = _firstTimestamp([f['server_ctime'], f['local_ctime']]);
         case '123':
           if (_int(f['trashed']) != 0) continue;
           id = _str(f['fileId']);
           isDirectory = _str(f['type']) == '1';
           name = _str(f['filename']);
           size = isDirectory ? null : _intOrNull(f['size']);
+          modifiedAt = _firstTimestamp([f['updateAt'], f['updatedAt']]);
+          createdAt = _firstTimestamp([f['createAt'], f['createdAt']]);
         case '115':
           isDirectory = _str(f['fc']) == '0';
           final rawId = _str(f['fid']);
@@ -879,6 +893,8 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           id = rawId.isEmpty ? '' : (isDirectory || pickCode.isEmpty ? rawId : '$rawId:$pickCode');
           name = _str(f['fn']);
           size = isDirectory ? null : _intOrNull(f['fs']);
+          modifiedAt = _firstTimestamp([f['upt'], f['uet'], f['te'], f['tm']]);
+          createdAt = _firstTimestamp([f['uppt'], f['tp']]);
       }
 
       if (id.isNotEmpty &&
@@ -887,7 +903,16 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           name != '..' &&
           !name.contains('/') &&
           !name.contains('\\')) {
-        items.add(_DriveItem(id: id, name: name, isDirectory: isDirectory, size: size));
+        items.add(
+          _DriveItem(
+            id: id,
+            name: name,
+            isDirectory: isDirectory,
+            size: size,
+            modifiedAt: modifiedAt,
+            createdAt: createdAt,
+          ),
+        );
       }
     }
 
@@ -1103,6 +1128,32 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
     return null;
   }
 
+  static DateTime? _parseTimestamp(Object? value) {
+    switch (value) {
+      case final num n:
+        final v = n.toInt();
+        if (v <= 0) return null;
+        final ms = v < 100000000000 ? v * 1000 : v;
+        return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+      case final String s:
+        final trimmed = s.trim();
+        if (trimmed.isEmpty) return null;
+        final numeric = int.tryParse(trimmed);
+        if (numeric != null) return _parseTimestamp(numeric);
+        return DateTime.tryParse(trimmed);
+      default:
+        return null;
+    }
+  }
+
+  static DateTime? _firstTimestamp(List<Object?> candidates) {
+    for (final c in candidates) {
+      final ts = _parseTimestamp(c);
+      if (ts != null) return ts;
+    }
+    return null;
+  }
+
   @override
   Stream<List<int>> openRead(StorageEntry entry, {int start = 0, int? end}) async* {
     if (entry.size == 0) return;
@@ -1121,10 +1172,19 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
 }
 
 class _DriveItem {
-  const _DriveItem({required this.id, required this.name, required this.isDirectory, this.size});
+  const _DriveItem({
+    required this.id,
+    required this.name,
+    required this.isDirectory,
+    this.size,
+    this.modifiedAt,
+    this.createdAt,
+  });
 
   final String id;
   final String name;
   final bool isDirectory;
   final int? size;
+  final DateTime? modifiedAt;
+  final DateTime? createdAt;
 }

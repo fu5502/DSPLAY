@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:collection/collection.dart';
 import '../database/app_database.dart';
 import '../library/deterministic_keys.dart';
+import '../library/media_document_schema.dart';
 import '../library/member_source_store.dart';
 import '../services/credential_vault.dart';
 import '../storage/drivers/quark_storage_driver.dart';

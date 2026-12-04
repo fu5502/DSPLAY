@@ -895,4 +895,503 @@ void main() {
       expect(c.sync.changed, isFalse);
     },
   );
+
+  test(
+    'Recently Added across devices sorts by cloud file mtime/createdAt, updates on new episodes, and backfills legacy docs',
+    () async {
+      resetSharedPreferencesForTest();
+      CredentialVault.resetKeyForTesting();
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      final server = <String, Map<String, dynamic>>{};
+      var revision = 0;
+      var mediaPosts = 0;
+
+      final transport = MockClient((req) async {
+        if (req.method == 'GET') {
+          final after = int.parse(req.url.queryParameters['after'] ?? '0');
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'items': server.values.where((r) => (r['revision'] as int) > after).toList()
+                ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int)),
+            }),
+            200,
+          );
+        }
+        final acks = <Map<String, dynamic>>[];
+        for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+          final id = '${record['kind']}:${record['key']}';
+          final old = server[id];
+          if (record['kind'] == 'media') mediaPosts++;
+          if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+            server[id] = {...record, 'revision': ++revision};
+          }
+          acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+        }
+        return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+      });
+
+      final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+      final key = Uint8List.fromList(List.filled(32, 21));
+      Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final mounts = MountManager(MountRegistry(db));
+        await db.customStatement("INSERT INTO member_sync_active VALUES(1,'bob')");
+        final sync = MemberLibrarySync(db, mounts, api, 'bob', id, key);
+        addTearDown(() async {
+          await sync.close();
+          await mounts.dispose();
+          await db.close();
+        });
+        return (db: db, mounts: mounts, sync: sync);
+      }
+
+      final a = await device('dev-a');
+      final b = await device('dev-b');
+      await a.mounts.registry.upsert(
+        const StorageMount(
+          id: 'dav',
+          kind: StorageKind.webdav,
+          displayName: 'Cloud Drive',
+          config: {MountKeys.baseUrl: 'https://cloud.invalid/dav'},
+          secrets: {MountKeys.secretPassword: 'pw'},
+        ),
+      );
+
+      final repoA = LibraryRepository(a.db);
+      final repoB = LibraryRepository(b.db);
+
+      // Insert in reverse order of cloud file time so doc changed_at order != file time order.
+      final movieNew = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:movie:101'),
+          kind: 'movie',
+          libraryType: 'movie',
+          tmdbId: const Value('101'),
+          scrapedAt: const Value(1),
+          title: 'Newer File Movie',
+          sortTitle: 'newer file movie',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final showMid = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:show:202'),
+          kind: 'show',
+          libraryType: 'show',
+          tmdbId: const Value('202'),
+          scrapedAt: const Value(1),
+          title: 'Mid Show',
+          sortTitle: 'mid show',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final season1 = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:show:202:s1'),
+          kind: 'season',
+          libraryType: 'show',
+          parentId: Value(showMid),
+          showId: Value(showMid),
+          seasonNumber: const Value(1),
+          title: 'Season 1',
+          sortTitle: 'season 1',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final ep1 = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:show:202:s1:e1'),
+          kind: 'episode',
+          libraryType: 'show',
+          parentId: Value(season1),
+          showId: Value(showMid),
+          seasonNumber: const Value(1),
+          episodeNumber: const Value(1),
+          title: 'Episode 1',
+          sortTitle: 'episode 1',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final movieOld = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:movie:103'),
+          kind: 'movie',
+          libraryType: 'movie',
+          tmdbId: const Value('103'),
+          scrapedAt: const Value(1),
+          title: 'Older Created Movie',
+          sortTitle: 'older created movie',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final movieUntimed = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:movie:104'),
+          kind: 'movie',
+          libraryType: 'movie',
+          tmdbId: const Value('104'),
+          scrapedAt: const Value(1),
+          title: 'Untimed Movie',
+          sortTitle: 'untimed movie',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+
+      // Assign files in opposite order: newer file first (earlier changed_at), older/untimed later (newer changed_at).
+      final fNew = await repoA.upsertFile(
+        mountId: 'dav',
+        path: '/Movies/newer.mkv',
+        role: 'video',
+        scanId: 1,
+        modifiedAt: 9000000,
+      );
+      await repoA.assignFile(fNew, movieNew);
+
+      final fEp1 = await repoA.upsertFile(
+        mountId: 'dav',
+        path: '/Shows/S01E01.mkv',
+        role: 'video',
+        scanId: 1,
+        modifiedAt: 5000000,
+      );
+      await repoA.assignFile(fEp1, ep1);
+
+      final fOld = await repoA.upsertFile(
+        mountId: 'dav',
+        path: '/Movies/older.mkv',
+        role: 'video',
+        scanId: 1,
+        sourceCreatedAt: 2000000,
+      );
+      await repoA.assignFile(fOld, movieOld);
+
+      final fUntimed = await repoA.upsertFile(mountId: 'dav', path: '/Movies/untimed.mkv', role: 'video', scanId: 1);
+      await repoA.assignFile(fUntimed, movieUntimed);
+
+      await a.sync.run();
+      await b.sync.run();
+
+      // Before anchoring on B: recentlyAdded sorts by doc_source_added_at.
+      expect((await repoB.recentlyAdded()).map((v) => (v.item.workKey, v.item.sourceAddedAt)), [
+        ('tmdb:movie:101', 9000000),
+        ('tmdb:show:202', 5000000),
+        ('tmdb:movie:103', 2000000),
+        ('tmdb:movie:104', 0),
+      ]);
+
+      final clientB = LocalLibraryClient(repository: repoB, mounts: b.mounts);
+      addTearDown(clientB.close);
+      final hubsBeforeAnchor = await clientB.fetchGlobalHubs(includePlaybackHubs: false);
+      expect(hubsBeforeAnchor.first.items.map((i) => (i.id, i.addedAt)), [
+        ('${(await repoB.documents.byKey('tmdb:movie:101'))!.item.id}', 9000),
+        ('${(await repoB.documents.byKey('tmdb:show:202'))!.item.id}', 5000),
+        ('${(await repoB.documents.byKey('tmdb:movie:103'))!.item.id}', 2000),
+        ('${(await repoB.documents.byKey('tmdb:movie:104'))!.item.id}', null),
+      ]);
+
+      // Anchor on B (as poster hydration does), then verify order & sourceAddedAt stay intact.
+      for (final wk in ['tmdb:movie:101', 'tmdb:show:202', 'tmdb:movie:103', 'tmdb:movie:104']) {
+        final item = (await repoB.documents.byKey(wk))!.item;
+        await repoB.documents.anchor(item.id);
+      }
+      expect((await repoB.recentlyAdded()).map((v) => (v.item.workKey, v.item.sourceAddedAt)), [
+        ('tmdb:movie:101', 9000000),
+        ('tmdb:show:202', 5000000),
+        ('tmdb:movie:103', 2000000),
+        ('tmdb:movie:104', 0),
+      ]);
+
+      // Add a newer episode on A and sync: already-anchored show on B must update sourceAddedAt and move to #1.
+      final ep2 = await repoA.insertItem(
+        LibraryItemsCompanion.insert(
+          workKey: const Value('tmdb:show:202:s1:e2'),
+          kind: 'episode',
+          libraryType: 'show',
+          parentId: Value(season1),
+          showId: Value(showMid),
+          seasonNumber: const Value(1),
+          episodeNumber: const Value(2),
+          title: 'Episode 2',
+          sortTitle: 'episode 2',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      final fEp2 = await repoA.upsertFile(
+        mountId: 'dav',
+        path: '/Shows/S01E02.mkv',
+        role: 'video',
+        scanId: 2,
+        modifiedAt: 12000000,
+      );
+      await repoA.assignFile(fEp2, ep2);
+      await a.sync.run();
+      await b.sync.run();
+
+      expect((await repoB.recentlyAdded()).map((v) => (v.item.workKey, v.item.sourceAddedAt)), [
+        ('tmdb:show:202', 12000000),
+        ('tmdb:movie:101', 9000000),
+        ('tmdb:movie:103', 2000000),
+        ('tmdb:movie:104', 0),
+      ]);
+
+      // Updating modified_at on an existing matched file (e.g., after OAuth drive rescan) propagates to B.
+      await repoA.upsertFile(mountId: 'dav', path: '/Movies/older.mkv', role: 'video', scanId: 3, modifiedAt: 15000000);
+      await a.sync.run();
+      await b.sync.run();
+      expect((await repoB.recentlyAdded()).map((v) => (v.item.workKey, v.item.sourceAddedAt)), [
+        ('tmdb:movie:103', 15000000),
+        ('tmdb:show:202', 12000000),
+        ('tmdb:movie:101', 9000000),
+        ('tmdb:movie:104', 0),
+      ]);
+
+      // Repeat runs must not re-upload anything.
+      final postsBeforeIdle = mediaPosts;
+      await a.sync.run();
+      await b.sync.run();
+      expect(mediaPosts, postsBeforeIdle);
+    },
+  );
+
+  test('Legacy synced media documents missing source_added_at backfill mtime once with zero repeat uploads', () async {
+    resetSharedPreferencesForTest();
+    CredentialVault.resetKeyForTesting();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final server = <String, Map<String, dynamic>>{};
+    var revision = 0;
+    var mediaPosts = 0;
+
+    final transport = MockClient((req) async {
+      if (req.method == 'GET') {
+        final after = int.parse(req.url.queryParameters['after'] ?? '0');
+        return http.Response(
+          jsonEncode({
+            'code': 0,
+            'items': server.values.where((r) => (r['revision'] as int) > after).toList()
+              ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int)),
+          }),
+          200,
+        );
+      }
+      final acks = <Map<String, dynamic>>[];
+      for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+        final id = '${record['kind']}:${record['key']}';
+        final old = server[id];
+        if (record['kind'] == 'media') mediaPosts++;
+        if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+          server[id] = {...record, 'revision': ++revision};
+        }
+        acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+      }
+      return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+    });
+
+    final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+    final key = Uint8List.fromList(List.filled(32, 29));
+    String hashKey(Object value) => CloudKeyring.computeIdentityKey(key, jsonEncode(['legacy', value]));
+
+    Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final mounts = MountManager(MountRegistry(db));
+      await db.customStatement("INSERT INTO member_sync_active VALUES(1,'legacy')");
+      final sync = MemberLibrarySync(db, mounts, api, 'legacy', id, key);
+      addTearDown(() async {
+        await sync.close();
+        await mounts.dispose();
+        await db.close();
+      });
+      return (db: db, mounts: mounts, sync: sync);
+    }
+
+    final a = await device('dev-a');
+    final b = await device('dev-b');
+    await a.mounts.registry.upsert(
+      const StorageMount(
+        id: 'dav',
+        kind: StorageKind.webdav,
+        displayName: 'Legacy NAS',
+        config: {MountKeys.baseUrl: 'https://legacy.invalid/dav'},
+        secrets: {MountKeys.secretPassword: 'pw'},
+      ),
+    );
+    await a.sync.run();
+
+    final repoA = LibraryRepository(a.db);
+    final showId = await repoA.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('tmdb:show:777'),
+        kind: 'show',
+        libraryType: 'show',
+        tmdbId: const Value('777'),
+        scrapedAt: const Value(1),
+        title: 'Legacy Show',
+        sortTitle: 'legacy show',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final seasonId = await repoA.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('tmdb:show:777:s1'),
+        kind: 'season',
+        libraryType: 'show',
+        parentId: Value(showId),
+        showId: Value(showId),
+        seasonNumber: const Value(1),
+        title: 'Season 1',
+        sortTitle: 'season 1',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final ep1 = await repoA.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('tmdb:show:777:s1:e1'),
+        kind: 'episode',
+        libraryType: 'show',
+        parentId: Value(seasonId),
+        showId: Value(showId),
+        seasonNumber: const Value(1),
+        episodeNumber: const Value(1),
+        title: 'Ep 1',
+        sortTitle: 'ep 1',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final ep2 = await repoA.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('tmdb:show:777:s1:e2'),
+        kind: 'episode',
+        libraryType: 'show',
+        parentId: Value(seasonId),
+        showId: Value(showId),
+        seasonNumber: const Value(1),
+        episodeNumber: const Value(2),
+        title: 'Ep 2',
+        sortTitle: 'ep 2',
+        addedAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final f1 = await repoA.upsertFile(
+      mountId: 'dav',
+      path: '/Show/E01.mkv',
+      role: 'video',
+      scanId: 1,
+      modifiedAt: 2000,
+    );
+    await repoA.assignFile(f1, ep1);
+    final f2 = await repoA.upsertFile(
+      mountId: 'dav',
+      path: '/Show/E02.mkv',
+      role: 'video',
+      scanId: 1,
+      modifiedAt: 5000,
+    );
+    await repoA.assignFile(f2, ep2);
+
+    // Simulate pre-fix state: server & local snapshot/observed lack mtime & source_added_at, sync_mark is NULL.
+    final ownerRow =
+        (await a.db.customSelect("SELECT source_key, range_key FROM member_mount_owners WHERE local_id='dav'").get())
+            .single;
+    final rangeKey = ownerRow.read<String>('range_key');
+    final sourceKey = ownerRow.read<String>('source_key');
+    final fid1 = DeterministicKeys.generateFileId(sourceId: sourceKey, mountRelativePath: '');
+    final fKey1 = CloudKeyring.computeIdentityKey(
+      key,
+      jsonEncode([
+        'legacy',
+        [
+          'file',
+          sourceKey,
+          [rangeKey, '/Show/E01.mkv'],
+        ],
+      ]),
+    );
+    final fKey2 = CloudKeyring.computeIdentityKey(
+      key,
+      jsonEncode([
+        'legacy',
+        [
+          'file',
+          sourceKey,
+          [rangeKey, '/Show/E02.mkv'],
+        ],
+      ]),
+    );
+    expect(fid1, isNotEmpty);
+
+    final legacyPayload = {
+      'media_id': 'tmdb:show:777',
+      'changed_at': 99999999,
+      'library_type': 'show',
+      'seasons': {
+        '1': {
+          '1': {
+            fKey1: {'range': rangeKey, 'path': '/Show/E01.mkv'},
+          },
+          '2': {
+            fKey2: {'range': rangeKey, 'path': '/Show/E02.mkv'},
+          },
+        },
+      },
+    };
+    final mediaKey = hashKey(['media', 'tmdb:show:777']);
+    server['media:$mediaKey'] = {
+      'kind': 'media',
+      'key': mediaKey,
+      'digest': hashKey(['media', mediaKey, legacyPayload]),
+      'revision': ++revision,
+      'ciphertext': await CloudKeyring.encryptCredentialJson(
+        masterKey: key,
+        payload: legacyPayload,
+        aad: 'account-library:v1:legacy:media:$mediaKey',
+        compressed: true,
+      ),
+    };
+    await a.db.customStatement(
+      '''INSERT INTO library_items(scope,media_id,snapshot,overlay,pending,sync_mark,server_revision,episode_count,source_count)
+         VALUES('legacy','tmdb:show:777',?,'{}','{}',NULL,?,2,2)
+         ON CONFLICT(scope,media_id) DO UPDATE SET
+           snapshot=excluded.snapshot,overlay='{}',pending='{}',sync_mark=NULL,server_revision=excluded.server_revision''',
+      [jsonEncode(legacyPayload), revision],
+    );
+    await a.db.customStatement('INSERT OR REPLACE INTO member_sync_cursor VALUES(?,?)', ['legacy', revision]);
+    for (final (localId, fKey, ep, path) in [(f1, fKey1, 1, '/Show/E01.mkv'), (f2, fKey2, 2, '/Show/E02.mkv')]) {
+      final oldFacts = {'range': rangeKey, 'path': path};
+      final oldSrc = {...oldFacts, 'season': 1, 'episode': ep};
+      await a.db.customStatement(
+        'INSERT OR REPLACE INTO member_media_links(scope,fid,media_id,source,match_rev,needs_apply) VALUES(?,?,?,?,?,0)',
+        ['legacy', fKey, 'tmdb:show:777', jsonEncode(oldSrc), revision],
+      );
+      await a.db.customStatement(
+        'INSERT OR REPLACE INTO member_media_observed(scope,local_file,fid,match_rev,facts,origin) VALUES(?,?,?,?,?,?)',
+        ['legacy', localId, fKey, revision, jsonEncode(oldFacts), jsonEncode({})],
+      );
+    }
+
+    // Running sync on A should backfill both episodes' mtimes + source_added_at=5000 in one pass.
+    await a.sync.run();
+    expect(mediaPosts, 1);
+
+    await b.sync.run();
+    final repoB = LibraryRepository(b.db);
+    final recentB = await repoB.recentlyAdded();
+    expect(recentB.single.item.workKey, 'tmdb:show:777');
+    expect(recentB.single.item.sourceAddedAt, 5000);
+
+    // Second run must be completely idle (zero uploads).
+    await a.sync.run();
+    await b.sync.run();
+    expect(mediaPosts, 1);
+  });
 }
