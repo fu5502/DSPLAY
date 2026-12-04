@@ -1116,4 +1116,152 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('OAuth token expiry line uses green/amber/red semantic colors and muted scan line', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1050);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+
+    await registry.upsert(
+      StorageMount(
+        id: 'm-ok',
+        kind: StorageKind.oauthDrive,
+        displayName: '有效挂载',
+        config: const {MountKeys.driveProvider: 'quark-fn', MountKeys.driveAccount: 'u-ok'},
+        secrets: {
+          MountKeys.secretOAuthGrant: OAuthDriveGrant(
+            provider: 'quark-fn',
+            subject: 'u-ok',
+            label: 'Valid',
+            accessToken: 'acc-ok',
+            refreshToken: 'ref-ok',
+            issuedAt: nowUnix,
+            expiresAt: nowUnix + 6 * 86400 + 3600,
+            fnClientId: 'fn-c',
+            fnSignKey: 'fn-k',
+          ).toJsonString(),
+        },
+      ),
+    );
+    await registry.upsert(
+      StorageMount(
+        id: 'm-warn',
+        kind: StorageKind.oauthDrive,
+        displayName: '即将过期挂载',
+        config: const {MountKeys.driveProvider: 'aliyun', MountKeys.driveAccount: 'u-warn'},
+        secrets: {
+          MountKeys.secretOAuthGrant: OAuthDriveGrant(
+            provider: 'aliyun',
+            subject: 'u-warn',
+            label: 'Warn',
+            accessToken: 'acc-warn',
+            refreshToken: '',
+            issuedAt: nowUnix - 6900,
+            expiresAt: nowUnix + 330,
+            space: 'drv',
+          ).toJsonString(),
+        },
+      ),
+    );
+    await registry.upsert(
+      StorageMount(
+        id: 'm-exp',
+        kind: StorageKind.oauthDrive,
+        displayName: '已过期挂载',
+        config: const {MountKeys.driveProvider: '115', MountKeys.driveAccount: 'u-exp'},
+        secrets: {
+          MountKeys.secretOAuthGrant: OAuthDriveGrant(
+            provider: '115',
+            subject: 'u-exp',
+            label: 'Exp',
+            accessToken: 'acc-exp',
+            refreshToken: '',
+            expiresAt: nowUnix - 120,
+          ).toJsonString(),
+        },
+      ),
+    );
+
+    const utf8Json = {'content-type': 'application/json; charset=utf-8'};
+    final mounts = MountManager(
+      registry,
+      driveHttpClientFactory: () => MockClient((req) async {
+        switch (req.url.path) {
+          case '/open/v1/user/info':
+            return http.Response(
+              jsonEncode({
+                'data': {'user_id': 'u-ok'},
+              }),
+              200,
+              headers: utf8Json,
+            );
+          case '/open/v1/file/list':
+            return http.Response(
+              jsonEncode({
+                'data': {'file_list': [], 'last_page': true},
+              }),
+              200,
+              headers: utf8Json,
+            );
+          case '/adrive/v1.0/user/getSpaceInfo':
+            return http.Response(
+              jsonEncode({
+                'personal_space_info': {'used_size': 10, 'total_size': 100},
+              }),
+              200,
+              headers: utf8Json,
+            );
+          case '/business/v1.0/user/getVipInfo':
+            return http.Response(jsonEncode({'identity': 'member', 'expire': 0}), 200, headers: utf8Json);
+          case '/adrive/v1.0/openFile/list':
+            return http.Response(jsonEncode({'items': []}), 200, headers: utf8Json);
+          default:
+            return http.Response('{}', 200, headers: utf8Json);
+        }
+      }),
+    );
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const MountsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final okText = tester.widget<Text>(find.textContaining('剩余 6 天'));
+    expect(okText.style?.color, const Color(0xFF4ADE80));
+
+    final warnText = tester.widget<Text>(find.textContaining('剩余 5 分钟'));
+    expect(warnText.style?.color, const Color(0xFFFBBF24));
+
+    final expText = tester.widget<Text>(find.textContaining('令牌已过期'));
+    expect(expText.style?.color, const Color(0xFFF87171));
+
+    final scanText = tester.widget<Text>(find.text(t.storage.scanNever).first);
+    expect(scanText.style?.color, MonoPalette.dark.textMuted);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }

@@ -760,4 +760,162 @@ void main() {
     final legacy8m = legacy12h.copyWith(expiresAt: baseUnix + 8 * 60);
     expect(legacy8m.isExpiringSoon(now: baseTime), isTrue);
   });
+
+  test(
+    'Aliyun grant with oplist tokenSource refreshes via renewapi without TTPlay session and retries on 401',
+    () async {
+      final proxy = StreamProxy();
+      addTearDown(proxy.stop);
+      final rotated = <OAuthDriveGrant>[];
+      var listCalls = 0;
+
+      final client = MockClient((req) async {
+        if (req.url.host == 'api.oplist.org' && req.url.path == '/alicloud/renewapi') {
+          expect(req.url.queryParameters['refresh_ui'], 'ref-oplist-1');
+          expect(req.url.queryParameters['server_use'], 'true');
+          expect(req.url.queryParameters['driver_txt'], 'alicloud_go');
+          return http.Response(
+            jsonEncode({'access_token': 'acc-oplist-2', 'refresh_token': 'ref-oplist-2', 'expires_in': 7200}),
+            200,
+          );
+        }
+        if (req.url.host == 'openapi.alipan.com' && req.url.path == '/adrive/v1.0/openFile/list') {
+          listCalls++;
+          final auth = req.headers['Authorization'];
+          if (auth == 'Bearer acc-oplist-1') {
+            return http.Response(jsonEncode({'code': 'AccessTokenExpired'}), 401);
+          }
+          expect(auth, 'Bearer acc-oplist-2');
+          final payload = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(payload['drive_id'], 'space-ali-1');
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'file_id': 'f-1', 'name': 'Movies', 'type': 'folder'},
+              ],
+            }),
+            200,
+          );
+        }
+        throw StateError('Unexpected request: ${req.method} ${req.url}');
+      });
+
+      final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+      const grant = OAuthDriveGrant(
+        provider: 'aliyun',
+        subject: 'ali-sub-1',
+        label: 'Aliyun User',
+        accessToken: 'acc-oplist-1',
+        refreshToken: 'ref-oplist-1',
+        space: 'space-ali-1',
+        tokenSource: OAuthDriveGrant.tokenSourceOplist,
+        oplistDriver: 'alicloud_go',
+        oplistOrigin: 'https://api.oplist.org',
+      );
+      final mount = StorageMount(
+        id: 'drive_aliyun_ali-sub-1',
+        kind: StorageKind.oauthDrive,
+        displayName: '阿里云盘',
+        config: const {
+          MountKeys.driveProvider: 'aliyun',
+          MountKeys.driveAccount: 'ali-sub-1',
+          MountKeys.driveRoot: 'root',
+        },
+        secrets: {MountKeys.secretOAuthGrant: grant.copyWith(expiresAt: nowUnix).toJsonString()},
+      );
+
+      final driver = OAuthDriveDriver(
+        mount,
+        () => null,
+        proxy,
+        httpClient: client,
+        onGrantRotated: (g) => rotated.add(g),
+      );
+      addTearDown(driver.close);
+
+      final entries = await driver.list('/');
+      expect(entries, hasLength(1));
+      expect(entries.single.name, 'Movies');
+      expect(listCalls, 2);
+      expect(rotated, hasLength(1));
+      expect(rotated.single.accessToken, 'acc-oplist-2');
+      expect(rotated.single.refreshToken, 'ref-oplist-2');
+      expect(rotated.single.space, 'space-ali-1');
+      expect(rotated.single.tokenSource, OAuthDriveGrant.tokenSourceOplist);
+      expect(rotated.single.oplistDriver, 'alicloud_go');
+      expect(rotated.single.oplistOrigin, 'https://api.oplist.org');
+    },
+  );
+
+  test('Aliyun probeAccount distinguishes non-VIP member, active VIP/SVIP, and expired VIP', () async {
+    final now = DateTime.utc(2026, 12, 4, 18, 0, 0);
+    final nowUnix = now.millisecondsSinceEpoch ~/ 1000;
+    final futureUnix = nowUnix + 86400;
+    final pastUnix = nowUnix - 86400;
+
+    final cases = <({Map<String, dynamic> vipResponse, String? wantTier})>[
+      (vipResponse: {'identity': 'member', 'expire': 0}, wantTier: 'NORMAL'),
+      (vipResponse: {'identity': 'vip', 'expire': futureUnix}, wantTier: 'VIP'),
+      (vipResponse: {'identity': 'svip', 'expire': futureUnix}, wantTier: 'SUPER_VIP'),
+      (vipResponse: {'identity': 'vip', 'expire': pastUnix}, wantTier: 'NORMAL'),
+      (
+        vipResponse: {
+          'identity': 'member',
+          'personal_rights_info': {'spu_id': 'non-vip', 'name': '普通用户', 'is_expires': false},
+        },
+        wantTier: 'NORMAL',
+      ),
+    ];
+
+    for (final tc in cases) {
+      final proxy = StreamProxy();
+      final client = MockClient((req) async {
+        if (req.url.path == '/adrive/v1.0/user/getSpaceInfo') {
+          return http.Response(
+            jsonEncode({
+              'personal_space_info': {'used_size': 100, 'total_size': 1000},
+            }),
+            200,
+          );
+        }
+        if (req.url.path == '/business/v1.0/user/getVipInfo') {
+          return http.Response(
+            jsonEncode(tc.vipResponse),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        throw StateError('Unexpected request: ${req.url}');
+      });
+      final mount = StorageMount(
+        id: 'm-ali-tier',
+        kind: StorageKind.oauthDrive,
+        displayName: '阿里云盘',
+        config: const {MountKeys.driveProvider: 'aliyun', MountKeys.driveAccount: 'u1'},
+        secrets: {
+          MountKeys.secretOAuthGrant: OAuthDriveGrant(
+            provider: 'aliyun',
+            subject: 'u1',
+            label: 'User',
+            accessToken: 'acc',
+            refreshToken: 'ref',
+            issuedAt: nowUnix,
+            expiresAt: futureUnix,
+            space: 'drv',
+          ).toJsonString(),
+        },
+      );
+
+      final snapshot = await withClock(Clock(() => now), () async {
+        final driver = OAuthDriveDriver(mount, () => null, proxy, httpClient: client);
+        try {
+          return await driver.probeAccount();
+        } finally {
+          await driver.close();
+        }
+      });
+      await proxy.stop();
+      expect(snapshot.memberTier, tc.wantTier, reason: tc.vipResponse.toString());
+    }
+  });
 }

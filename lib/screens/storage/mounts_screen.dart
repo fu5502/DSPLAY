@@ -461,19 +461,24 @@ class _OAuthTokenExpiryLine extends StatelessWidget {
       );
     }
     final manager = context.read<MountManager>();
+    final isDark = theme.brightness == Brightness.dark;
+    final okColor = isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+    final warnColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    final errorColor = isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
     return ValueListenableBuilder<Map<String, MountOnlineStatus>>(
       valueListenable: manager.onlineStatuses,
       builder: (context, statuses, _) {
         final onlineStatus = statuses[mountId] ?? MountOnlineStatus.unknown;
         final isAuthExpired = onlineStatus == MountOnlineStatus.authExpired;
-        final nowUnix = clock.now().millisecondsSinceEpoch ~/ 1000;
+        final now = clock.now();
+        final nowUnix = now.millisecondsSinceEpoch ~/ 1000;
         if (grant.expiresAt > 0) {
           final formatted = _formatExpiryDateTime(grant.expiresAt);
           final remaining = grant.expiresAt - nowUnix;
           if (remaining <= 0) {
             return Text(
               '令牌已过期 · $formatted',
-              style: style?.copyWith(color: theme.colorScheme.error),
+              style: style?.copyWith(color: errorColor),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             );
@@ -481,16 +486,16 @@ class _OAuthTokenExpiryLine extends StatelessWidget {
           if (isAuthExpired) {
             return Text(
               '授权已失效 · 原有效期至 $formatted',
-              style: style?.copyWith(color: theme.colorScheme.error),
+              style: style?.copyWith(color: errorColor),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             );
           }
           final remText = _formatRemainingDuration(remaining);
-          final warnColor = remaining <= 7200 ? theme.colorScheme.tertiary : colors.textMuted;
+          final statusColor = grant.isExpiringSoon(now: now) ? warnColor : okColor;
           return Text(
             '令牌有效至 $formatted（$remText）',
-            style: style?.copyWith(color: warnColor),
+            style: style?.copyWith(color: statusColor),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           );
@@ -498,7 +503,7 @@ class _OAuthTokenExpiryLine extends StatelessWidget {
         if (isAuthExpired) {
           return Text(
             '授权已失效 · 请刷新令牌或重新授权',
-            style: style?.copyWith(color: theme.colorScheme.error),
+            style: style?.copyWith(color: errorColor),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           );
@@ -652,7 +657,7 @@ class _ScanLine extends StatelessWidget {
       future: scans.repository.mountSummary(mountId),
       builder: (context, snapshot) {
         final summary = snapshot.data;
-        final muted = style?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+        final muted = style?.copyWith(color: storageThemeColors(context).textMuted);
         if (summary == null) return Text('', style: muted);
         if (summary.videos == 0) return Text(t.storage.scanNever, style: muted);
         return Text(

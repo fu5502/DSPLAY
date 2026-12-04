@@ -20,6 +20,7 @@ import '../../widgets/app_icon.dart';
 import '../auth/device_login_screen.dart';
 import 'mount_form_widgets.dart';
 import 'oauth_drive_auth_dialog.dart';
+import 'oplist_webview_auth.dart';
 import 'storage_folder_picker.dart';
 import 'storage_visuals.dart';
 
@@ -117,6 +118,10 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
 
   bool get canSubmit => _isBound && !_busy;
 
+  bool _usesOplistWebView(BuildContext context) {
+    return shouldUseOplistWebViewAuth(widget.provider, Theme.of(context).platform);
+  }
+
   void _notifyParentState() {
     final cb = widget.onStateChanged;
     if (cb == null) return;
@@ -165,20 +170,34 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
   }
 
   Future<void> _authorize() async {
-    final api = _api;
-    if (api == null) {
-      throw StateError('请先登录 TTPlay 账号后再进行浏览器验证');
-    }
+    final usesOplist = _usesOplistWebView(context);
+    final apiSnapshot = _api;
     final expectedAccount = widget.mount?.configString(MountKeys.driveAccount);
-    final nextGrant = await showOAuthDriveAuthDialog(
-      context,
-      api: api,
-      provider: widget.provider,
-      expectedAccountId: expectedAccount,
-    );
-    if (nextGrant == null || !mounted || !identical(api, _api)) return;
+    final OAuthDriveGrant? nextGrant;
+    if (usesOplist) {
+      nextGrant = await showOplistWebViewAuth(
+        context,
+        provider: widget.provider,
+        expectedAccountId: expectedAccount,
+        forceFreshSession: _isBound || widget.mount != null,
+      );
+      if (nextGrant == null || !mounted || !identical(apiSnapshot, _api)) return;
+    } else {
+      final api = apiSnapshot;
+      if (api == null) {
+        throw StateError('请先登录 TTPlay 账号后再进行浏览器验证');
+      }
+      nextGrant = await showOAuthDriveAuthDialog(
+        context,
+        api: api,
+        provider: widget.provider,
+        expectedAccountId: expectedAccount,
+      );
+      if (nextGrant == null || !mounted || !identical(api, _api)) return;
+    }
 
-    if (widget.mount != null && expectedAccount != null && nextGrant.subject != expectedAccount) {
+    final grant = nextGrant;
+    if (widget.mount != null && expectedAccount != null && grant.subject != expectedAccount) {
       throw StateError('请选择原挂载绑定的网盘账号');
     }
 
@@ -189,7 +208,7 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
           id: '',
           kind: StorageKind.oauthDrive,
           displayName: widget.provider.label,
-          config: {MountKeys.driveProvider: _provider, MountKeys.driveAccount: nextGrant.subject},
+          config: {MountKeys.driveProvider: _provider, MountKeys.driveAccount: grant.subject},
         );
         final duplicate = await manager.registry.findDuplicate(candidate);
         if (duplicate != null) {
@@ -197,14 +216,14 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
         }
       }
     }
-    if (!mounted || !identical(api, _api)) return;
+    if (!mounted || !identical(apiSnapshot, _api)) return;
 
     setState(() {
-      final isNewAccount = widget.mount == null && nextGrant.subject != _account;
-      _grant = nextGrant;
-      _account = nextGrant.subject;
-      _accountLabel = nextGrant.label.isNotEmpty ? nextGrant.label : nextGrant.subject;
-      _driveServer = api.baseUrl;
+      final isNewAccount = widget.mount == null && grant.subject != _account;
+      _grant = grant;
+      _account = grant.subject;
+      _accountLabel = grant.label.isNotEmpty ? grant.label : grant.subject;
+      _driveServer = _api?.baseUrl;
       _error = null;
       if (isNewAccount) {
         _root = 'root';
@@ -387,6 +406,8 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
     final bound = _isBound;
     final missingSavedAccount = saved != null && !bound;
     final hasApi = _api != null;
+    final usesOplist = _usesOplistWebView(context);
+    final canAuth = usesOplist || hasApi;
 
     final (IconData icon, Color iconColor, String title, String subtitle) = switch ((bound, missingSavedAccount)) {
       (true, _) => (
@@ -399,13 +420,13 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
         Symbols.warning_rounded,
         scheme.error,
         '缺少本机网盘授权凭据',
-        hasApi ? '请重新验证原${widget.provider.label}账号以恢复访问' : '请先登录 TTPlay 账号后重新验证原网盘账号',
+        canAuth ? '请重新授权原${widget.provider.label}账号以恢复访问' : '请先登录 TTPlay 账号后重新验证原网盘账号',
       ),
       (false, false) => (
         Symbols.link_off_rounded,
         colors.textMuted,
         '尚未验证${widget.provider.label}账号',
-        '点击右侧按钮在浏览器中完成授权验证，保存前不会留存任何记录',
+        usesOplist ? '点击右侧按钮在内置窗口中完成${widget.provider.label}授权登录，保存前不会留存任何记录' : '点击右侧按钮在浏览器中完成授权验证，保存前不会留存任何记录',
       ),
     };
 
@@ -444,9 +465,9 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
             const SizedBox(width: 8),
             if (bound) ...[
               FocusableButton(
-                onPressed: _busy || !hasApi ? null : () => _run(_authorize),
+                onPressed: _busy || !canAuth ? null : () => _run(_authorize),
                 child: OutlinedButton.icon(
-                  onPressed: _busy || !hasApi ? null : () => _run(_authorize),
+                  onPressed: _busy || !canAuth ? null : () => _run(_authorize),
                   icon: const AppIcon(Symbols.open_in_new_rounded, size: 17),
                   label: Text(saved != null ? '重新授权' : '更换账号'),
                 ),
@@ -477,11 +498,11 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
                 ),
             ] else
               FocusableButton(
-                onPressed: _busy || !hasApi ? null : () => _run(_authorize),
+                onPressed: _busy || !canAuth ? null : () => _run(_authorize),
                 child: FilledButton.icon(
-                  onPressed: _busy || !hasApi ? null : () => _run(_authorize),
+                  onPressed: _busy || !canAuth ? null : () => _run(_authorize),
                   icon: const AppIcon(Symbols.open_in_new_rounded, size: 18),
-                  label: Text(saved != null ? '重新授权原账号' : '浏览器验证登录'),
+                  label: Text(saved != null ? '重新授权原账号' : (usesOplist ? '授权登录' : '浏览器验证登录')),
                 ),
               ),
           ],
@@ -525,8 +546,9 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
   Widget build(BuildContext context) {
     final api = _api;
     final bound = _isBound;
+    final usesOplist = _usesOplistWebView(context);
     final hasLegacyFolder = widget.mount != null && _folder.trim().isNotEmpty && _folder != '/';
-    if (api == null && !bound) {
+    if (!usesOplist && api == null && !bound) {
       if (widget.mount == null) {
         return _buildSignInPrompt(context);
       }

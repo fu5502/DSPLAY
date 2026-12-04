@@ -20,8 +20,10 @@ import 'package:ttplay/screens/storage/mount_edit_screen.dart';
 import 'package:ttplay/screens/storage/mounts_screen.dart';
 import 'package:ttplay/screens/storage/oauth_drive_auth_dialog.dart';
 import 'package:ttplay/screens/storage/oauth_drive_form.dart';
+import 'package:ttplay/screens/storage/oplist_webview_auth.dart';
 import 'package:ttplay/services/credential_vault.dart';
 import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:ttplay/storage/drivers/oplist_oauth.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/oauth_drive_provider.dart';
@@ -86,6 +88,8 @@ void main() {
 
   tearDown(() {
     debugOAuthDriveUrlLauncher = null;
+    debugOplistWebViewAuthRunner = null;
+    debugOplistHttpClientFactory = null;
     TvDetectionService.debugSetAppleTVOverride(null);
   });
 
@@ -605,5 +609,153 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'Aliyun on Windows uses OpenList WebView auth without TTPlay login, picks folder, saves, and rejects duplicates',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1050);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const returnedSubject = 'ali-sub-1';
+      var runnerCalls = 0;
+      final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 7200;
+
+      debugOplistWebViewAuthRunner =
+          (context, {required provider, expectedAccountId, forceFreshSession = false}) async {
+            runnerCalls++;
+            expect(provider, OAuthDriveProvider.aliyun);
+            return OAuthDriveGrant(
+              provider: 'aliyun',
+              subject: returnedSubject,
+              label: 'Aliyun Tester',
+              accessToken: 'ali-acc',
+              refreshToken: 'ali-ref',
+              expiresAt: nowUnix,
+              space: 'ali-drive-1',
+              tokenSource: OAuthDriveGrant.tokenSourceOplist,
+              oplistDriver: 'alicloud_go',
+              oplistOrigin: 'https://api.oplist.org',
+            );
+          };
+
+      final driveHttp = MockClient((req) async {
+        if (req.url.host == 'openapi.alipan.com' && req.url.path == '/adrive/v1.0/openFile/list') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          final parentId = body['parent_file_id'];
+          return http.Response(
+            jsonEncode({
+              'items': [
+                if (parentId == 'root') {'file_id': 'ali-folder-1', 'name': 'Movies', 'type': 'folder'},
+              ],
+            }),
+            200,
+          );
+        }
+        throw StateError('Unexpected Aliyun HTTP call: ${req.url}');
+      });
+
+      final registry = _Registry();
+      final manager = MountManager(registry, driveHttpClientFactory: () => driveHttp);
+      addTearDown(manager.dispose);
+
+      await tester.pumpWidget(
+        Provider<MountManager>.value(
+          value: manager,
+          child: InputModeTracker(
+            child: MaterialApp(
+              theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountEditScreen())),
+                    child: const Text('Open mounts'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open mounts'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(OAuthDriveProvider.aliyun.label));
+      await tester.tap(find.text(OAuthDriveProvider.aliyun.label));
+      await tester.pumpAndSettle();
+
+      // No TTPlay sign-in gate is shown for OpenList WebView on Windows.
+      expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+      expect(find.text('授权登录'), findsOneWidget);
+
+      await tester.tap(find.text('授权登录'));
+      await tester.pumpAndSettle();
+      expect(runnerCalls, 1);
+      expect(find.text('Aliyun Tester'), findsOneWidget);
+
+      await tester.ensureVisible(find.text(t.storage.addScanFolder));
+      await tester.tap(find.text(t.storage.addScanFolder));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Movies'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+      await tester.pumpAndSettle();
+      expect(find.text('/Movies'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('测试连接并保存挂载'));
+      await tester.tap(find.text('测试连接并保存挂载'));
+      await tester.pumpAndSettle();
+
+      expect(registry.saved, isNotNull);
+      expect(registry.saved!.id, 'drive_aliyun_ali-sub-1');
+      expect(registry.saved!.configStringList(MountKeys.includePaths), ['/Movies']);
+      final savedGrant = OAuthDriveGrant.tryParseJson(registry.saved!.secret(MountKeys.secretOAuthGrant));
+      expect(savedGrant?.tokenSource, OAuthDriveGrant.tokenSourceOplist);
+      expect(savedGrant?.space, 'ali-drive-1');
+
+      // Duplicate account check rejects re-adding the same Aliyun account.
+      registry.existing.add(registry.saved!);
+      registry.saved = null;
+      await tester.tap(find.text('Open mounts'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(OAuthDriveProvider.aliyun.label));
+      await tester.tap(find.text(OAuthDriveProvider.aliyun.label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('授权登录'));
+      await tester.pumpAndSettle();
+      expect(find.text(t.storage.duplicateMount(name: OAuthDriveProvider.aliyun.label)), findsOneWidget);
+      expect(registry.saved, isNull);
+    },
+  );
+
+  testWidgets('Aliyun on Linux stays off OpenList WebView path and requires TTPlay login', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1050);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    expect(supportsOplistWebViewAuth(TargetPlatform.linux), isFalse);
+    expect(supportsOplistWebViewAuth(TargetPlatform.windows), isTrue);
+    expect(supportsOplistWebViewAuth(TargetPlatform.macOS), isTrue);
+    expect(supportsOplistWebViewAuth(TargetPlatform.android), isTrue);
+    expect(supportsOplistWebViewAuth(TargetPlatform.iOS), isTrue);
+
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.linux),
+          home: DriveMountSettingsPage.forProvider(OAuthDriveProvider.aliyun, onSaved: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
+    expect(find.text('授权登录'), findsNothing);
   });
 }

@@ -17,9 +17,14 @@ class OAuthDriveGrant {
     this.fnClientId = '',
     this.fnSignKey = '',
     this.fnApp = '',
+    this.tokenSource = '',
+    this.oplistDriver = '',
+    this.oplistOrigin = '',
   });
 
   static const String defaultFnApp = 'com.trim.cloudstorage';
+  static const String tokenSourceOplist = 'oplist';
+  static const String defaultOplistOrigin = 'https://api.oplist.org';
   static const int defaultRefreshLeewaySeconds = 45;
   static const int proactiveRefreshWindowSeconds = 24 * 3600;
   static const int _shortTokenMaxLeewaySeconds = 10 * 60;
@@ -37,8 +42,18 @@ class OAuthDriveGrant {
   final String fnClientId;
   final String fnSignKey;
   final String fnApp;
+  final String tokenSource;
+  final String oplistDriver;
+  final String oplistOrigin;
 
   String get effectiveFnApp => fnApp.trim().isNotEmpty ? fnApp.trim() : defaultFnApp;
+
+  bool get usesOplistRefresh => tokenSource == tokenSourceOplist;
+
+  String get effectiveOplistOrigin {
+    final trimmed = oplistOrigin.trim().replaceFirst(RegExp(r'/+$'), '');
+    return trimmed.isNotEmpty ? trimmed : defaultOplistOrigin;
+  }
 
   bool isExpiringSoon({int? leewaySeconds, DateTime? now}) {
     if (expiresAt <= 0) return false;
@@ -98,6 +113,9 @@ class OAuthDriveGrant {
       fnClientId: (json['fn_client_id'] as String? ?? '').trim(),
       fnSignKey: (json['fn_sign_key'] as String? ?? '').trim(),
       fnApp: (json['fn_app'] as String? ?? '').trim(),
+      tokenSource: (json['token_source'] as String? ?? '').trim(),
+      oplistDriver: (json['oplist_driver'] as String? ?? '').trim(),
+      oplistOrigin: (json['oplist_origin'] as String? ?? '').trim(),
     );
   }
 
@@ -127,6 +145,9 @@ class OAuthDriveGrant {
     if (fnClientId.isNotEmpty) 'fn_client_id': fnClientId,
     if (fnSignKey.isNotEmpty) 'fn_sign_key': fnSignKey,
     if (fnApp.isNotEmpty) 'fn_app': fnApp,
+    if (tokenSource.isNotEmpty) 'token_source': tokenSource,
+    if (oplistDriver.isNotEmpty) 'oplist_driver': oplistDriver,
+    if (oplistOrigin.isNotEmpty) 'oplist_origin': oplistOrigin,
   };
 
   String toJsonString() => jsonEncode(toJson());
@@ -143,6 +164,9 @@ class OAuthDriveGrant {
     String? fnClientId,
     String? fnSignKey,
     String? fnApp,
+    String? tokenSource,
+    String? oplistDriver,
+    String? oplistOrigin,
   }) => OAuthDriveGrant(
     provider: provider ?? this.provider,
     subject: subject ?? this.subject,
@@ -155,6 +179,9 @@ class OAuthDriveGrant {
     fnClientId: fnClientId ?? this.fnClientId,
     fnSignKey: fnSignKey ?? this.fnSignKey,
     fnApp: fnApp ?? this.fnApp,
+    tokenSource: tokenSource ?? this.tokenSource,
+    oplistDriver: oplistDriver ?? this.oplistDriver,
+    oplistOrigin: oplistOrigin ?? this.oplistOrigin,
   );
 
   @override
@@ -171,7 +198,10 @@ class OAuthDriveGrant {
           space == other.space &&
           fnClientId == other.fnClientId &&
           fnSignKey == other.fnSignKey &&
-          fnApp == other.fnApp;
+          fnApp == other.fnApp &&
+          tokenSource == other.tokenSource &&
+          oplistDriver == other.oplistDriver &&
+          oplistOrigin == other.oplistOrigin;
 
   @override
   int get hashCode => Object.hash(
@@ -186,5 +216,8 @@ class OAuthDriveGrant {
     fnClientId,
     fnSignKey,
     fnApp,
+    tokenSource,
+    oplistDriver,
+    oplistOrigin,
   );
 }

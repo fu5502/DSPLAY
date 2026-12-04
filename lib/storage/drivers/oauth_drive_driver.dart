@@ -17,6 +17,7 @@ import '../storage_mount.dart';
 import '../storage_path.dart';
 import '../stream_proxy.dart';
 import 'oauth_drive_grant.dart';
+import 'oplist_oauth.dart';
 
 /// Direct client-side storage driver for the 6 OAuth cloud drive providers.
 ///
@@ -177,6 +178,13 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
       final OAuthDriveGrant refreshed;
       if (stale.provider == OAuthDriveProvider.quarkFn.id) {
         refreshed = await _refreshFnDirectly(stale);
+      } else if (stale.usesOplistRefresh) {
+        refreshed = await refreshOplistGrant(
+          httpClient: _http,
+          stale: stale,
+          allowTestUrls: allowTestUrls,
+          now: clock.now(),
+        );
       } else {
         refreshed = await _refreshViaServer(stale);
       }
@@ -489,7 +497,11 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
         final personal = _asMap(space['personal_space_info']) ?? const <String, dynamic>{};
         final used = _nonNegIntOrNull(personal['used_size'] ?? space['used_size']);
         final total = _posIntOrNull(personal['total_size'] ?? space['total_size']);
-        return DriveAccountSnapshot(memberTier: _parseAliyunMemberTier(vip), usedBytes: used, totalBytes: total);
+        return DriveAccountSnapshot(
+          memberTier: _parseAliyunMemberTier(vip, now: clock.now()),
+          usedBytes: used,
+          totalBytes: total,
+        );
 
       case 'baidu':
         final uinfoFuture = _api(grant, 'GET', '$_baiduApi/xpan/nas', query: const {'method': 'uinfo'});
@@ -634,20 +646,34 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
     return DriveAccountSnapshot(memberTier: tier, usedBytes: used, totalBytes: total);
   }
 
-  static String? _parseAliyunMemberTier(Map<String, dynamic>? vip) {
+  static String? _parseAliyunMemberTier(Map<String, dynamic>? vip, {DateTime? now}) {
     if (vip == null) return null;
     final rights = _asMap(vip['personal_rights_info']);
-    final rightsName = _str(rights?['name']).trim();
-    if (rightsName.isNotEmpty && rights?['is_expires'] != true) {
-      return rightsName;
+    if (rights != null && rights['is_expires'] != true) {
+      final spuId = _str(rights['spu_id']).trim().toLowerCase();
+      final rightsName = _str(rights['name']).trim();
+      if (spuId == 'non-vip' || rightsName == '普通用户' || rightsName == '非会员') {
+        return 'NORMAL';
+      }
+      if (rightsName.isNotEmpty) {
+        return rightsName;
+      }
     }
     final identity = _str(vip['identity']).trim().toLowerCase();
-    return switch (identity) {
-      'svip' => 'SUPER_VIP',
-      'vip' || 'member' => 'VIP',
-      'normal' => 'NORMAL',
-      _ => identity.isEmpty ? null : vip['identity'].toString().trim(),
-    };
+    switch (identity) {
+      case 'member' || 'normal':
+        return 'NORMAL';
+      case 'svip' || 'vip':
+        final rawExpire = _int(vip['expire']);
+        final expireSeconds = rawExpire > 1000000000000 ? rawExpire ~/ 1000 : rawExpire;
+        final nowUnix = (now ?? clock.now()).millisecondsSinceEpoch ~/ 1000;
+        if (expireSeconds > 0 && expireSeconds <= nowUnix) {
+          return 'NORMAL';
+        }
+        return identity == 'svip' ? 'SUPER_VIP' : 'VIP';
+      default:
+        return identity.isEmpty ? null : vip['identity'].toString().trim();
+    }
   }
 
   static String? _normalizeVipValue(Object? value) {
