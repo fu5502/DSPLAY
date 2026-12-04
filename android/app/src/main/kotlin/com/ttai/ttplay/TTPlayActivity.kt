@@ -9,6 +9,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -128,6 +129,7 @@ class TTPlayActivity : FlutterActivity() {
   private var pendingSystemBarsHide: Runnable? = null
   private var lastConfig: Configuration? = null
   private var originalWindowBrightness: Float? = null
+  private var dlnaMulticastLock: WifiManager.MulticastLock? = null
   private var flutterTextureView: FlutterTextureView? = null
   private var flutterSurfaceReconnectPending = false
   private var activityStarted = false
@@ -635,6 +637,7 @@ class TTPlayActivity : FlutterActivity() {
     assistiveTechnology?.release()
     assistiveTechnology = null
     assistiveTechnologyChannel = null
+    releaseMulticastLock()
     activityStarted = false
     flutterSurfaceReconnectPending = false
     flutterTextureView = null
@@ -884,6 +887,11 @@ class TTPlayActivity : FlutterActivity() {
       when (call.method) {
         "getTvDetection" -> result.success(getAndroidTvDetection())
         "getDeviceName" -> result.success(getDeviceName())
+        "acquireMulticastLock" -> result.success(acquireMulticastLock())
+        "releaseMulticastLock" -> {
+          releaseMulticastLock()
+          result.success(true)
+        }
         "getPerformanceSignals" -> result.success(getPerformanceSignals())
         "getVideoDecodeCapabilities" -> result.success(MediaCodecQuery.hardwareVideoDecodeSupport())
         "getBackgroundWorkSignals" -> result.success(
@@ -1192,6 +1200,38 @@ class TTPlayActivity : FlutterActivity() {
       } catch (e: Exception) {
         Log.w(TAG, "Failed to enter auto-PiP", e)
       }
+    }
+  }
+
+  private fun acquireMulticastLock(): Boolean {
+    return try {
+      val lock = dlnaMulticastLock ?: run {
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+          ?: return false
+        wifiManager.createMulticastLock("ttplay_dlna_ssdp").apply {
+          setReferenceCounted(false)
+        }.also { dlnaMulticastLock = it }
+      }
+      if (!lock.isHeld) {
+        lock.acquire()
+      }
+      lock.isHeld
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed to acquire DLNA multicast lock", e)
+      false
+    }
+  }
+
+  private fun releaseMulticastLock() {
+    try {
+      val lock = dlnaMulticastLock
+      if (lock != null && lock.isHeld) {
+        lock.release()
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed to release DLNA multicast lock", e)
+    } finally {
+      dlnaMulticastLock = null
     }
   }
 

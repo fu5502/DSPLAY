@@ -758,6 +758,29 @@ void main() {
       TvDetectionService.debugSetAppleTVOverride(false);
     }
   });
+
+  testWidgets('DLNA receiver setting renders on Android TV enabled by default and hides when unsupported', (
+    tester,
+  ) async {
+    final tvHarness = await _pumpSettingsScreen(tester, dlnaSupportedOverride: true);
+    try {
+      expect(find.text('DLNA 投屏接收'), findsOneWidget);
+      final tile = tester.widget<SettingSwitchTile>(
+        find.ancestor(of: find.text('DLNA 投屏接收'), matching: find.byType(SettingSwitchTile)),
+      );
+      expect(tile.pref, SettingsService.enableDlnaReceiver);
+      expect(SettingsService.instance.read(SettingsService.enableDlnaReceiver), isTrue);
+    } finally {
+      await tvHarness.dispose(tester);
+    }
+
+    final nonTvHarness = await _pumpSettingsScreen(tester, dlnaSupportedOverride: false);
+    try {
+      expect(find.text('DLNA 投屏接收'), findsNothing);
+    } finally {
+      await nonTvHarness.dispose(tester);
+    }
+  });
 }
 
 Finder _navigationTileFor(String title) =>
@@ -853,6 +876,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
   AppSessionController? appSession,
   TtplaySessionBinder? ttplayBinder,
   Connection? seedConnection,
+  bool? dlnaSupportedOverride,
 }) async {
   tester.view.physicalSize = const Size(1800, 3200);
   tester.view.devicePixelRatio = 1;
@@ -969,6 +993,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
                               settingsExporter: settingsExporter,
                               settingsImporter: settingsImporter,
                               backgroundWorkDiagnosticsService: backgroundWorkDiagnosticsService,
+                              dlnaSupportedOverride: dlnaSupportedOverride,
                             ),
                           ),
                         ),
@@ -982,6 +1007,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
                   settingsExporter: settingsExporter,
                   settingsImporter: settingsImporter,
                   backgroundWorkDiagnosticsService: backgroundWorkDiagnosticsService,
+                  dlnaSupportedOverride: dlnaSupportedOverride,
                 ),
         ),
       ),

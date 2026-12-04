@@ -1029,6 +1029,7 @@ class SettingsService extends BaseSharedPreferencesService {
     'enable_companion_remote_server',
     defaultValueProvider: _defaultEnableCompanionRemoteServer,
   );
+  static const enableDlnaReceiver = BoolPref('enable_dlna_receiver', defaultValue: true);
   static const startInFullscreen = BoolPref('start_in_fullscreen');
   static const exitFullscreenOnPlayerClose = BoolPref('exit_fullscreen_on_player_close');
 
@@ -1616,6 +1617,7 @@ class SettingsService extends BaseSharedPreferencesService {
     continueWatchingAction,
     episodeAction,
     keyboardHotkeys,
+    enableDlnaReceiver,
     // Library filters, one pair per tracker service.
     for (final s in TrackerService.values) ...[trackerFilterModePref(s), trackerFilterIdsPref(s)],
   ];

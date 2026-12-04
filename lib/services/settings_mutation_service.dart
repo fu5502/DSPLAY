@@ -15,6 +15,7 @@ import '../providers/multi_server_provider.dart';
 import '../utils/platform_detector.dart';
 import 'device_performance.dart';
 import 'discord_rpc_service.dart';
+import 'dlna/dlna_receiver_service.dart';
 import 'companion_remote/companion_remote_host_controller.dart';
 import 'music/music_playback_service.dart';
 import 'settings_service.dart';
@@ -69,11 +70,13 @@ class SettingsMutationService {
   /// them. Prefs without an entry are plain stored values.
   static final List<_SettingsEffect> _effects = [
     _SettingsEffect(SettingsService.appLocale, _applyAppLocale, rebuildsRoot: true),
-    _SettingsEffect(
-      SettingsService.forceTvMode,
-      (_, settings, _) async => TvDetectionService.setForceTVSync(settings.read(SettingsService.forceTvMode)),
-      rebuildsRoot: true,
-    ),
+    _SettingsEffect(SettingsService.forceTvMode, (context, settings, _) async {
+      TvDetectionService.setForceTVSync(settings.read(SettingsService.forceTvMode));
+      final dlna = _readOptionalDlna(context);
+      if (dlna != null) {
+        await dlna.setEnabled(settings.read(SettingsService.enableDlnaReceiver));
+      }
+    }, rebuildsRoot: true),
     _SettingsEffect(
       SettingsService.visualEffects,
       (_, settings, _) async => DevicePerformance.setOverrideSync(settings.read(SettingsService.visualEffects)),
@@ -96,6 +99,7 @@ class SettingsMutationService {
     ),
     for (final service in TrackerService.values) _scrobbleEffect(service),
     _SettingsEffect(SettingsService.enableCompanionRemoteServer, _applyCompanionRemoteServer),
+    _SettingsEffect(SettingsService.enableDlnaReceiver, _applyDlnaReceiver),
     // Home hubs are fetched in the chosen layout, so a switch only shows once
     // they are fetched again. The load runs in the background: the setting is
     // already saved, and the home screen shows its own loading state.
@@ -140,6 +144,24 @@ class SettingsMutationService {
     if (context.mounted) {
       context.read<MultiServerProvider?>()?.serverManager.updatePlexLanguage(locale.plexLanguageCode);
     }
+  }
+
+  static DlnaReceiverService? _readOptionalDlna(BuildContext context) {
+    try {
+      return context.read<DlnaReceiverService?>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  static Future<void> _applyDlnaReceiver(
+    BuildContext context,
+    SettingsService settings,
+    void Function()? checkCurrent,
+  ) async {
+    final dlna = _readOptionalDlna(context);
+    if (dlna == null) return;
+    await dlna.setEnabled(settings.read(SettingsService.enableDlnaReceiver));
   }
 
   static Future<void> _applyCompanionRemoteServer(

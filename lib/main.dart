@@ -90,6 +90,9 @@ import 'library/library_scanner.dart';
 import 'library/scrapers/server_metadata_provider.dart';
 import 'services/companion_remote/lan_identity_store.dart';
 import 'services/companion_remote/lan_pairing_service.dart';
+import 'services/dlna/dlna_receiver_service.dart';
+import 'services/dlna/dlna_xml.dart';
+import 'screens/dlna/dlna_cast_player_screen.dart';
 import 'session/app_session_controller.dart';
 import 'session/app_session_models.dart';
 import 'session/app_session_store.dart';
@@ -1604,6 +1607,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late final LibraryScanService _libraryScanService;
   late final LanIdentityStore _lanIdentityStore;
   late final LanPairingService _lanPairingService;
+  late final DlnaReceiverService _dlnaReceiverService;
   late final AppSessionController _appSessionController;
   late final SyncConfigStore _syncConfigStore;
   late final CloudSyncedSettingsBridge _cloudSyncedSettingsBridge;
@@ -1712,6 +1716,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       identityStore: _lanIdentityStore,
       enableUdpBroadcast: widget.enableBackgroundSyncServices,
     );
+    _dlnaReceiverService = DlnaReceiverService(onLaunchCastPlayer: _launchDlnaCastPlayer);
     _appSessionController = AppSessionController(
       db: _appDatabase,
       mountManager: _mountManager,
@@ -1791,6 +1796,9 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         }
         unawaited(_appSessionController.initialize());
         unawaited(_lanPairingService.start());
+        if (DlnaReceiverService.isPlatformSupported() && widget.settings.read(SettingsService.enableDlnaReceiver)) {
+          unawaited(_dlnaReceiverService.start());
+        }
       }
       unawaited(OrientationHelper.restoreDefaultOrientations());
       unawaited(DeepLinkService.instance.fetchInitialLink());
@@ -1902,6 +1910,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       ?_autoDeleteRun?.future,
     ]);
     _lanPairingService.dispose();
+    await _dlnaReceiverService.stop();
+    _dlnaReceiverService.dispose();
     _cloudSyncedSettingsBridge.detach();
     _ttplaySessionBinder.dispose();
     _syncConfigStore.dispose();
@@ -1923,6 +1933,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     _libraryScanService.dispose();
     if (_shutdownFuture == null) {
       _lanPairingService.dispose();
+      _dlnaReceiverService.dispose();
       _cloudSyncedSettingsBridge.detach();
       _ttplaySessionBinder.dispose();
       _syncConfigStore.dispose();
@@ -1984,6 +1995,22 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       );
       _evictImageCaches();
     });
+  }
+
+  Future<void> _launchDlnaCastPlayer(DlnaMediaMetadata media) async {
+    await PlaybackCoordinator.instance.stopVideoAndExit();
+    await PlaybackCoordinator.instance.claimVideo();
+    if (!mounted) return;
+    final navigator = profileNavigationRegistry.navigator ?? rootNavigatorKey.currentState;
+    if (navigator == null) return;
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: DlnaCastPlayerScreen.routeName),
+          builder: (_) => DlnaCastPlayerScreen(service: _dlnaReceiverService, initialMedia: media),
+        ),
+      ),
+    );
   }
 
   void _evictImageCaches() {
@@ -2375,6 +2402,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         // profile-scoped session in ProfileSessionScreen.
         ChangeNotifierProvider(create: (context) => ShaderProvider()),
         ChangeNotifierProvider(create: (_) => UpdateProvider()),
+        ChangeNotifierProvider<DlnaReceiverService>.value(value: _dlnaReceiverService),
         // Created eagerly: it must be listening when a Supporter refund is
         // confirmed, so the default app icon comes back even with Settings closed.
         ChangeNotifierProvider(

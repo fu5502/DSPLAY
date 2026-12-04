@@ -34,6 +34,7 @@ import '../../services/keyboard_shortcuts_service.dart';
 import '../../services/background_work_diagnostics_service.dart';
 import '../../services/settings_service.dart' as settings;
 import '../../services/settings_mutation_service.dart';
+import '../../services/dlna/dlna_receiver_service.dart';
 import '../../services/supporter/supporter_mode.dart';
 import '../../widgets/background_download_warning_banner.dart';
 import '../../services/update_service.dart';
@@ -84,6 +85,7 @@ class SettingsScreen extends StatefulWidget {
     this.settingsExporter,
     this.settingsImporter,
     this.backgroundWorkDiagnosticsService,
+    this.dlnaSupportedOverride,
   });
 
   @visibleForTesting
@@ -96,6 +98,8 @@ class SettingsScreen extends StatefulWidget {
   final Future<ImportResult?> Function()? settingsImporter;
   @visibleForTesting
   final BackgroundWorkDiagnosticsService? backgroundWorkDiagnosticsService;
+  @visibleForTesting
+  final bool? dlnaSupportedOverride;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -121,6 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   static const _kVideoPlayerControls = 'video_player_controls';
   static const _kVideoPlayerNavigation = 'video_player_navigation';
   static const _kCompanionRemoteServer = 'companion_remote_server';
+  static const _kDlnaReceiver = 'dlna_receiver';
   static const _kCrashReporting = 'crash_reporting';
   static const _kDebugLogging = 'debug_logging';
   static const _kAutoHidePerformanceOverlay = 'auto_hide_performance_overlay';
@@ -463,6 +468,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                       icon: Symbols.phone_android_rounded,
                       title: t.settings.companionRemoteServer,
                     ),
+                    if (widget.dlnaSupportedOverride ?? DlnaReceiverService.isPlatformSupported())
+                      _buildDlnaReceiverTile(sheetContext),
                   ],
                 ),
                 SettingsGroup(
@@ -908,8 +915,32 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         title: t.settings.companionRemoteServer,
         subtitle: t.settings.companionRemoteServerDescription,
       ),
+      if (widget.dlnaSupportedOverride ?? DlnaReceiverService.isPlatformSupported()) _buildDlnaReceiverTile(context),
     ];
     return SettingsGroup(title: t.settings.controls, children: children);
+  }
+
+  DlnaReceiverService? _maybeWatchDlna(BuildContext context) {
+    try {
+      return Provider.of<DlnaReceiverService>(context);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  Widget _buildDlnaReceiverTile(BuildContext context) {
+    final dlna = _maybeWatchDlna(context);
+    final friendlyName = dlna?.friendlyName;
+    final subtitle = (dlna != null && dlna.isRunning && friendlyName != null && friendlyName.isNotEmpty)
+        ? '允许手机 App（斗鱼、B站等）投屏到此电视 · 设备名：$friendlyName'
+        : '允许手机 App（斗鱼、B站等）投屏到此电视';
+    return SettingSwitchTile(
+      focusNode: _focusTracker.get(_kDlnaReceiver),
+      pref: settings.SettingsService.enableDlnaReceiver,
+      icon: Symbols.cast_rounded,
+      title: 'DLNA 投屏接收',
+      subtitle: subtitle,
+    );
   }
 
   Widget _buildAdvancedSection() {
