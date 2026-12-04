@@ -128,6 +128,13 @@ class _DlnaCastPlayerScreenState extends State<DlnaCastPlayerScreen> implements 
     _playerState = player.state;
     _bindPlayerStreams(player, generation);
 
+    if (!useExoPlayer) {
+      final hwdec = _enableHardwareDecoding ? (Platform.isAndroid ? 'mediacodec,mediacodec-copy' : 'auto') : 'no';
+      try {
+        await player.setProperty('hwdec', hwdec);
+      } catch (_) {}
+    }
+
     final effectiveVolume = _muted ? 0.0 : _volume.toDouble();
     try {
       await player.setVolume(effectiveVolume);
@@ -434,6 +441,10 @@ class _DlnaCastPlayerScreenState extends State<DlnaCastPlayerScreen> implements 
   Future<void> _closeRouteIfMounted() async {
     if (_closing || _disposed || !mounted) return;
     _closing = true;
+    final current = _player;
+    if (current != null) {
+      unawaited(current.setVisible(false).catchError((_) => false));
+    }
     final navigator = Navigator.maybeOf(context);
     if (navigator != null && navigator.canPop()) {
       navigator.pop();
@@ -615,18 +626,20 @@ class _DlnaCastPlayerScreenState extends State<DlnaCastPlayerScreen> implements 
         }
       },
       child: Scaffold(
-        backgroundColor: Colors.black,
+        // Android composites the native SurfaceView video plane beneath the Flutter window,
+        // so the player Scaffold must remain transparent for hole-punch compositing.
+        backgroundColor: Colors.transparent,
         body: Focus(
           focusNode: _rootFocusNode,
           autofocus: true,
           onKeyEvent: _handleKeyEvent,
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: HitTestBehavior.translucent,
             onTap: () => _showOverlayNow(autoHide: true),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (player != null)
+                if (player != null && _errorMessage == null)
                   Video(player: player, backgroundColor: Colors.black)
                 else
                   const ColoredBox(color: Colors.black),

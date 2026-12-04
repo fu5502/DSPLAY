@@ -29,6 +29,8 @@ class _FakePlayer extends Fake implements Player {
   PlayerState _state = const PlayerState();
   @override
   bool disposed = false;
+  final Map<String, String> properties = {};
+  final List<bool> visibilityHistory = [];
 
   @override
   PlayerState get state => _state;
@@ -86,6 +88,17 @@ class _FakePlayer extends Fake implements Player {
   @override
   Future<void> setVolume(double volume) async {
     _state = _state.copyWith(volume: volume);
+  }
+
+  @override
+  Future<void> setProperty(String name, String value) async {
+    properties[name] = value;
+  }
+
+  @override
+  Future<bool> setVisible(bool visible, {bool restoreOnWindowVisible = false}) async {
+    visibilityHistory.add(visible);
+    return true;
   }
 
   @override
@@ -168,6 +181,10 @@ void main() {
       expect(attempts, hasLength(1));
       expect(attempts[0].useExoPlayer, isFalse);
       expect(attempts[0].uri, sourceUri);
+      expect(players.first.properties['hwdec'], isNotNull);
+
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).last);
+      expect(scaffold.backgroundColor, Colors.transparent);
 
       // 1st failure before first frame -> should retry via local Happy-Eyeballs relay on same backend (MPV).
       players.last.emitError('Connection to tcp://[240e:...]:80 failed: Network is unreachable');
@@ -334,6 +351,62 @@ void main() {
 
       expect(find.text('投屏播放失败'), findsNothing);
       expect(find.text('Launch'), findsOneWidget);
+    });
+
+    testWidgets('punches transparent video hole through Scaffold once first frame renders', (tester) async {
+      final service = DlnaReceiverService(
+        isSupportedOverride: true,
+        enableSsdp: false,
+        preferredPort: 0,
+        udnProvider: () async => 'test-udn-hole-punch',
+        friendlyNameProvider: () async => 'TTPlay Test TV',
+        acquireMulticastLock: () async => true,
+        releaseMulticastLock: () async {},
+      );
+      addTearDown(service.dispose);
+      await tester.runAsync(() => service.start());
+
+      const initialMedia = DlnaMediaMetadata(
+        uri: 'http://cdn.example.com/live/room.flv',
+        title: '透窗测试',
+        isLiveHint: true,
+      );
+      final players = <_FakePlayer>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
+          home: DlnaCastPlayerScreen(
+            service: service,
+            initialMedia: initialMedia,
+            playerFactory: ({required useExoPlayer, required hardwareDecoding}) {
+              final player = _FakePlayer(useExoPlayer: useExoPlayer, onOpen: (_, _) async {});
+              players.add(player);
+              return player;
+            },
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(scaffold.backgroundColor, Colors.transparent);
+
+      // Before first frame: Video holds opaque black background.
+      final videoBoxBefore = tester.widget<ColoredBox>(
+        find.descendant(of: find.byType(Video), matching: find.byType(ColoredBox)).first,
+      );
+      expect(videoBoxBefore.color, Colors.black);
+
+      // Once first frame renders: Video turns transparent so native SurfaceView shows through.
+      players.single.emitPlaying(hasRenderedFrame: true);
+      await tester.pump();
+      final videoBoxAfter = tester.widget<ColoredBox>(
+        find.descendant(of: find.byType(Video), matching: find.byType(ColoredBox)).first,
+      );
+      expect(videoBoxAfter.color, Colors.transparent);
     });
   });
 }

@@ -1998,16 +1998,21 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   }
 
   Future<void> _launchDlnaCastPlayer(DlnaMediaMetadata media) async {
-    await PlaybackCoordinator.instance.stopVideoAndExit();
-    await PlaybackCoordinator.instance.claimVideo();
+    final coordinator = PlaybackCoordinator.instance;
+    if (!await coordinator.stopVideoAndExit()) {
+      await coordinator.shutdownVideo();
+    }
+    await coordinator.claimVideo();
     if (!mounted) return;
     final navigator = profileNavigationRegistry.navigator ?? rootNavigatorKey.currentState;
     if (navigator == null) return;
     unawaited(
       navigator.push<void>(
-        MaterialPageRoute<void>(
+        PageRouteBuilder<void>(
           settings: const RouteSettings(name: DlnaCastPlayerScreen.routeName),
-          builder: (_) => DlnaCastPlayerScreen(service: _dlnaReceiverService, initialMedia: media),
+          pageBuilder: (_, _, _) => DlnaCastPlayerScreen(service: _dlnaReceiverService, initialMedia: media),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
         ),
       ),
     );
