@@ -50,6 +50,31 @@ void main() {
       expect(resolved?.path, root.path);
     });
 
+    test('resolves install root from fixed app/ dir when launcher marker exists', () async {
+      final root = await Directory.systemTemp.createTemp('ttplay_root_fixed_');
+      addTearDown(() => root.delete(recursive: true));
+      final appDir = Directory(path.join(root.path, 'app'))..createSync();
+      File(path.join(root.path, 'ttplay.exe')).writeAsStringSync('launcher');
+
+      final resolved = WindowsLauncherLayout.resolveInstallRoot(
+        executablePath: path.join(appDir.path, 'ttplay.exe'),
+        environment: const {},
+      );
+      expect(resolved?.path, root.path);
+    });
+
+    test('returns null for unrelated app/ dir without launcher markers', () async {
+      final parent = await Directory.systemTemp.createTemp('ttplay_unrelated_app_');
+      addTearDown(() => parent.delete(recursive: true));
+      final appDir = Directory(path.join(parent.path, 'app'))..createSync();
+
+      final resolved = WindowsLauncherLayout.resolveInstallRoot(
+        executablePath: path.join(appDir.path, 'ttplay.exe'),
+        environment: const {},
+      );
+      expect(resolved, isNull);
+    });
+
     test('resolves install root from app-<version> parent directory', () async {
       final root = await Directory.systemTemp.createTemp('ttplay_root_dir_');
       addTearDown(() => root.delete(recursive: true));
@@ -73,20 +98,26 @@ void main() {
       expect(resolved, isNull);
     });
 
-    test('detects .winget and unins000.exe markers in install root from app-<ver>', () async {
+    test('detects .winget and unins000.exe markers in install root from fixed app/ and app-<ver>', () async {
       final root = await Directory.systemTemp.createTemp('ttplay_markers_');
       addTearDown(() => root.delete(recursive: true));
-      final appDir = Directory(path.join(root.path, 'app-2.26.26'))..createSync();
-      final exePath = path.join(appDir.path, 'ttplay.exe');
+      final fixedAppDir = Directory(path.join(root.path, 'app'))..createSync();
+      final legacyAppDir = Directory(path.join(root.path, 'app-2.26.26'))..createSync();
+      final fixedExePath = path.join(fixedAppDir.path, 'ttplay.exe');
+      final legacyExePath = path.join(legacyAppDir.path, 'ttplay.exe');
 
-      expect(WindowsLauncherLayout.isWingetInstall(executablePath: exePath, environment: const {}), isFalse);
-      expect(WindowsLauncherLayout.isInstalledApp(executablePath: exePath, environment: const {}), isFalse);
+      expect(WindowsLauncherLayout.isWingetInstall(executablePath: fixedExePath, environment: const {}), isFalse);
+      expect(WindowsLauncherLayout.isInstalledApp(executablePath: fixedExePath, environment: const {}), isFalse);
+      expect(WindowsLauncherLayout.isWingetInstall(executablePath: legacyExePath, environment: const {}), isFalse);
+      expect(WindowsLauncherLayout.isInstalledApp(executablePath: legacyExePath, environment: const {}), isFalse);
 
       File(path.join(root.path, '.winget')).writeAsStringSync('');
       File(path.join(root.path, 'unins000.exe')).writeAsStringSync('');
 
-      expect(WindowsLauncherLayout.isWingetInstall(executablePath: exePath, environment: const {}), isTrue);
-      expect(WindowsLauncherLayout.isInstalledApp(executablePath: exePath, environment: const {}), isTrue);
+      expect(WindowsLauncherLayout.isWingetInstall(executablePath: fixedExePath, environment: const {}), isTrue);
+      expect(WindowsLauncherLayout.isInstalledApp(executablePath: fixedExePath, environment: const {}), isTrue);
+      expect(WindowsLauncherLayout.isWingetInstall(executablePath: legacyExePath, environment: const {}), isTrue);
+      expect(WindowsLauncherLayout.isInstalledApp(executablePath: legacyExePath, environment: const {}), isTrue);
     });
 
     test('detectWindowsArch distinguishes arm64 and x64', () {
@@ -234,13 +265,64 @@ void main() {
       expect(Directory(path.join(root.path, 'app-2.27.0')).existsSync(), isFalse);
     });
 
-    test('confirmRunningVersionAndCleanup promotes pending, preserves active, and deletes old dirs', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_confirm_');
+    test(
+      'confirmRunningVersionAndCleanup in fixed app/ mode promotes pending, preserves app/, and deletes old dirs',
+      () async {
+        final root = await Directory.systemTemp.createTemp('ttplay_driver_confirm_fixed_');
+        addTearDown(() => root.delete(recursive: true));
+
+        final fixedDir = Directory(path.join(root.path, 'app'))..createSync();
+        final fixedExe = File(path.join(fixedDir.path, 'ttplay.exe'))..writeAsStringSync('core-2.27.0');
+        Directory(path.join(root.path, 'app-2.25.0')).createSync();
+        Directory(path.join(root.path, 'app-2.26.26')).createSync();
+        Directory(path.join(root.path, '.staging-2.27.0')).createSync();
+        Directory(path.join(root.path, '.failed-2.26.99')).createSync();
+        File(path.join(root.path, 'ttplay.exe.old.123')).writeAsStringSync('old');
+        File(path.join(root.path, 'ttplay.exe.new.123')).writeAsStringSync('new');
+
+        await const LauncherManifest(
+          active: '2.26.26',
+          appVersion: '2.27.0',
+          pending: '2.27.0',
+          pendingAttempts: 1,
+          lastFailedVersion: '2.26.99',
+        ).writeAtomically(root);
+
+        final driver = WindowsLauncherUpdateDriver(
+          installRootOverride: root,
+          archOverride: 'x64',
+          executablePathOverride: fixedExe.path,
+        );
+        final result = await driver.confirmRunningVersionAndCleanup('2.27.0');
+
+        expect(result.promotedFromPending, isTrue);
+        expect(result.lastFailedVersion, '2.26.99');
+        expect(result.cleanedCount, 6);
+        expect(fixedDir.existsSync(), isTrue);
+        expect(Directory(path.join(root.path, 'app-2.26.26')).existsSync(), isFalse);
+        expect(Directory(path.join(root.path, 'app-2.25.0')).existsSync(), isFalse);
+        expect(Directory(path.join(root.path, '.staging-2.27.0')).existsSync(), isFalse);
+        expect(Directory(path.join(root.path, '.failed-2.26.99')).existsSync(), isFalse);
+        expect(File(path.join(root.path, 'ttplay.exe.old.123')).existsSync(), isFalse);
+        expect(File(path.join(root.path, 'ttplay.exe.new.123')).existsSync(), isFalse);
+
+        final manifest = await LauncherManifest.readFrom(root);
+        expect(manifest?.active, '2.27.0');
+        expect(manifest?.appVersion, '2.27.0');
+        expect(manifest?.previous, '2.26.26');
+        expect(manifest?.pending, isNull);
+        expect(manifest?.pendingAttempts, 0);
+      },
+    );
+
+    test('confirmRunningVersionAndCleanup in legacy mode preserves app-<ver> and deletes older dirs', () async {
+      final root = await Directory.systemTemp.createTemp('ttplay_driver_confirm_legacy_');
       addTearDown(() => root.delete(recursive: true));
 
       Directory(path.join(root.path, 'app-2.25.0')).createSync();
       Directory(path.join(root.path, 'app-2.26.26')).createSync();
-      Directory(path.join(root.path, 'app-2.27.0')).createSync();
+      final currentDir = Directory(path.join(root.path, 'app-2.27.0'))..createSync();
+      final currentExe = File(path.join(currentDir.path, 'ttplay.exe'))..writeAsStringSync('core-2.27.0');
       Directory(path.join(root.path, '.staging-2.27.0')).createSync();
 
       await const LauncherManifest(
@@ -250,22 +332,55 @@ void main() {
         lastFailedVersion: '2.26.99',
       ).writeAtomically(root);
 
-      final driver = WindowsLauncherUpdateDriver(installRootOverride: root, archOverride: 'x64');
+      final driver = WindowsLauncherUpdateDriver(
+        installRootOverride: root,
+        archOverride: 'x64',
+        executablePathOverride: currentExe.path,
+      );
       final result = await driver.confirmRunningVersionAndCleanup('2.27.0');
 
       expect(result.promotedFromPending, isTrue);
       expect(result.lastFailedVersion, '2.26.99');
       expect(result.cleanedCount, 3);
-      expect(Directory(path.join(root.path, 'app-2.27.0')).existsSync(), isTrue);
+      expect(currentDir.existsSync(), isTrue);
       expect(Directory(path.join(root.path, 'app-2.26.26')).existsSync(), isFalse);
       expect(Directory(path.join(root.path, 'app-2.25.0')).existsSync(), isFalse);
       expect(Directory(path.join(root.path, '.staging-2.27.0')).existsSync(), isFalse);
 
       final manifest = await LauncherManifest.readFrom(root);
       expect(manifest?.active, '2.27.0');
+      expect(manifest?.appVersion, isNull);
       expect(manifest?.previous, '2.26.26');
       expect(manifest?.pending, isNull);
       expect(manifest?.pendingAttempts, 0);
+    });
+
+    test('confirmRunningVersionAndCleanup refreshes outer launcher when bundled binary differs', () async {
+      final root = await Directory.systemTemp.createTemp('ttplay_driver_launcher_refresh_');
+      addTearDown(() => root.delete(recursive: true));
+
+      final fixedDir = Directory(path.join(root.path, 'app'))..createSync();
+      final fixedExe = File(path.join(fixedDir.path, 'ttplay.exe'))..writeAsStringSync('core');
+      final outerLauncher = File(path.join(root.path, 'ttplay.exe'))..writeAsStringSync('old-launcher');
+      final bundledLauncher = File(path.join(fixedDir.path, 'ttplay_launcher.exe'))..writeAsStringSync('new-launcher');
+      await const LauncherManifest(active: '2.27.0', appVersion: '2.27.0').writeAtomically(root);
+
+      final driver = WindowsLauncherUpdateDriver(
+        installRootOverride: root,
+        archOverride: 'x64',
+        currentPidOverride: 8888,
+        executablePathOverride: fixedExe.path,
+      );
+      await driver.confirmRunningVersionAndCleanup('2.27.0');
+
+      expect(outerLauncher.readAsStringSync(), 'new-launcher');
+      expect(File(path.join(root.path, 'ttplay.exe.old.8888')).existsSync(), isFalse);
+      expect(File(path.join(root.path, 'ttplay.exe.new.8888')).existsSync(), isFalse);
+
+      // Re-running when identical leaves outer launcher intact without temp files
+      await driver.confirmRunningVersionAndCleanup('2.27.0');
+      expect(outerLauncher.readAsStringSync(), 'new-launcher');
+      expect(bundledLauncher.existsSync(), isTrue);
     });
 
     test('restartToApplyUpdate launches native launcher with --ttplay-wait-pid and runs exit hook', () async {

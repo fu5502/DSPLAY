@@ -81,15 +81,23 @@ $FilesSection
 [InstallDelete]
 Type: files; Name: "{app}\*.dll"
 Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\app-*"
 Type: filesandordirs; Name: "{app}\.staging-*"
+Type: filesandordirs; Name: "{app}\.failed-*"
 Type: files; Name: "{app}\current.json.tmp*"
+Type: files; Name: "{app}\ttplay.exe.old.*"
+Type: files; Name: "{app}\ttplay.exe.new.*"
 
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\app-*"
 Type: filesandordirs; Name: "{app}\.staging-*"
+Type: filesandordirs; Name: "{app}\.failed-*"
 Type: files; Name: "{app}\current.json"
 Type: files; Name: "{app}\current.json.tmp*"
+Type: files; Name: "{app}\ttplay.exe.old.*"
+Type: files; Name: "{app}\ttplay.exe.new.*"
 
 [Icons]
 Name: "{group}\{#Name}"; Filename: "{app}\{#ExeName}"
@@ -330,6 +338,7 @@ function Initialize-LauncherStaging {
     $manifestObj = [ordered]@{
         schemaVersion     = 1
         active            = $AppVersion
+        appVersion        = $AppVersion
         pending           = $null
         previous          = $null
         pendingAttempts   = 0
@@ -339,19 +348,23 @@ function Initialize-LauncherStaging {
     $manifestPath = Join-Path $TargetDir "current.json"
     [System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
-    $AppSubDir = Join-Path $TargetDir "app-$AppVersion"
+    $AppSubDir = Join-Path $TargetDir "app"
     New-Item -ItemType Directory -Path $AppSubDir -Force | Out-Null
     Copy-Item -Path "$BuildDir\*" -Destination $AppSubDir -Recurse
+    Copy-Item -Path $LauncherExe -Destination (Join-Path $AppSubDir "ttplay_launcher.exe") -Force
 }
 
-Write-Host "`nStaging launcher + versioned app directories..." -ForegroundColor Cyan
+Write-Host "`nStaging launcher + fixed app directory..." -ForegroundColor Cyan
 $StagingDir = "staging"
 if (Test-Path $StagingDir) { Remove-Item $StagingDir -Recurse -Force }
 
 if ($HasX64) {
+    $X64Staging = Join-Path $StagingDir "x64"
+    Initialize-LauncherStaging -TargetDir $X64Staging -BuildDir $X64BuildDir -LauncherExe $X64LauncherExe -AppVersion $AppDirVersion
+
     Write-Host "`nCreating x64 update zip..." -ForegroundColor Cyan
     $X64UpdateZip = Join-Path $ResolvedOutput "ttplay-windows-x64-update.zip"
-    Push-Location $X64BuildDir
+    Push-Location (Join-Path $X64Staging "app")
     try {
         if (Test-Path $X64UpdateZip) { Remove-Item $X64UpdateZip -Force }
         7z a -tzip -mx=9 $X64UpdateZip *
@@ -359,9 +372,6 @@ if ($HasX64) {
     } finally {
         Pop-Location
     }
-
-    $X64Staging = Join-Path $StagingDir "x64"
-    Initialize-LauncherStaging -TargetDir $X64Staging -BuildDir $X64BuildDir -LauncherExe $X64LauncherExe -AppVersion $AppDirVersion
 
     Write-Host "`nCreating x64 portable archive..." -ForegroundColor Cyan
     $X64Portable = Join-Path $ResolvedOutput "ttplay-windows-x64-portable.7z"
@@ -376,9 +386,12 @@ if ($HasX64) {
 }
 
 if ($HasArm64) {
+    $Arm64Staging = Join-Path $StagingDir "arm64"
+    Initialize-LauncherStaging -TargetDir $Arm64Staging -BuildDir $Arm64BuildDir -LauncherExe $Arm64LauncherExe -AppVersion $AppDirVersion
+
     Write-Host "`nCreating arm64 update zip..." -ForegroundColor Cyan
     $Arm64UpdateZip = Join-Path $ResolvedOutput "ttplay-windows-arm64-update.zip"
-    Push-Location $Arm64BuildDir
+    Push-Location (Join-Path $Arm64Staging "app")
     try {
         if (Test-Path $Arm64UpdateZip) { Remove-Item $Arm64UpdateZip -Force }
         7z a -tzip -mx=9 $Arm64UpdateZip *
@@ -386,9 +399,6 @@ if ($HasArm64) {
     } finally {
         Pop-Location
     }
-
-    $Arm64Staging = Join-Path $StagingDir "arm64"
-    Initialize-LauncherStaging -TargetDir $Arm64Staging -BuildDir $Arm64BuildDir -LauncherExe $Arm64LauncherExe -AppVersion $AppDirVersion
 
     Write-Host "`nCreating arm64 portable archive..." -ForegroundColor Cyan
     $Arm64Portable = Join-Path $ResolvedOutput "ttplay-windows-arm64-portable.7z"

@@ -17,13 +17,17 @@ import 'package:ttplay/models/companion_remote/remote_playback_models.dart';
 import 'package:ttplay/models/companion_remote/remote_session.dart';
 import 'package:ttplay/providers/companion_remote_provider.dart';
 import 'package:ttplay/services/companion_remote/companion_remote_peer_service.dart';
+import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
+import 'package:ttplay/services/companion_remote/lan_pairing_service.dart';
 import 'package:ttplay/services/companion_remote/remote_auth_service.dart';
 import 'package:ttplay/services/companion_remote/remote_playback_launcher.dart';
+import 'package:ttplay/services/credential_vault.dart';
 import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/theme/mono_theme.dart';
+import 'package:ttplay/utils/device_identity.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/companion_remote/remote_device_menu.dart';
 import 'package:provider/provider.dart';
@@ -35,6 +39,7 @@ class _MenuFakeProvider extends CompanionRemoteProvider {
 
   final List<RemoteOnlineDevice> devices;
   final List<String> quickToggledClientIds = [];
+  final Set<Object> acquiredDiscoveryLeases = <Object>{};
 
   @override
   bool get isCryptoReady => true;
@@ -44,6 +49,16 @@ class _MenuFakeProvider extends CompanionRemoteProvider {
 
   @override
   List<RemoteOnlineDevice> get onlineTrustedDevices => devices;
+
+  @override
+  void acquirePassiveDiscoveryLease(Object token) {
+    acquiredDiscoveryLeases.add(token);
+  }
+
+  @override
+  void releasePassiveDiscoveryLease(Object token) {
+    acquiredDiscoveryLeases.remove(token);
+  }
 
   @override
   Future<void> refreshOnlineDeviceStatuses() async {}
@@ -59,11 +74,13 @@ void main() {
 
   setUp(() {
     resetSharedPreferencesForTest();
+    CredentialVault.resetKeyForTesting();
     SettingsService.resetForTesting();
     TvDetectionService.debugSetAppleTVOverride(null);
   });
 
   tearDown(() {
+    DeviceIdentityService.debugOverride(null);
     TvDetectionService.debugSetAppleTVOverride(null);
   });
 
@@ -518,13 +535,75 @@ void main() {
     expect(activeProvider.quickToggledClientIds, ['tv-1']);
   });
 
-  test('enableCompanionRemoteServer defaults true on Desktop and TV, false on Mobile', () async {
-    expect(SettingsService.defaultEnableCompanionRemoteServerFor(isDesktop: true, isTv: false), isTrue);
+  test('enableCompanionRemoteServer defaults true on TV, false on Desktop and Mobile', () async {
+    expect(SettingsService.defaultEnableCompanionRemoteServerFor(isDesktop: true, isTv: false), isFalse);
     expect(SettingsService.defaultEnableCompanionRemoteServerFor(isDesktop: false, isTv: true), isTrue);
     expect(SettingsService.defaultEnableCompanionRemoteServerFor(isDesktop: false, isTv: false), isFalse);
 
     TvDetectionService.debugSetAppleTVOverride(true);
     final settings = await SettingsService.getInstance();
     expect(settings.read(SettingsService.enableCompanionRemoteServer), isTrue);
+  });
+
+  testWidgets('remote device menu acquires and releases LanPairingService and passive discovery leases', (
+    tester,
+  ) async {
+    DeviceIdentityService.debugOverride(const DeviceIdentity(platform: 'Windows', deviceName: 'Test PC'));
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final lan = LanPairingService(identityStore: LanIdentityStore(db), enableUdpBroadcast: false);
+    final provider = _MenuFakeProvider();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<LanPairingService>.value(value: lan),
+          ChangeNotifierProvider<CompanionRemoteProvider>.value(value: provider),
+        ],
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) =>
+                  TextButton(onPressed: () => unawaited(showRemotePlayPickerMenu(context)), child: const Text('Pick')),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(lan.isRunning, isFalse);
+    expect(provider.acquiredDiscoveryLeases, isEmpty);
+
+    await tester.tap(find.text('Pick'));
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < 200 && !lan.isRunning; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+      await tester.pump();
+    }
+
+    expect(lan.isRunning, isTrue);
+    expect(provider.acquiredDiscoveryLeases, hasLength(1));
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < 200 && lan.isRunning; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+      await tester.pump();
+    }
+
+    expect(provider.acquiredDiscoveryLeases, isEmpty);
+    expect(lan.isRunning, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.runAsync(() async {
+      provider.dispose();
+      await lan.stop();
+      lan.dispose();
+      await db.close();
+    });
   });
 }

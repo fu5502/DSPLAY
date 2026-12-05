@@ -90,6 +90,7 @@ class LanPairingService extends ChangeNotifier {
        _ownsHttpClient = httpClient == null;
 
   static const int defaultDiscoveryPort = 48635;
+  static const String remoteServerLeaseId = 'remote_server';
   static const String discoveryMagic = 'plezy_lan_sync_v1';
   static const Duration _udpInterval = Duration(seconds: 3);
   static const Duration _cleanupInterval = Duration(seconds: 5);
@@ -108,9 +109,25 @@ class LanPairingService extends ChangeNotifier {
   UdpBroadcastSocketSet? _broadcastSockets;
   Timer? _udpTimer;
   Timer? _cleanupTimer;
-  Future<void>? _starting;
+  final Set<Object> _leases = <Object>{};
+  bool _manualStarted = false;
+  Future<void>? _activeOp;
   bool _disposed = false;
   bool _debugSeeded = false;
+
+  bool get _shouldBeRunning => _manualStarted || _leases.isNotEmpty;
+
+  Future<void> _enqueueOp(Future<void> Function() action) {
+    final prev = _activeOp;
+    late final Future<void> next;
+    next = (prev == null ? Future<void>.sync(action) : prev.catchError((_) {}).then((_) => action())).whenComplete(() {
+      if (identical(_activeOp, next)) {
+        _activeOp = null;
+      }
+    });
+    _activeOp = next;
+    return next;
+  }
 
   String? _deviceId;
   String? _deviceName;
@@ -157,17 +174,43 @@ class LanPairingService extends ChangeNotifier {
   }
 
   Future<void> start({int bindHttpPort = defaultDiscoveryPort}) {
-    if (_httpServer != null) return Future.value();
-    final existing = _starting;
-    if (existing != null) return existing;
-
-    final future = _startInternal(bindHttpPort: bindHttpPort).whenComplete(() => _starting = null);
-    _starting = future;
-    return future;
+    if (_disposed || _debugSeeded) return Future.value();
+    _manualStarted = true;
+    if (_httpServer != null && _activeOp == null) return Future.value();
+    return _enqueueOp(() async {
+      if (_disposed || _debugSeeded || !_shouldBeRunning || _httpServer != null) return;
+      await _startInternal(bindHttpPort: bindHttpPort);
+    });
   }
 
+  /// Acquires a named/object lease keeping the LAN pairing service running
+  /// until all leases (and any manual [start]) are released.
+  Future<void> acquireLease(Object token, {int bindHttpPort = defaultDiscoveryPort}) {
+    if (_disposed) return Future.value();
+    _leases.add(token);
+    if (_debugSeeded || (_httpServer != null && _activeOp == null)) return Future.value();
+    return _enqueueOp(() async {
+      if (_disposed || _debugSeeded || !_shouldBeRunning || _httpServer != null) return;
+      await _startInternal(bindHttpPort: bindHttpPort);
+    });
+  }
+
+  /// Releases a previously acquired lease; stops the service when no leases
+  /// or manual start remain active.
+  Future<void> releaseLease(Object token) {
+    _leases.remove(token);
+    if (_disposed || _debugSeeded || _shouldBeRunning) return Future.value();
+    return _enqueueOp(() async {
+      if (_disposed || _debugSeeded || _shouldBeRunning) return;
+      await _stopInternal();
+    });
+  }
+
+  Future<void> setLease(Object token, bool active, {int bindHttpPort = defaultDiscoveryPort}) =>
+      active ? acquireLease(token, bindHttpPort: bindHttpPort) : releaseLease(token);
+
   Future<void> _startInternal({required int bindHttpPort}) async {
-    if (_disposed) return;
+    if (_disposed || !_shouldBeRunning || _httpServer != null) return;
 
     _deviceId = await _identityStore.getOrCreateDeviceId();
     _deviceName = await _identityStore.getDeviceName();
@@ -195,7 +238,7 @@ class LanPairingService extends ChangeNotifier {
       await _identityStore.savePromptedLanPeerIds(_promptedPeerIds);
     }
 
-    if (_disposed) return;
+    if (_disposed || !_shouldBeRunning) return;
 
     HttpServer? server;
     try {
@@ -205,7 +248,7 @@ class LanPairingService extends ChangeNotifier {
       server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     }
 
-    if (_disposed) {
+    if (_disposed || !_shouldBeRunning) {
       await server.close(force: true);
       return;
     }
@@ -221,6 +264,11 @@ class LanPairingService extends ChangeNotifier {
 
     if (enableUdpBroadcast) {
       await _startUdp();
+    }
+
+    if (_disposed || !_shouldBeRunning) {
+      await _stopInternal();
+      return;
     }
 
     _cleanupTimer?.cancel();
@@ -322,7 +370,13 @@ class LanPairingService extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> stop() async {
+  Future<void> stop() {
+    _manualStarted = false;
+    _leases.clear();
+    return _enqueueOp(_stopInternal);
+  }
+
+  Future<void> _stopInternal() async {
     _udpTimer?.cancel();
     _udpTimer = null;
     _cleanupTimer?.cancel();
@@ -982,6 +1036,8 @@ class LanPairingService extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _manualStarted = false;
+    _leases.clear();
     unawaited(stop());
     if (_ownsHttpClient) {
       _httpClient.close();

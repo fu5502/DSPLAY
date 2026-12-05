@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
 import '../utils/app_logger.dart';
@@ -25,6 +26,7 @@ class LauncherManifest {
 
   final int schemaVersion;
   final String? active;
+  final String? appVersion;
   final String? pending;
   final String? previous;
   final int pendingAttempts;
@@ -33,6 +35,7 @@ class LauncherManifest {
   const LauncherManifest({
     this.schemaVersion = 1,
     this.active,
+    this.appVersion,
     this.pending,
     this.previous,
     this.pendingAttempts = 0,
@@ -45,6 +48,7 @@ class LauncherManifest {
     return LauncherManifest(
       schemaVersion: rawSchema is num ? rawSchema.toInt() : 1,
       active: _nonEmptyString(json['active']),
+      appVersion: _nonEmptyString(json['appVersion']),
       pending: _nonEmptyString(json['pending']),
       previous: _nonEmptyString(json['previous']),
       pendingAttempts: rawAttempts is num ? rawAttempts.toInt() : 0,
@@ -61,6 +65,7 @@ class LauncherManifest {
   Map<String, dynamic> toJson() => {
     'schemaVersion': schemaVersion,
     'active': active,
+    'appVersion': appVersion,
     'pending': pending,
     'previous': previous,
     'pendingAttempts': pendingAttempts,
@@ -70,6 +75,7 @@ class LauncherManifest {
   LauncherManifest copyWith({
     int? schemaVersion,
     Object? active = _sentinel,
+    Object? appVersion = _sentinel,
     Object? pending = _sentinel,
     Object? previous = _sentinel,
     int? pendingAttempts,
@@ -78,6 +84,7 @@ class LauncherManifest {
     return LauncherManifest(
       schemaVersion: schemaVersion ?? this.schemaVersion,
       active: identical(active, _sentinel) ? this.active : active as String?,
+      appVersion: identical(appVersion, _sentinel) ? this.appVersion : appVersion as String?,
       pending: identical(pending, _sentinel) ? this.pending : pending as String?,
       previous: identical(previous, _sentinel) ? this.previous : previous as String?,
       pendingAttempts: pendingAttempts ?? this.pendingAttempts,
@@ -131,8 +138,15 @@ class WindowsLauncherLayout {
     return _validVersionTokenPattern.hasMatch(version);
   }
 
-  /// Resolve the launcher install root when running inside `app-<version>/` or
-  /// via `TTPLAY_INSTALL_ROOT`. Returns `null` for legacy flat installs.
+  static bool _hasLauncherRootMarker(Directory dir) {
+    return File(path.join(dir.path, 'ttplay.exe')).existsSync() ||
+        File(path.join(dir.path, LauncherManifest.fileName)).existsSync() ||
+        File(path.join(dir.path, 'unins000.exe')).existsSync() ||
+        File(path.join(dir.path, '.winget')).existsSync();
+  }
+
+  /// Resolve the launcher install root when running inside `app/`, `app-<version>/`,
+  /// or via `TTPLAY_INSTALL_ROOT`. Returns `null` for legacy flat installs.
   static Directory? resolveInstallRoot({String? executablePath, Map<String, String>? environment}) {
     final env = environment ?? Platform.environment;
     final envRoot = env['TTPLAY_INSTALL_ROOT']?.trim();
@@ -145,9 +159,13 @@ class WindowsLauncherLayout {
     if (exePath.isEmpty) return null;
     final exeDir = File(exePath).parent;
     final dirName = path.basename(exeDir.path);
-    if (dirName.startsWith('app-') && dirName.length > 4) {
+    final isLegacyVersionedDir = dirName.startsWith('app-') && dirName.length > 4;
+    final isFixedAppDir = dirName == 'app';
+    if (isLegacyVersionedDir || isFixedAppDir) {
       final candidateRoot = exeDir.parent;
-      if (candidateRoot.existsSync()) return candidateRoot;
+      if (candidateRoot.existsSync() && (isLegacyVersionedDir || _hasLauncherRootMarker(candidateRoot))) {
+        return candidateRoot;
+      }
     }
     return null;
   }
@@ -250,6 +268,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   final String? archOverride;
   final DetachedProcessStarter? processStarterOverride;
   final int? currentPidOverride;
+  final String? executablePathOverride;
   final List<String> requiredBundleFiles;
   final bool? isPackagedOverride;
   final bool? isWingetOverride;
@@ -259,6 +278,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
     this.archOverride,
     this.processStarterOverride,
     this.currentPidOverride,
+    this.executablePathOverride,
     this.requiredBundleFiles = defaultRequiredBundleFiles,
     this.isPackagedOverride,
     this.isWingetOverride,
@@ -327,14 +347,26 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
       return const DesktopStartupConfirmResult();
     }
 
+    final exePath = executablePathOverride ?? Platform.resolvedExecutable;
+    final exeDir = exePath.isEmpty ? null : File(exePath).parent;
+    final exeDirName = exeDir == null ? '' : path.basename(exeDir.path);
+    final inRoot = exeDir != null && path.equals(path.canonicalize(exeDir.parent.path), path.canonicalize(root.path));
+    final fixedAppExe = File(path.join(root.path, 'app', 'ttplay.exe'));
+    final runningInFixedApp = inRoot && exeDirName == 'app';
+    final runningInLegacyCurrent = inRoot && exeDirName == 'app-$currentVersion';
+    final useFixedAppLayout = runningInFixedApp || (!runningInLegacyCurrent && fixedAppExe.existsSync());
+
     var manifest = await LauncherManifest.readFrom(root) ?? const LauncherManifest();
     var promoted = false;
 
-    if (manifest.pending == currentVersion || manifest.active != currentVersion) {
+    if (manifest.pending == currentVersion ||
+        manifest.active != currentVersion ||
+        (useFixedAppLayout && manifest.appVersion != currentVersion)) {
       final previousActive = manifest.active;
       promoted = manifest.pending == currentVersion;
       manifest = manifest.copyWith(
         active: currentVersion,
+        appVersion: useFixedAppLayout ? currentVersion : manifest.appVersion,
         previous: (previousActive != null && previousActive != currentVersion) ? previousActive : manifest.previous,
         pending: null,
         pendingAttempts: 0,
@@ -342,7 +374,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
       await manifest.writeAtomically(root);
     }
 
-    final keepDirs = <String>{'app-$currentVersion'};
+    final keepDirs = <String>{if (!useFixedAppLayout) 'app-$currentVersion'};
     final pendingVer = manifest.pending;
     if (pendingVer != null &&
         WindowsLauncherLayout.isValidVersionToken(pendingVer) &&
@@ -353,27 +385,80 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
     var cleanedCount = 0;
     try {
       await for (final entity in root.list(followLinks: false)) {
-        if (entity is! Directory) continue;
         final name = path.basename(entity.path);
-        final isAppDir = name.startsWith('app-') && !keepDirs.contains(name);
-        final isStagingDir = name.startsWith('.staging-');
-        if (!isAppDir && !isStagingDir) continue;
-        try {
-          await entity.delete(recursive: true);
-          cleanedCount++;
-        } catch (error) {
-          appLogger.w('Failed to remove obsolete directory $name', error: error);
+        if (entity is Directory) {
+          if (name == 'app') continue;
+          final isAppDir = name.startsWith('app-') && !keepDirs.contains(name);
+          final isStagingDir = name.startsWith('.staging-');
+          final isFailedDir = name.startsWith('.failed-');
+          final isBackupDir = name.startsWith('.backup-app');
+          if (!isAppDir && !isStagingDir && !isFailedDir && !isBackupDir) continue;
+          try {
+            await entity.delete(recursive: true);
+            cleanedCount++;
+          } catch (error) {
+            appLogger.w('Failed to remove obsolete directory $name', error: error);
+          }
+        } else if (entity is File) {
+          if (!name.startsWith('ttplay.exe.old.') && !name.startsWith('ttplay.exe.new.')) continue;
+          try {
+            await entity.delete();
+            cleanedCount++;
+          } catch (error) {
+            appLogger.w('Failed to remove obsolete launcher temp file $name', error: error);
+          }
         }
       }
     } catch (error, stackTrace) {
       appLogger.w('Failed to scan install root for cleanup', error: error, stackTrace: stackTrace);
     }
 
+    await _refreshOuterLauncherIfBundled(root, inRoot ? exeDir : null);
+
     return DesktopStartupConfirmResult(
       promotedFromPending: promoted,
       lastFailedVersion: manifest.lastFailedVersion,
       cleanedCount: cleanedCount,
     );
+  }
+
+  Future<void> _refreshOuterLauncherIfBundled(Directory root, Directory? exeDirInRoot) async {
+    try {
+      final candidate = exeDirInRoot != null
+          ? File(path.join(exeDirInRoot.path, 'ttplay_launcher.exe'))
+          : File(path.join(root.path, 'app', 'ttplay_launcher.exe'));
+      if (!await candidate.exists()) return;
+      if (await candidate.length() <= 0) return;
+
+      final outerLauncher = File(path.join(root.path, 'ttplay.exe'));
+      if (!await outerLauncher.exists()) return;
+
+      final bundledDigest = (await sha256.bind(candidate.openRead()).first).toString();
+      final outerDigest = (await sha256.bind(outerLauncher.openRead()).first).toString();
+      if (bundledDigest == outerDigest) return;
+
+      final suffix = currentPidOverride ?? pid;
+      final newFile = File(path.join(root.path, 'ttplay.exe.new.$suffix'));
+      final oldFile = File(path.join(root.path, 'ttplay.exe.old.$suffix'));
+      if (await newFile.exists()) await newFile.delete();
+      if (await oldFile.exists()) await oldFile.delete();
+
+      await candidate.copy(newFile.path);
+      await outerLauncher.rename(oldFile.path);
+      try {
+        await newFile.rename(outerLauncher.path);
+      } catch (_) {
+        if (await oldFile.exists()) {
+          await oldFile.rename(outerLauncher.path);
+        }
+        rethrow;
+      }
+      try {
+        if (await oldFile.exists()) await oldFile.delete();
+      } catch (_) {}
+    } catch (error, stackTrace) {
+      appLogger.w('Failed to refresh outer Windows launcher', error: error, stackTrace: stackTrace);
+    }
   }
 
   @override

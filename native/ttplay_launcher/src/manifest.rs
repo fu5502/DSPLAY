@@ -4,9 +4,12 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 pub const MANIFEST_FILE_NAME: &str = "current.json";
 pub const CORE_EXE_NAME: &str = "ttplay.exe";
+pub const FIXED_APP_DIR_NAME: &str = "app";
 pub const MAX_PENDING_ATTEMPTS: u32 = 2;
 pub const WAIT_PID_ARG_PREFIX: &str = "--ttplay-wait-pid=";
 
@@ -17,6 +20,8 @@ pub struct LauncherManifest {
     pub schema_version: u32,
     #[serde(default)]
     pub active: Option<String>,
+    #[serde(default)]
+    pub app_version: Option<String>,
     #[serde(default)]
     pub pending: Option<String>,
     #[serde(default)]
@@ -36,6 +41,7 @@ impl Default for LauncherManifest {
         Self {
             schema_version: 1,
             active: None,
+            app_version: None,
             pending: None,
             previous: None,
             pending_attempts: 0,
@@ -132,6 +138,16 @@ pub fn write_manifest_atomic(install_root: &Path, manifest: &LauncherManifest) -
     }
 }
 
+fn fixed_app_dir(install_root: &Path) -> Option<(PathBuf, PathBuf)> {
+    let dir = install_root.join(FIXED_APP_DIR_NAME);
+    let exe = dir.join(CORE_EXE_NAME);
+    if exe.is_file() {
+        Some((dir, exe))
+    } else {
+        None
+    }
+}
+
 fn app_dir_for_version(install_root: &Path, version: &str) -> Option<(PathBuf, PathBuf)> {
     if !is_valid_version_token(version) {
         return None;
@@ -143,6 +159,117 @@ fn app_dir_for_version(install_root: &Path, version: &str) -> Option<(PathBuf, P
     } else {
         None
     }
+}
+
+fn is_retryable_rename_error(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::PermissionDenied
+        || matches!(err.raw_os_error(), Some(5) | Some(32))
+}
+
+fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    const MAX_ATTEMPTS: usize = 15;
+    for attempt in 0..MAX_ATTEMPTS {
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err) if is_retryable_rename_error(&err) && attempt + 1 < MAX_ATTEMPTS => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    unreachable!()
+}
+
+enum SwapError {
+    FixedDirLocked,
+    IncomingMoveFailed,
+}
+
+fn pick_backup_dir(install_root: &Path, incoming_ver: &str, backup_ver: Option<&str>) -> PathBuf {
+    let primary = match backup_ver {
+        Some(bv) if is_valid_version_token(bv) && bv != incoming_ver => {
+            install_root.join(format!("app-{bv}"))
+        }
+        _ => install_root.join(".backup-app"),
+    };
+
+    if !primary.exists() || fs::remove_dir_all(&primary).is_ok() {
+        return primary;
+    }
+
+    let pid = std::process::id();
+    let fallback = install_root.join(format!(".backup-app-{pid}"));
+    if !fallback.exists() || fs::remove_dir_all(&fallback).is_ok() {
+        return fallback;
+    }
+
+    for idx in 1..=16u32 {
+        let candidate = install_root.join(format!(".backup-app-{pid}-{idx}"));
+        if !candidate.exists() || fs::remove_dir_all(&candidate).is_ok() {
+            return candidate;
+        }
+    }
+    fallback
+}
+
+fn swap_versioned_into_fixed_app(
+    install_root: &Path,
+    incoming_ver: &str,
+    backup_ver: Option<&str>,
+) -> Result<(PathBuf, PathBuf), SwapError> {
+    let Some((incoming_dir, _)) = app_dir_for_version(install_root, incoming_ver) else {
+        return Err(SwapError::IncomingMoveFailed);
+    };
+    let fixed_dir = install_root.join(FIXED_APP_DIR_NAME);
+    let fixed_exe = fixed_dir.join(CORE_EXE_NAME);
+
+    if !fixed_dir.exists() {
+        return rename_with_retry(&incoming_dir, &fixed_dir)
+            .map(|()| (fixed_dir, fixed_exe))
+            .map_err(|_| SwapError::IncomingMoveFailed);
+    }
+
+    let backup_dir = pick_backup_dir(install_root, incoming_ver, backup_ver);
+    if rename_with_retry(&fixed_dir, &backup_dir).is_err() {
+        return Err(SwapError::FixedDirLocked);
+    }
+
+    if rename_with_retry(&incoming_dir, &fixed_dir).is_err() {
+        let _ = rename_with_retry(&backup_dir, &fixed_dir);
+        return Err(SwapError::IncomingMoveFailed);
+    }
+
+    Ok((fixed_dir, fixed_exe))
+}
+
+fn rollback_fixed_app_to_active(install_root: &Path, active_ver: &str, failed_ver: &str) -> bool {
+    let Some((active_dir, _)) = app_dir_for_version(install_root, active_ver) else {
+        return false;
+    };
+    let fixed_dir = install_root.join(FIXED_APP_DIR_NAME);
+    let failed_dir = if is_valid_version_token(failed_ver) {
+        install_root.join(format!(".failed-{failed_ver}"))
+    } else {
+        install_root.join(".failed-pending")
+    };
+
+    if failed_dir.exists() {
+        let _ = fs::remove_dir_all(&failed_dir);
+    }
+
+    if fixed_dir.exists() && rename_with_retry(&fixed_dir, &failed_dir).is_err() {
+        return false;
+    }
+
+    if rename_with_retry(&active_dir, &fixed_dir).is_err() {
+        if failed_dir.exists() {
+            let _ = rename_with_retry(&failed_dir, &fixed_dir);
+        }
+        return false;
+    }
+
+    let _ = fs::remove_dir_all(&failed_dir);
+    true
 }
 
 fn scan_highest_app_version(install_root: &Path) -> Option<(String, PathBuf, PathBuf)> {
@@ -193,8 +320,12 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
     };
 
     if let Some(pending_ver) = manifest.pending.clone() {
-        if let Some((dir, exe)) = app_dir_for_version(install_root, &pending_ver) {
-            if manifest.pending_attempts < MAX_PENDING_ATTEMPTS {
+        let pending_in_fixed = manifest.app_version.as_deref() == Some(pending_ver.as_str())
+            && fixed_app_dir(install_root).is_some();
+
+        if manifest.pending_attempts < MAX_PENDING_ATTEMPTS {
+            if pending_in_fixed {
+                let (dir, exe) = fixed_app_dir(install_root).unwrap();
                 manifest.pending_attempts += 1;
                 return Ok(LaunchDecision {
                     target_version: pending_ver,
@@ -205,41 +336,151 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                 });
             }
 
+            if app_dir_for_version(install_root, &pending_ver).is_some() {
+                let backup_ver = manifest
+                    .app_version
+                    .as_deref()
+                    .or(manifest.active.as_deref());
+                match swap_versioned_into_fixed_app(install_root, &pending_ver, backup_ver) {
+                    Ok((dir, exe)) => {
+                        manifest.app_version = Some(pending_ver.clone());
+                        manifest.pending_attempts += 1;
+                        return Ok(LaunchDecision {
+                            target_version: pending_ver,
+                            target_dir: dir,
+                            target_exe: exe,
+                            is_pending: true,
+                            updated_manifest: Some(manifest),
+                        });
+                    }
+                    Err(SwapError::FixedDirLocked) => {
+                        if let Some((dir, exe)) = fixed_app_dir(install_root) {
+                            let running_ver = manifest
+                                .app_version
+                                .clone()
+                                .or_else(|| manifest.active.clone())
+                                .unwrap_or_default();
+                            return Ok(LaunchDecision {
+                                target_version: running_ver,
+                                target_dir: dir,
+                                target_exe: exe,
+                                is_pending: false,
+                                updated_manifest: None,
+                            });
+                        }
+                    }
+                    Err(SwapError::IncomingMoveFailed) => {
+                        // Fall through to active branch without crashing; preserve pending.
+                    }
+                }
+            } else {
+                // Pending directory missing/invalid: clear stale pending field.
+                manifest.pending = None;
+                manifest.pending_attempts = 0;
+                manifest_was_recovered = true;
+            }
+        } else {
             // Exceeded crash-rollback threshold: abandon pending and fall back to active.
+            if pending_in_fixed {
+                if let Some(active_ver) = manifest.active.clone() {
+                    if rollback_fixed_app_to_active(install_root, &active_ver, &pending_ver) {
+                        manifest.app_version = Some(active_ver);
+                    }
+                }
+            }
             manifest.last_failed_version = Some(pending_ver);
             manifest.pending = None;
             manifest.pending_attempts = 0;
             manifest_was_recovered = true;
+        }
+    }
+
+    if let Some(active_ver) = manifest.active.clone() {
+        if let Some((dir, exe)) = fixed_app_dir(install_root) {
+            if manifest.app_version.as_deref() == Some(active_ver.as_str())
+                || manifest.app_version.is_none()
+            {
+                if manifest.app_version.is_none() {
+                    manifest.app_version = Some(active_ver.clone());
+                    manifest_was_recovered = true;
+                }
+                return Ok(LaunchDecision {
+                    target_version: active_ver,
+                    target_dir: dir,
+                    target_exe: exe,
+                    is_pending: false,
+                    updated_manifest: if manifest_was_recovered {
+                        Some(manifest)
+                    } else {
+                        None
+                    },
+                });
+            }
+        }
+
+        if let Some((legacy_dir, legacy_exe)) = app_dir_for_version(install_root, &active_ver) {
+            match swap_versioned_into_fixed_app(install_root, &active_ver, None) {
+                Ok((dir, exe)) => {
+                    manifest.app_version = Some(active_ver.clone());
+                    return Ok(LaunchDecision {
+                        target_version: active_ver,
+                        target_dir: dir,
+                        target_exe: exe,
+                        is_pending: false,
+                        updated_manifest: Some(manifest),
+                    });
+                }
+                Err(_) => {
+                    if let Some((dir, exe)) = fixed_app_dir(install_root) {
+                        let running_ver = manifest.app_version.clone().unwrap_or(active_ver);
+                        return Ok(LaunchDecision {
+                            target_version: running_ver,
+                            target_dir: dir,
+                            target_exe: exe,
+                            is_pending: false,
+                            updated_manifest: if manifest_was_recovered {
+                                Some(manifest)
+                            } else {
+                                None
+                            },
+                        });
+                    }
+                    return Ok(LaunchDecision {
+                        target_version: active_ver,
+                        target_dir: legacy_dir,
+                        target_exe: legacy_exe,
+                        is_pending: false,
+                        updated_manifest: if manifest_was_recovered {
+                            Some(manifest)
+                        } else {
+                            None
+                        },
+                    });
+                }
+            }
+        }
+    }
+
+    if let Some((dir, exe)) = fixed_app_dir(install_root) {
+        let recovered_ver = manifest
+            .app_version
+            .clone()
+            .or_else(|| manifest.active.clone())
+            .unwrap_or_default();
+        manifest.active = if recovered_ver.is_empty() {
+            None
         } else {
-            // Pending directory missing/invalid: clear stale pending field.
-            manifest.pending = None;
-            manifest.pending_attempts = 0;
-            manifest_was_recovered = true;
-        }
-    }
-
-    if let Some(active_ver) = manifest.active.as_deref() {
-        if let Some((dir, exe)) = app_dir_for_version(install_root, active_ver) {
-            return Ok(LaunchDecision {
-                target_version: active_ver.to_string(),
-                target_dir: dir,
-                target_exe: exe,
-                is_pending: false,
-                updated_manifest: if manifest_was_recovered {
-                    Some(manifest)
-                } else {
-                    None
-                },
-            });
-        }
-    }
-
-    if let Some((best_ver, dir, exe)) = scan_highest_app_version(install_root) {
-        manifest.active = Some(best_ver.clone());
+            Some(recovered_ver.clone())
+        };
+        manifest.app_version = if recovered_ver.is_empty() {
+            None
+        } else {
+            Some(recovered_ver.clone())
+        };
         manifest.pending = None;
         manifest.pending_attempts = 0;
         return Ok(LaunchDecision {
-            target_version: best_ver,
+            target_version: recovered_ver,
             target_dir: dir,
             target_exe: exe,
             is_pending: false,
@@ -247,8 +488,38 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
         });
     }
 
+    if let Some((best_ver, legacy_dir, legacy_exe)) = scan_highest_app_version(install_root) {
+        match swap_versioned_into_fixed_app(install_root, &best_ver, None) {
+            Ok((dir, exe)) => {
+                manifest.active = Some(best_ver.clone());
+                manifest.app_version = Some(best_ver.clone());
+                manifest.pending = None;
+                manifest.pending_attempts = 0;
+                return Ok(LaunchDecision {
+                    target_version: best_ver,
+                    target_dir: dir,
+                    target_exe: exe,
+                    is_pending: false,
+                    updated_manifest: Some(manifest),
+                });
+            }
+            Err(_) => {
+                manifest.active = Some(best_ver.clone());
+                manifest.pending = None;
+                manifest.pending_attempts = 0;
+                return Ok(LaunchDecision {
+                    target_version: best_ver,
+                    target_dir: legacy_dir,
+                    target_exe: legacy_exe,
+                    is_pending: false,
+                    updated_manifest: Some(manifest),
+                });
+            }
+        }
+    }
+
     Err(format!(
-        "No valid TTPlay application version directory (app-*) found in {}",
+        "No valid TTPlay application version directory (app or app-*) found in {}",
         install_root.display()
     ))
 }
@@ -313,18 +584,29 @@ mod tests {
         }
     }
 
-    fn create_app_version(root: &Path, version: &str) {
+    fn create_app_version_with_bytes(root: &Path, version: &str, exe_bytes: &[u8]) {
         let dir = root.join(format!("app-{version}"));
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(CORE_EXE_NAME), b"stub-exe").unwrap();
+        fs::write(dir.join(CORE_EXE_NAME), exe_bytes).unwrap();
+    }
+
+    fn create_app_version(root: &Path, version: &str) {
+        create_app_version_with_bytes(root, version, b"stub-exe");
+    }
+
+    fn create_fixed_app_with_bytes(root: &Path, exe_bytes: &[u8]) {
+        let dir = root.join(FIXED_APP_DIR_NAME);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(CORE_EXE_NAME), exe_bytes).unwrap();
     }
 
     #[test]
-    fn launches_active_version_when_no_pending() {
-        let tmp = TempDirGuard::new("active");
-        create_app_version(&tmp.0, "2.26.26");
+    fn launches_active_version_in_fixed_app_dir() {
+        let tmp = TempDirGuard::new("fixed_active");
+        create_fixed_app_with_bytes(&tmp.0, b"core-2.26.26");
         let manifest = LauncherManifest {
             active: Some("2.26.26".to_string()),
+            app_version: Some("2.26.26".to_string()),
             ..Default::default()
         };
         write_manifest_atomic(&tmp.0, &manifest).unwrap();
@@ -335,62 +617,142 @@ mod tests {
         assert!(decision.updated_manifest.is_none());
         assert_eq!(
             decision.target_exe,
-            tmp.0.join("app-2.26.26").join(CORE_EXE_NAME)
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
         );
     }
 
     #[test]
-    fn pending_increments_attempts_and_rolls_back_after_limit() {
-        let tmp = TempDirGuard::new("rollback");
-        create_app_version(&tmp.0, "2.26.26");
-        create_app_version(&tmp.0, "2.27.0");
+    fn migrates_legacy_versioned_active_dir_into_fixed_app() {
+        let tmp = TempDirGuard::new("legacy_migrate");
+        create_app_version_with_bytes(&tmp.0, "2.26.26", b"core-2.26.26");
         let manifest = LauncherManifest {
             active: Some("2.26.26".to_string()),
+            ..Default::default()
+        };
+        write_manifest_atomic(&tmp.0, &manifest).unwrap();
+
+        let decision = resolve_launch_decision(&tmp.0).unwrap();
+        assert_eq!(decision.target_version, "2.26.26");
+        assert!(!decision.is_pending);
+        assert_eq!(
+            decision.target_exe,
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
+        );
+        assert!(!tmp.0.join("app-2.26.26").exists());
+        assert_eq!(
+            fs::read(tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)).unwrap(),
+            b"core-2.26.26"
+        );
+        let updated = decision.updated_manifest.unwrap();
+        assert_eq!(updated.app_version.as_deref(), Some("2.26.26"));
+    }
+
+    #[test]
+    fn stages_pending_into_fixed_app_and_rolls_back_after_limit() {
+        let tmp = TempDirGuard::new("rollback");
+        create_fixed_app_with_bytes(&tmp.0, b"core-2.26.26");
+        create_app_version_with_bytes(&tmp.0, "2.27.0", b"core-2.27.0");
+        let manifest = LauncherManifest {
+            active: Some("2.26.26".to_string()),
+            app_version: Some("2.26.26".to_string()),
             pending: Some("2.27.0".to_string()),
             pending_attempts: 0,
             ..Default::default()
         };
         write_manifest_atomic(&tmp.0, &manifest).unwrap();
 
-        // Attempt 1
+        // Attempt 1: swaps app-2.27.0 into app/ and backs up 2.26.26 to app-2.26.26
         let d1 = resolve_launch_decision(&tmp.0).unwrap();
         assert_eq!(d1.target_version, "2.27.0");
         assert!(d1.is_pending);
+        assert_eq!(
+            d1.target_exe,
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
+        );
+        assert_eq!(
+            fs::read(tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)).unwrap(),
+            b"core-2.27.0"
+        );
+        assert_eq!(
+            fs::read(tmp.0.join("app-2.26.26").join(CORE_EXE_NAME)).unwrap(),
+            b"core-2.26.26"
+        );
         let m1 = d1.updated_manifest.unwrap();
         assert_eq!(m1.pending_attempts, 1);
+        assert_eq!(m1.app_version.as_deref(), Some("2.27.0"));
         write_manifest_atomic(&tmp.0, &m1).unwrap();
 
-        // Attempt 2
+        // Attempt 2: stays in app/
         let d2 = resolve_launch_decision(&tmp.0).unwrap();
         assert_eq!(d2.target_version, "2.27.0");
         assert!(d2.is_pending);
+        assert_eq!(
+            d2.target_exe,
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
+        );
         let m2 = d2.updated_manifest.unwrap();
         assert_eq!(m2.pending_attempts, 2);
         write_manifest_atomic(&tmp.0, &m2).unwrap();
 
-        // Attempt 3 -> rolls back to active 2.26.26 and records lastFailedVersion
+        // Attempt 3 -> rolls back app/ to active 2.26.26 and records lastFailedVersion
         let d3 = resolve_launch_decision(&tmp.0).unwrap();
         assert_eq!(d3.target_version, "2.26.26");
         assert!(!d3.is_pending);
+        assert_eq!(
+            d3.target_exe,
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
+        );
+        assert_eq!(
+            fs::read(tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)).unwrap(),
+            b"core-2.26.26"
+        );
         let m3 = d3.updated_manifest.unwrap();
         assert_eq!(m3.pending, None);
         assert_eq!(m3.pending_attempts, 0);
+        assert_eq!(m3.app_version.as_deref(), Some("2.26.26"));
         assert_eq!(m3.last_failed_version.as_deref(), Some("2.27.0"));
     }
 
     #[test]
-    fn missing_or_corrupt_manifest_scans_highest_semver_app_dir() {
+    fn missing_or_corrupt_manifest_scans_highest_semver_and_migrates_to_fixed_app() {
         let tmp = TempDirGuard::new("scan");
         create_app_version(&tmp.0, "2.26.26");
-        create_app_version(&tmp.0, "2.27.1");
+        create_app_version_with_bytes(&tmp.0, "2.27.1", b"core-2.27.1");
         create_app_version(&tmp.0, "2.27.0");
         fs::write(tmp.0.join(MANIFEST_FILE_NAME), b"{corrupt json").unwrap();
 
         let decision = resolve_launch_decision(&tmp.0).unwrap();
         assert_eq!(decision.target_version, "2.27.1");
         assert!(!decision.is_pending);
+        assert_eq!(
+            decision.target_exe,
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
+        );
+        assert_eq!(
+            fs::read(tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)).unwrap(),
+            b"core-2.27.1"
+        );
         let updated = decision.updated_manifest.unwrap();
         assert_eq!(updated.active.as_deref(), Some("2.27.1"));
+        assert_eq!(updated.app_version.as_deref(), Some("2.27.1"));
+    }
+
+    #[test]
+    fn missing_or_corrupt_manifest_launches_existing_fixed_app() {
+        let tmp = TempDirGuard::new("scan_fixed");
+        create_fixed_app_with_bytes(&tmp.0, b"core-fixed");
+        fs::write(tmp.0.join(MANIFEST_FILE_NAME), b"{corrupt json").unwrap();
+
+        let decision = resolve_launch_decision(&tmp.0).unwrap();
+        assert_eq!(decision.target_version, "");
+        assert!(!decision.is_pending);
+        assert_eq!(
+            decision.target_exe,
+            tmp.0.join(FIXED_APP_DIR_NAME).join(CORE_EXE_NAME)
+        );
+        let updated = decision.updated_manifest.unwrap();
+        assert_eq!(updated.active, None);
+        assert_eq!(updated.app_version, None);
     }
 
     #[test]

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
@@ -67,16 +69,45 @@ Future<bool> ensureCompanionRemoteCryptoFromContext(BuildContext context, {void 
 Future<bool> startCompanionRemoteHost(BuildContext context, {void Function()? checkCurrent}) async {
   checkCurrent?.call();
   final companionRemote = context.read<CompanionRemoteProvider>();
-  if (companionRemote.isHostServerRunning) return true;
+  final lan = _readOptional<LanPairingService>(context);
+  if (companionRemote.isHostServerRunning) {
+    if (lan != null) {
+      await lan.acquireLease(LanPairingService.remoteServerLeaseId);
+      checkCurrent?.call();
+    }
+    return true;
+  }
 
   try {
-    if (!await ensureCompanionRemoteCryptoFromContext(context, checkCurrent: checkCurrent)) return false;
+    if (lan != null) {
+      await lan.acquireLease(LanPairingService.remoteServerLeaseId);
+      checkCurrent?.call();
+      if (!context.mounted) {
+        unawaited(lan.releaseLease(LanPairingService.remoteServerLeaseId));
+        return false;
+      }
+    }
+    if (!await ensureCompanionRemoteCryptoFromContext(context, checkCurrent: checkCurrent)) {
+      if (lan != null) {
+        unawaited(lan.releaseLease(LanPairingService.remoteServerLeaseId));
+      }
+      return false;
+    }
     checkCurrent?.call();
 
     await companionRemote.startHostServer(checkCurrent: checkCurrent);
     checkCurrent?.call();
-    return companionRemote.isHostServerRunning;
+    if (!companionRemote.isHostServerRunning) {
+      if (lan != null) {
+        unawaited(lan.releaseLease(LanPairingService.remoteServerLeaseId));
+      }
+      return false;
+    }
+    return true;
   } catch (e) {
+    if (lan != null) {
+      unawaited(lan.releaseLease(LanPairingService.remoteServerLeaseId));
+    }
     checkCurrent?.call();
     appLogger.e('CompanionRemote: Failed to start server', error: e);
     return false;
@@ -91,8 +122,13 @@ Future<bool> applyCompanionRemoteServerSetting(
   checkCurrent?.call();
   final companionRemote = context.read<CompanionRemoteProvider>();
   if (!enabled) {
+    final lan = _readOptional<LanPairingService>(context);
     await companionRemote.stopHostServer(checkCurrent: checkCurrent);
     checkCurrent?.call();
+    if (lan != null && !companionRemote.isHostServerRunning) {
+      await lan.releaseLease(LanPairingService.remoteServerLeaseId);
+      checkCurrent?.call();
+    }
     return !companionRemote.isHostServerRunning;
   }
 

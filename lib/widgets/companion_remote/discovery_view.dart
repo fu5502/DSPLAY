@@ -13,6 +13,7 @@ import '../../mixins/mounted_set_state_mixin.dart';
 import '../../providers/companion_remote_provider.dart';
 import '../../services/base_peer_service.dart';
 import '../../services/companion_remote/companion_remote_host_controller.dart';
+import '../../services/companion_remote/lan_pairing_service.dart';
 import '../../services/settings_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/app_logger.dart';
@@ -69,6 +70,16 @@ class _DiscoveryViewState extends State<DiscoveryView> with ControllerDisposerMi
   Timer? _searchTimeout;
   String? _trustingPeerId;
   bool _trustCancelledByUser = false;
+  final Object _lanLeaseToken = Object();
+  LanPairingService? _leasedLan;
+
+  LanPairingService? _readOptionalLan() {
+    try {
+      return Provider.of<LanPairingService?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
 
   List<DiscoveredHost> get _readyHosts {
     final merged = <String, DiscoveredHost>{for (final host in _udpHosts) host.clientId: host};
@@ -116,6 +127,17 @@ class _DiscoveryViewState extends State<DiscoveryView> with ControllerDisposerMi
   }
 
   Future<void> _initCryptoAndDiscover() async {
+    final lan = _readOptionalLan();
+    _leasedLan = lan;
+    if (lan != null) {
+      try {
+        await lan.acquireLease(_lanLeaseToken);
+      } catch (e) {
+        appLogger.w('CompanionRemote: LAN pairing lease failed', error: e);
+      }
+      if (!mounted) return;
+    }
+
     try {
       await ensureCompanionRemoteCryptoFromContext(context);
     } catch (e) {
@@ -169,6 +191,11 @@ class _DiscoveryViewState extends State<DiscoveryView> with ControllerDisposerMi
 
   @override
   void dispose() {
+    final lan = _leasedLan;
+    _leasedLan = null;
+    if (lan != null) {
+      unawaited(lan.releaseLease(_lanLeaseToken));
+    }
     _provider.removeListener(_onProviderChanged);
     _provider.cancelPendingTrust();
     _discoverySubscription?.cancel();

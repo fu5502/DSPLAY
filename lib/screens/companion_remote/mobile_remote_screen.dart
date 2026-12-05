@@ -11,6 +11,7 @@ import '../../models/companion_remote/remote_playback_models.dart';
 import '../../models/companion_remote/remote_session.dart';
 import '../../providers/companion_remote_provider.dart';
 import '../../services/companion_remote/companion_remote_host_controller.dart';
+import '../../services/companion_remote/lan_pairing_service.dart';
 import '../../services/settings_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/dialogs.dart';
@@ -45,7 +46,17 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
   double? _dragVolume;
   bool _initiatedInitialConnect = false;
   _RemoteControlTab _selectedTab = _RemoteControlTab.control;
+  final Object _lanLeaseToken = Object();
+  LanPairingService? _leasedLan;
   CompanionRemoteProvider? _provider;
+
+  LanPairingService? _readOptionalLan() {
+    try {
+      return Provider.of<LanPairingService?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -58,11 +69,27 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _provider = Provider.of<CompanionRemoteProvider?>(context, listen: false);
+    final nextLan = _readOptionalLan();
+    if (!identical(nextLan, _leasedLan)) {
+      final previous = _leasedLan;
+      _leasedLan = nextLan;
+      if (previous != null) {
+        unawaited(previous.releaseLease(_lanLeaseToken));
+      }
+      if (nextLan != null) {
+        unawaited(nextLan.acquireLease(_lanLeaseToken));
+      }
+    }
   }
 
   @override
   void dispose() {
     _activeScreenCount = math.max(0, _activeScreenCount - 1);
+    final lan = _leasedLan;
+    _leasedLan = null;
+    if (lan != null) {
+      unawaited(lan.releaseLease(_lanLeaseToken));
+    }
     final provider = _provider;
     if (_activeScreenCount == 0 && provider != null && !provider.isDisposed && provider.session?.isRemote == true) {
       unawaited(provider.leaveSession());

@@ -10,6 +10,7 @@ import '../../models/companion_remote/remote_playback_models.dart';
 import '../../providers/companion_remote_provider.dart';
 import '../../screens/companion_remote/mobile_remote_screen.dart';
 import '../../services/companion_remote/companion_remote_host_controller.dart';
+import '../../services/companion_remote/lan_pairing_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/formatters.dart';
 import '../app_icon.dart';
@@ -21,19 +22,6 @@ const Object _openDiscoverySentinel = Object();
 /// navigation into [RemoteControlScreen].
 Future<void> showRemoteDevicesStatusMenu(BuildContext buttonContext) async {
   final anchor = _computeAnchorRect(buttonContext);
-  final provider = buttonContext.read<CompanionRemoteProvider>();
-  if (!provider.isCryptoReady) {
-    unawaited(
-      ensureCompanionRemoteCryptoFromContext(buttonContext).then((ok) {
-        if (ok && !provider.isDisposed) {
-          unawaited(provider.refreshOnlineDeviceStatuses());
-        }
-      }),
-    );
-  } else {
-    provider.startPassiveDiscovery();
-    unawaited(provider.refreshOnlineDeviceStatuses());
-  }
 
   final selection = await Navigator.of(buttonContext, rootNavigator: false).push<Object>(
     _AnchoredRemoteMenuRoute<Object>(
@@ -58,19 +46,6 @@ Future<void> showRemoteDevicesStatusMenu(BuildContext buttonContext) async {
 /// remote device to start or continue playback on.
 Future<DiscoveredHost?> showRemotePlayPickerMenu(BuildContext buttonContext, {String? title}) {
   final anchor = _computeAnchorRect(buttonContext);
-  final provider = buttonContext.read<CompanionRemoteProvider>();
-  if (!provider.isCryptoReady) {
-    unawaited(
-      ensureCompanionRemoteCryptoFromContext(buttonContext).then((ok) {
-        if (ok && !provider.isDisposed) {
-          unawaited(provider.refreshOnlineDeviceStatuses());
-        }
-      }),
-    );
-  } else {
-    provider.startPassiveDiscovery();
-    unawaited(provider.refreshOnlineDeviceStatuses());
-  }
 
   return Navigator.of(buttonContext, rootNavigator: false).push<DiscoveredHost>(
     _AnchoredRemoteMenuRoute<DiscoveredHost>(
@@ -168,7 +143,20 @@ class _RemoteDeviceMenuContent extends StatefulWidget {
 }
 
 class _RemoteDeviceMenuContentState extends State<_RemoteDeviceMenuContent> {
+  final Object _lanLeaseToken = Object();
+  final Object _discoveryLeaseToken = Object();
   Timer? _pollTimer;
+  LanPairingService? _leasedLan;
+  CompanionRemoteProvider? _provider;
+  bool _discoveryBootstrapped = false;
+
+  LanPairingService? _readOptionalLan() {
+    try {
+      return Provider.of<LanPairingService?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -182,8 +170,54 @@ class _RemoteDeviceMenuContentState extends State<_RemoteDeviceMenuContent> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _provider = Provider.of<CompanionRemoteProvider?>(context, listen: false);
+    final nextLan = _readOptionalLan();
+    if (!identical(nextLan, _leasedLan)) {
+      final previousLan = _leasedLan;
+      _leasedLan = nextLan;
+      if (previousLan != null) {
+        unawaited(previousLan.releaseLease(_lanLeaseToken));
+      }
+      if (nextLan != null && _discoveryBootstrapped) {
+        unawaited(nextLan.acquireLease(_lanLeaseToken));
+      }
+    }
+    if (!_discoveryBootstrapped) {
+      _discoveryBootstrapped = true;
+      unawaited(_startMenuDiscovery());
+    }
+  }
+
+  Future<void> _startMenuDiscovery() async {
+    final provider = _provider;
+    if (provider == null || provider.isDisposed) return;
+
+    final lan = _leasedLan;
+    if (lan != null) {
+      await lan.acquireLease(_lanLeaseToken);
+      if (!mounted || provider.isDisposed) return;
+    }
+
+    provider.acquirePassiveDiscoveryLease(_discoveryLeaseToken);
+    if (!provider.isCryptoReady) {
+      final ok = await ensureCompanionRemoteCryptoFromContext(context);
+      if (!mounted || provider.isDisposed || !ok) return;
+      provider.acquirePassiveDiscoveryLease(_discoveryLeaseToken);
+    }
+    await provider.refreshOnlineDeviceStatuses();
+  }
+
+  @override
   void dispose() {
     _pollTimer?.cancel();
+    _provider?.releasePassiveDiscoveryLease(_discoveryLeaseToken);
+    final lan = _leasedLan;
+    _leasedLan = null;
+    if (lan != null) {
+      unawaited(lan.releaseLease(_lanLeaseToken));
+    }
     super.dispose();
   }
 

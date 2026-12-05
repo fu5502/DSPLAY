@@ -111,7 +111,10 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
   int? _inFlightHostGeneration;
   String? _inFlightHostClientId;
   String? _inFlightAuthContextId;
-  bool _passiveDiscoveryRequested = false;
+  bool _manualPassiveDiscovery = false;
+  final Set<Object> _passiveDiscoveryLeases = <Object>{};
+
+  bool get _passiveDiscoveryRequested => _manualPassiveDiscovery || _passiveDiscoveryLeases.isNotEmpty;
 
   // Reconnection context (only hostAddresses and hostClientId are connection-specific)
   List<String>? _lastHostAddresses;
@@ -804,7 +807,8 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
   /// Used by logout so an app-level provider surviving route replacement does
   /// not keep broadcasting with the previous Plex Home identity.
   Future<void> resetForLogout() {
-    _passiveDiscoveryRequested = false;
+    _manualPassiveDiscovery = false;
+    _passiveDiscoveryLeases.clear();
     final leavingGeneration = _remoteGeneration;
     _markIntentionalDisconnect(_remotePeerService, leavingGeneration);
     _markIntentionalDisconnect(_pendingRemotePeer, leavingGeneration);
@@ -1022,11 +1026,8 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
     return result;
   }
 
-  /// Starts passive background listening for UDP beacons across active auth
-  /// contexts (when crypto is ready) so PopMenus can list online hosts immediately.
-  void startPassiveDiscovery() {
+  void _ensurePassiveDiscoveryListening() {
     if (isDisposed) return;
-    _passiveDiscoveryRequested = true;
     if (!isCryptoReady || _authContexts.isEmpty || _passiveDiscoverySub != null) {
       return;
     }
@@ -1037,6 +1038,34 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
       _beaconHosts = hosts;
       safeNotifyListeners();
     });
+  }
+
+  /// Starts passive background listening for UDP beacons across active auth
+  /// contexts (when crypto is ready) so PopMenus can list online hosts immediately.
+  void startPassiveDiscovery() {
+    if (isDisposed) return;
+    _manualPassiveDiscovery = true;
+    _ensurePassiveDiscoveryListening();
+  }
+
+  void stopPassiveDiscovery() {
+    _manualPassiveDiscovery = false;
+    _passiveDiscoveryLeases.clear();
+    stopDiscovery();
+  }
+
+  void acquirePassiveDiscoveryLease(Object token) {
+    if (isDisposed) return;
+    _passiveDiscoveryLeases.add(token);
+    _ensurePassiveDiscoveryListening();
+  }
+
+  void releasePassiveDiscoveryLease(Object token) {
+    _passiveDiscoveryLeases.remove(token);
+    if (isDisposed) return;
+    if (!_passiveDiscoveryRequested) {
+      stopDiscovery();
+    }
   }
 
   /// Combined online trusted LAN peers and same-account Sync hosts.
@@ -1089,7 +1118,9 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
   /// HTTP `/status` without disrupting any active `/ws` control session.
   Future<void> refreshOnlineDeviceStatuses() async {
     if (isDisposed) return;
-    startPassiveDiscovery();
+    if (_passiveDiscoveryRequested) {
+      _ensurePassiveDiscoveryListening();
+    }
     final lan = _boundLan;
     if (lan != null && lan.isRunning) {
       await lan.probeTrustedPeers();
@@ -2220,7 +2251,8 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
     WidgetsBinding.instance.removeObserver(this);
     _remoteGeneration++;
     _hostGeneration++;
-    _passiveDiscoveryRequested = false;
+    _manualPassiveDiscovery = false;
+    _passiveDiscoveryLeases.clear();
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     cancelPendingTrust();

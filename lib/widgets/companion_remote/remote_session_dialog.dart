@@ -81,7 +81,7 @@ class _RemoteSessionDialogState extends State<RemoteSessionDialog> with MountedS
     final settings = await SettingsService.getInstance();
     await settings.write(SettingsService.enableCompanionRemoteServer, false);
     if (!mounted) return;
-    await context.read<CompanionRemoteProvider>().stopHostServer();
+    await applyCompanionRemoteServerSetting(context, false);
   }
 
   Future<void> _toggleServer() async {

@@ -1030,7 +1030,7 @@ class SettingsService extends BaseSharedPreferencesService {
     defaultValueProvider: PlatformDetector.isTV,
   );
   @visibleForTesting
-  static bool defaultEnableCompanionRemoteServerFor({required bool isDesktop, required bool isTv}) => isDesktop || isTv;
+  static bool defaultEnableCompanionRemoteServerFor({required bool isDesktop, required bool isTv}) => isTv;
 
   static bool _defaultEnableCompanionRemoteServer() =>
       defaultEnableCompanionRemoteServerFor(isDesktop: PlatformDetector.isDesktopOS(), isTv: PlatformDetector.isTV());

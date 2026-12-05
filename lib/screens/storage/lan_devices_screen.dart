@@ -43,8 +43,44 @@ class LanDevicesPanel extends StatefulWidget {
 }
 
 class _LanDevicesPanelState extends State<LanDevicesPanel> {
+  final Object _lanLeaseToken = Object();
+  LanPairingService? _leasedLan;
   String? _statusMessage;
   String? _error;
+
+  LanPairingService? _readOptionalLan() {
+    try {
+      return Provider.of<LanPairingService?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextLan = _readOptionalLan();
+    if (!identical(nextLan, _leasedLan)) {
+      final previous = _leasedLan;
+      _leasedLan = nextLan;
+      if (previous != null) {
+        unawaited(previous.releaseLease(_lanLeaseToken));
+      }
+      if (nextLan != null) {
+        unawaited(nextLan.acquireLease(_lanLeaseToken));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    final lan = _leasedLan;
+    _leasedLan = null;
+    if (lan != null) {
+      unawaited(lan.releaseLease(_lanLeaseToken));
+    }
+    super.dispose();
+  }
 
   Future<void> _requestLanPair(LanPairingService lan, LanDiscoveredPeer peer) async {
     setState(() {

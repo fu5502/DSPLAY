@@ -1795,7 +1795,9 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
           unawaited(_libraryScrapeRunner.checkMetadataServerConnection().then<void>((_) {}, onError: (_) {}));
         }
         unawaited(_appSessionController.initialize());
-        unawaited(_lanPairingService.start());
+        if (widget.settings.read(SettingsService.enableCompanionRemoteServer)) {
+          unawaited(_lanPairingService.acquireLease(LanPairingService.remoteServerLeaseId));
+        }
         if (DlnaReceiverService.isPlatformSupported() && widget.settings.read(SettingsService.enableDlnaReceiver)) {
           unawaited(_dlnaReceiverService.start());
         }

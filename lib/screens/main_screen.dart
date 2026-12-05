@@ -1084,15 +1084,7 @@ class _MainScreenState extends State<MainScreen>
         CompanionRemoteReceiver.instance.handleCommand(command, context);
       }
     };
-    unawaited(
-      ensureCompanionRemoteCryptoFromContext(context)
-          .then((ready) {
-            if (ready && mounted) companionRemote.startPassiveDiscovery();
-          })
-          .catchError((Object e) {
-            appLogger.d('CompanionRemote: Initial crypto setup deferred', error: e);
-          }),
-    );
+    unawaited(_autoStartCompanionRemoteServer());
 
     final receiver = CompanionRemoteReceiver.instance;
     receiver.navigationOwner = this;

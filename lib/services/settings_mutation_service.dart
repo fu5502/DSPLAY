@@ -17,6 +17,7 @@ import 'device_performance.dart';
 import 'discord_rpc_service.dart';
 import 'dlna/dlna_receiver_service.dart';
 import 'companion_remote/companion_remote_host_controller.dart';
+import 'companion_remote/lan_pairing_service.dart';
 import 'music/music_playback_service.dart';
 import 'settings_service.dart';
 import 'trackers/anilist/anilist_tracker.dart';
@@ -164,17 +165,32 @@ class SettingsMutationService {
     await dlna.setEnabled(settings.read(SettingsService.enableDlnaReceiver));
   }
 
+  static LanPairingService? _readOptionalLan(BuildContext context) {
+    try {
+      return context.read<LanPairingService?>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   static Future<void> _applyCompanionRemoteServer(
     BuildContext context,
     SettingsService settings,
     void Function()? checkCurrent,
   ) async {
-    final owner = context.read<CompanionRemoteProvider?>();
-    if (owner == null) return;
     final enabled = settings.read(SettingsService.enableCompanionRemoteServer);
+    final lan = _readOptionalLan(context);
+    final owner = context.read<CompanionRemoteProvider?>();
+    if (owner == null) {
+      await lan?.setLease(LanPairingService.remoteServerLeaseId, enabled);
+      return;
+    }
     final hasActiveProfile = context.read<ActiveProfileProvider?>()?.active != null;
     final hasSession = context.read<AppSessionController?>()?.hasSelectedMode ?? false;
-    if (enabled && !hasActiveProfile && !hasSession) return;
+    if (enabled && !hasActiveProfile && !hasSession) {
+      await lan?.setLease(LanPairingService.remoteServerLeaseId, enabled);
+      return;
+    }
     final applied = await applyCompanionRemoteServerSetting(context, enabled, checkCurrent: checkCurrent);
     checkCurrent?.call();
     if (!applied) {
