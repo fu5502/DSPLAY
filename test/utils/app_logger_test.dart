@@ -13,6 +13,7 @@ void main() {
   });
 
   tearDown(() {
+    setLogBreadcrumbSink(null);
     MemoryLogOutput.clearLogs();
     LogRedactionManager.clearTrackedValues();
   });
@@ -86,6 +87,33 @@ void main() {
     expect(rendered, contains('operation=refresh'));
     expect(rendered, contains('status=failed'));
     expect(rendered, contains('#1 caller preserved'));
+  });
+
+  test('forwards redacted info+ logs to breadcrumb sink while ignoring debug logs', () {
+    final recorded = <(Level, String, String?)>[];
+    setLogBreadcrumbSink((level, message, error) {
+      recorded.add((level, message, error));
+    });
+
+    const token = 'secret-breadcrumb-token';
+    LogRedactionManager.registerToken(token);
+
+    printer.log(LogEvent(Level.debug, 'debug line $token'));
+    printer.log(LogEvent(Level.info, 'opening stream token=$token'));
+    printer.log(LogEvent(Level.error, 'playback failed', error: 'auth $token'));
+
+    expect(recorded, hasLength(2));
+    expect(recorded[0].$1, Level.info);
+    expect(recorded[0].$2, isNot(contains(token)));
+    expect(recorded[0].$2, contains('opening stream'));
+    expect(recorded[1].$1, Level.error);
+    expect(recorded[1].$3, isNot(contains(token)));
+  });
+
+  test('ignores exceptions thrown inside breadcrumb sink', () {
+    setLogBreadcrumbSink((_, _, _) => throw StateError('sink failure'));
+    expect(() => printer.log(LogEvent(Level.warning, 'warning event')), returnsNormally);
+    expect(MemoryLogOutput.getLogs(), hasLength(1));
   });
 }
 

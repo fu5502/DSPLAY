@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -19,6 +20,7 @@ import (
 	"ttplay/media_library/internal/account"
 	"ttplay/media_library/internal/api"
 	"ttplay/media_library/internal/applog"
+	"ttplay/media_library/internal/crashes"
 	"ttplay/media_library/internal/danmaku"
 	"ttplay/media_library/internal/db"
 	"ttplay/media_library/internal/events"
@@ -35,6 +37,10 @@ import (
 func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "admin" && os.Args[2] == "reset-password" {
 		runAdminResetPasswordCLI(os.Args[3:])
+		return
+	}
+	if len(os.Args) >= 3 && os.Args[1] == "crash" && os.Args[2] == "print-keys" {
+		runCrashPrintKeysCLI(os.Args[3:])
 		return
 	}
 
@@ -131,6 +137,11 @@ func main() {
 	metaSvc := metadata.NewService(store)
 	scraper := library.NewScraper(store, metaSvc)
 	srvHandler := api.NewServer(store, metaSvc, scraper, hub, platSvc, accSvc)
+	if srvHandler.Crashes != nil {
+		if _, _, err := srvHandler.Crashes.EnsureKeys(); err != nil {
+			applog.Warnf("crashes", "ensure crash keys warning: %v", err)
+		}
+	}
 	srvHandler.SetWebDir(*webDir)
 	srvHandler.SetAllowInsecureCredentials(*allowInsecureCredentials)
 	if err := srvHandler.SetTrustedProxies(*trustedProxies); err != nil {
@@ -156,7 +167,7 @@ func main() {
 	bgWG.Add(1)
 	go func() {
 		defer bgWG.Done()
-		runPeriodicCleanup(ctx, accSvc, platSvc, srvHandler.Sub, srvHandler.Danmu)
+		runPeriodicCleanup(ctx, accSvc, platSvc, srvHandler.Sub, srvHandler.Danmu, srvHandler.Crashes)
 	}()
 
 	fmt.Printf("LISTENING http://%s\n", ln.Addr().String())
@@ -188,7 +199,7 @@ func main() {
 	applog.Infof("system", "服务已关闭")
 }
 
-func runPeriodicCleanup(ctx context.Context, accSvc *account.Service, platSvc *platform.Service, subSvc *subtitles.Service, danmuSvc *danmaku.Service) {
+func runPeriodicCleanup(ctx context.Context, accSvc *account.Service, platSvc *platform.Service, subSvc *subtitles.Service, danmuSvc *danmaku.Service, crashSvc *crashes.Service) {
 	ticker := time.NewTicker(10 * time.Minute)
 	defer ticker.Stop()
 	for {
@@ -204,6 +215,11 @@ func runPeriodicCleanup(ctx context.Context, accSvc *account.Service, platSvc *p
 			if danmuSvc != nil {
 				if err := danmuSvc.CleanupExpiredCache(); err != nil {
 					applog.Warnf("cleanup", "danmaku cache cleanup error: %v", err)
+				}
+			}
+			if crashSvc != nil {
+				if err := crashSvc.EnforceRetention(); err != nil {
+					applog.Warnf("cleanup", "crash retention cleanup error: %v", err)
 				}
 			}
 			if err := accSvc.CleanupExpired(); err != nil {
@@ -255,6 +271,38 @@ func runAdminResetPasswordCLI(args []string) {
 		log.Fatalf("reset admin password: %v", err)
 	}
 	fmt.Printf("Password reset completed for platform admin %q.\n", strings.TrimSpace(*username))
+}
+
+func runCrashPrintKeysCLI(args []string) {
+	fs := flag.NewFlagSet("crash print-keys", flag.ExitOnError)
+	dataDir := fs.String("data-dir", envOr("LIBRARY_DATA_DIR", "./library_data"), "Directory for SQLite database and master.key")
+	_ = fs.Parse(args)
+
+	v, err := vault.Open(*dataDir, os.Getenv("LIBRARY_MASTER_KEY"))
+	if err != nil {
+		log.Fatalf("open vault: %v", err)
+	}
+	store, err := db.Open(*dataDir, v)
+	if err != nil {
+		log.Fatalf("open db: %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			log.Printf("close db: %v", err)
+		}
+	}()
+
+	ingestKey, symTok, err := crashes.NewService(store).EnsureKeys()
+	if err != nil {
+		log.Fatalf("ensure crash keys: %v", err)
+	}
+	enc := json.NewEncoder(os.Stdout)
+	if err := enc.Encode(map[string]string{
+		"ingest_key":   ingestKey,
+		"symbol_token": symTok,
+	}); err != nil {
+		log.Fatalf("encode crash keys: %v", err)
+	}
 }
 
 func envOr(k, fallback string) string {

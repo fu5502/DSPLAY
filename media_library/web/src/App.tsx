@@ -12,6 +12,7 @@ import { AdminAuditPage } from './pages/AdminAuditPage';
 import { AdminInvitesPage } from './pages/AdminInvitesPage';
 import { AdminOverviewPage } from './pages/AdminOverviewPage';
 import { ClientLogsPage } from './pages/ClientLogsPage';
+import { CrashReportsPage } from './pages/CrashReportsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MetadataManagePage } from './pages/MetadataManagePage';
 import { HomePage } from './pages/HomePage';
@@ -55,6 +56,7 @@ const AdminRoutes: React.FC = () => {
         <Route path="metadata" element={<MetadataManagePage />} />
         <Route path="logs" element={<ServerLogsPage />} />
         <Route path="client-logs" element={<ClientLogsPage />} />
+        <Route path="crashes" element={<CrashReportsPage />} />
         <Route path="audit" element={<AdminAuditPage />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>

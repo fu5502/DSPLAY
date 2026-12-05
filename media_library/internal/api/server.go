@@ -16,6 +16,7 @@ import (
 	"ttplay/media_library/internal/account"
 	"ttplay/media_library/internal/applog"
 	"ttplay/media_library/internal/clientlogs"
+	"ttplay/media_library/internal/crashes"
 	"ttplay/media_library/internal/danmaku"
 	"ttplay/media_library/internal/db"
 	"ttplay/media_library/internal/drive"
@@ -66,6 +67,7 @@ type Server struct {
 	UserData   *userdata.Service
 	Feed       *feed.Service
 	ClientLogs *clientlogs.Service
+	Crashes    *crashes.Service
 	Mux        http.Handler
 
 	webDir                   string
@@ -75,6 +77,8 @@ type Server struct {
 	pubRate                  map[string]*ipRateBucket
 	logUploadRateMu          sync.Mutex
 	logUploadRate            map[string]*ipRateBucket
+	crashIngestRateMu        sync.Mutex
+	crashIngestRate          map[string]*ipRateBucket
 	metaLimiter              *security.LoginLimiter
 }
 
@@ -108,29 +112,33 @@ func NewServer(
 	var subSvc *subtitles.Service
 	var danmuSvc *danmaku.Service
 	var clientLogsSvc *clientlogs.Service
+	var crashesSvc *crashes.Service
 	if store != nil {
 		udSvc = userdata.NewService(store, hub)
 		feedSvc = feed.NewService(store, udSvc)
 		subSvc = subtitles.NewService(store)
 		danmuSvc = danmaku.NewService(store)
 		clientLogsSvc = clientlogs.NewService(store)
+		crashesSvc = crashes.NewService(store)
 	}
 	s := &Server{
-		Drive:         drive.NewClient(),
-		Store:         store,
-		Meta:          metaSvc,
-		Scraper:       scraper,
-		Hub:           hub,
-		Plat:          platSvc,
-		Acc:           accSvc,
-		Sub:           subSvc,
-		Danmu:         danmuSvc,
-		UserData:      udSvc,
-		Feed:          feedSvc,
-		ClientLogs:    clientLogsSvc,
-		pubRate:       make(map[string]*ipRateBucket),
-		logUploadRate: make(map[string]*ipRateBucket),
-		metaLimiter:   security.NewLoginLimiter(),
+		Drive:           drive.NewClient(),
+		Store:           store,
+		Meta:            metaSvc,
+		Scraper:         scraper,
+		Hub:             hub,
+		Plat:            platSvc,
+		Acc:             accSvc,
+		Sub:             subSvc,
+		Danmu:           danmuSvc,
+		UserData:        udSvc,
+		Feed:            feedSvc,
+		ClientLogs:      clientLogsSvc,
+		Crashes:         crashesSvc,
+		pubRate:         make(map[string]*ipRateBucket),
+		logUploadRate:   make(map[string]*ipRateBucket),
+		crashIngestRate: make(map[string]*ipRateBucket),
+		metaLimiter:     security.NewLoginLimiter(),
 	}
 	s.Mux = s.buildMux()
 	return s
@@ -156,6 +164,11 @@ func (s *Server) buildMux() http.Handler {
 	// Public client diagnostic log upload (unauthenticated, independent of allow_public_metadata)
 	mux.HandleFunc("POST /logs", s.handleUploadClientLog)
 	mux.HandleFunc("POST /api/v1/public/client-logs", s.handleUploadClientLog)
+
+	// Self-hosted Sentry-compatible envelope ingest & CI symbol upload
+	mux.HandleFunc("POST /api/{projectId}/envelope/{$}", s.handleSentryEnvelope)
+	mux.HandleFunc("POST /api/{projectId}/envelope", s.handleSentryEnvelope)
+	mux.HandleFunc("POST /api/v1/crash-symbols/upload", s.handleUploadCrashSymbolToken)
 
 	// Generic public metadata & recognition service (offline clients + authenticated bypass)
 	mux.HandleFunc("GET /api/v1/public/metadata/config", s.requirePublicMetadata(s.handlePublicMetadataConfig))
@@ -298,6 +311,19 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("GET /api/admin/client-logs/{id}/download", s.requireAdminReady(s.handleAdminDownloadClientLog))
 	mux.HandleFunc("DELETE /api/admin/client-logs/{id}", s.requireAdminReady(s.handleAdminDeleteClientLog))
 	mux.HandleFunc("POST /api/admin/client-logs/prune", s.requireAdminReady(s.handleAdminPruneClientLogs))
+
+	mux.HandleFunc("GET /api/admin/crashes/config", s.requireAdminReady(s.handleAdminCrashConfig))
+	mux.HandleFunc("POST /api/admin/crashes/rotate-keys", s.requireAdminReady(s.handleAdminRotateCrashKeys))
+	mux.HandleFunc("GET /api/admin/crashes/issues", s.requireAdminReady(s.handleAdminListCrashIssues))
+	mux.HandleFunc("DELETE /api/admin/crashes/issues/{fingerprint}", s.requireAdminReady(s.handleAdminDeleteCrashIssue))
+	mux.HandleFunc("POST /api/admin/crashes/prune", s.requireAdminReady(s.handleAdminPruneCrashes))
+	mux.HandleFunc("GET /api/admin/crashes", s.requireAdminReady(s.handleAdminListCrashEvents))
+	mux.HandleFunc("GET /api/admin/crashes/{id}", s.requireAdminReady(s.handleAdminGetCrashEvent))
+	mux.HandleFunc("POST /api/admin/crashes/{id}/resymbolicate", s.requireAdminReady(s.handleAdminResymbolicateCrashEvent))
+	mux.HandleFunc("DELETE /api/admin/crashes/{id}", s.requireAdminReady(s.handleAdminDeleteCrashEvent))
+	mux.HandleFunc("GET /api/admin/crash-symbols", s.requireAdminReady(s.handleAdminListCrashSymbols))
+	mux.HandleFunc("POST /api/admin/crash-symbols", s.requireAdminReady(s.handleAdminUploadCrashSymbol))
+	mux.HandleFunc("DELETE /api/admin/crash-symbols/{id}", s.requireAdminReady(s.handleAdminDeleteCrashSymbol))
 
 	mux.HandleFunc("GET /", s.handleWebSPA)
 
@@ -548,7 +574,11 @@ func (s *Server) withRequestLogging(next http.Handler) http.Handler {
 		}
 
 		target := p
-		if r.URL.RawQuery != "" && !strings.HasPrefix(p, "/api/v1/drive/oauth/") {
+		if r.URL.RawQuery != "" &&
+			!strings.HasPrefix(p, "/api/v1/drive/oauth/") &&
+			!strings.HasSuffix(p, "/envelope") &&
+			!strings.HasSuffix(p, "/envelope/") &&
+			p != "/api/v1/crash-symbols/upload" {
 			target += "?" + applog.RedactQuery(r.URL.RawQuery)
 		}
 

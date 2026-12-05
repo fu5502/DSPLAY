@@ -173,7 +173,25 @@ jobs:
           EOF
 
       - name: Build APKs
-        run: flutter build apk --release --split-per-abi ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-android-apk --obfuscate --split-debug-info=debug-info/android-apk --extra-gen-snapshot-options=--save-obfuscation-map=debug-info/android-apk/obfuscation.map.json
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          EXTRA_DEFINES=("--dart-define=APP_VERSION=$APP_VERSION")
+          if [ -n "${SENTRY_DSN:-}" ]; then
+            EXTRA_DEFINES+=("--dart-define=ENABLE_SENTRY=true" "--dart-define=SENTRY_DSN=$SENTRY_DSN" "--dart-define=SENTRY_ENVIRONMENT=production")
+          fi
+          flutter build apk --release --split-per-abi ${{ env.RELEASE_DART_DEFINES }} "${EXTRA_DEFINES[@]}" --dart-define=SENTRY_DIST=github-android-apk --obfuscate --split-debug-info=debug-info/android-apk --extra-gen-snapshot-options=--save-obfuscation-map=debug-info/android-apk/obfuscation.map.json
+
+      - name: Upload crash symbols
+        env:
+          CRASH_SYMBOL_UPLOAD_URL: ${{ secrets.CRASH_SYMBOL_UPLOAD_URL }}
+          CRASH_SYMBOL_UPLOAD_TOKEN: ${{ secrets.CRASH_SYMBOL_UPLOAD_TOKEN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          python3 scripts/upload_crash_symbols.py --dir debug-info/android-apk --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-android-apk --platform android
 
       - name: Clean up keystore
         if: always()
@@ -251,7 +269,25 @@ jobs:
         run: flutter pub get --enforce-lockfile --no-example
 
       - name: Build iOS (no codesign)
-        run: flutter build ios --release --no-codesign ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-ios --split-debug-info=debug-info/ios
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          EXTRA_DEFINES=("--dart-define=APP_VERSION=$APP_VERSION")
+          if [ -n "${SENTRY_DSN:-}" ]; then
+            EXTRA_DEFINES+=("--dart-define=ENABLE_SENTRY=true" "--dart-define=SENTRY_DSN=$SENTRY_DSN" "--dart-define=SENTRY_ENVIRONMENT=production")
+          fi
+          flutter build ios --release --no-codesign ${{ env.RELEASE_DART_DEFINES }} "${EXTRA_DEFINES[@]}" --dart-define=SENTRY_DIST=github-ios --split-debug-info=debug-info/ios
+
+      - name: Upload crash symbols
+        env:
+          CRASH_SYMBOL_UPLOAD_URL: ${{ secrets.CRASH_SYMBOL_UPLOAD_URL }}
+          CRASH_SYMBOL_UPLOAD_TOKEN: ${{ secrets.CRASH_SYMBOL_UPLOAD_TOKEN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          python3 scripts/upload_crash_symbols.py --dir debug-info/ios --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-ios --platform ios
 
       - name: Create IPA
         run: |
@@ -312,7 +348,25 @@ jobs:
         run: flutter pub get --enforce-lockfile --no-example
 
       - name: Build macOS
-        run: flutter build macos --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-macos --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/macos
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          EXTRA_DEFINES=("--dart-define=APP_VERSION=$APP_VERSION")
+          if [ -n "${SENTRY_DSN:-}" ]; then
+            EXTRA_DEFINES+=("--dart-define=ENABLE_SENTRY=true" "--dart-define=SENTRY_DSN=$SENTRY_DSN" "--dart-define=SENTRY_ENVIRONMENT=production")
+          fi
+          flutter build macos --release ${{ env.RELEASE_DART_DEFINES }} "${EXTRA_DEFINES[@]}" --dart-define=SENTRY_DIST=github-macos --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/macos
+
+      - name: Upload crash symbols
+        env:
+          CRASH_SYMBOL_UPLOAD_URL: ${{ secrets.CRASH_SYMBOL_UPLOAD_URL }}
+          CRASH_SYMBOL_UPLOAD_TOKEN: ${{ secrets.CRASH_SYMBOL_UPLOAD_TOKEN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          python3 scripts/upload_crash_symbols.py --dir debug-info/macos --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-macos --platform macos
 
       - name: Check macOS signing secrets
         id: macos_signing
@@ -550,7 +604,58 @@ jobs:
 
       - name: Build Windows ${{ matrix.arch }}
         shell: pwsh
-        run: flutter build windows --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-windows-${{ matrix.arch }} --dart-define=SUPPORTER_MODE=msstore --split-debug-info=debug-info/windows-${{ matrix.arch }}
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          $appVersion = ""
+          foreach ($line in Get-Content -LiteralPath "pubspec.yaml") {
+            if ($line -match '^\s*version:\s*["'']?([^+''"\s]+)') {
+              $appVersion = $Matches[1]
+              break
+            }
+          }
+          $extraDefines = @()
+          if ($appVersion) {
+            $extraDefines += "--dart-define=APP_VERSION=$appVersion"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:SENTRY_DSN)) {
+            $extraDefines += "--dart-define=ENABLE_SENTRY=true"
+            $extraDefines += "--dart-define=SENTRY_DSN=$($env:SENTRY_DSN)"
+            $extraDefines += "--dart-define=SENTRY_ENVIRONMENT=production"
+          }
+          $baseArgs = @("build", "windows", "--release") + ($env:RELEASE_DART_DEFINES -split '\s+' | Where-Object { $_ }) + $extraDefines + @(
+            "--dart-define=SENTRY_DIST=github-windows-${{ matrix.arch }}",
+            "--dart-define=SUPPORTER_MODE=msstore",
+            "--split-debug-info=debug-info/windows-${{ matrix.arch }}"
+          )
+          & flutter @baseArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload crash symbols
+        shell: pwsh
+        env:
+          CRASH_SYMBOL_UPLOAD_URL: ${{ secrets.CRASH_SYMBOL_UPLOAD_URL }}
+          CRASH_SYMBOL_UPLOAD_TOKEN: ${{ secrets.CRASH_SYMBOL_UPLOAD_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CRASH_SYMBOL_UPLOAD_URL) -or [string]::IsNullOrWhiteSpace($env:CRASH_SYMBOL_UPLOAD_TOKEN)) {
+            Write-Host "Skipping crash symbol upload (secrets not configured)."
+            return
+          }
+          $appVersion = ""
+          foreach ($line in Get-Content -LiteralPath "pubspec.yaml") {
+            if ($line -match '^\s*version:\s*["'']?([^+''"\s]+)') {
+              $appVersion = $Matches[1]
+              break
+            }
+          }
+          $shortSha = $env:GITHUB_SHA.Substring(0, [Math]::Min(7, $env:GITHUB_SHA.Length))
+          $release = if ($appVersion) { "ttplay@${appVersion}+${shortSha}" } else { "ttplay@${shortSha}" }
+          $py = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "" }
+          if (-not $py) {
+            Write-Warning "Python not found on runner; skipping crash symbol upload."
+            return
+          }
+          & $py scripts/upload_crash_symbols.py --dir "debug-info/windows-${{ matrix.arch }}" --release $release --dist "github-windows-${{ matrix.arch }}" --platform windows --arch "${{ matrix.arch }}"
 
       - name: Verify Windows bundle contents
         shell: pwsh
@@ -851,9 +956,27 @@ jobs:
 
       - name: Build Linux ${{ matrix.arch }}
         shell: bash
-        run: flutter build linux --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-linux-${{ matrix.arch }} --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/linux-${{ matrix.arch }}
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/libmpv-prefix/lib/pkgconfig:${{ github.workspace }}/libmpv-prefix/lib/${{ matrix.pkg_config_arch }}/pkgconfig
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          EXTRA_DEFINES=("--dart-define=APP_VERSION=$APP_VERSION")
+          if [ -n "${SENTRY_DSN:-}" ]; then
+            EXTRA_DEFINES+=("--dart-define=ENABLE_SENTRY=true" "--dart-define=SENTRY_DSN=$SENTRY_DSN" "--dart-define=SENTRY_ENVIRONMENT=production")
+          fi
+          flutter build linux --release ${{ env.RELEASE_DART_DEFINES }} "${EXTRA_DEFINES[@]}" --dart-define=SENTRY_DIST=github-linux-${{ matrix.arch }} --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/linux-${{ matrix.arch }}
+
+      - name: Upload crash symbols
+        shell: bash
+        env:
+          CRASH_SYMBOL_UPLOAD_URL: ${{ secrets.CRASH_SYMBOL_UPLOAD_URL }}
+          CRASH_SYMBOL_UPLOAD_TOKEN: ${{ secrets.CRASH_SYMBOL_UPLOAD_TOKEN }}
+        run: |
+          RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
+          APP_VERSION=${RAW_VERSION%%+*}
+          python3 scripts/upload_crash_symbols.py --dir "debug-info/linux-${{ matrix.arch }}" --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist "github-linux-${{ matrix.arch }}" --platform linux --arch "${{ matrix.arch }}"
 
       - name: Resolve bundle directory
         shell: bash

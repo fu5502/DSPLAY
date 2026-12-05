@@ -353,3 +353,195 @@ export interface UserAuthResult {
   must_change_password?: boolean;
   principal?: UserPrincipal;
 }
+
+export interface CrashStats {
+  total_events: number;
+  events_24h: number;
+  total_issues: number;
+  native_events: number;
+  symbolicated_events: number;
+  total_symbols: number;
+  total_bytes: number;
+}
+
+export interface CrashConfig {
+  project_id: string;
+  ingest_key: string;
+  symbol_token_set: boolean;
+  symbol_token_masked: string;
+  symbol_token?: string;
+  retention_days: number;
+  max_retained_events: number;
+  stats: CrashStats;
+}
+
+export interface CrashEventSummary {
+  id: string;
+  event_id: string;
+  fingerprint: string;
+  level: string;
+  sdk_platform: string;
+  platform: string;
+  is_tv: boolean;
+  is_native: boolean;
+  handled: boolean;
+  release: string;
+  dist: string;
+  environment: string;
+  app_version: string;
+  os_version: string;
+  device_name: string;
+  title: string;
+  subtitle: string;
+  culprit: string;
+  client_ip: string;
+  symbolicated: boolean;
+  symbol_debug_ids: string;
+  size_bytes: number;
+  occurred_at: number;
+  created_date: string;
+  created_at: number;
+}
+
+export interface CrashIssueGroup {
+  fingerprint: string;
+  title: string;
+  subtitle: string;
+  culprit: string;
+  level: string;
+  platform: string;
+  is_native: boolean;
+  handled: boolean;
+  symbolicated: boolean;
+  event_count: number;
+  device_count: number;
+  first_seen_at: number;
+  last_seen_at: number;
+  latest_event_id: string;
+  latest_release: string;
+  latest_device: string;
+}
+
+export interface CrashStackFrame {
+  function?: string;
+  raw_function?: string;
+  filename?: string;
+  abs_path?: string;
+  module?: string;
+  package?: string;
+  platform?: string;
+  lineno?: number;
+  colno?: number;
+  in_app?: boolean;
+  instruction_addr?: string;
+  image_addr?: string;
+  addr_mode?: string;
+  symbolicated?: boolean;
+}
+
+export interface CrashException {
+  type: string;
+  value?: string;
+  module?: string;
+  mechanism_type?: string;
+  handled?: boolean;
+  frames?: CrashStackFrame[];
+}
+
+export interface CrashThread {
+  id?: string;
+  name?: string;
+  crashed?: boolean;
+  current?: boolean;
+  frames?: CrashStackFrame[];
+}
+
+export interface CrashBreadcrumb {
+  timestamp?: number;
+  type?: string;
+  category?: string;
+  level?: string;
+  message?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface CrashDebugImage {
+  type?: string;
+  debug_id?: string;
+  code_id?: string;
+  code_file?: string;
+  image_addr?: string;
+  image_size?: number;
+  arch?: string;
+}
+
+export interface CrashAttachmentSummary {
+  filename: string;
+  content_type?: string;
+  size_bytes: number;
+}
+
+export interface CrashParsedEvent {
+  event_id: string;
+  level: string;
+  sdk_platform?: string;
+  platform: string;
+  is_tv: boolean;
+  is_native: boolean;
+  handled: boolean;
+  release?: string;
+  dist?: string;
+  environment?: string;
+  app_version?: string;
+  os_version?: string;
+  device_name?: string;
+  title: string;
+  subtitle?: string;
+  culprit?: string;
+  occurred_at: number;
+  fingerprint: string;
+  exceptions?: CrashException[];
+  threads?: CrashThread[];
+  breadcrumbs?: CrashBreadcrumb[];
+  tags?: Record<string, string>;
+  contexts?: Record<string, unknown>;
+  debug_images?: CrashDebugImage[];
+  attachments?: CrashAttachmentSummary[];
+  symbolicated: boolean;
+  symbol_debug_ids?: string[];
+}
+
+export interface CrashEventDetail extends CrashEventSummary {
+  parsed: CrashParsedEvent;
+  raw_event: string;
+}
+
+export interface CrashSymbolRecord {
+  id: string;
+  release: string;
+  dist: string;
+  platform: string;
+  arch: string;
+  kind: string;
+  debug_id: string;
+  code_id: string;
+  filename: string;
+  sha256: string;
+  size_bytes: number;
+  created_at: number;
+}
+
+export interface CrashIssueListResponse {
+  items: CrashIssueGroup[];
+  total: number;
+  platforms: string[];
+  releases: string[];
+}
+
+export interface CrashEventListResponse {
+  items: CrashEventSummary[];
+  total: number;
+  total_size_bytes: number;
+  platforms: string[];
+  releases: string[];
+}

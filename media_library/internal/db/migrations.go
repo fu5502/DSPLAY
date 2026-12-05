@@ -13,6 +13,9 @@ var accountSchema string
 //go:embed drive_schema.sql
 var driveSchema string
 
+//go:embed crash_schema.sql
+var crashSchema string
+
 func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
 	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
@@ -56,7 +59,15 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	switch version {
+	case 15:
+		return tx.Commit()
 	case 14:
+		if _, err = tx.Exec(crashSchema); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (15,'crash_reports_and_symbols',?)", s.NowMs()); err != nil {
+			return err
+		}
 		return tx.Commit()
 	case 13:
 		if _, err = tx.Exec("DROP TABLE IF EXISTS drive_accounts"); err != nil {
@@ -65,9 +76,15 @@ func (s *Store) runMigrations() error {
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (14,'stateless_oauth_drives',?)", s.NowMs()); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(crashSchema); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (15,'crash_reports_and_symbols',?)", s.NowMs()); err != nil {
+			return err
+		}
 		return tx.Commit()
 	case 12:
-		// Existing databases only need the drive tables.
+		// Existing databases only need the drive tables and crash tables.
 	case 11:
 		for _, spec := range []struct {
 			table, column, stmt string
@@ -106,6 +123,12 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (14,'stateless_oauth_drives',?)", s.NowMs()); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(crashSchema); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (15,'crash_reports_and_symbols',?)", s.NowMs()); err != nil {
 		return err
 	}
 	return tx.Commit()

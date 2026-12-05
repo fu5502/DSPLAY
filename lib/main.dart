@@ -109,6 +109,7 @@ import 'database/app_database.dart';
 import 'database/download_operations.dart';
 import 'database/tvos_database_recovery_store.dart';
 import 'screens/video_player_screen.dart';
+import 'package:logger/logger.dart' show Level;
 import 'utils/app_logger.dart';
 import 'utils/certificate_trust.dart';
 import 'utils/managed_http_client.dart';
@@ -138,6 +139,7 @@ import 'widgets/startup_failure_view.dart';
 
 const bool _enableSentry = bool.fromEnvironment('ENABLE_SENTRY', defaultValue: false);
 const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
+const String _appVersion = String.fromEnvironment('APP_VERSION');
 const String gitCommit = String.fromEnvironment('GIT_COMMIT');
 const String _sentryEnvironment = String.fromEnvironment('SENTRY_ENVIRONMENT');
 const String _sentryDist = String.fromEnvironment('SENTRY_DIST');
@@ -345,6 +347,10 @@ Future<_StartupDependencies> _initializeApplication() async {
       // failure or a timeout and would otherwise leave a no-op hub that
       // accepts events and drops them.
       _crashReporterReady = true;
+      setLogBreadcrumbSink(_recordLogBreadcrumb);
+      if (gitCommit.isNotEmpty) {
+        await Future.sync(() => Sentry.configureScope((scope) => scope.setTag('app.commit', gitCommit)));
+      }
     });
     sentryMs = sentryWatch.elapsedMilliseconds;
   }
@@ -366,10 +372,50 @@ Future<_StartupDependencies> _initializeApplication() async {
 /// launch, antivirus interception). Official builds always define
 /// `GIT_COMMIT`, so resolve that first and only pay the platform read — inside
 /// a guard — when there is no commit to use.
-String _sentryRelease() {
-  if (gitCommit.length >= 7) return 'plezy@${gitCommit.substring(0, 7)}';
-  if (gitCommit.isNotEmpty) return 'plezy@$gitCommit';
-  return 'plezy@unknown';
+/// Formats a Sentry release identifier matching CI symbol uploads (`ttplay@<version>+<short_sha>`).
+@visibleForTesting
+String formatSentryRelease({required String appVersion, required String commit}) {
+  final cleanVersion = appVersion.trim().split('+').first.trim();
+  final cleanCommit = commit.trim();
+  final shortCommit = cleanCommit.length >= 7 ? cleanCommit.substring(0, 7) : cleanCommit;
+  if (cleanVersion.isNotEmpty && shortCommit.isNotEmpty) {
+    return 'ttplay@$cleanVersion+$shortCommit';
+  }
+  if (cleanVersion.isNotEmpty) {
+    return 'ttplay@$cleanVersion';
+  }
+  if (shortCommit.isNotEmpty) {
+    return 'ttplay@$shortCommit';
+  }
+  return 'ttplay@unknown';
+}
+
+String _sentryRelease() => formatSentryRelease(appVersion: _appVersion, commit: gitCommit);
+
+String _truncateBreadcrumbText(String value, int maxLen) {
+  if (value.length <= maxLen) return value;
+  return '${value.substring(0, maxLen)}…';
+}
+
+void _recordLogBreadcrumb(Level level, String message, String? error) {
+  if (!_crashReporterReady) return;
+  final instance = SettingsService.instanceOrNull;
+  if (instance != null && !instance.read(SettingsService.crashReporting)) return;
+
+  final sentryLevel = switch (level) {
+    Level.fatal => SentryLevel.fatal,
+    Level.error => SentryLevel.error,
+    Level.warning => SentryLevel.warning,
+    _ => SentryLevel.info,
+  };
+  Sentry.addBreadcrumb(
+    Breadcrumb(
+      message: _truncateBreadcrumbText(message, 512),
+      category: 'app.log',
+      level: sentryLevel,
+      data: error != null && error.isNotEmpty ? {'error': _truncateBreadcrumbText(error, 512)} : null,
+    ),
+  );
 }
 
 Future<String?> _sentryNativeDatabasePath() async {
@@ -1342,7 +1388,14 @@ Future<void> _logEnvironmentDiagnostics() async {
   if (Platform.isAndroid) {
     final rendererName = await const MethodChannel('com.ttai.ttplay/theme').invokeMethod<String>('getRenderer');
     renderer = ' [$rendererName]';
-    await Future.sync(() => Sentry.configureScope((scope) => scope.setTag('renderer', rendererName ?? 'unknown')));
+    if (_crashReporterReady) {
+      await Future.sync(() => Sentry.configureScope((scope) => scope.setTag('renderer', rendererName ?? 'unknown')));
+    }
+  }
+  if (_crashReporterReady) {
+    await Future.sync(
+      () => Sentry.configureScope((scope) => scope.setTag('is_tv', PlatformDetector.isTV().toString())),
+    );
   }
   appLogger.i(
     'TTPlay v${packageInfo.version}+${packageInfo.buildNumber}$commitSuffix$renderer'

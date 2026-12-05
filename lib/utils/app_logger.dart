@@ -57,6 +57,18 @@ class MemoryLogOutput {
   }
 }
 
+/// Optional hook invoked after a log entry at [Level.info] or higher has been
+/// redacted and recorded in [MemoryLogOutput].
+typedef LogBreadcrumbSink = void Function(Level level, String message, String? error);
+
+LogBreadcrumbSink? _logBreadcrumbSink;
+
+/// Registers a callback that receives redacted [Level.info]+ log messages for
+/// crash-reporter breadcrumbs. Passing `null` clears the sink.
+void setLogBreadcrumbSink(LogBreadcrumbSink? sink) {
+  _logBreadcrumbSink = sink;
+}
+
 /// Custom log printer that also stores error and stack trace information
 class MemoryAwareLogPrinter extends LogPrinter {
   final LogPrinter _wrappedPrinter;
@@ -74,6 +86,13 @@ class MemoryAwareLogPrinter extends LogPrinter {
     MemoryLogOutput.add(
       LogEntry(timestamp: DateTime.now(), level: event.level, message: message, error: error, stackTrace: stackTrace),
     );
+
+    final sink = _logBreadcrumbSink;
+    if (sink != null && event.level.value >= Level.info.value) {
+      try {
+        sink(event.level, message, error);
+      } catch (_) {}
+    }
 
     return _wrappedPrinter.log(LogEvent(event.level, message, time: event.time, error: error, stackTrace: stackTrace));
   }

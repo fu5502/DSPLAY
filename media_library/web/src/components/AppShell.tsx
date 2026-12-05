@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Activity,
+  Bug,
   Database,
   LogOut,
   MonitorSmartphone,
@@ -25,6 +26,7 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   '/admin/metadata': { title: '公共元数据缓存', subtitle: '跨用户共享的影视条目、季集与海报缓存管理' },
   '/admin/logs': { title: '系统运行日志', subtitle: '实时日志流与服务端日志文件导出' },
   '/admin/client-logs': { title: '客户端上报日志', subtitle: '按设备与日期筛选查看客户端诊断日志' },
+  '/admin/crashes': { title: '客户端崩溃监控', subtitle: '自托管 Sentry Envelope 接收与 DWARF 堆栈还原中心' },
   '/admin/audit': { title: '审计日志与安全', subtitle: '平台管理凭据变更与敏感操作追踪' },
 };
 
@@ -91,6 +93,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <NavLink to="/admin/client-logs" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="客户端上报日志">
                 <MonitorSmartphone size={18} />
                 <span className="nav-text">客户端上报日志</span>
+              </NavLink>
+              <NavLink to="/admin/crashes" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="崩溃监控">
+                <Bug size={18} />
+                <span className="nav-text">崩溃监控</span>
               </NavLink>
               <NavLink to="/admin/audit" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title="审计日志与安全">
                 <Shield size={18} />

@@ -38,9 +38,9 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 		t.Fatalf("expected library.db file: %v", err)
 	}
 	ver, err := s1.SchemaVersion()
-	if err != nil || ver != 14 {
+	if err != nil || ver != 15 {
 		_ = s1.Close()
-		t.Fatalf("schema version = %d, err = %v, want 14", ver, err)
+		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
 	}
 	_ = s1.Close()
 
@@ -51,8 +51,8 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	}
 	defer s2.Close()
 	ver2, err := s2.SchemaVersion()
-	if err != nil || ver2 != 14 {
-		t.Fatalf("schema version on reopen = %d, err = %v, want 14", ver2, err)
+	if err != nil || ver2 != 15 {
+		t.Fatalf("schema version on reopen = %d, err = %v, want 15", ver2, err)
 	}
 
 	expectedTables := []string{
@@ -62,6 +62,7 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 		"subtitle_search_cache", "subtitle_file_cache",
 		"danmaku_search_cache", "danmaku_comment_cache",
 		"client_logs",
+		"crash_events", "crash_symbols",
 		"work_id_links", "accounts", "account_key_wraps", "devices", "sessions", "qr_login_sessions", "account_library_records", "watch_progress", "favorites",
 		"sync_kv", "lists", "list_entries", "change_log",
 	}
@@ -178,8 +179,8 @@ func TestMigrationV11ToV12(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 14 {
-		t.Fatalf("schema version = %d, err = %v, want 14", ver, err)
+	if err != nil || ver != 15 {
+		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
 	}
 
 	var lastSync sql.NullInt64
@@ -307,16 +308,66 @@ func TestMigrationV13ToV14(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 14 {
-		t.Fatalf("schema version = %d, err = %v, want 14", ver, err)
+	if err != nil || ver != 15 {
+		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
 	}
 	var count int
 	if err := store.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='drive_accounts'").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("drive_accounts should be dropped, count=%d err=%v", count, err)
 	}
-	for _, kept := range []string{"drive_apps", "drive_logins"} {
+	for _, kept := range []string{"drive_apps", "drive_logins", "crash_events", "crash_symbols"} {
 		if err := store.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", kept).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("%s should be preserved, count=%d err=%v", kept, count, err)
 		}
+	}
+}
+
+func TestMigrationV14ToV15(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "library.db")
+	rawDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open raw sqlite: %v", err)
+	}
+	if _, err := rawDB.Exec(accountSchema); err != nil {
+		t.Fatalf("exec accountSchema: %v", err)
+	}
+	if _, err := rawDB.Exec(driveSchema); err != nil {
+		t.Fatalf("exec driveSchema: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at INTEGER NOT NULL)`,
+		`INSERT INTO schema_migrations VALUES (14,'stateless_oauth_drives',1000)`,
+		`INSERT INTO drive_apps VALUES ('quark-fn', 'sealed')`,
+	} {
+		if _, err := rawDB.Exec(stmt); err != nil {
+			t.Fatalf("seed v14 stmt %q: %v", stmt, err)
+		}
+	}
+	_ = rawDB.Close()
+
+	v, err := vault.Open(dir, "")
+	if err != nil {
+		t.Fatalf("open vault: %v", err)
+	}
+	store, err := Open(dir, v)
+	if err != nil {
+		t.Fatalf("migrate v14 -> v15: %v", err)
+	}
+	defer store.Close()
+
+	ver, err := store.SchemaVersion()
+	if err != nil || ver != 15 {
+		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
+	}
+	for _, tbl := range []string{"drive_apps", "drive_logins", "crash_events", "crash_symbols"} {
+		var count int
+		if err := store.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", tbl).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("missing table %s after v14 -> v15 migration: count=%d err=%v", tbl, count, err)
+		}
+	}
+	var val string
+	if err := store.ReadDB().QueryRow(`SELECT settings FROM drive_apps WHERE provider='quark-fn'`).Scan(&val); err != nil || val != "sealed" {
+		t.Fatalf("existing drive_apps row modified or lost: val=%q err=%v", val, err)
 	}
 }

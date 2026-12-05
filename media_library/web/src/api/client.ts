@@ -6,6 +6,11 @@ import type {
   CacheStats,
   ClientLogDetail,
   ClientLogListResponse,
+  CrashConfig,
+  CrashEventDetail,
+  CrashEventListResponse,
+  CrashIssueListResponse,
+  CrashSymbolRecord,
   DanmakuCacheStats,
   DanmakuProvider,
   ImageCacheSummary,
@@ -77,7 +82,7 @@ async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
     Accept: 'application/json',
     ...(opts.headers as Record<string, string> | undefined),
   };
-  if (opts.body && !headers['Content-Type']) {
+  if (opts.body && !(opts.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
   if (token) {
@@ -332,4 +337,113 @@ export const api = {
     if (params.offset) sp.set('offset', String(params.offset));
     return request<{ logs: AuditLogRecord[]; total: number }>(`/api/admin/audit-logs?${sp.toString()}`);
   },
+
+  getCrashConfig: (reveal = false) =>
+    request<{ config: CrashConfig }>(`/api/admin/crashes/config${reveal ? '?reveal=1' : ''}`),
+
+  rotateCrashKeys: (target: 'ingest' | 'symbol' | 'both' = 'both') =>
+    request<{ config: CrashConfig }>('/api/admin/crashes/rotate-keys', {
+      method: 'POST',
+      body: JSON.stringify({ target }),
+    }),
+
+  listCrashIssues: (
+    params: {
+      platform?: string;
+      is_tv?: boolean;
+      is_native?: boolean;
+      release?: string;
+      level?: string;
+      date_from?: string;
+      date_to?: string;
+      tz_offset?: number;
+      q?: string;
+      limit?: number;
+      offset?: number;
+    } = {}
+  ) => {
+    const sp = new URLSearchParams();
+    if (params.platform) sp.set('platform', params.platform);
+    if (params.is_tv !== undefined) sp.set('is_tv', String(params.is_tv));
+    if (params.is_native !== undefined) sp.set('is_native', String(params.is_native));
+    if (params.release) sp.set('release', params.release);
+    if (params.level) sp.set('level', params.level);
+    if (params.date_from) sp.set('date_from', params.date_from);
+    if (params.date_to) sp.set('date_to', params.date_to);
+    if (params.tz_offset !== undefined) sp.set('tz_offset', String(params.tz_offset));
+    if (params.q) sp.set('q', params.q);
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.offset) sp.set('offset', String(params.offset));
+    const qs = sp.toString();
+    return request<CrashIssueListResponse>(`/api/admin/crashes/issues${qs ? `?${qs}` : ''}`);
+  },
+
+  listCrashEvents: (
+    params: {
+      platform?: string;
+      is_tv?: boolean;
+      is_native?: boolean;
+      release?: string;
+      level?: string;
+      fingerprint?: string;
+      date_from?: string;
+      date_to?: string;
+      tz_offset?: number;
+      q?: string;
+      limit?: number;
+      offset?: number;
+    } = {}
+  ) => {
+    const sp = new URLSearchParams();
+    if (params.platform) sp.set('platform', params.platform);
+    if (params.is_tv !== undefined) sp.set('is_tv', String(params.is_tv));
+    if (params.is_native !== undefined) sp.set('is_native', String(params.is_native));
+    if (params.release) sp.set('release', params.release);
+    if (params.level) sp.set('level', params.level);
+    if (params.fingerprint) sp.set('fingerprint', params.fingerprint);
+    if (params.date_from) sp.set('date_from', params.date_from);
+    if (params.date_to) sp.set('date_to', params.date_to);
+    if (params.tz_offset !== undefined) sp.set('tz_offset', String(params.tz_offset));
+    if (params.q) sp.set('q', params.q);
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.offset) sp.set('offset', String(params.offset));
+    const qs = sp.toString();
+    return request<CrashEventListResponse>(`/api/admin/crashes${qs ? `?${qs}` : ''}`);
+  },
+
+  getCrashEvent: (id: string) =>
+    request<{ event: CrashEventDetail }>(`/api/admin/crashes/${encodeURIComponent(id)}`),
+
+  resymbolicateCrashEvent: (id: string) =>
+    request<{ event: CrashEventDetail }>(`/api/admin/crashes/${encodeURIComponent(id)}/resymbolicate`, {
+      method: 'POST',
+    }),
+
+  deleteCrashEvent: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/crashes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  deleteCrashIssue: (fingerprint: string) =>
+    request<{ deleted: number }>(`/api/admin/crashes/issues/${encodeURIComponent(fingerprint)}`, {
+      method: 'DELETE',
+    }),
+
+  pruneCrashes: (payload: { older_than_days?: number; release?: string; fingerprint?: string; all?: boolean }) =>
+    request<{ deleted: number }>('/api/admin/crashes/prune', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listCrashSymbols: (release?: string) => {
+    const qs = release ? `?release=${encodeURIComponent(release)}` : '';
+    return request<{ items: CrashSymbolRecord[] }>(`/api/admin/crash-symbols${qs}`);
+  },
+
+  uploadCrashSymbol: (formData: FormData) =>
+    request<{ symbol: CrashSymbolRecord; resymbolicated: number }>('/api/admin/crash-symbols', {
+      method: 'POST',
+      body: formData,
+    }),
+
+  deleteCrashSymbol: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/crash-symbols/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
