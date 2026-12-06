@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TTPlay 桌面端 V3 换皮验收对照 · 原版 / 效果图 / 当前新版</title>
+  <style>
+    :root {
+      --bg: #0e1015;
+      --surface: #171a22;
+      --surface-2: #1f2430;
+      --surface-3: #272d3b;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f5f8;
+      --muted: rgba(243, 245, 248, 0.64);
+      --subtle: rgba(243, 245, 248, 0.42);
+      --accent: #ff7e57;
+      --accent-soft: rgba(255, 126, 87, 0.16);
+      --accent-border: rgba(255, 126, 87, 0.45);
+      --green: #4ade80;
+      --blue: #60a5fa;
+      --amber: #fbbf24;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --font: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(1200px 540px at 15% -10%, rgba(255, 126, 87, 0.09), transparent 60%),
+        radial-gradient(900px 460px at 88% 0%, rgba(96, 165, 250, 0.06), transparent 60%),
+        var(--bg);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* Sticky Toolbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(14, 16, 21, 0.86);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 14px 28px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .topbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #ff9966, #ff5e3a);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 20px rgba(255, 126, 87, 0.32);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chip-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .chip-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .chip-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .chip-btn.active {
+      background: var(--accent);
+      color: #111318;
+      box-shadow: 0 2px 10px rgba(255, 126, 87, 0.32);
+    }
+
+    .chip-btn.subtle.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent-border);
+    }
+
+    .quick-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+
+    .quick-pill {
+      flex-shrink: 0;
+      text-decoration: none;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 11px;
+      transition: all 0.15s ease;
+    }
+
+    .quick-pill:hover {
+      color: var(--text);
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 24px 28px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .hint-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(90deg, rgba(255, 126, 87, 0.11), rgba(27, 31, 41, 0.72));
+      border: 1px solid rgba(255, 126, 87, 0.24);
+      font-size: 13px;
+      color: rgba(243, 245, 248, 0.88);
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      margin: 0 2px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+
+    /* Comparison Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26);
+      scroll-margin-top: 126px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .card-index {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 999px;
+      padding: 2px 9px;
+    }
+
+    .card-title {
+      font-size: 19px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .milestone-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+      background: var(--surface-2);
+    }
+
+    .milestone-tag.a {
+      color: #93c5fd;
+      border-color: rgba(96, 165, 250, 0.35);
+      background: rgba(96, 165, 250, 0.12);
+    }
+
+    .milestone-tag.b {
+      color: #86efac;
+      border-color: rgba(74, 222, 128, 0.35);
+      background: rgba(74, 222, 128, 0.12);
+    }
+
+    .card-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .swipe-open-btn {
+      appearance: none;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .swipe-open-btn:hover {
+      background: var(--accent);
+      color: #111318;
+    }
+
+    /* 3-Column Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (max-width: 1180px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .grid.cols-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .shot-col {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .shot-col:hover {
+      border-color: var(--accent-border);
+      transform: translateY(-2px);
+    }
+
+    .shot-col.highlight {
+      border-color: rgba(255, 126, 87, 0.34);
+    }
+
+    .shot-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 13px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .shot-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .badge-orig {
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .badge-proto {
+      color: var(--amber);
+      background: rgba(251, 191, 36, 0.14);
+    }
+
+    .badge-new {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .shot-frame {
+      position: relative;
+      aspect-ratio: 16 / 9.5;
+      background: #0a0c10;
+      cursor: zoom-in;
+      overflow: hidden;
+    }
+
+    .shot-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      transition: transform 0.2s ease;
+    }
+
+    .shot-frame:hover img {
+      transform: scale(1.012);
+    }
+
+    .shot-zoom-hint {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(14, 16, 21, 0.78);
+      color: var(--text);
+      border: 1px solid var(--border);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      pointer-events: none;
+    }
+
+    .shot-frame:hover .shot-zoom-hint {
+      opacity: 1;
+    }
+
+    /* Change Bullets */
+    .changes-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    .change-pill {
+      font-size: 12px;
+      color: rgba(243, 245, 248, 0.86);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+    }
+
+    .change-pill::before {
+      content: "✓ ";
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Lightbox Modal */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(8, 10, 14, 0.94);
+      backdrop-filter: blur(14px);
+      display: none;
+      flex-direction: column;
+      padding: 16px 24px 20px;
+      gap: 12px;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lb-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .lb-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .lb-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .lb-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lb-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .lb-btn:hover {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .lb-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .lb-single-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .lb-trio {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: center;
+    }
+
+    .lb-trio-card {
+      height: 100%;
+      max-height: calc(100vh - 130px);
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .lb-trio-card img {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      object-fit: contain;
+      background: #0a0c10;
+    }
+
+    /* Swipe Compare */
+    .swipe-box {
+      position: relative;
+      width: min(1280px, 94vw);
+      height: min(760px, calc(100vh - 180px));
+      background: #0a0c10;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .swipe-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .swipe-overlay {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .swipe-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 12px rgba(255, 126, 87, 0.85);
+      pointer-events: none;
+    }
+
+    .swipe-handle {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #111318;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .swipe-tag {
+      position: absolute;
+      top: 14px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(14, 16, 21, 0.84);
+      border: 1px solid var(--border-strong);
+      pointer-events: none;
+    }
+
+    .swipe-tag.left { left: 14px; }
+    .swipe-tag.right { right: 14px; color: var(--accent); border-color: var(--accent-border); }
+
+    .swipe-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .swipe-range {
+      width: 280px;
+      accent-color: var(--accent);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#111318">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">TTPlay 桌面端 V3 换皮对照台（原版 · 效果图 · 当前新版）</h1>
+            <div class="brand-sub">里程碑 A &amp; B 共 14 个核心桌面页面 · 17 组真实渲染状态截图（1920×1140 WebP）</div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="chip-group" role="group" aria-label="里程碑筛选">
+            <button class="chip-btn active" data-filter="all">全部 (14)</button>
+            <button class="chip-btn" data-filter="A">里程碑 A · 壳层与核心浏览 (6)</button>
+            <button class="chip-btn" data-filter="B">里程碑 B · 播放/直播/设置 (8)</button>
+          </div>
+
+          <div class="chip-group" role="group" aria-label="对比栏模式">
+            <button class="chip-btn subtle active" data-cols="3">三图并排</button>
+            <button class="chip-btn subtle" data-cols="proto-new">效果图 vs 新版</button>
+            <button class="chip-btn subtle" data-cols="orig-new">原版 vs 新版</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="quick-nav" id="quickNav" aria-label="页面快速跳转"></nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="hint-banner">
+      <div>
+        点击任意截图可放大细看；在放大窗口支持快捷键 <span class="kbd">1</span> 原版、<span class="kbd">2</span> 效果图、<span class="kbd">3</span> 新版、<span class="kbd">4</span> 卷帘拖动对比、<span class="kbd">0</span> 三图同屏、<span class="kbd">←</span>/<span class="kbd">→</span> 切换页面。
+      </div>
+      <div style="color: var(--accent); font-weight: 600;">含状态切换：资料库 / 剧集详情 / 全局搜索</div>
+    </div>
+
+    <div id="cardsRoot" style="display: flex; flex-direction: column; gap: 22px;"></div>
+  </main>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" aria-modal="true" role="dialog">
+    <div class="lb-top">
+      <div class="lb-title-group">
+        <span class="card-index" id="lbIndex">01</span>
+        <h2 class="lb-title" id="lbTitle">页面标题</h2>
+        <div class="chip-group" id="lbStatePills"></div>
+      </div>
+
+      <div class="lb-controls">
+        <div class="chip-group" id="lbModePills">
+          <button class="chip-btn subtle" data-mode="trio">三图同屏 (0)</button>
+          <button class="chip-btn subtle" data-mode="orig">原版 (1)</button>
+          <button class="chip-btn subtle" data-mode="proto">效果图 (2)</button>
+          <button class="chip-btn subtle" data-mode="new">新版 (3)</button>
+          <button class="chip-btn subtle" data-mode="swipe">卷帘对比 (4)</button>
+        </div>
+        <button class="lb-btn" id="lbPrev">← 上一页</button>
+        <button class="lb-btn" id="lbNext">下一页 →</button>
+        <button class="lb-btn" id="lbClose">关闭 Esc</button>
+      </div>
+    </div>
+
+    <div class="lb-stage" id="lbStage"></div>
+
+    <div class="swipe-footer hidden" id="swipeFooter">
+      <div class="chip-group">
+        <button class="chip-btn subtle active" data-pair="orig-new">原版 ↔ 新版</button>
+        <button class="chip-btn subtle" data-pair="proto-new">效果图 ↔ 新版</button>
+      </div>
+      <input type="range" min="0" max="100" value="50" class="swipe-range" id="swipeRange" aria-label="卷帘对比位置" />
+      <span style="font-size: 12px; color: var(--muted);" id="swipePctLabel">50%</span>
+    </div>
+  </div>
+
+  <script>
+    const PAGES = [
+      {
+        id: 'home',
+        num: '01',
+        milestone: 'A',
+        title: '首页推荐',
+        subtitle: '固定左侧边栏 + 48px 毛玻璃顶栏 + 横幅剧照与「继续观看」16:9 剧照卡',
+        states: [
+          {
+            key: 'default',
+            label: '默认视图',
+            orig: '../atlas/captures/desktop-home.webp',
+            proto: 'proto/d-home.webp',
+            next: 'new/d-home.webp',
+          },
+        ],
+        changes: [
+          '统一左侧固定 220px 导航栏 + 左侧 3px 暖珊瑚激活指示条',
+          '新增 48px 半透明磨砂顶栏（Ctrl+K 全局搜索框、刷新/片源/扫码快捷按钮）',
+          'Continue Watching 升级为 16:9 横版剧照卡 + 顶部角标 + 右下角直接续播圆钮',
+        ],
+      },
+      {
+        id: 'library',
+        num: '02',
+        milestone: 'A',
+        title: '资料库浏览',
+        subtitle: '顶部片库下拉 + 胶囊标签条 + 筛选排序 + 海报墙 / 双列详情列表一键切换',
+        states: [
+          {
+            key: 'grid',
+            label: '海报墙',
+            orig: '../atlas/captures/desktop-library-browse.webp',
+            proto: 'proto/d-library.webp',
+            next: 'new/d-library.webp',
+          },
+          {
+            key: 'list',
+            label: '双列详情列表',
+            orig: '../atlas/captures/desktop-library-browse.webp',
+            proto: 'proto/d-library-list.webp',
+            next: 'new/d-library-list.webp',
+          },
+        ],
+        changes: [
+          '引入中文高可读信息密度卡片，列表态升级为桌面双列详情卡片',
+          '右上「海报墙 / 详情列表」分段胶囊即时切换展示密度',
+          '统一圆角海报边框、观看进度橙色细条与未看集数角标',
+        ],
+      },
+      {
+        id: 'collection',
+        num: '03',
+        milestone: 'A',
+        title: '合集详情',
+        subtitle: '四宫格拼贴封面 + 全幅沉浸渐变背景 + 顺序/随机主按钮组 + 子片单海报墙',
+        states: [
+          {
+            key: 'default',
+            label: '默认视图',
+            orig: '../atlas/captures/desktop-collection-detail.webp',
+            proto: 'proto/d-collection.webp',
+            next: 'new/d-collection.webp',
+          },
+        ],
+        changes: [
+          '强化剧照背景渐变洗底与暗色前景对比度，文字在任意封面上都清晰可读',
+          '主操作采用珊瑚橙「顺序播放全部」胶囊按钮，次要操作统一玻璃圆形图标钮',
+        ],
+      },
+      {
+        id: 'movie',
+        num: '04',
+        milestone: 'A',
+        title: '电影详情',
+        subtitle: '2:3 圆角海报 + 剧照渐变头图 + 音视频规格胶囊 + 独立文件信息条 + 演职员卡片',
+        states: [
+          {
+            key: 'default',
+            label: '默认视图',
+            orig: '../atlas/captures/desktop-movie-detail.webp',
+            proto: 'proto/d-movie.webp',
+            next: 'new/d-movie.webp',
+          },
+        ],
+        changes: [
+          '将片源编码（4K · HEVC）、体积（17.14 GB）与服务器路径收敛为单条圆角规格条',
+          '元数据标签（年份/分级/时长/4K/TrueHD Atmos/评分）统一玻璃药丸视觉',
+          '演职员横滑区支持高亮描边圆角卡片与双行角色名展示',
+        ],
+      },
+      {
+        id: 'series',
+        num: '05',
+        milestone: 'A',
+        title: '剧集详情',
+        subtitle: '季切换胶囊 + 防剧透开关 + 支持「剧照卡 / 集号方格」双模式选集',
+        states: [
+          {
+            key: 'stills',
+            label: '剧照卡视图',
+            orig: '../atlas/captures/desktop-series-detail.webp',
+            proto: 'proto/d-series.webp',
+            next: 'new/d-series.webp',
+          },
+          {
+            key: 'grid',
+            label: '集号方格',
+            orig: '../atlas/captures/desktop-series-detail.webp',
+            proto: 'proto/d-series-grid.webp',
+            next: 'new/d-series-grid.webp',
+          },
+        ],
+        changes: [
+          '新增「剧照卡 / 集号方格」切换分段胶囊，长剧集可一屏直达任意分集',
+          '整合「防剧透模糊」开关与已看/在看状态珊瑚色进度边框标识',
+        ],
+      },
+      {
+        id: 'music',
+        num: '06',
+        milestone: 'A',
+        title: '音乐全屏播放',
+        subtitle: '黑胶唱片圆盘 + 珊瑚播放控制组 + 右侧同步滚动歌词与待播队列双玻璃卡片',
+        states: [
+          {
+            key: 'default',
+            label: '默认视图',
+            orig: '../atlas/captures/desktop-music-now.webp',
+            proto: 'proto/d-music.webp',
+            next: 'new/d-music.webp',
+          },
+        ],
+        changes: [
+          '重构桌面双栏构图：左栏唱片/进度/播控、右栏上下分体歌词与队列卡片',
+          '专辑封面取色模糊晕染整页背景，高光歌词加粗高亮并自动居中',
+        ],
+      },
+      {
+        id: 'player',
+        num: '07',
+        milestone: 'B',
+        title: '视频播放器（布局保留式换皮）',
+        subtitle: '保留原版顶部/底部按钮顺序与全部弹出设置菜单，只对色彩、圆角与磨砂质感换皮',
+        states: [
+          {
+            key: 'default',
+            label: '播放控制浮层',
+            orig: '../atlas/captures/desktop-player.webp',
+            proto: 'proto/d-player.webp',
+            next: 'new/d-player.webp',
+          },
+        ],
+        changes: [
+          '严格保留原版顶部（标题/投屏/置顶/时钟）与底部全部快捷键顺序和弹窗逻辑',
+          '进度条、音量条与弹幕开关组合胶囊换装 V3 暖珊瑚红（#FF7E57）+ 磨砂描边',
+        ],
+      },
+      {
+        id: 'iptv',
+        num: '08',
+        milestone: 'B',
+        title: '电视直播 IPTV',
+        subtitle: '左侧源卡片与分组统计导航 + 顶部搜索/筛选/刷新 + 双列 EPG 实时节目进度卡',
+        states: [
+          {
+            key: 'default',
+            label: '频道与 EPG',
+            orig: '../atlas/captures/desktop-iptv-channels.webp',
+            proto: 'proto/d-iptv.webp',
+            next: 'new/d-iptv.webp',
+          },
+        ],
+        changes: [
+          '左侧订阅源切换从杂乱窄栏升级为源信息卡 + 带频道数徽章的分组列表',
+          '右侧频道卡展示「直播中」徽章、星标收藏、实时 EPG 节目时间进度条与播放圆钮',
+        ],
+      },
+      {
+        id: 'search',
+        num: '09',
+        milestone: 'B',
+        title: '全局搜索',
+        subtitle: '居中大图搜索栏 + 按资料库快速入口（空闲态）与分类胶囊 + 横卡网格结果（结果态）',
+        states: [
+          {
+            key: 'results',
+            label: '搜索结果',
+            orig: '../atlas/captures/desktop-search.webp',
+            proto: 'proto/d-search.webp',
+            next: 'new/d-search.webp',
+          },
+          {
+            key: 'idle',
+            label: '空闲快捷入口',
+            orig: '../atlas/captures/desktop-search-idle.webp',
+            proto: 'proto/d-search-idle.webp',
+            next: 'new/d-search-idle.webp',
+          },
+        ],
+        changes: [
+          '空闲态提供居中搜索引导与「按媒体库快速浏览」快捷卡片，告别大面积空白',
+          '结果态支持「全部 / 电影 / 剧集 / 人物」筛选与 2 列图文信息卡片',
+        ],
+      },
+      {
+        id: 'downloads',
+        num: '10',
+        milestone: 'B',
+        title: '离线下载与缓存',
+        subtitle: '顶部分类胶囊 + 总缓存配额统计条（已缓存/实时网速/进行中/已完成）+ 下载队列行',
+        states: [
+          {
+            key: 'default',
+            label: '队列视图',
+            orig: '../atlas/captures/desktop-downloads-queue.webp',
+            proto: 'proto/d-downloads.webp',
+            next: 'new/d-downloads.webp',
+          },
+        ],
+        changes: [
+          '新增一目了然的缓存用量统计条与局部路径提示',
+          '统一暖珊瑚色进度条、暂停/取消/删除操作图标及圆角容器规范',
+        ],
+      },
+      {
+        id: 'mounts',
+        num: '11',
+        milestone: 'B',
+        title: '媒体源与存储挂载',
+        subtitle: '网盘/本地挂载 与 外部媒体服务器 双分段聚合中心 + 双列源状态操作卡',
+        states: [
+          {
+            key: 'default',
+            label: '存储挂载卡片',
+            orig: '../atlas/captures/desktop-storage-mounts.webp',
+            proto: 'proto/d-mounts.webp',
+            next: 'new/d-mounts.webp',
+          },
+        ],
+        changes: [
+          '合并分散入口为统一「片源与服务器」中心（网盘/SMB/WebDAV/本地 与 Emby/Jellyfin 切换）',
+          '桌面改为 2 列圆角挂载卡片，直接提供「浏览 / 扫描 / 编辑」三枚快捷动作钮',
+        ],
+      },
+      {
+        id: 'settings',
+        num: '12',
+        milestone: 'B',
+        title: '系统设置中心',
+        subtitle: '左侧 260px 分类锚点目录 + 右侧圆角卡片分组列表（支持开关与子页跳转）',
+        states: [
+          {
+            key: 'default',
+            label: '常规设置',
+            orig: '../atlas/captures/desktop-settings-hub.webp',
+            proto: 'proto/d-settings.webp',
+            next: 'new/d-settings.webp',
+          },
+        ],
+        changes: [
+          '告别桌面单列窄条滚长页：重构为左目录导航 + 右宽屏分段设置卡',
+          '分组设置项统一微描边卡片包裹 + 暖珊瑚开关控件',
+        ],
+      },
+      {
+        id: 'subtitle',
+        num: '13',
+        milestone: 'B',
+        title: '字幕样式与实时预览',
+        subtitle: '左控右侧实时剧场预览窗（显示字号/位置/描边实时效果）桌面双栏布局',
+        states: [
+          {
+            key: 'default',
+            label: '实时预览双栏',
+            orig: '../atlas/captures/desktop-subtitle-style.webp',
+            proto: 'proto/d-subtitle.webp',
+            next: 'new/d-subtitle.webp',
+          },
+        ],
+        changes: [
+          '桌面新增右侧吸顶「实时预览 · 暗夜剧场」模拟画面，调整字号/描边所见即所得',
+          '左侧参数归类为文本、边框、背景三组圆角卡片',
+        ],
+      },
+      {
+        id: 'auth',
+        num: '14',
+        milestone: 'B',
+        title: '登录与片源入口',
+        subtitle: '电影感雪山剧照背景 + 品牌亮点胶囊 + 磨砂浮层双模式选择卡片',
+        states: [
+          {
+            key: 'default',
+            label: '欢迎入口',
+            orig: '../atlas/captures/desktop-auth-device-qr.webp',
+            proto: 'proto/d-auth.webp',
+            next: 'new/d-auth.webp',
+          },
+        ],
+        changes: [
+          '从空白单列登录框升级为左右平衡的电影氛围欢迎页，突出品牌特性标签',
+          '主次明确的双入口玻璃卡：暖珊瑚「进入本机媒体库」与描边「登录并同步」',
+        ],
+      },
+    ];
+
+    let activeFilter = 'all';
+    let colMode = '3';
+    const pageStateMap = new Map(PAGES.map(p => [p.id, 0]));
+
+    const cardsRoot = document.getElementById('cardsRoot');
+    const quickNav = document.getElementById('quickNav');
+
+    function getState(page) {
+      const idx = pageStateMap.get(page.id) || 0;
+      return page.states[idx] || page.states[0];
+    }
+
+    function renderNav() {
+      quickNav.innerHTML = PAGES.filter(p => activeFilter === 'all' || p.milestone === activeFilter)
+        .map(p => `<a class="quick-pill" href="#page-${p.id}">${p.num} · ${p.title}</a>`)
+        .join('');
+    }
+
+    function renderCards() {
+      const visiblePages = PAGES.filter(p => activeFilter === 'all' || p.milestone === activeFilter);
+      cardsRoot.innerHTML = visiblePages.map(page => {
+        const st = getState(page);
+        const stateBtns = page.states.length > 1
+          ? `<div class="chip-group" data-page="${page.id}">
+              ${page.states.map((s, idx) => `
+                <button class="chip-btn subtle ${idx === (pageStateMap.get(page.id) || 0) ? 'active' : ''}" data-state-idx="${idx}">${s.label}</button>
+              `).join('')}
+            </div>`
+          : '';
+
+        const cols = [];
+        if (colMode === '3' || colMode === 'orig-new') {
+          cols.push(`
+            <div class="shot-col">
+              <div class="shot-head">
+                <span>原版页面图</span>
+                <span class="shot-badge badge-orig">Before</span>
+              </div>
+              <div class="shot-frame" data-open="${page.id}" data-mode="orig">
+                <img src="${st.orig}" alt="${page.title} 原版" loading="lazy" />
+                <span class="shot-zoom-hint">点击放大</span>
+              </div>
+            </div>
+          `);
+        }
+        if (colMode === '3' || colMode === 'proto-new') {
+          cols.push(`
+            <div class="shot-col">
+              <div class="shot-head">
+                <span>V3 设计效果图</span>
+                <span class="shot-badge badge-proto">Prototype</span>
+              </div>
+              <div class="shot-frame" data-open="${page.id}" data-mode="proto">
+                <img src="${st.proto}" alt="${page.title} 效果图" loading="lazy" />
+                <span class="shot-zoom-hint">点击放大</span>
+              </div>
+            </div>
+          `);
+        }
+        cols.push(`
+          <div class="shot-col highlight">
+            <div class="shot-head">
+              <span>当前新版实拍</span>
+              <span class="shot-badge badge-new">V3 Live</span>
+            </div>
+            <div class="shot-frame" data-open="${page.id}" data-mode="new">
+              <img src="${st.next}" alt="${page.title} 新版" loading="lazy" />
+              <span class="shot-zoom-hint">点击放大</span>
+            </div>
+          </div>
+        `);
+
+        const gridClass = colMode === '3' ? 'grid' : 'grid cols-2';
+        return `
+          <section class="card" id="page-${page.id}">
+            <div class="card-header">
+              <div class="card-title-wrap">
+                <div class="card-title-row">
+                  <span class="card-index">${page.num}</span>
+                  <h2 class="card-title">${page.title}</h2>
+                  <span class="milestone-tag ${page.milestone.toLowerCase()}">里程碑 ${page.milestone}</span>
+                </div>
+                <p class="card-sub">${page.subtitle}</p>
+              </div>
+              <div class="card-actions">
+                ${stateBtns}
+                <button class="swipe-open-btn" data-open="${page.id}" data-mode="swipe">卷帘对比 ↔</button>
+              </div>
+            </div>
+            <div class="${gridClass}">
+              ${cols.join('')}
+            </div>
+            <div class="changes-list">
+              ${page.changes.map(c => `<div class="change-pill">${c}</div>`).join('')}
+            </div>
+          </section>
+        `;
+      }).join('');
+    }
+
+    // Lightbox State
+    const lightbox = document.getElementById('lightbox');
+    const lbIndex = document.getElementById('lbIndex');
+    const lbTitle = document.getElementById('lbTitle');
+    const lbStatePills = document.getElementById('lbStatePills');
+    const lbModePills = document.getElementById('lbModePills');
+    const lbStage = document.getElementById('lbStage');
+    const swipeFooter = document.getElementById('swipeFooter');
+    const swipeRange = document.getElementById('swipeRange');
+    const swipePctLabel = document.getElementById('swipePctLabel');
+
+    let lbPageId = null;
+    let lbMode = 'new';
+    let lbSwipePair = 'orig-new';
+    let lbSwipePct = 50;
+
+    function openLightbox(pageId, mode = 'new') {
+      lbPageId = pageId;
+      lbMode = mode;
+      lightbox.classList.add('open');
+      renderLightbox();
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+      lbPageId = null;
+    }
+
+    function setSwipePct(pct) {
+      lbSwipePct = Math.max(0, Math.min(100, pct));
+      swipeRange.value = lbSwipePct;
+      swipePctLabel.textContent = `${Math.round(lbSwipePct)}%`;
+      const overlay = document.getElementById('swipeOverlay');
+      const divider = document.getElementById('swipeDivider');
+      const handle = document.getElementById('swipeHandle');
+      if (overlay && divider && handle) {
+        overlay.style.clipPath = `inset(0 ${100 - lbSwipePct}% 0 0)`;
+        divider.style.left = `${lbSwipePct}%`;
+        handle.style.left = `${lbSwipePct}%`;
+      }
+    }
+
+    function renderLightbox() {
+      if (!lbPageId) return;
+      const page = PAGES.find(p => p.id === lbPageId);
+      if (!page) return;
+      const st = getState(page);
+
+      lbIndex.textContent = page.num;
+      lbTitle.textContent = `${page.title}（${st.label}）`;
+
+      lbStatePills.innerHTML = page.states.length > 1
+        ? page.states.map((s, idx) => `
+            <button class="chip-btn subtle ${idx === (pageStateMap.get(page.id) || 0) ? 'active' : ''}" data-lb-state="${idx}">${s.label}</button>
+          `).join('')
+        : '';
+
+      lbModePills.querySelectorAll('.chip-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === lbMode);
+      });
+
+      swipeFooter.classList.toggle('hidden', lbMode !== 'swipe');
+
+      if (lbMode === 'trio') {
+        lbStage.innerHTML = `
+          <div class="lb-trio">
+            <div class="lb-trio-card">
+              <div class="shot-head"><span>1 · 原版页面图</span><span class="shot-badge badge-orig">Before</span></div>
+              <img src="${st.orig}" alt="原版" />
+            </div>
+            <div class="lb-trio-card">
+              <div class="shot-head"><span>2 · V3 效果图</span><span class="shot-badge badge-proto">Prototype</span></div>
+              <img src="${st.proto}" alt="效果图" />
+            </div>
+            <div class="lb-trio-card">
+              <div class="shot-head"><span>3 · 当前新版</span><span class="shot-badge badge-new">V3 Live</span></div>
+              <img src="${st.next}" alt="新版" />
+            </div>
+          </div>
+        `;
+      } else if (lbMode === 'swipe') {
+        const leftSrc = lbSwipePair === 'orig-new' ? st.orig : st.proto;
+        const leftLabel = lbSwipePair === 'orig-new' ? '原版页面图' : 'V3 效果图';
+        lbStage.innerHTML = `
+          <div class="swipe-box" id="swipeBox">
+            <img class="swipe-layer" src="${st.next}" alt="新版" />
+            <div class="swipe-overlay" id="swipeOverlay">
+              <img class="swipe-layer" src="${leftSrc}" alt="${leftLabel}" />
+            </div>
+            <div class="swipe-divider" id="swipeDivider"></div>
+            <div class="swipe-handle" id="swipeHandle">↔</div>
+            <span class="swipe-tag left">${leftLabel}</span>
+            <span class="swipe-tag right">当前新版 V3</span>
+          </div>
+        `;
+        setSwipePct(lbSwipePct);
+        const box = document.getElementById('swipeBox');
+        let dragging = false;
+        const updateFromEvent = (e) => {
+          const rect = box.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          setSwipePct((x / rect.width) * 100);
+        };
+        box.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          box.setPointerCapture(e.pointerId);
+          updateFromEvent(e);
+        });
+        box.addEventListener('pointermove', (e) => {
+          if (dragging) updateFromEvent(e);
+        });
+        box.addEventListener('pointerup', () => { dragging = false; });
+      } else {
+        const src = lbMode === 'orig' ? st.orig : lbMode === 'proto' ? st.proto : st.next;
+        const alt = lbMode === 'orig' ? '原版' : lbMode === 'proto' ? '效果图' : '新版';
+        lbStage.innerHTML = `<img class="lb-single-img" src="${src}" alt="${page.title} ${alt}" />`;
+      }
+    }
+
+    function stepLightbox(delta) {
+      const list = PAGES.filter(p => activeFilter === 'all' || p.milestone === activeFilter);
+      const curIdx = list.findIndex(p => p.id === lbPageId);
+      if (curIdx < 0) return;
+      const nextPage = list[(curIdx + delta + list.length) % list.length];
+      lbPageId = nextPage.id;
+      renderLightbox();
+    }
+
+    // Events
+    document.addEventListener('click', (e) => {
+      const filterBtn = e.target.closest('[data-filter]');
+      if (filterBtn) {
+        activeFilter = filterBtn.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === filterBtn));
+        renderNav();
+        renderCards();
+        return;
+      }
+
+      const colsBtn = e.target.closest('[data-cols]');
+      if (colsBtn) {
+        colMode = colsBtn.dataset.cols;
+        document.querySelectorAll('[data-cols]').forEach(b => b.classList.toggle('active', b === colsBtn));
+        renderCards();
+        return;
+      }
+
+      const stateBtn = e.target.closest('[data-state-idx]');
+      if (stateBtn) {
+        const pageId = stateBtn.closest('[data-page]').dataset.page;
+        pageStateMap.set(pageId, Number(stateBtn.dataset.stateIdx));
+        renderCards();
+        return;
+      }
+
+      const openTarget = e.target.closest('[data-open]');
+      if (openTarget) {
+        openLightbox(openTarget.dataset.open, openTarget.dataset.mode || 'new');
+        return;
+      }
+
+      const lbStateBtn = e.target.closest('[data-lb-state]');
+      if (lbStateBtn && lbPageId) {
+        pageStateMap.set(lbPageId, Number(lbStateBtn.dataset.lbState));
+        renderCards();
+        renderLightbox();
+        return;
+      }
+
+      const lbModeBtn = e.target.closest('[data-mode]');
+      if (lbModeBtn && lightbox.classList.contains('open')) {
+        lbMode = lbModeBtn.dataset.mode;
+        renderLightbox();
+        return;
+      }
+
+      const pairBtn = e.target.closest('[data-pair]');
+      if (pairBtn) {
+        lbSwipePair = pairBtn.dataset.pair;
+        swipeFooter.querySelectorAll('[data-pair]').forEach(b => b.classList.toggle('active', b === pairBtn));
+        renderLightbox();
+      }
+    });
+
+    swipeRange.addEventListener('input', (e) => setSwipePct(Number(e.target.value)));
+    document.getElementById('lbClose').addEventListener('click', closeLightbox);
+    document.getElementById('lbPrev').addEventListener('click', () => stepLightbox(-1));
+    document.getElementById('lbNext').addEventListener('click', () => stepLightbox(1));
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox || e.target === lbStage) closeLightbox();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!lightbox.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === '0') { lbMode = 'trio'; renderLightbox(); }
+      else if (e.key === '1') { lbMode = 'orig'; renderLightbox(); }
+      else if (e.key === '2') { lbMode = 'proto'; renderLightbox(); }
+      else if (e.key === '3') { lbMode = 'new'; renderLightbox(); }
+      else if (e.key === '4' || e.key.toLowerCase() === 'c') { lbMode = 'swipe'; renderLightbox(); }
+      else if (e.key === 'ArrowLeft') stepLightbox(-1);
+      else if (e.key === 'ArrowRight') stepLightbox(1);
+    });
+
+    renderNav();
+    renderCards();
+  </script>
+</body>
+</html>
