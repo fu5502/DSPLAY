@@ -26,7 +26,7 @@ class BufferRangePainter extends CustomPainter {
     final y = (size.height - trackHeight) / 2;
 
     final bgPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.3)
+      ..color = Colors.white.withValues(alpha: 0.24)
       ..style = PaintingStyle.fill;
 
     final durationMs = duration.inMilliseconds.toDouble();
@@ -61,7 +61,7 @@ class BufferRangePainter extends CustomPainter {
     if (durationMs <= 0) return;
 
     final bufPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.5)
+      ..color = Colors.white.withValues(alpha: 0.44)
       ..style = PaintingStyle.fill;
 
     for (final range in ranges) {

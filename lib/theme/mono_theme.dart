@@ -376,6 +376,9 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       iconColor: c.text,
       textColor: c.text,
+      selectedColor: c.accent,
+      selectedTileColor: c.accent.withValues(alpha: brightness == Brightness.dark ? 0.14 : 0.10),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) {

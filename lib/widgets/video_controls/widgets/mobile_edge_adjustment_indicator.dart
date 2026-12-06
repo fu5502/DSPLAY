@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:ttplay/widgets/app_icon.dart';
 
 import '../helpers/mobile_edge_adjustment_tracker.dart';
+import '../player_skin.dart';
 
 class MobileEdgeAdjustmentIndicator extends StatelessWidget {
   const MobileEdgeAdjustmentIndicator({super.key, required this.side, required this.value});
@@ -41,31 +42,34 @@ class _FilledPillIndicator extends StatelessWidget {
       duration: const Duration(milliseconds: 90),
       curve: Curves.easeOutCubic,
       builder: (context, animatedValue, _) {
+        final accent = PlayerSkin.accentOf(context);
         return Container(
           width: 54,
           height: 184,
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.60),
+            color: PlayerSkin.glassSurface,
             borderRadius: const BorderRadius.all(Radius.circular(27)),
+            border: Border.all(color: PlayerSkin.glassBorder),
+            boxShadow: const [BoxShadow(color: Color(0x4D000000), blurRadius: 16, offset: Offset(0, 4))],
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(color: Colors.white.withValues(alpha: 0.14)),
+              ColoredBox(color: Colors.white.withValues(alpha: 0.08)),
               Align(
                 alignment: .bottomCenter,
                 child: FractionallySizedBox(
                   heightFactor: animatedValue,
                   widthFactor: 1,
                   alignment: .bottomCenter,
-                  child: ColoredBox(color: Colors.white.withValues(alpha: 0.74)),
+                  child: ColoredBox(color: accent),
                 ),
               ),
               _IndicatorContent(icon: icon, value: animatedValue, color: Colors.white),
               ClipRect(
                 clipper: _BottomFractionClipper(animatedValue),
-                child: _IndicatorContent(icon: icon, value: animatedValue, color: Colors.black.withValues(alpha: 0.86)),
+                child: _IndicatorContent(icon: icon, value: animatedValue, color: const Color(0xFF140C09)),
               ),
             ],
           ),

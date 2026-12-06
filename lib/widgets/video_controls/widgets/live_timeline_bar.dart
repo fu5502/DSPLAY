@@ -10,6 +10,7 @@ import '../../../utils/formatters.dart';
 import '../../clickable_cursor.dart';
 import '../helpers/eager_horizontal_drag_recognizer.dart';
 import '../helpers/render_geometry.dart';
+import '../player_skin.dart';
 import 'player_focus_disc.dart';
 
 /// Timeline bar for live TV time-shift.
@@ -292,7 +293,7 @@ class _LiveTimelinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final trackY = size.height / 2;
-    const trackHeight = 8.0;
+    const trackHeight = 5.5;
     final trackRadius = Radius.circular(trackHeight / 2);
     final posX = positionFraction * w;
 
@@ -301,7 +302,7 @@ class _LiveTimelinePainter extends CustomPainter {
         Rect.fromCenter(center: Offset(w / 2, trackY), width: w, height: trackHeight),
         trackRadius,
       ),
-      Paint()..color = Colors.white.withValues(alpha: 0.15),
+      Paint()..color = Colors.white.withValues(alpha: 0.22),
     );
 
     if (posX > 0) {
@@ -310,12 +311,12 @@ class _LiveTimelinePainter extends CustomPainter {
           Rect.fromLTRB(0, trackY - trackHeight / 2, posX, trackY + trackHeight / 2),
           trackRadius,
         ),
-        Paint()..color = Colors.red,
+        Paint()..color = PlayerSkin.liveRed,
       );
     }
 
     if (showFocusKnob) {
-      paintPlayerFocusKnob(canvas, Offset(posX, trackY));
+      paintPlayerFocusKnob(canvas, Offset(posX, trackY), haloColor: PlayerSkin.liveRed);
       return;
     }
 
@@ -327,7 +328,7 @@ class _LiveTimelinePainter extends CustomPainter {
         Rect.fromCenter(center: Offset(posX, trackY), width: thumbWidth, height: thumbHeight),
         Radius.circular(thumbWidth / 2),
       ),
-      Paint()..color = Colors.red,
+      Paint()..color = PlayerSkin.liveRed,
     );
   }
 

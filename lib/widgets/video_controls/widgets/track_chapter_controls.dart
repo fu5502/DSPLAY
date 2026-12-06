@@ -24,6 +24,7 @@ import '../sheets/track_sheet.dart';
 import '../sheets/version_quality_sheet.dart';
 import '../sheets/video_settings_sheet.dart';
 import '../../../utils/track_label_builder.dart';
+import '../player_skin.dart';
 import '../video_control_button.dart';
 
 /// Row of track and chapter control buttons for the video player
@@ -193,21 +194,26 @@ class TrackChapterControls extends StatelessWidget {
             Center(
               child: Padding(
                 padding: const EdgeInsets.only(right: 4),
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ListenableBuilder(
-                        listenable: danmakuController,
-                        builder: (context, _) {
-                          final enabled = danmakuController.enabled;
-                          return _buildTrackButton(
+                child: ListenableBuilder(
+                  listenable: danmakuController,
+                  builder: (context, _) {
+                    final enabled = danmakuController.enabled;
+                    final accent = PlayerSkin.accentOf(context);
+                    return Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: enabled ? accent.withValues(alpha: 0.18) : PlayerSkin.pillBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: enabled ? accent.withValues(alpha: 0.50) : PlayerSkin.pillBorder,
+                          width: 0.9,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildTrackButton(
                             buttonIndex: toggleIndex,
                             iconBuilder: (_, color) => DanmakuBadgeIcon(enabled: enabled, color: color, size: 22),
                             color: enabled ? null : Colors.white.withValues(alpha: 0.85),
@@ -220,31 +226,31 @@ class TrackChapterControls extends StatelessWidget {
                             focusBorderRadius: const BorderRadius.all(Radius.circular(17)),
                             getTotalButtons: () => totalFocusable,
                             onPressed: () => danmakuController.toggleEnabled(),
-                          );
-                        },
+                          ),
+                          Container(width: 1, height: 16, color: Colors.white.withValues(alpha: 0.18)),
+                          _buildTrackButton(
+                            buttonIndex: settingsIndex,
+                            icon: Symbols.tune_rounded,
+                            iconSize: 20,
+                            iconFill: 1,
+                            iconWeight: 700,
+                            tooltip: t.danmaku.settings,
+                            semanticLabel: t.danmaku.settings,
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            padding: EdgeInsets.zero,
+                            focusBorderRadius: const BorderRadius.all(Radius.circular(17)),
+                            getTotalButtons: () => totalFocusable,
+                            onPressed: () {
+                              state.onCancelAutoHide?.call();
+                              OverlaySheetController.of(context)
+                                  .show(builder: (_) => DanmakuSheet(controller: danmakuController))
+                                  .whenComplete(() => state.onStartAutoHide?.call());
+                            },
+                          ),
+                        ],
                       ),
-                      Container(width: 1, height: 16, color: Colors.white.withValues(alpha: 0.18)),
-                      _buildTrackButton(
-                        buttonIndex: settingsIndex,
-                        icon: Symbols.tune_rounded,
-                        iconSize: 20,
-                        iconFill: 1,
-                        iconWeight: 700,
-                        tooltip: t.danmaku.settings,
-                        semanticLabel: t.danmaku.settings,
-                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                        padding: EdgeInsets.zero,
-                        focusBorderRadius: const BorderRadius.all(Radius.circular(17)),
-                        getTotalButtons: () => totalFocusable,
-                        onPressed: () {
-                          state.onCancelAutoHide?.call();
-                          OverlaySheetController.of(context)
-                              .show(builder: (_) => DanmakuSheet(controller: danmakuController))
-                              .whenComplete(() => state.onStartAutoHide?.call());
-                        },
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ),

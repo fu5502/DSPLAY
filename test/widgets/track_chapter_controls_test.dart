@@ -17,6 +17,7 @@ import 'package:ttplay/widgets/danmaku/danmaku_badge_icon.dart';
 import 'package:ttplay/widgets/system_clock.dart';
 import 'package:ttplay/widgets/video_controls/desktop_video_controls.dart';
 import 'package:ttplay/widgets/video_controls/models/track_controls_state.dart';
+import 'package:ttplay/widgets/video_controls/player_skin.dart';
 import 'package:ttplay/widgets/video_controls/video_control_button.dart';
 import 'package:ttplay/widgets/video_controls/widgets/track_chapter_controls.dart';
 import 'package:ttplay/widgets/video_controls/widgets/video_controls_header.dart';
@@ -226,7 +227,7 @@ void main() {
     );
     expect(onIcon.fill, 1);
     expect(onIcon.weight, 700);
-    expect(onIcon.color, Colors.amber);
+    expect(onIcon.color, PlayerSkin.coral);
     expect(onTransform.transform, equals(Matrix4.identity()));
 
     await tester.pumpWidget(const SizedBox.shrink());

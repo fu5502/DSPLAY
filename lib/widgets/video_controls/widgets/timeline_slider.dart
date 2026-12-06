@@ -11,6 +11,7 @@ import '../helpers/eager_horizontal_drag_recognizer.dart';
 import '../helpers/render_geometry.dart';
 import '../painters/buffer_range_painter.dart';
 import '../painters/skip_range_painter.dart';
+import '../player_skin.dart';
 import 'player_focus_disc.dart';
 
 /// Timeline slider with chapter markers for video playback
@@ -92,7 +93,7 @@ class _TimelineSliderState extends State<TimelineSlider> {
 
   // Must match the slider track inset: max(overlayRadius, thumbRadius)
   static const _sliderPadding = 0.0;
-  static const _trackHeight = 8.0;
+  static const _trackHeight = 5.5;
 
   static const _thumbWidth = 160.0;
 
@@ -251,10 +252,11 @@ class _TimelineSliderState extends State<TimelineSlider> {
     final left = (pixelX - tooltipWidth / 2).clamp(0.0, (sliderWidth - tooltipWidth).clamp(0.0, double.infinity));
 
     final timeLabel = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.6),
-        borderRadius: const BorderRadius.all(Radius.circular(4)),
+        color: PlayerSkin.glassSurface,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+        border: Border.all(color: PlayerSkin.glassBorder),
       ),
       child: Text(
         formatDurationTimestamp(time),
@@ -277,8 +279,9 @@ class _TimelineSliderState extends State<TimelineSlider> {
                 height: tooltipHeight,
                 decoration: BoxDecoration(
                   color: Colors.black,
-                  borderRadius: const BorderRadius.all(Radius.circular(6)),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 8, spreadRadius: 1)],
+                  borderRadius: const BorderRadius.all(Radius.circular(8)),
+                  border: Border.all(color: PlayerSkin.glassBorder),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 12, spreadRadius: 1)],
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
@@ -309,6 +312,7 @@ class _TimelineSliderState extends State<TimelineSlider> {
             (widget.showKeyRepeatThumbnail && widget.thumbnailDataBuilder != null));
     final isKeyboardMode = InputModeTracker.isKeyboardMode(context);
     final showFocus = _isFocused && isKeyboardMode;
+    final accentColor = PlayerSkin.accentOf(context);
 
     // The element tree below is structurally identical on every build: an
     // in-flight drag must never be disposed mid-gesture by a tree flip, and
@@ -396,7 +400,7 @@ class _TimelineSliderState extends State<TimelineSlider> {
                       // D-pad focus swaps the 4x20 handle for a shadowed knob
                       // (#2383); in pointer mode the handle always shows, and
                       // an unfocused timeline in D-pad mode shows none.
-                      thumbShape: showFocus ? const _FocusKnobThumbShape() : null,
+                      thumbShape: showFocus ? _FocusKnobThumbShape(haloColor: accentColor) : null,
                       thumbSize: WidgetStatePropertyAll(
                         (!isKeyboardMode || _isFocused) ? const Size(4, 20) : Size.zero,
                       ),
@@ -406,7 +410,7 @@ class _TimelineSliderState extends State<TimelineSlider> {
                       min: 0.0,
                       max: max,
                       onChanged: _noopSliderChanged,
-                      activeColor: Colors.white,
+                      activeColor: accentColor,
                       inactiveColor: Colors.transparent,
                     ),
                   ),
@@ -543,7 +547,8 @@ class _ScrubFrameView extends StatelessWidget {
 }
 
 class _FocusKnobThumbShape extends SliderComponentShape {
-  const _FocusKnobThumbShape();
+  final Color haloColor;
+  const _FocusKnobThumbShape({required this.haloColor});
 
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size.fromRadius(playerFocusKnobRadius);
@@ -562,5 +567,5 @@ class _FocusKnobThumbShape extends SliderComponentShape {
     required double value,
     required double textScaleFactor,
     required Size sizeWithOverflow,
-  }) => paintPlayerFocusKnob(context.canvas, center);
+  }) => paintPlayerFocusKnob(context.canvas, center, haloColor: haloColor);
 }

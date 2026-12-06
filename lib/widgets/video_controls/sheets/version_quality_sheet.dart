@@ -300,6 +300,7 @@ class _SelectionTile extends StatelessWidget {
         : null;
 
     return FocusableListTile(
+      selected: isSelected && enabled,
       title: Text(label, style: TextStyle(color: titleColor)),
       subtitle: subtitle == null || subtitle!.isEmpty ? null : PathText(subtitle!),
       trailing: trailing,

@@ -1386,10 +1386,10 @@ class PlexVideoControlsState extends State<PlexVideoControls>
                                                     begin: Alignment.topCenter,
                                                     end: Alignment.bottomCenter,
                                                     colors: [
-                                                      Colors.black.withValues(alpha: 0.7),
+                                                      Colors.black.withValues(alpha: 0.78),
                                                       Colors.transparent,
                                                       Colors.transparent,
-                                                      Colors.black.withValues(alpha: 0.7),
+                                                      Colors.black.withValues(alpha: 0.86),
                                                     ],
                                                     stops: const [0.0, 0.2, 0.8, 1.0],
                                                   )

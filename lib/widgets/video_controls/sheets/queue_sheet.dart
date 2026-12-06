@@ -129,8 +129,12 @@ class _QueueSheetState extends State<QueueSheet> {
         width: _kThumbWidth,
         height: _kThumbHeight,
         fit: BoxFit.cover,
-        errorWidget: (context, url, error) =>
-            AppIcon(Symbols.image_rounded, fill: 1, color: Colors.white54, size: _kThumbHeight),
+        errorWidget: (context, url, error) => AppIcon(
+          Symbols.image_rounded,
+          fill: 1,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          size: _kThumbHeight,
+        ),
       ),
       isCurrent: isCurrent,
       borderColor: Theme.of(context).colorScheme.primary,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_icon.dart';
+import '../player_skin.dart';
 
 /// Centre-screen confirmation of an accepted play/pause command, in the shape
 /// viewers know from YouTube: a translucent disc that grows and fades in, holds
@@ -112,7 +113,12 @@ class _TransportFeedbackIndicatorState extends State<TransportFeedbackIndicator>
             child: Container(
               width: TransportFeedbackIndicator.diameter,
               height: TransportFeedbackIndicator.diameter,
-              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: PlayerSkin.circleBg,
+                shape: BoxShape.circle,
+                border: Border.all(color: PlayerSkin.circleBorder),
+                boxShadow: const [BoxShadow(color: Color(0x52000000), blurRadius: 18, offset: Offset(0, 4))],
+              ),
               child: Center(
                 child: AppIcon(widget.icon, fill: 1, color: Colors.white, size: TransportFeedbackIndicator.iconSize),
               ),

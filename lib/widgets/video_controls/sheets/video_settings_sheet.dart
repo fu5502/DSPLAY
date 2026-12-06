@@ -102,14 +102,15 @@ class _SettingsMenuItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = tokens(context);
+    final primary = Theme.of(context).colorScheme.primary;
     final valueWidget = Text(
       valueText,
-      style: TextStyle(color: isHighlighted ? Colors.amber : t.textMuted, fontSize: 14),
+      style: TextStyle(color: isHighlighted ? primary : t.textMuted, fontSize: 14),
       overflow: allowValueOverflow ? TextOverflow.ellipsis : null,
     );
 
     return FocusableListTile(
-      leading: AppIcon(icon, fill: 1, color: isHighlighted ? Colors.amber : t.textMuted),
+      leading: AppIcon(icon, fill: 1, color: isHighlighted ? primary : t.textMuted),
       title: Text(title),
       trailing: Row(
         mainAxisSize: .min,
@@ -277,13 +278,14 @@ class _SettingsToggleItemState extends State<_SettingsToggleItem> {
       builder: (context, value, _) {
         final displayedValue = _pendingValue ?? value;
         final isPending = _pendingValue != null;
+        final primary = Theme.of(context).colorScheme.primary;
         return FocusableListTile(
-          leading: AppIcon(widget.icon, fill: 1, color: displayedValue ? Colors.amber : tokens(context).textMuted),
+          leading: AppIcon(widget.icon, fill: 1, color: displayedValue ? primary : tokens(context).textMuted),
           title: Text(widget.title),
           subtitle: widget.subtitle == null
               ? null
               : Text(widget.subtitle!, style: TextStyle(color: tokens(context).textMuted, fontSize: 12)),
-          trailing: Switch(value: displayedValue, onChanged: isPending ? null : _write, activeThumbColor: Colors.amber),
+          trailing: Switch(value: displayedValue, onChanged: isPending ? null : _write, activeThumbColor: primary),
           onTap: isPending ? null : () => _write(!displayedValue),
         );
       },
@@ -345,7 +347,7 @@ class _AudioRenderingModeItemState extends State<_AudioRenderingModeItem> {
       leading: AppIcon(
         Symbols.spatial_audio_rounded,
         fill: 1,
-        color: highlighted ? Colors.amber : tokens(context).textMuted,
+        color: highlighted ? Theme.of(context).colorScheme.primary : tokens(context).textMuted,
       ),
       title: Text(t.videoSettings.audioOutput),
       trailing: Text(label, style: TextStyle(color: tokens(context).textMuted)),
@@ -1040,7 +1042,9 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             leading: AppIcon(
               Symbols.blur_on_rounded,
               fill: 1,
-              color: _state.isAmbientLightingEnabled ? Colors.amber : tokens(context).textMuted,
+              color: _state.isAmbientLightingEnabled
+                  ? Theme.of(context).colorScheme.primary
+                  : tokens(context).textMuted,
             ),
             title: Text(t.videoControls.ambientLighting),
             trailing: Switch(
@@ -1049,7 +1053,7 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
                 _state.onToggleAmbientLighting?.call();
                 OverlaySheetController.of(context).close();
               },
-              activeThumbColor: Colors.amber,
+              activeThumbColor: Theme.of(context).colorScheme.primary,
             ),
             onTap: () {
               _state.onToggleAmbientLighting?.call();
@@ -1447,15 +1451,17 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             final isCustom = preset.type == ShaderPresetType.custom;
             final presetName = _shaderPresetTitle(preset);
 
+            final primary = Theme.of(context).colorScheme.primary;
             return FocusableListTile(
-              title: Text(presetName, style: TextStyle(color: isSelected ? Colors.amber : null)),
+              selected: isSelected,
+              title: Text(presetName, style: TextStyle(color: isSelected ? primary : null)),
               subtitle: _getShaderSubtitle(preset) != null
                   ? Text(_getShaderSubtitle(preset)!, style: TextStyle(color: tokens(context).textMuted, fontSize: 12))
                   : null,
               trailing: Row(
                 mainAxisSize: .min,
                 children: [
-                  if (isSelected) const AppIcon(Symbols.check_rounded, fill: 1, color: Colors.amber),
+                  if (isSelected) AppIcon(Symbols.check_rounded, fill: 1, color: primary),
                   if (isCustom) ...[
                     if (isSelected) const SizedBox(width: 8),
                     GestureDetector(
@@ -1594,12 +1600,13 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
         _currentView == _SettingsView.menu &&
         (sleepTimer.isActive || _audioSyncOffset != 0 || _subtitleSyncOffset != 0 || isShaderActive || isZoomActive);
 
+    final primary = Theme.of(context).colorScheme.primary;
     return BaseVideoControlSheet(
       title: _getTitle(),
       icon: _getIcon(),
       iconColor: () {
-        if (isIconActive) return Colors.amber;
-        if (_currentView == _SettingsView.shader && isShaderActive) return Colors.amber;
+        if (isIconActive) return primary;
+        if (_currentView == _SettingsView.shader && isShaderActive) return primary;
         return null;
       }(),
       onBack: _currentView != _SettingsView.menu ? _navigateBack : null,

@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../../../i18n/strings.g.dart';
 import '../../../../mpv/mpv.dart';
 import '../../../../widgets/app_icon.dart';
+import '../../player_skin.dart';
 import 'performance_stats.dart';
 import 'performance_stats_service.dart';
 
@@ -171,9 +172,10 @@ class _PlayerPerformanceOverlayState extends State<PlayerPerformanceOverlay> {
               constraints: BoxConstraints(maxWidth: cardMaxWidth),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.8),
-                borderRadius: const BorderRadius.all(Radius.circular(8)),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 4)],
+                color: PlayerSkin.glassSurface,
+                borderRadius: const BorderRadius.all(Radius.circular(10)),
+                border: Border.all(color: PlayerSkin.glassBorder),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 12)],
               ),
               child: Wrap(spacing: 24, runSpacing: 12, children: sections),
             ),

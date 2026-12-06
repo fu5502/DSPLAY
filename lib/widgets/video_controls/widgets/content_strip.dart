@@ -20,6 +20,7 @@ import '../../../providers/playback_state_provider.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/download_storage_service.dart';
 import '../../../utils/formatters.dart';
+import '../player_skin.dart';
 import '../../../utils/player_utils.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../utils/scroll_utils.dart';
@@ -366,6 +367,7 @@ class ContentStripState extends State<ContentStrip> {
 
   Widget _buildTabLabel(String label, _StripTab tab) {
     final isActive = _activeTab == tab;
+    final accent = PlayerSkin.accentOf(context);
     return ClickableCursor(
       child: GestureDetector(
         onTap: () => _selectTab(tab),
@@ -381,7 +383,14 @@ class ContentStripState extends State<ContentStrip> {
               ),
             ),
             const SizedBox(height: 4),
-            Container(height: 2, width: 40, color: isActive ? Colors.white : Colors.transparent),
+            Container(
+              height: 2.5,
+              width: 40,
+              decoration: BoxDecoration(
+                color: isActive ? accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
           ],
         ),
       ),
@@ -604,8 +613,8 @@ class ContentStripState extends State<ContentStrip> {
                 height: thumbHeight,
                 thumbnail: thumbnail,
                 isCurrent: isCurrent,
-                borderColor: Colors.white,
-                radius: 6,
+                borderColor: PlayerSkin.accentOf(context),
+                radius: 8,
                 blurThumbnail: blurThumbnail,
               ),
               const SizedBox(height: 4),

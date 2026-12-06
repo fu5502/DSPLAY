@@ -3,6 +3,7 @@ import 'package:ttplay/widgets/app_icon.dart';
 
 import '../../focus/focus_theme.dart';
 import '../../focus/focusable_wrapper.dart';
+import 'player_skin.dart';
 import 'widgets/player_focus_disc.dart';
 
 /// A standardized icon button for the video player's control rows.
@@ -114,7 +115,8 @@ class VideoControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final idleColor = color ?? (isActive ? Colors.amber : Colors.white);
+    final accent = PlayerSkin.accentOf(context);
+    final idleColor = color ?? (isActive ? accent : Colors.white);
     final label = this.label;
     final effectiveSemanticLabel = semanticLabel ?? label ?? tooltip;
 
@@ -144,13 +146,17 @@ class VideoControlButton extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onPressed,
-            customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+            customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             child: Container(
               height: 26,
               padding: const EdgeInsets.symmetric(horizontal: 9),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(7),
+                color: isActive ? accent.withValues(alpha: 0.20) : PlayerSkin.pillBg,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isActive ? accent.withValues(alpha: 0.55) : PlayerSkin.pillBorder,
+                  width: 0.9,
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

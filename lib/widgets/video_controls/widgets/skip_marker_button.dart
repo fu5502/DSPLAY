@@ -6,8 +6,8 @@ import '../../../focus/focus_theme.dart';
 import '../../../focus/focusable_wrapper.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_source_info.dart';
-import '../../../theme/mono_tokens.dart';
 import '../../app_icon.dart';
+import '../player_skin.dart';
 
 class SkipMarkerButton extends StatelessWidget {
   final MediaMarker marker;
@@ -52,10 +52,11 @@ class SkipMarkerButton extends StatelessWidget {
         : baseButtonText;
     const buttonIcon = Symbols.fast_forward_rounded;
 
+    final accent = PlayerSkin.accentOf(context);
     return FocusableWrapper(
       focusNode: focusNode,
       onSelect: _activate,
-      borderRadius: tokens(context).radiusSm,
+      borderRadius: 12,
       useBackgroundFocus: true,
       focusColor: FocusTheme.onMediaFocusFill,
       autoScroll: false,
@@ -70,16 +71,17 @@ class SkipMarkerButton extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: _activate,
-          borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+          borderRadius: BorderRadius.circular(12),
           child: Stack(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+                  color: PlayerSkin.glassSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: accent.withValues(alpha: 0.72), width: 1.2),
                   boxShadow: [
-                    BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 2)),
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 16, offset: const Offset(0, 4)),
                   ],
                 ),
                 child: Row(
@@ -87,25 +89,25 @@ class SkipMarkerButton extends StatelessWidget {
                   children: [
                     Text(
                       buttonText,
-                      style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: .w600),
+                      style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: .w600),
                     ),
                     const SizedBox(width: 8),
-                    AppIcon(buttonIcon, fill: 1, color: Colors.black, size: 20),
+                    AppIcon(buttonIcon, fill: 1, color: accent, size: 20),
                   ],
                 ),
               ),
               if (isAutoSkipActive && shouldShowAutoSkip)
                 Positioned.fill(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+                    borderRadius: BorderRadius.circular(12),
                     child: Row(
                       children: [
                         Expanded(
                           flex: (autoSkipProgress * 100).round(),
                           child: Container(
                             decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+                              color: accent.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                         ),

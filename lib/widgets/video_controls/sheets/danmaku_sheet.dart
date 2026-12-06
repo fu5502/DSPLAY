@@ -140,8 +140,9 @@ class _DanmakuSheetState extends State<DanmakuSheet> {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color: th.surfaceElevated,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: th.outline),
       ),
       child: Row(
         children: [
@@ -166,7 +167,7 @@ class _DanmakuSheetState extends State<DanmakuSheet> {
                     height: 36,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: _tab == tabs[i] ? colorScheme.primary.withValues(alpha: 0.22) : Colors.transparent,
+                      color: _tab == tabs[i] ? colorScheme.primary : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -176,7 +177,7 @@ class _DanmakuSheetState extends State<DanmakuSheet> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: _tab == tabs[i] ? FontWeight.w700 : FontWeight.w500,
-                        color: _tab == tabs[i] ? colorScheme.primary : th.text,
+                        color: _tab == tabs[i] ? colorScheme.onPrimary : th.text,
                       ),
                     ),
                   ),
@@ -598,9 +599,7 @@ class _FocusableChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final th = tokens(context);
-    final bgColor = selected
-        ? colorScheme.primary.withValues(alpha: 0.22)
-        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
+    final bgColor = selected ? colorScheme.primary.withValues(alpha: 0.16) : th.surfaceElevated;
     final fgColor = selected ? colorScheme.primary : th.text;
 
     return FocusableWrapper(
@@ -618,11 +617,7 @@ class _FocusableChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? colorScheme.primary.withValues(alpha: 0.7)
-                  : colorScheme.outlineVariant.withValues(alpha: 0.4),
-            ),
+            border: Border.all(color: selected ? colorScheme.primary.withValues(alpha: 0.65) : th.outline),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

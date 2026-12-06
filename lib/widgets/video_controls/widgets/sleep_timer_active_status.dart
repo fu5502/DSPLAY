@@ -3,6 +3,7 @@ import 'package:ttplay/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../../focus/focusable_button.dart';
 import '../../../services/sleep_timer_service.dart';
+import '../../../theme/mono_tokens.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../utils/formatters.dart';
 
@@ -33,15 +34,23 @@ class SleepTimerActiveStatus extends StatelessWidget {
       onCancel?.call();
     }
 
+    final scheme = Theme.of(context).colorScheme;
+    final th = maybeTokens(context);
+    final dangerColor = th?.danger ?? const Color(0xFFFF6262);
     return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       padding: const EdgeInsets.all(16),
-      color: Colors.amber.withValues(alpha: 0.1),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.36)),
+      ),
       child: Column(
         mainAxisSize: .min,
         children: [
           Text(
             t.videoControls.timerActive,
-            style: const TextStyle(color: Colors.amber, fontSize: 16, fontWeight: .bold),
+            style: TextStyle(color: scheme.primary, fontSize: 16, fontWeight: .bold),
           ),
           const SizedBox(height: 8),
           Text(
@@ -74,7 +83,7 @@ class SleepTimerActiveStatus extends StatelessWidget {
                 child: FilledButton.icon(
                   icon: const AppIcon(Symbols.cancel_rounded, fill: 1),
                   label: Text(t.common.cancel),
-                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                  style: FilledButton.styleFrom(backgroundColor: dangerColor, foregroundColor: Colors.white),
                   onPressed: cancel,
                 ),
               ),

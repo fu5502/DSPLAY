@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../app_icon.dart';
+import '../player_skin.dart';
 
 enum _UnlockPrompt { hidden, shown, armed }
 
@@ -100,8 +101,9 @@ class _ScreenLockOverlayState extends State<ScreenLockOverlay> {
   Widget build(BuildContext context) {
     final visible = _prompt != _UnlockPrompt.hidden;
     final armed = _prompt == _UnlockPrompt.armed;
+    final accent = PlayerSkin.accentOf(context);
     final label = armed ? t.videoControls.tapAgainToUnlock : t.videoControls.tapToUnlock;
-    final foreground = armed ? Colors.black : Colors.white;
+    final foreground = armed ? const Color(0xFF140C09) : Colors.white;
     return Listener(
       onPointerDown: _handlePointerDown,
       onPointerUp: _handlePointerEnd,
@@ -144,8 +146,14 @@ class _ScreenLockOverlayState extends State<ScreenLockOverlay> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                               decoration: BoxDecoration(
-                                color: armed ? Colors.white : Colors.black.withValues(alpha: 0.6),
+                                color: armed ? accent : PlayerSkin.glassSurface,
                                 borderRadius: const BorderRadius.all(Radius.circular(28)),
+                                border: Border.all(
+                                  color: armed ? accent.withValues(alpha: 0.9) : PlayerSkin.glassBorder,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(color: Color(0x52000000), blurRadius: 18, offset: Offset(0, 4)),
+                                ],
                               ),
                               child: Row(
                                 mainAxisSize: .min,

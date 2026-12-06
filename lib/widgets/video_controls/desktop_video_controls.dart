@@ -33,6 +33,7 @@ import 'widgets/video_timeline_bar.dart';
 import 'widgets/volume_control.dart';
 import 'widgets/track_chapter_controls.dart';
 import '../app_icon.dart';
+import 'player_skin.dart';
 import 'video_control_button.dart';
 
 /// Desktop-specific video controls layout with top bar and bottom controls
@@ -761,11 +762,26 @@ class DesktopVideoControlsState extends State<DesktopVideoControls> {
           if (_isLive && (widget.captureBuffer == null || widget.isAtLiveEdge)) ...[
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: const BoxDecoration(color: Colors.red, borderRadius: BorderRadius.all(Radius.circular(4))),
-              child: Text(
-                t.liveTv.live,
-                style: const TextStyle(color: Colors.white, fontWeight: .bold, fontSize: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: PlayerSkin.liveRed,
+                borderRadius: const BorderRadius.all(Radius.circular(6)),
+                boxShadow: [BoxShadow(color: PlayerSkin.liveRed.withValues(alpha: 0.4), blurRadius: 10)],
+              ),
+              child: Row(
+                mainAxisSize: .min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    t.liveTv.live,
+                    style: const TextStyle(color: Colors.white, fontWeight: .bold, fontSize: 12),
+                  ),
+                ],
               ),
             ),
           ],

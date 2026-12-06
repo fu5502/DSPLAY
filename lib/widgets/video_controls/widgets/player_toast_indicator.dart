@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:ttplay/widgets/app_icon.dart';
 
+import '../player_skin.dart';
 import 'transport_feedback_indicator.dart';
 
 /// VLC-style dark pill shown at top-center of the video player.
@@ -30,16 +31,18 @@ class PlayerToastIndicator extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
           child: Container(
             margin: const EdgeInsets.only(top: 20),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.7),
+              color: PlayerSkin.glassSurface,
               borderRadius: const BorderRadius.all(Radius.circular(20)),
+              border: Border.all(color: PlayerSkin.glassBorder),
+              boxShadow: const [BoxShadow(color: Color(0x4D000000), blurRadius: 16, offset: Offset(0, 4))],
             ),
             child: Row(
               mainAxisSize: .min,
               children: [
-                AppIcon(icon, fill: 1, color: Colors.white, size: 16),
-                const SizedBox(width: 4),
+                AppIcon(icon, fill: 1, color: PlayerSkin.accentOf(context), size: 16),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     text,

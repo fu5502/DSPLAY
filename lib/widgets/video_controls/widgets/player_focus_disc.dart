@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../focus/card_focus_scope.dart';
 import '../../../focus/focus_theme.dart';
+import '../player_skin.dart';
 
 /// Focus chrome for a round player control sitting on video.
 ///
@@ -40,19 +41,21 @@ class PlayerFocusDisc extends StatelessWidget {
   final Widget Function(BuildContext context, Color iconColor) builder;
 
   static const Color _fill = Colors.white;
-  static const Color _activeFill = Colors.amber;
 
   @override
   Widget build(BuildContext context) {
     final showFocus = CardFocusScope.maybeOf(context) ?? false;
+    final activeFill = PlayerSkin.accentOf(context);
     return AnimatedContainer(
       duration: FocusTheme.getAnimationDuration(context),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         shape: borderRadius == null ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: borderRadius,
-        color: showFocus ? (isActive ? _activeFill : _fill) : Colors.transparent,
-        boxShadow: showFocus ? const [playerFocusShadow] : const [],
+        color: showFocus ? (isActive ? activeFill : _fill) : Colors.transparent,
+        boxShadow: showFocus
+            ? [playerFocusShadow, BoxShadow(color: activeFill.withValues(alpha: 0.28), blurRadius: 16)]
+            : const [],
       ),
       child: builder(context, showFocus ? Colors.black.withValues(alpha: iconColor.a) : iconColor),
     );
@@ -67,7 +70,7 @@ const double playerFocusKnobRadius = 9;
 
 /// Paints the focused-timeline knob: a white disc with the same shadow as
 /// [PlayerFocusDisc], shared by the VOD slider thumb and the live-TV painter.
-void paintPlayerFocusKnob(Canvas canvas, Offset center) {
+void paintPlayerFocusKnob(Canvas canvas, Offset center, {Color? haloColor}) {
   canvas.drawCircle(
     center + playerFocusShadow.offset / 2,
     playerFocusKnobRadius,
@@ -75,5 +78,15 @@ void paintPlayerFocusKnob(Canvas canvas, Offset center) {
       ..color = playerFocusShadow.color
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, playerFocusShadow.blurSigma),
   );
+  if (haloColor != null) {
+    canvas.drawCircle(
+      center,
+      playerFocusKnobRadius + 3,
+      Paint()
+        ..color = haloColor.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+  }
   canvas.drawCircle(center, playerFocusKnobRadius, Paint()..color = Colors.white);
 }

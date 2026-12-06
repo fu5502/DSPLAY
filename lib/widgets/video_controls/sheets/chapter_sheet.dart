@@ -129,6 +129,7 @@ class _ChapterSheetState extends State<ChapterSheet> {
 
               return FocusableListTile(
                 key: index == 0 ? _initialScroll.firstItemKey : null,
+                selected: isCurrentChapter,
                 leading: chapter.thumb != null
                     ? MediaSelectorThumbnail(
                         width: 60,
@@ -140,8 +141,12 @@ class _ChapterSheetState extends State<ChapterSheet> {
                           width: 60,
                           height: 34,
                           fit: BoxFit.cover,
-                          errorWidget: (context, url, error) =>
-                              const AppIcon(Symbols.image_rounded, fill: 1, color: Colors.white54, size: 34),
+                          errorWidget: (context, url, error) => AppIcon(
+                            Symbols.image_rounded,
+                            fill: 1,
+                            color: maybeTokens(context)?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
+                            size: 34,
+                          ),
                         ),
                         isCurrent: isCurrentChapter,
                         borderColor: Theme.of(context).colorScheme.primary,

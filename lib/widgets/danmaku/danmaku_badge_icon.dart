@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../i18n/strings.g.dart';
+import '../video_controls/player_skin.dart';
 
 /// Custom badge icon for Danmaku toggle (`弹` / `彈` in Chinese locales, `DM` otherwise).
 ///
@@ -25,10 +26,11 @@ class DanmakuBadgeIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glyph = glyphForLocale(LocaleSettings.currentLocale);
+    final activeColor = PlayerSkin.accentOf(context);
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(
-        painter: _DanmakuBadgePainter(enabled: enabled, color: color, glyph: glyph),
+        painter: _DanmakuBadgePainter(enabled: enabled, color: color, accentColor: activeColor, glyph: glyph),
       ),
     );
   }
@@ -37,9 +39,15 @@ class DanmakuBadgeIcon extends StatelessWidget {
 class _DanmakuBadgePainter extends CustomPainter {
   final bool enabled;
   final Color color;
+  final Color accentColor;
   final String glyph;
 
-  const _DanmakuBadgePainter({required this.enabled, required this.color, required this.glyph});
+  const _DanmakuBadgePainter({
+    required this.enabled,
+    required this.color,
+    required this.accentColor,
+    required this.glyph,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -55,7 +63,7 @@ class _DanmakuBadgePainter extends CustomPainter {
       final fillPaint = Paint()..color = color;
       canvas.drawRRect(rrect, fillPaint);
 
-      final textColor = color.computeLuminance() < 0.2 ? Colors.amber : const Color(0xFF18181B);
+      final textColor = color.computeLuminance() < 0.2 ? accentColor : const Color(0xFF18181B);
       _paintGlyph(canvas, size, textColor, fontSize, FontWeight.w800);
       return;
     }
@@ -107,6 +115,9 @@ class _DanmakuBadgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DanmakuBadgePainter oldDelegate) {
-    return oldDelegate.enabled != enabled || oldDelegate.color != color || oldDelegate.glyph != glyph;
+    return oldDelegate.enabled != enabled ||
+        oldDelegate.color != color ||
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.glyph != glyph;
   }
 }
