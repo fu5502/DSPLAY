@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TTPlay · 跨端登录审查稿</title>
+    <link rel="stylesheet" href="review.css" />
+    <script defer src="review.js"></script>
+  </head>
+  <body>
+    <header class="review">
+      <strong>跨端登录审查稿</strong>
+      <nav aria-label="选择审查端">
+        <button data-view="tv">电视</button
+        ><button data-view="pc">PC 客户端</button
+        ><button data-view="web">网页用户中心</button
+        ><button data-view="admin">管理员后台</button>
+      </nav>
+    </header>
+    <main id="screen" aria-label="登录界面预览"></main>
+    <aside class="preview-tools">
+      <span>模拟预览</span>
+      <button data-sim="scan">模拟手机扫码</button>
+      <button data-sim="expire">模拟二维码过期</button>
+      <button data-sim="reopen">模拟下次启动</button>
+      <button data-sim="reset">重置当前页</button>
+      <small>示例二维码和表单仅供审查。</small>
+    </aside>
+    <dialog id="phone" aria-labelledby="phone-title"></dialog>
+  </body>
+</html>
