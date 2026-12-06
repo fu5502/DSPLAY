@@ -2233,13 +2233,15 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
       _setListScrollMetrics(density: libraryDensity, usesWideAspectRatio: useWideRatio, shape: browseShape);
     }
 
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
     final hasAlphaBarReservation = rightPadding > 8.0;
     return MediaCardSliverLayout(
       findChildIndexCallback: (key) => _loadedIndexOfId((key as ValueKey<String>).value),
       viewMode: viewMode,
+      desktopTwoColumnList: isDesktopNonTv,
       itemCount: itemCount,
       density: libraryDensity,
-      padding: EdgeInsets.fromLTRB(8, topPadding, rightPadding, 8),
+      padding: EdgeInsets.fromLTRB(isDesktopNonTv ? 20 : 8, topPadding, rightPadding, 8),
       useWideAspectRatio: useWideRatio,
       shape: browseShape,
       fullBleedImage: useFullCardLayout,
@@ -2254,7 +2256,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
           itemHeight: geometry.itemHeight,
         );
       },
-      listEpoch: (ViewMode.list, itemCount, libraryDensity, useWideRatio, _shouldShowAlphaJumpBar, isPhone),
+      listEpoch: (ViewMode.list, itemCount, libraryDensity, useWideRatio, _shouldShowAlphaJumpBar, isPhone, isDesktopNonTv),
       gridEpochBuilder: (geometry) => (
         ViewMode.grid,
         geometry.columnCount,
@@ -2282,14 +2284,14 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
             build: () => _buildMediaCardItem(
               index,
               isFirstRow: position.isFirstRow,
-              isFirstColumn: true,
-              isLastColumn: true,
+              isFirstColumn: position.isFirstColumn,
+              isLastColumn: position.isLastColumn,
               disableScale: true,
-              columnCount: 1,
+              columnCount: position.columnCount,
               itemCount: itemCount,
             ),
           );
-          if (index == 0) {
+          if (index == 0 && position.columnCount == 1) {
             WidgetsBinding.instance.addPostFrameCallback((_) => _measureFirstListRowHeight());
           }
           return child;

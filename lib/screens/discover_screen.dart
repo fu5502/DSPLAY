@@ -19,7 +19,12 @@ import '../media/media_item_types.dart';
 import '../media/media_server_client.dart';
 import '../media/media_hub.dart';
 import '../utils/media_image_helper.dart';
+import '../utils/media_navigation_helper.dart';
+import '../utils/media_quality_labels.dart';
 import '../utils/content_utils.dart';
+import '../widgets/desktop_top_bar.dart';
+import '../theme/v3_surfaces.dart';
+import 'hub_detail_screen.dart';
 import '../widgets/cycling_media_backdrop.dart';
 import '../widgets/hero_carousel_backdrop.dart';
 import '../widgets/optimized_media_image.dart' show ClearLogoImage, OptimizedMediaImage, blurArtwork;
@@ -168,7 +173,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
   List<GlobalKey<HubSectionState>> get _allHubKeys {
     final keys = <GlobalKey<HubSectionState>>[];
-    if (_continueWatchingHubKey != null && _onDeck.isNotEmpty) {
+    if (_continueWatchingHubKey != null && _onDeck.isNotEmpty && !PlatformDetector.isDesktopNonTv(context)) {
       keys.add(_continueWatchingHubKey!);
     }
     keys.addAll(_orderedHubKeys);
@@ -1251,12 +1256,15 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       return _buildTvContent(context);
     }
 
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final hasDesktopTopBar = isDesktopNonTv && DesktopTopBarScope.of(context);
     final showServerNameOnHubs = svc.read(SettingsService.showServerNameOnHubs);
     final hubsSpanMultipleServers = _hubsSpanMultipleServers();
 
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final theme = Theme.of(context);
     final continueWatchingHub = _onDeck.isEmpty ? null : _continueWatchingHub;
+    final usesDesktopContinueWatchingGrid = isDesktopNonTv && continueWatchingHub != null;
     return Material(
       color: theme.scaffoldBackgroundColor,
       child: Stack(
@@ -1268,11 +1276,13 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               Builder(
                 builder: (context) {
                   if (_onDeck.isNotEmpty && showHeroSection) {
-                    return _buildHeroSection();
+                    return isDesktopNonTv ? _buildDesktopHeroSection(context) : _buildHeroSection();
                   }
                   // Add top padding when hero is not shown
                   return SliverToBoxAdapter(
-                    child: SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top + 16),
+                    child: SizedBox(
+                      height: hasDesktopTopBar ? 16 : kToolbarHeight + MediaQuery.paddingOf(context).top + 16,
+                    ),
                   );
                 },
               ),
@@ -1281,19 +1291,21 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               if (!_isLoading && _errorMessage == null) ...[
                 if (continueWatchingHub != null)
                   SliverToBoxAdapter(
-                    child: HubSection(
-                      key: _continueWatchingHubKey,
-                      hub: continueWatchingHub,
-                      focusMemory: _hubFocusMemory,
-                      icon: hubIconFor(continueWatchingHub),
-                      onRefresh: _discover.updateItem,
-                      onRemoveFromContinueWatching: _discover.refreshContinueWatching,
-                      isInContinueWatching: true,
-                      loadMoreItems: _discover.loadAllContinueWatching,
-                      onVerticalNavigation: (isUp) => _handleVerticalNavigation(0, isUp),
-                      onNavigateUp: _focusTopBoundary,
-                      onNavigateToSidebar: _navigateToSidebar,
-                    ),
+                    child: usesDesktopContinueWatchingGrid
+                        ? _buildDesktopContinueWatchingSection(context, continueWatchingHub)
+                        : HubSection(
+                            key: _continueWatchingHubKey,
+                            hub: continueWatchingHub,
+                            focusMemory: _hubFocusMemory,
+                            icon: hubIconFor(continueWatchingHub),
+                            onRefresh: _discover.updateItem,
+                            onRemoveFromContinueWatching: _discover.refreshContinueWatching,
+                            isInContinueWatching: true,
+                            loadMoreItems: _discover.loadAllContinueWatching,
+                            onVerticalNavigation: (isUp) => _handleVerticalNavigation(0, isUp),
+                            onNavigateUp: _focusTopBoundary,
+                            onNavigateToSidebar: _navigateToSidebar,
+                          ),
                   ),
 
                 // Recommendation Hubs (Trending, Top in Genre, etc.)
@@ -1306,9 +1318,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                       icon: hubIconFor(_hubs[i]),
                       showServerName: showServerNameOnHubs || hubsSpanMultipleServers,
                       onRefresh: _discover.updateItem,
-                      // Hub index is i + 1 if continue watching exists, otherwise i
-                      onVerticalNavigation: (isUp) => _handleVerticalNavigation(_onDeck.isNotEmpty ? i + 1 : i, isUp),
-                      onNavigateUp: (i == 0 && _onDeck.isEmpty) ? _focusTopBoundary : null,
+                      // Hub index omits Continue Watching when Desktop renders it as a card grid.
+                      onVerticalNavigation: (isUp) =>
+                          _handleVerticalNavigation((_onDeck.isNotEmpty && !isDesktopNonTv) ? i + 1 : i, isUp),
+                      onNavigateUp: (i == 0 && (_onDeck.isEmpty || isDesktopNonTv)) ? _focusTopBoundary : null,
                       onNavigateToSidebar: _navigateToSidebar,
                     ),
                   ),
@@ -1390,10 +1403,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               ],
             ],
           ),
-          // Overlaid app bar — excluded from default focus traversal so that
-          // initial/tab-switch focus lands on content (hero/hubs), not the toolbar.
-          // Toolbar buttons are still reachable via explicit UP from hero section.
-          Positioned(top: 0, left: 0, right: 0, child: ExcludeFocusTraversal(child: _buildOverlaidAppBar())),
+          // Overlaid app bar — omitted when DesktopTopBar is mounted above the shell,
+          // while kept for mobile and standalone DiscoverScreen widget tests.
+          if (!hasDesktopTopBar)
+            Positioned(top: 0, left: 0, right: 0, child: ExcludeFocusTraversal(child: _buildOverlaidAppBar())),
         ],
       ),
     );
@@ -1549,93 +1562,433 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   child: SafeArea(
                     top: false,
                     bottom: false,
-                    child: Row(
-                      mainAxisAlignment: .center,
-                      children: [
-                        // Pause/Play button
-                        ClickableCursor(
-                          child: GestureDetector(
-                            onTap: () {
-                              if (_isAutoScrollPaused) {
-                                _resumeAutoScroll();
-                              } else {
-                                _pauseAutoScroll();
-                              }
-                            },
-                            child: AppIcon(
-                              _isAutoScrollPaused ? Symbols.play_arrow_rounded : Symbols.pause_rounded,
-                              fill: 1,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              size: 18,
-                              semanticLabel: _isAutoScrollPaused
-                                  ? t.accessibility.autoScrollPlay
-                                  : t.accessibility.autoScrollPause,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ValueListenableBuilder<int>(
-                          valueListenable: _heroIndex,
-                          builder: (context, heroIndex, _) {
-                            final range = _getVisibleDotRange();
-                            return Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: List.generate(range.end - range.start + 1, (i) {
-                                final index = range.start + i;
-                                final isActive = heroIndex == index;
-                                final dotSize = _getDotSize(index, range.start, range.end);
-
-                                return isActive
-                                    ? ValueListenableBuilder<double>(
-                                        valueListenable: _indicatorProgress,
-                                        builder: (context, progress, child) {
-                                          final maxWidth = dotSize * 3;
-                                          final fillWidth = dotSize + ((maxWidth - dotSize) * progress);
-                                          final onSurface = Theme.of(context).colorScheme.onSurface;
-                                          return Container(
-                                            margin: const EdgeInsets.symmetric(horizontal: 4),
-                                            width: maxWidth,
-                                            height: dotSize,
-                                            decoration: BoxDecoration(
-                                              color: onSurface.withValues(alpha: 0.4),
-                                              borderRadius: BorderRadius.circular(dotSize / 2),
-                                            ),
-                                            child: Align(
-                                              alignment: .centerLeft,
-                                              child: Container(
-                                                width: fillWidth,
-                                                height: dotSize,
-                                                decoration: BoxDecoration(
-                                                  color: onSurface,
-                                                  borderRadius: BorderRadius.circular(dotSize / 2),
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      )
-                                    : AnimatedContainer(
-                                        duration: tokens(context).slow,
-                                        curve: Curves.easeInOut,
-                                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                                        width: dotSize,
-                                        height: dotSize,
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-                                          borderRadius: BorderRadius.circular(dotSize / 2),
-                                        ),
-                                      );
-                              }),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
+                    child: _buildHeroIndicatorBar(context),
                   ),
                 ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildHeroIndicatorBar(BuildContext context) {
+    return Row(
+      mainAxisAlignment: .center,
+      children: [
+        // Pause/Play button
+        ClickableCursor(
+          child: GestureDetector(
+            onTap: () {
+              if (_isAutoScrollPaused) {
+                _resumeAutoScroll();
+              } else {
+                _pauseAutoScroll();
+              }
+            },
+            child: AppIcon(
+              _isAutoScrollPaused ? Symbols.play_arrow_rounded : Symbols.pause_rounded,
+              fill: 1,
+              color: Theme.of(context).colorScheme.onSurface,
+              size: 18,
+              semanticLabel: _isAutoScrollPaused ? t.accessibility.autoScrollPlay : t.accessibility.autoScrollPause,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        ValueListenableBuilder<int>(
+          valueListenable: _heroIndex,
+          builder: (context, heroIndex, _) {
+            final range = _getVisibleDotRange();
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(range.end - range.start + 1, (i) {
+                final index = range.start + i;
+                final isActive = heroIndex == index;
+                final dotSize = _getDotSize(index, range.start, range.end);
+
+                return isActive
+                    ? ValueListenableBuilder<double>(
+                        valueListenable: _indicatorProgress,
+                        builder: (context, progress, child) {
+                          final maxWidth = dotSize * 3;
+                          final fillWidth = dotSize + ((maxWidth - dotSize) * progress);
+                          final onSurface = Theme.of(context).colorScheme.onSurface;
+                          return Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            width: maxWidth,
+                            height: dotSize,
+                            decoration: BoxDecoration(
+                              color: onSurface.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(dotSize / 2),
+                            ),
+                            child: Align(
+                              alignment: .centerLeft,
+                              child: Container(
+                                width: fillWidth,
+                                height: dotSize,
+                                decoration: BoxDecoration(
+                                  color: onSurface,
+                                  borderRadius: BorderRadius.circular(dotSize / 2),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : AnimatedContainer(
+                        duration: tokens(context).slow,
+                        curve: Curves.easeInOut,
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: dotSize,
+                        height: dotSize,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(dotSize / 2),
+                        ),
+                      );
+              }),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopHeroSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final tTokens = maybeTokens(context);
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    final heroHeight = (viewportHeight * 0.46).clamp(320.0, 410.0);
+    return SliverToBoxAdapter(
+      child: Focus(
+        focusNode: _heroFocusNode,
+        onKeyEvent: _handleHeroKeyEvent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: tTokens?.outline ?? theme.colorScheme.outlineVariant),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: SizedBox(
+                height: heroHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(child: _buildHeroBackdrop(heroHeight)),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              stops: const [0.0, 0.54, 1.0],
+                              colors: [
+                                theme.scaffoldBackgroundColor.withValues(alpha: 0.92),
+                                theme.scaffoldBackgroundColor.withValues(alpha: 0.45),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    PageView.builder(
+                      controller: _heroController,
+                      itemCount: _onDeck.length,
+                      onPageChanged: (index) {
+                        if (index >= 0 && index < _onDeck.length) {
+                          _heroIndex.value = index;
+                          _resetAutoScrollTimer();
+                        }
+                      },
+                      itemBuilder: (context, index) => _buildDesktopHeroItem(_onDeck[index], heroHeight),
+                    ),
+                    Positioned(bottom: 16, right: 24, child: _buildHeroIndicatorBar(context)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopHeroItem(MediaItem rawItem, double heroHeight) {
+    final heroItem = context.withFreshWatchState(rawItem);
+    final heroClient = _getMediaClientForItem(heroItem);
+    final showName = heroItem.grandparentTitle ?? heroItem.displayTitle;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tTokens = maybeTokens(context);
+    final contentTypeLabel = heroItem.isMovie ? t.discover.movie : t.discover.tvShow;
+    final hideSpoilers = SettingsService.instance.read(SettingsService.hideSpoilers);
+    final shouldHideSpoiler = hideSpoilers && heroItem.shouldHideSpoiler;
+    final qualityLabels = buildMediaQualityLabels(heroItem);
+    final pillBg = tTokens?.glass ?? colorScheme.surface.withValues(alpha: 0.72);
+    final pillBorder = tTokens?.outline ?? colorScheme.outlineVariant;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) => ClearLogoImage(
+                  client: heroClient,
+                  logoPath: heroItem.clearLogoPath,
+                  width: math.min(340.0, constraints.maxWidth),
+                  height: 70,
+                  fallbackWidth: ClearLogoImage.fallbackWidthFor(
+                    logoWidth: 340.0,
+                    available: constraints.maxWidth,
+                  ),
+                  alignment: Alignment.bottomLeft,
+                  logoToneTarget: logoToneTargetFor(
+                    surface: theme.scaffoldBackgroundColor,
+                    foreground: colorScheme.onSurface,
+                  ),
+                  fallbackBuilder: (context) => FittingTitleText(
+                    showName,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 30,
+                      letterSpacing: -0.5,
+                    ),
+                    textAlign: TextAlign.left,
+                    alignment: Alignment.centerLeft,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  V3StatusPill(
+                    label: contentTypeLabel,
+                    color: tTokens?.accent ?? colorScheme.primary,
+                    showDot: false,
+                  ),
+                  if (heroItem.rating != null)
+                    V3StatusPill(
+                      label: '★ ${formatRating(heroItem.rating!)}',
+                      color: colorScheme.onSurface,
+                      backgroundColor: pillBg,
+                      borderColor: pillBorder,
+                      showDot: false,
+                    ),
+                  if (heroItem.year != null)
+                    V3StatusPill(
+                      label: heroItem.year.toString(),
+                      color: colorScheme.onSurface,
+                      backgroundColor: pillBg,
+                      borderColor: pillBorder,
+                      showDot: false,
+                    ),
+                  for (final label in qualityLabels.take(3))
+                    V3StatusPill(
+                      label: label,
+                      color: colorScheme.onSurface,
+                      backgroundColor: pillBg,
+                      borderColor: pillBorder,
+                      showDot: false,
+                    ),
+                  if (heroItem.serverName?.isNotEmpty == true)
+                    V3StatusPill(
+                      label: heroItem.serverName!,
+                      color: colorScheme.onSurfaceVariant,
+                      backgroundColor: pillBg,
+                      borderColor: pillBorder,
+                      showDot: false,
+                    ),
+                ],
+              ),
+              if (heroItem.summary != null && !shouldHideSpoiler) ...[
+                const SizedBox(height: 10),
+                Text(
+                  heroItem.isEpisode && heroItem.parentIndex != null && heroItem.index != null
+                      ? 'S${heroItem.parentIndex}E${heroItem.index} · ${heroItem.summary!}'
+                      : heroItem.summary!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.78), fontSize: 13.5, height: 1.45),
+                ),
+              ] else if (shouldHideSpoiler &&
+                  heroItem.isEpisode &&
+                  heroItem.parentIndex != null &&
+                  heroItem.index != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'S${heroItem.parentIndex}E${heroItem.index}: ${heroItem.title}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.78), fontSize: 13.5, height: 1.45),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _buildSmartPlayButton(heroItem),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        unawaited(navigateToMediaItem(context, heroItem, onRefresh: _discover.updateItem)),
+                    icon: const AppIcon(Symbols.info_rounded, size: 18),
+                    label: const Text('查看详情'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colorScheme.onSurface,
+                      backgroundColor: pillBg,
+                      side: BorderSide(color: pillBorder),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopContinueWatchingSection(BuildContext context, MediaHub continueWatchingHub) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final items = _onDeck.take(4).toList(growable: false);
+    final showServerNameOnHubs = SettingsService.instance.read(SettingsService.showServerNameOnHubs);
+    final showSource = showServerNameOnHubs || _hubsSpanMultipleServers();
+
+    void openAll() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HubDetailScreen(
+            hub: continueWatchingHub,
+            loadItems: _discover.loadAllContinueWatching,
+            isInContinueWatching: true,
+            usesContinueWatchingAction: true,
+            onRemoveFromContinueWatching: _discover.refreshContinueWatching,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: AppIcon(
+                    hubIconFor(continueWatchingHub),
+                    fill: 1,
+                    size: 18,
+                    color: th?.accent ?? scheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                continueWatchingHub.title,
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+              ),
+              const SizedBox(width: 8),
+              V3StatusPill(
+                label: '${_onDeck.length} 项',
+                color: th?.textMuted ?? scheme.onSurfaceVariant,
+                backgroundColor: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                borderColor: th?.outline ?? scheme.outlineVariant,
+                showDot: false,
+              ),
+              const Spacer(),
+              InkWell(
+                onTap: openAll,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        t.common.viewAll,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      AppIcon(
+                        Symbols.chevron_right_rounded,
+                        fill: 1,
+                        size: 16,
+                        color: th?.textMuted ?? scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 1060 ? 4 : (constraints.maxWidth >= 760 ? 3 : 2);
+              const gap = 14.0;
+              final cardWidth = (constraints.maxWidth - gap * (cols - 1)) / cols;
+              final cardHeight = cardWidth / (16 / 9.4);
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final item in items)
+                    SizedBox(
+                      width: cardWidth,
+                      height: cardHeight,
+                      child: _DesktopContinueWatchingCard(
+                        item: item,
+                        client: _getMediaClientForItem(item),
+                        showSource: showSource,
+                        width: cardWidth,
+                        height: cardHeight,
+                        onPlay: () => _playHomeItem(item),
+                        onOpenDetails: () =>
+                            unawaited(navigateToMediaItem(context, item, onRefresh: _discover.updateItem)),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -2005,6 +2358,205 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           },
         );
       },
+    );
+  }
+}
+
+class _DesktopContinueWatchingCard extends StatefulWidget {
+  const _DesktopContinueWatchingCard({
+    required this.item,
+    required this.client,
+    required this.showSource,
+    required this.width,
+    required this.height,
+    required this.onPlay,
+    required this.onOpenDetails,
+  });
+
+  final MediaItem item;
+  final MediaServerClient? client;
+  final bool showSource;
+  final double width;
+  final double height;
+  final VoidCallback onPlay;
+  final VoidCallback onOpenDetails;
+
+  @override
+  State<_DesktopContinueWatchingCard> createState() => _DesktopContinueWatchingCardState();
+}
+
+class _DesktopContinueWatchingCardState extends State<_DesktopContinueWatchingCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = context.withFreshWatchState(widget.item);
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final hasProgress = item.hasActiveProgress && (item.durationMs ?? 0) > 0;
+    final progress = hasProgress ? (item.viewOffsetMs! / item.durationMs!).clamp(0.0, 1.0) : 0.0;
+    final minutesLeft = hasProgress ? ((item.durationMs! - item.viewOffsetMs!) / 60_000).round().clamp(1, 9999) : 0;
+
+    final imagePath =
+        item.heroArtCandidates(containerAspectRatio: 16 / 9.4).firstOrNull ?? item.thumbPath ?? item.artPath;
+    final title = item.grandparentTitle ?? item.displayTitle;
+    final specLabel = item.isEpisode && item.parentIndex != null && item.index != null
+        ? 'S${item.parentIndex}E${item.index}'
+        : buildMediaQualityLabels(item).firstOrNull ?? item.year?.toString();
+    final epTitle = item.title;
+    final subLabel = hasProgress
+        ? t.discover.minutesLeft(minutes: minutesLeft)
+        : (item.isEpisode && epTitle != null && epTitle.isNotEmpty ? epTitle : (item.year?.toString() ?? t.common.play));
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) {
+        if (!_hovered && mounted) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered && mounted) setState(() => _hovered = false);
+      },
+      child: GestureDetector(
+        onTap: widget.onPlay,
+        onSecondaryTap: widget.onOpenDetails,
+        onLongPress: widget.onOpenDetails,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _hovered ? (th?.accentBorder ?? accent.withValues(alpha: 0.65)) : (th?.outline ?? scheme.outlineVariant),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedScale(
+                  scale: _hovered ? 1.04 : 1.0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: OptimizedMediaImage(
+                    client: widget.client,
+                    imagePath: imagePath,
+                    width: widget.width,
+                    height: widget.height,
+                    fit: BoxFit.cover,
+                    imageType: ImageType.art,
+                    fallbackIcon: Symbols.movie_rounded,
+                  ),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.0, 0.45, 1.0],
+                      colors: [Color(0x44000000), Colors.transparent, Color(0xCC0A0A0D)],
+                    ),
+                  ),
+                ),
+                if (specLabel != null)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xAA0C0D12),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                      ),
+                      child: Text(
+                        specLabel,
+                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                if (widget.showSource && item.serverName?.isNotEmpty == true)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        item.serverName!,
+                        style: TextStyle(color: scheme.onPrimary, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 10,
+                  right: 46,
+                  bottom: 10,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _hovered ? accent : Colors.white.withValues(alpha: 0.92),
+                    ),
+                    child: Icon(
+                      Symbols.play_arrow_rounded,
+                      size: 18,
+                      fill: 1,
+                      color: _hovered ? scheme.onPrimary : Colors.black,
+                    ),
+                  ),
+                ),
+                if (hasProgress)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SizedBox(
+                      height: 3,
+                      child: Stack(
+                        children: [
+                          ColoredBox(color: Colors.white.withValues(alpha: 0.2)),
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: progress,
+                            child: ColoredBox(color: accent),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

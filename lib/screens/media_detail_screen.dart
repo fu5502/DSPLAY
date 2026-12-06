@@ -46,6 +46,7 @@ import '../widgets/media_rating_badge.dart';
 import '../widgets/fitted_metadata_line.dart';
 import '../i18n/strings.g.dart';
 import '../theme/mono_tokens.dart';
+import '../theme/v3_surfaces.dart';
 import '../widgets/cycling_media_backdrop.dart';
 import '../widgets/optimized_media_image.dart';
 import '../utils/media_image_helper.dart';
@@ -533,6 +534,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   // Focus target for the trailing info rows (studio / contentRating)
   late final FocusNode _infoRowsFocusNode;
   final _infoRowsSectionKey = GlobalKey();
+  bool _desktopEpGridMode = false;
 
   @override
   MediaItem get serverBoundMetadata => _metadata;
@@ -3552,7 +3554,13 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
               _HeroChips.actionGap +
               _heroActionHeight +
               _heroBottomInset;
-    final headerHeight = isTv ? size.height : math.max(size.height * 0.6, heroFloor);
+    final isDesktopLandscape =
+        PlatformDetector.isDesktopNonTv(context) && size.width > size.height && size.width >= 900;
+    final headerHeight = isTv
+        ? size.height
+        : isDesktopLandscape
+        ? math.max(size.height * 0.50, 410.0)
+        : math.max(size.height * 0.6, heroFloor);
 
     if (isTv) {
       return _buildTvDetailScreen(context, metadata, _handleMediaDetailBackKey);
@@ -3598,14 +3606,23 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                           // tight under the hero's action row (the hero already
                           // contributes its own bottom inset above this).
                           padding: .fromLTRB(
-                            isTv ? TvLayoutConstants.horizontalInset : 16,
+                            isTv ? TvLayoutConstants.horizontalInset : (isDesktopLandscape ? 24 : 16),
                             isTv ? 8 : 4,
-                            isTv ? TvLayoutConstants.horizontalInset : 16,
+                            isTv ? TvLayoutConstants.horizontalInset : (isDesktopLandscape ? 24 : 16),
                             isTv ? 8 : 16,
                           ),
                           child: Column(
                             crossAxisAlignment: .start,
                             children: [
+                              if (!isTv &&
+                                  PlatformDetector.isDesktopNonTv(context) &&
+                                  (metadata.isMovie || metadata.isEpisode) &&
+                                  !widget.isOffline &&
+                                  (metadata.mediaVersions?.isNotEmpty ?? false)) ...[
+                                _buildDesktopVersionCardsSection(context, metadata),
+                                const SizedBox(height: 14),
+                              ],
+
                               // Summary
                               if (!isTv && metadata.summary != null && metadata.summary!.isNotEmpty) ...[
                                 Text(key: _overviewSectionKey, t.discover.overview, style: sectionTitleStyle),
@@ -3641,11 +3658,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                 else if (_seasons.isEmpty)
                                   _sectionEmpty(context, t.messages.noSeasonsFound)
                                 else ...[
-                                  Text(
-                                    key: _seasonsSectionKey,
-                                    t.libraries.groupings.episodes,
-                                    style: sectionTitleStyle,
-                                  ),
+                                  _buildDesktopEpisodesHeader(context, sectionTitleStyle),
                                   const SizedBox(height: 12),
                                   _buildSeasonTabs(),
                                   const SizedBox(height: 16),
@@ -3657,21 +3670,25 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                       () => unawaited(_fetchSeasonEpisodes(_selectedSeasonIndex)),
                                     )
                                   else if (_episodes.isNotEmpty)
-                                    _buildEpisodesList()
+                                    (_desktopEpGridMode && PlatformDetector.isDesktopNonTv(context)
+                                        ? _buildDesktopEpisodesGrid()
+                                        : _buildEpisodesList())
                                   else
                                     _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
                                 ],
                                 SizedBox(height: isTv ? 24 : 12),
                               ] else if ((isShow && _showEpisodesDirectly) || metadata.isSeason) ...[
                                 // Server says flatten — existing behavior unchanged
-                                Text(key: _seasonsSectionKey, t.libraries.groupings.episodes, style: sectionTitleStyle),
+                                _buildDesktopEpisodesHeader(context, sectionTitleStyle),
                                 const SizedBox(height: 12),
                                 if (_isLoadingSeasons || _isLoadingEpisodes)
                                   _sectionLoading
                                 else if (_allEpisodesPageError && _episodes.isEmpty)
                                   _sectionError(t.messages.episodesLoadFailed, () => unawaited(_fetchAllEpisodes()))
                                 else if (_episodes.isNotEmpty)
-                                  _buildEpisodesList()
+                                  (_desktopEpGridMode && PlatformDetector.isDesktopNonTv(context)
+                                      ? _buildDesktopEpisodesGrid()
+                                      : _buildEpisodesList())
                                 else
                                   _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
                                 SizedBox(height: isTv ? 24 : 12),
@@ -4853,9 +4870,15 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   Widget _buildHeroHeaderContent(BuildContext context, MediaItem metadata) {
+    final size = MediaQuery.sizeOf(context);
+    final isDesktopLandscape =
+        PlatformDetector.isDesktopNonTv(context) && size.width > size.height && size.width >= 900;
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxHeight <= 0 || constraints.maxWidth <= 0) return const SizedBox.shrink();
+        if (isDesktopLandscape && constraints.maxWidth >= 820) {
+          return _buildDesktopSideBySideHeroContent(context, metadata, constraints);
+        }
 
         final availableHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : 264.0;
         const desiredLogoHeight = _heroLogoHeight;
@@ -4982,6 +5005,435 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildDesktopSideBySideHeroContent(
+    BuildContext context,
+    MediaItem metadata,
+    BoxConstraints constraints,
+  ) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final availableHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : 320.0;
+    final posterHeight = (availableHeight - 8).clamp(180.0, 285.0);
+    final posterWidth = posterHeight * (2 / 3);
+    const posterGap = 28.0;
+    final rightWidth = math.max(240.0, constraints.maxWidth - posterWidth - posterGap);
+    final ratings = _titleRatings(metadata);
+    final strip = _buildFittedHeroChips(context, metadata, rightWidth, ratings: ratings);
+    final genreChips = [for (final genre in metadata.genres ?? const <String>[]) _buildMetadataChip(genre)];
+    final logoHeight = math.min(92.0, math.max(44.0, availableHeight * 0.28));
+    final actionHeight = _heroActionHeight + _localPlaybackCaptionHeight(context, metadata);
+    final thumb = metadata.thumbPath ?? metadata.parentThumbPath;
+
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 10))],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                ),
+                child: OptimizedMediaImage(
+                  client: _getArtworkMediaClient(context),
+                  imagePath: thumb,
+                  localFilePath: widget.isOffline ? _offlineArtworkCandidatePath(context, thumb) : null,
+                  width: posterWidth,
+                  height: posterHeight,
+                  fit: BoxFit.cover,
+                  imageType: ImageType.poster,
+                  fallbackIcon: metadata.isShow || metadata.isSeason ? Symbols.tv_rounded : Symbols.movie_rounded,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: posterGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildDetailLogoOrTitle(
+                  context,
+                  metadata,
+                  width: math.min(400.0, rightWidth),
+                  height: logoHeight,
+                  availableWidth: rightWidth,
+                  alignment: Alignment.centerLeft,
+                  titleBuilder: (context, title) => _buildDetailTitle(
+                    context,
+                    title,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    shadowBlur: 8,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (strip.isNotEmpty)
+                  Wrap(spacing: _HeroChips.spacing, runSpacing: _HeroChips.spacing, children: strip),
+                if (genreChips.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(spacing: _HeroChips.spacing, runSpacing: _HeroChips.spacing, children: genreChips.take(4).toList()),
+                ],
+                const SizedBox(height: 14),
+                SizedBox(height: actionHeight, child: _buildActionButtons(metadata)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopVersionCardsSection(BuildContext context, MediaItem metadata) {
+    final versions = metadata.mediaVersions;
+    if (versions == null || versions.isEmpty) return const SizedBox.shrink();
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+
+    return SettingsBuilder(
+      prefs: [SettingsService.mediaVersionPreferences],
+      builder: (context) => FutureBuilder<ResolvedMediaVersionPreference?>(
+        future: resolveSavedMediaVersionFor(metadata, keepMissingLocalFile: true),
+        builder: (context, snapshot) {
+          final savedSourceId = snapshot.data?.sourceId;
+          final activeIdx = savedSourceId != null
+              ? math.max(0, versions.indexWhere((v) => v.id == savedSourceId))
+              : 0;
+          final activeVersion = versions[activeIdx.clamp(0, versions.length - 1)];
+          final activePart = activeVersion.parts.firstOrNull;
+          final sizeLabel = buildMediaSizeLabel(metadata, versionIndex: activeIdx);
+          final videoLabels = buildMediaVideoLabels(metadata, versionIndex: activeIdx);
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (versions.length > 1) ...[
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < versions.length; i++)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => unawaited(
+                          saveMediaVersionPreferenceFor(metadata, index: i, versions: versions),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: i == activeIdx
+                                ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                                : (th?.surface ?? scheme.surfaceContainerLow),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: i == activeIdx
+                                  ? (th?.accentBorder ?? accent)
+                                  : (th?.outline ?? scheme.outlineVariant),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(
+                                i == activeIdx ? Symbols.check_circle_rounded : Symbols.video_file_rounded,
+                                size: 16,
+                                fill: 1,
+                                color: i == activeIdx ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                versions[i].displayLabel,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: i == activeIdx ? FontWeight.w700 : FontWeight.w600,
+                                  color: i == activeIdx ? accent : scheme.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (activePart?.file != null || sizeLabel != null || videoLabels.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: th?.surface ?? scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                  ),
+                  child: Row(
+                    children: [
+                      if (videoLabels.isNotEmpty) ...[
+                        V3StatusPill(
+                          label: videoLabels.join(' · '),
+                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                          backgroundColor: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                          borderColor: th?.outline ?? scheme.outlineVariant,
+                          showDot: false,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      if (sizeLabel != null) ...[
+                        V3StatusPill(
+                          label: sizeLabel,
+                          color: accent,
+                          showDot: false,
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      if (activePart?.file != null)
+                        Expanded(
+                          child: Text(
+                            activePart!.file!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: th?.textMuted ?? scheme.onSurfaceVariant,
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDesktopEpisodesHeader(BuildContext context, TextStyle? sectionTitleStyle) {
+    if (!PlatformDetector.isDesktopNonTv(context)) {
+      return Text(key: _seasonsSectionKey, t.libraries.groupings.episodes, style: sectionTitleStyle);
+    }
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+
+    Widget viewChip(bool gridMode, IconData icon, String label) {
+      final active = _desktopEpGridMode == gridMode;
+      return InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: active ? null : () => setState(() => _desktopEpGridMode = gridMode),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: active ? (th?.accentSoft ?? accent.withValues(alpha: 0.16)) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(icon, size: 15, color: active ? accent : (th?.textMuted ?? scheme.onSurfaceVariant)),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: active ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        Text(key: _seasonsSectionKey, t.libraries.groupings.episodes, style: sectionTitleStyle),
+        if (_episodes.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          V3StatusPill(
+            label: '${_episodes.length} 集',
+            color: th?.textMuted ?? scheme.onSurfaceVariant,
+            backgroundColor: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+            borderColor: th?.outline ?? scheme.outlineVariant,
+            showDot: false,
+          ),
+        ],
+        const Spacer(),
+        SettingValueBuilder<bool>(
+          pref: SettingsService.hideSpoilers,
+          builder: (context, hideSpoilers, _) => InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => unawaited(SettingsService.instance.write(SettingsService.hideSpoilers, !hideSpoilers)),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: hideSpoilers
+                    ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                    : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: hideSpoilers ? (th?.accentBorder ?? accent) : (th?.outline ?? scheme.outlineVariant),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(
+                    hideSpoilers ? Symbols.visibility_off_rounded : Symbols.visibility_rounded,
+                    size: 15,
+                    color: hideSpoilers ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '防剧透模糊',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: hideSpoilers ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              viewChip(false, Symbols.view_agenda_rounded, '剧照卡'),
+              viewChip(true, Symbols.grid_view_rounded, '集号方格'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopEpisodesGrid() {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = (constraints.maxWidth / 118).floor().clamp(4, 10);
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: 1.55,
+              ),
+              itemCount: _episodes.length,
+              itemBuilder: (context, index) {
+                final ep = _fresh(_episodes[index]);
+                final isWatched = ep.isWatched;
+                final hasProgress = ep.hasActiveProgress && (ep.durationMs ?? 0) > 0;
+                final progress = hasProgress ? (ep.viewOffsetMs! / ep.durationMs!).clamp(0.0, 1.0) : 0.0;
+                final epNum = ep.index ?? (index + 1);
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => unawaited(
+                    navigateToVideoPlayerWithRefresh(
+                      context,
+                      metadata: ep,
+                      isOffline: widget.isOffline,
+                      onRefresh: () {
+                        unawaited(_refreshItemInPlace(ep));
+                        if (_metadata.isShow) unawaited(_refreshWatchState());
+                      },
+                      isLaunchCurrent: () => _canUseDetail,
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: hasProgress
+                          ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                          : (th?.surface ?? scheme.surfaceContainerLow),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: hasProgress ? (th?.accentBorder ?? accent) : (th?.outline ?? scheme.outlineVariant),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'E$epNum',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: hasProgress ? accent : scheme.onSurface,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (isWatched)
+                              AppIcon(Symbols.check_circle_rounded, fill: 1, size: 14, color: th?.good ?? Colors.green)
+                            else if (hasProgress)
+                              AppIcon(Symbols.play_circle_rounded, fill: 1, size: 14, color: accent),
+                          ],
+                        ),
+                        Text(
+                          ep.displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: th?.textMuted ?? scheme.onSurfaceVariant),
+                        ),
+                        if (hasProgress)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 2.5,
+                              backgroundColor: Colors.white12,
+                              valueColor: AlwaysStoppedAnimation(accent),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+        if (_episodeListHasMore || _episodeListLoadingMore || _episodeListPageError) _buildEpisodeListTail(),
+      ],
     );
   }
 

@@ -145,12 +145,14 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
   final SliverChildMemo<MediaItem> _cardMemo = SliverChildMemo<MediaItem>();
 
   double _itemExtent = 0;
-  double _leadingPaddingFor(bool isTv) => widget.inset
+  double _leadingPaddingFor(BuildContext context, bool isTv) => widget.inset
       ? 0.0
       : isTv
       ? TvLayoutConstants.shelfHorizontalInset
+      : PlatformDetector.isDesktopNonTv(context)
+      ? 24.0
       : 12.0;
-  double get _leadingPadding => _leadingPaddingFor(PlatformDetector.isTV());
+  double get _leadingPadding => _leadingPaddingFor(context, PlatformDetector.isTV());
   String get _focusMemoryKey {
     final serverId = widget.hub.serverId;
     return serverId == null ? widget.hub.id : '$serverId:${widget.hub.id}';
@@ -494,7 +496,8 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     final hasFocus = _hubFocusNode.hasFocus;
     final isKeyboardMode = InputModeTracker.isKeyboardMode(context);
     final isTv = PlatformDetector.isTV();
-    final leadingPadding = _leadingPaddingFor(isTv);
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final leadingPadding = _leadingPaddingFor(context, isTv);
     final th = maybeTokens(context);
     final titleStyle = Theme.of(
       context,
@@ -575,8 +578,39 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
                         ),
                       ],
                       if (widget.hub.more && !isKeyboardMode) ...[
-                        const SizedBox(width: 4),
-                        AppIcon(Symbols.chevron_right_rounded, fill: 1, size: isTv ? 26 : 20),
+                        const SizedBox(width: 8),
+                        if (isDesktopNonTv)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: th?.surfaceElevated ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: th?.outline ?? Theme.of(context).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  t.common.viewAll,
+                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: th?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                AppIcon(
+                                  Symbols.chevron_right_rounded,
+                                  fill: 1,
+                                  size: 16,
+                                  color: th?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          AppIcon(Symbols.chevron_right_rounded, fill: 1, size: isTv ? 26 : 20),
                       ],
                     ],
                   ),

@@ -29,6 +29,7 @@ import 'settings_builder.dart';
 import 'watched_indicator.dart';
 import '../utils/content_utils.dart';
 import '../utils/media_image_helper.dart';
+import '../utils/media_quality_labels.dart';
 import '../utils/platform_detector.dart';
 import '../utils/provider_extensions.dart';
 import '../utils/formatters.dart';
@@ -328,6 +329,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
   bool? _cachedSemanticIsWatched;
   int? _cachedSemanticViewOffsetMs;
   int? _cachedSemanticDurationMs;
+  bool _isHovered = false;
 
   CatalogItem? get _catalogItem => _cachedCatalogItem;
 
@@ -649,13 +651,93 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       if (item is MediaItem && _showsWatchedIndicator(item)) WatchedIndicator(item: item),
       if (badgeLabels.isNotEmpty) _CatalogBadges(labels: badgeLabels),
     ];
+    final desktopHoverable = PlatformDetector.isDesktopOS() && !PlatformDetector.isTV();
+    final tTokens = desktopHoverable ? maybeTokens(context) : null;
+    final scaledImage = desktopHoverable
+        ? AnimatedScale(
+            scale: _isHovered ? 1.04 : 1.0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: image,
+          )
+        : image;
+    final posterOverlays = <Widget>[
+      ...overlays,
+      if (desktopHoverable && !_isArtist(item)) ...[
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _isHovered ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 160),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(_posterFocusRadius(context, item)),
+                  border: Border.all(
+                    color: tTokens?.accentBorder ?? Theme.of(context).colorScheme.primary.withValues(alpha: 0.55),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 8,
+          bottom: 8,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _isHovered ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 160),
+              child: AnimatedScale(
+                scale: _isHovered ? 1.0 : 0.85,
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutBack,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: tTokens?.accent ?? Theme.of(context).colorScheme.primary,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Symbols.play_arrow_rounded,
+                    size: 20,
+                    fill: 1,
+                    color: Theme.of(context).colorScheme.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ];
+    final stackBody = fullBleed
+        ? _clipPosterImage(context, item, Stack(fit: StackFit.expand, children: [scaledImage, ...posterOverlays]))
+        : Stack(children: [_clipPosterImage(context, item, scaledImage), ...posterOverlays]);
+    final interactiveBody = desktopHoverable
+        ? MouseRegion(
+            onEnter: (_) {
+              if (!_isHovered && mounted) setState(() => _isHovered = true);
+            },
+            onExit: (_) {
+              if (_isHovered && mounted) setState(() => _isHovered = false);
+            },
+            child: stackBody,
+          )
+        : stackBody;
     return ExcludeSemantics(
       child: _CatalogFocusBorder(
         accentColor: _catalogAccent,
         borderRadius: _posterFocusRadius(context, item),
-        child: fullBleed
-            ? _clipPosterImage(context, item, Stack(fit: StackFit.expand, children: [image, ...overlays]))
-            : Stack(children: [_clipPosterImage(context, item, image), ...overlays]),
+        child: interactiveBody,
       ),
     );
   }
@@ -881,11 +963,32 @@ class _MediaCardList extends StatelessWidget {
   Widget build(BuildContext context) {
     final metadataLine = _buildMetadataLine();
     final subtitle = _buildSubtitleText();
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final th = isDesktopNonTv ? maybeTokens(context) : null;
+    final scheme = Theme.of(context).colorScheme;
+    final shape = _cardShape();
+    final thumbWidth = isDesktopNonTv
+        ? switch (shape) {
+            CardShape.wide => 128.0,
+            CardShape.square => 88.0,
+            CardShape.poster => 72.0,
+          }
+        : _posterWidth();
+    final thumbHeight = isDesktopNonTv
+        ? switch (shape) {
+            CardShape.wide => 72.0,
+            CardShape.square => 88.0,
+            CardShape.poster => 102.0,
+          }
+        : _posterHeight();
+    final qualityLabels = isDesktopNonTv && item is MediaItem
+        ? buildMediaQualityLabels(item as MediaItem).take(2).toList(growable: false)
+        : const <String>[];
 
     // List rows keep the whole-row border; inside stroke so adjacent rows
     // don't overlap.
-    return CardFocusBorder(
-      borderRadius: tokens(context).radiusSm,
+    final rowCard = CardFocusBorder(
+      borderRadius: isDesktopNonTv ? 14 : tokens(context).radiusSm,
       strokeAlign: BorderSide.strokeAlignInside,
       child: _CardTapRegion(
         onTap: onTap,
@@ -893,16 +996,16 @@ class _MediaCardList extends StatelessWidget {
         onLongPress: onLongPress,
         onSecondaryTapDown: onSecondaryTapDown,
         onSecondaryTap: onSecondaryTap,
-        borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+        borderRadius: BorderRadius.circular(isDesktopNonTv ? 14 : tokens(context).radiusSm),
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(isDesktopNonTv ? 10 : 8),
           child: Row(
-            crossAxisAlignment: .start,
+            crossAxisAlignment: isDesktopNonTv ? CrossAxisAlignment.center : .start,
             children: [
               ExcludeSemantics(
                 child: SizedBox(
-                  width: _posterWidth(),
-                  height: _posterHeight(),
+                  width: thumbWidth,
+                  height: thumbHeight,
                   child: Stack(
                     children: [
                       _clipPosterImage(
@@ -916,8 +1019,8 @@ class _MediaCardList extends StatelessWidget {
                           episodePosterModeOverride: episodePosterModeOverride,
                           cardShapeOverride: cardShapeOverride,
                           catalogItem: catalogItem,
-                          knownWidth: catalogItem == null ? null : _posterWidth(),
-                          knownHeight: catalogItem == null ? null : _posterHeight(),
+                          knownWidth: catalogItem == null ? null : thumbWidth,
+                          knownHeight: catalogItem == null ? null : thumbHeight,
                         ),
                       ),
                       if (item is MediaItem && _showsWatchedIndicator(item as MediaItem))
@@ -931,22 +1034,51 @@ class _MediaCardList extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: .start,
                   mainAxisAlignment: .start,
+                  mainAxisSize: .min,
                   children: [
-                    if (enableDetailLinks && item is MediaItem && _hasClickableTitle(item as MediaItem))
-                      _ClickableText(
-                        text: (item as MediaItem).displayTitle,
-                        style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
-                        onTap: () => _navigateToFocusedDetail(context, item as MediaItem, isOffline: isOffline),
-                      )
-                    else
-                      ExcludeSemantics(
-                        child: Text(
-                          _displayTitle(),
-                          maxLines: 2,
-                          overflow: .ellipsis,
-                          style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: enableDetailLinks && item is MediaItem && _hasClickableTitle(item as MediaItem)
+                              ? _ClickableText(
+                                  text: (item as MediaItem).displayTitle,
+                                  style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
+                                  onTap: () => _navigateToFocusedDetail(context, item as MediaItem, isOffline: isOffline),
+                                )
+                              : ExcludeSemantics(
+                                  child: Text(
+                                    _displayTitle(),
+                                    maxLines: isDesktopNonTv ? 1 : 2,
+                                    overflow: .ellipsis,
+                                    style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
+                                  ),
+                                ),
                         ),
-                      ),
+                        if (qualityLabels.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          for (var i = 0; i < qualityLabels.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                              ),
+                              child: Text(
+                                qualityLabels[i],
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
                     const SizedBox(height: 4),
                     if (metadataLine.isNotEmpty) ...[
                       ExcludeSemantics(
@@ -991,9 +1123,11 @@ class _MediaCardList extends StatelessWidget {
                           // The wide episode thumb makes the shortest list
                           // row: the source line below must not grow it, so
                           // it trades the summary's last line instead (#1970).
-                          maxLines: _showsSource && _cardShape() == CardShape.wide
-                              ? (_summaryMaxLines > 1 ? _summaryMaxLines - 1 : 1)
-                              : _summaryMaxLines,
+                          maxLines: isDesktopNonTv
+                              ? (_showsSource ? 1 : 2)
+                              : (_showsSource && _cardShape() == CardShape.wide
+                                    ? (_summaryMaxLines > 1 ? _summaryMaxLines - 1 : 1)
+                                    : _summaryMaxLines),
                           overflow: .ellipsis,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: tokens(context).textMuted.withValues(alpha: 0.7),
@@ -1050,6 +1184,15 @@ class _MediaCardList extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!isDesktopNonTv) return rowCard;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: th?.surface ?? scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+      ),
+      child: rowCard,
     );
   }
 }

@@ -277,6 +277,10 @@ class PlatformDetector {
     return !isMobile(context);
   }
 
+  /// True on desktop-class layouts (Windows / macOS / Linux / wide non-mobile)
+  /// excluding TV / leanback mode.
+  static bool isDesktopNonTv(BuildContext context) => shouldUseSideNavigation(context) && !isTV();
+
   /// True on the desktop OS (Windows / macOS / Linux), without needing a
   /// BuildContext. Use for OS-level capability checks (window state, native
   /// keyboard, etc.); use [isDesktop] for layout decisions.

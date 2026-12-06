@@ -42,9 +42,13 @@ import '../utils/library_grouping.dart';
 import 'music/equalizer_icon.dart';
 import '../providers/multi_server_provider.dart';
 import '../providers/update_provider.dart';
+import '../screens/auth/device_login_screen.dart';
+import '../screens/ttplay_admin/ttplay_admin_guard.dart';
 import '../services/fullscreen_state_manager.dart';
+import '../services/settings_mutation_service.dart';
 import '../theme/mono_tokens.dart';
 import '../utils/update_dialog.dart';
+import '../widgets/account_avatar.dart';
 import '../widgets/backend_badge.dart';
 import '../i18n/strings.g.dart';
 
@@ -302,7 +306,20 @@ class NavigationRailItem extends StatelessWidget {
         color: _indicatorColor(t, focused: focused, expansion: 1),
         borderRadius: BorderRadius.circular(MonoTokens.radiusFull),
       ),
-      child: _buildExpandedContent(context, t, labelOpacity: 1, showLeading: true),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (isSelected && !PlatformDetector.isTV() && !suppressSelectedBackground)
+            Positioned(
+              left: -(leadingPadding ?? horizontalPadding) + 6,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(999)),
+                child: const SizedBox(width: 3, height: 18),
+              ),
+            ),
+          _buildExpandedContent(context, t, labelOpacity: 1, showLeading: true),
+        ],
+      ),
     );
   }
 
@@ -436,6 +453,9 @@ class SideNavigationRail extends StatefulWidget {
   /// expansion (always-open, D-pad focus) displaces content and never scrims.
   final ValueChanged<bool>? onFloatingPanelChanged;
 
+  /// Called when the Desktop sidebar footer account card is tapped.
+  final VoidCallback? onAccountTap;
+
   const SideNavigationRail({
     super.key,
     required this.selectedTab,
@@ -449,6 +469,7 @@ class SideNavigationRail extends StatefulWidget {
     this.onNavigateToContent,
     this.onFloatingPanelChanged,
     this.onReconnect,
+    this.onAccountTap,
   });
 
   @override
@@ -1199,6 +1220,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                         child: Column(
                           children: [
                             SizedBox(height: _getTopPadding(context)),
+                            if (PlatformDetector.isDesktopNonTv(context))
+                              _buildDesktopBrandHeader(
+                                isCollapsed: isCollapsed,
+                                horizontalPadding: horizontalPadding,
+                                t: t,
+                              ),
                             Expanded(
                               child: AnimatedPadding(
                                 padding: .symmetric(horizontal: horizontalPadding),
@@ -1331,6 +1358,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                 ),
                               ),
                             ),
+                            if (PlatformDetector.isDesktopNonTv(context))
+                              _buildDesktopUserFooter(
+                                isCollapsed: isCollapsed,
+                                horizontalPadding: horizontalPadding,
+                                t: t,
+                              ),
                             if (showUpdateReady)
                               AnimatedPadding(
                                 padding: .fromLTRB(
@@ -1361,6 +1394,160 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           ),
         );
       },
+    );
+  }
+
+  Widget _buildDesktopBrandHeader({
+    required bool isCollapsed,
+    required double horizontalPadding,
+    required MonoTokens t,
+  }) {
+    return ExcludeFocus(
+      child: AnimatedPadding(
+        padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 10),
+        duration: expandDuration,
+        curve: expandCurve,
+        child: isCollapsed
+            ? Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset('assets/ttplay.png', width: 28, height: 28),
+                ),
+              )
+            : Row(
+                children: [
+                  const SizedBox(width: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.asset('assets/ttplay.png', width: 28, height: 28),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      'TTPlay',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.text, letterSpacing: -0.3),
+                    ),
+                  ),
+                  Tooltip(
+                    message: widget.alwaysExpanded ? '收起常驻侧栏' : '固定展开侧栏',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => unawaited(
+                        const SettingsMutationService().write(
+                          context,
+                          SettingsService.alwaysKeepSidebarOpen,
+                          !widget.alwaysExpanded,
+                        ),
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: t.text.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: t.outline),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: AppIcon(
+                            widget.alwaysExpanded ? Symbols.dock_to_right_rounded : Symbols.dock_to_left_rounded,
+                            size: 15,
+                            color: t.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopUserFooter({
+    required bool isCollapsed,
+    required double horizontalPadding,
+    required MonoTokens t,
+  }) {
+    final appSession = maybeWatchAppSession(context);
+    final session = appSession?.selfHostedSession;
+    final binder = maybeWatchTtplayBinder(context);
+    final nick = session?.nickname?.trim();
+    final title = session != null ? (nick?.isNotEmpty == true ? nick! : session.username) : '本机媒体库';
+    final sub = binder?.isCloudProjectionSyncing == true
+        ? '云端同步中…'
+        : (session != null ? (binder?.syncStatus ?? '云同步在线') : '未登录 · 点击登录');
+
+    void handleTap() {
+      if (widget.onAccountTap != null) {
+        widget.onAccountTap!();
+        return;
+      }
+      if (session == null && appSession != null) {
+        unawaited(openAccountLogin(context));
+      } else {
+        widget.onDestinationSelected(NavigationTabId.settings);
+      }
+    }
+
+    return ExcludeFocus(
+      child: AnimatedPadding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          8,
+          horizontalPadding,
+          _showFullscreenToggle ? 6 : 12,
+        ),
+        duration: expandDuration,
+        curve: expandCurve,
+        child: Material(
+          color: isCollapsed ? Colors.transparent : t.surfaceElevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+            side: isCollapsed ? BorderSide.none : BorderSide(color: t.outline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: handleTap,
+            child: isCollapsed
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: AccountAvatar(session: session, radius: 14),
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                    child: Row(
+                      children: [
+                        AccountAvatar(session: session, radius: 14),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: t.text),
+                              ),
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 10.5, color: t.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+      ),
     );
   }
 

@@ -9,6 +9,7 @@ import '../services/settings_service.dart';
 import '../theme/mono_tokens.dart';
 import '../utils/grid_size_calculator.dart';
 import '../utils/media_image_helper.dart';
+import '../utils/platform_detector.dart';
 import '../utils/scroll_utils.dart';
 import 'focus_builders.dart';
 import 'horizontal_scroll_with_arrows.dart';
@@ -168,7 +169,9 @@ class CastMemberStripState extends State<CastMemberStrip> {
     final nameStyle = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
     final secondaryStyle = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final cardWidth = CastMemberStrip.responsiveCardWidth(context);
-    final imageSize = cardWidth;
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final th = isDesktopNonTv ? maybeTokens(context) : null;
+    final imageSize = isDesktopNonTv ? cardWidth - 8 : cardWidth;
 
     return Focus(
       focusNode: _focusNode,
@@ -199,8 +202,16 @@ class CastMemberStripState extends State<CastMemberStrip> {
                   delegateFocusBorder: true,
                   child: Padding(
                     padding: const EdgeInsets.all(CastMemberStrip._innerPadding),
-                    child: SizedBox(
+                    child: Container(
                       width: cardWidth,
+                      padding: isDesktopNonTv ? const EdgeInsets.all(4) : EdgeInsets.zero,
+                      decoration: isDesktopNonTv
+                          ? BoxDecoration(
+                              color: th?.surface ?? theme.colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: th?.outline ?? theme.colorScheme.outlineVariant),
+                            )
+                          : null,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

@@ -27,6 +27,8 @@ import '../../utils/platform_detector.dart';
 import '../../utils/content_utils.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
+import '../../theme/mono_tokens.dart';
 import '../../widgets/focusable_tab_chip.dart';
 import '../../widgets/library_management_sheet.dart';
 import '../../widgets/library_scan_controls.dart';
@@ -742,6 +744,36 @@ class _LibrariesScreenState extends State<LibrariesScreen>
       return Text(t.libraries.title);
     }
 
+    // On Desktop non-TV, unify library switcher pill + section tabs in one compact bar.
+    if (PlatformDetector.isDesktopNonTv(context)) {
+      final dropdown = _buildLibraryDropdownTitle(visibleLibraries, groupByServer: groupByServer, desktopPill: true);
+      if (!_hasTabStrip) return dropdown;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            dropdown,
+            const SizedBox(width: 14),
+            TabChipStrip(
+              children: [
+                for (int i = 0; i < _visibleTabs.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  buildTabChip(
+                    _getTabLabel(_visibleTabs[i]),
+                    i,
+                    onSelectWhenActive: _focusCurrentTab,
+                    onNavigateDown: _focusCurrentTabFromTabBar,
+                    onNavigateToActions: () => _actionBarKey.currentState?.requestFocusOnFirst(),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     // On desktop/TV with side nav, show tabs in app bar (library name is in side nav)
     if (PlatformDetector.shouldUseSideNavigation(context)) {
       if (!_hasTabStrip) {
@@ -767,11 +799,66 @@ class _LibrariesScreenState extends State<LibrariesScreen>
     return _buildLibraryDropdownTitle(visibleLibraries, groupByServer: groupByServer);
   }
 
-  Widget _buildLibraryDropdownTitle(List<MediaLibrary> visibleLibraries, {required bool groupByServer}) {
+  Widget _buildLibraryDropdownTitle(
+    List<MediaLibrary> visibleLibraries, {
+    required bool groupByServer,
+    bool desktopPill = false,
+  }) {
     final selectedLibrary =
         visibleLibraries.where((lib) => lib.globalKey == _selectedLibraryGlobalKey).firstOrNull ??
         visibleLibraries.firstOrNull;
     if (selectedLibrary == null) return Text(t.libraries.title);
+
+    final th = desktopPill ? maybeTokens(context) : null;
+    final scheme = Theme.of(context).colorScheme;
+    final pillContent = Container(
+      padding: desktopPill
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: desktopPill
+          ? BoxDecoration(
+              color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+            )
+          : null,
+      child: Row(
+        mainAxisSize: .min,
+        children: [
+          AppIcon(
+            ContentTypeHelper.getLibraryIcon(selectedLibrary.kind.id),
+            fill: 1,
+            size: desktopPill ? 18 : 20,
+            color: desktopPill ? (th?.accent ?? scheme.primary) : null,
+          ),
+          const SizedBox(width: 8),
+          if (!desktopPill && librariesSpanMultipleServers(visibleLibraries) && selectedLibrary.serverName != null)
+            Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              children: [
+                Text(selectedLibrary.title, style: Theme.of(context).textTheme.titleMedium),
+                LibraryServerLabel(
+                  library: selectedLibrary,
+                  badgeSize: 10,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              selectedLibrary.title,
+              style: desktopPill
+                  ? Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)
+                  : Theme.of(context).textTheme.titleLarge,
+            ),
+          const SizedBox(width: 4),
+          AppIcon(Symbols.arrow_drop_down_rounded, fill: 1, size: desktopPill ? 20 : 24),
+        ],
+      ),
+    );
 
     return AppMenuButton<String>(
       key: _libraryDropdownKey,
@@ -781,35 +868,67 @@ class _LibrariesScreenState extends State<LibrariesScreen>
         _loadLibraryContent(libraryGlobalKey);
       },
       entriesBuilder: (context) => _buildGroupedLibraryMenuItems(visibleLibraries, groupByServer: groupByServer),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          mainAxisSize: .min,
-          children: [
-            AppIcon(ContentTypeHelper.getLibraryIcon(selectedLibrary.kind.id), fill: 1, size: 20),
-            const SizedBox(width: 8),
-            if (librariesSpanMultipleServers(visibleLibraries) && selectedLibrary.serverName != null)
-              Column(
-                crossAxisAlignment: .start,
-                mainAxisSize: .min,
+      child: pillContent,
+    );
+  }
+
+  Widget _buildDesktopViewModeToggle(BuildContext context) {
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    return SettingValueBuilder<ViewMode>(
+      pref: SettingsService.viewMode,
+      builder: (context, mode, _) {
+        Widget segment(ViewMode target, IconData icon, String label) {
+          final active = mode == target;
+          return InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: active ? null : () => unawaited(SettingsService.instance.write(SettingsService.viewMode, target)),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: active ? (th?.accentSoft ?? scheme.primary.withValues(alpha: 0.16)) : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(selectedLibrary.title, style: Theme.of(context).textTheme.titleMedium),
-                  LibraryServerLabel(
-                    library: selectedLibrary,
-                    badgeSize: 10,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.6),
+                  AppIcon(
+                    icon,
+                    size: 15,
+                    color: active ? (th?.accent ?? scheme.primary) : (th?.textMuted ?? scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      color: active ? (th?.accent ?? scheme.primary) : (th?.textMuted ?? scheme.onSurfaceVariant),
                     ),
                   ),
                 ],
-              )
-            else
-              Text(selectedLibrary.title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(width: 4),
-            const AppIcon(Symbols.arrow_drop_down_rounded, fill: 1, size: 24),
-          ],
-        ),
-      ),
+              ),
+            ),
+          );
+        }
+
+        return Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              segment(ViewMode.grid, Symbols.grid_view_rounded, '海报墙'),
+              segment(ViewMode.list, Symbols.view_list_rounded, '详情列表'),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -910,6 +1029,8 @@ class _LibrariesScreenState extends State<LibrariesScreen>
 
     final actions = appBarActions();
 
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final hasDesktopTopBar = isDesktopNonTv && DesktopTopBarScope.of(context);
     Widget appBar({required bool floating}) => DesktopSliverAppBar(
       title: _buildAppBarTitle(visibleLibraries, selectedLibrary, groupByServer: groupByServerSetting),
       // When showing the tab content, let the app bar float away with the
@@ -923,12 +1044,17 @@ class _LibrariesScreenState extends State<LibrariesScreen>
       shadowColor: Colors.transparent,
       scrolledUnderElevation: 0,
       actions: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: const LibraryStatusIndicator(),
+        if (isDesktopNonTv && selectedLibrary != null) ...[
+          Center(child: _buildDesktopViewModeToggle(context)),
+          const SizedBox(width: 8),
+        ],
+        if (!hasDesktopTopBar)
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: const LibraryStatusIndicator(),
+            ),
           ),
-        ),
         if (actions.isNotEmpty)
           FocusableActionBar(
             key: _actionBarKey,

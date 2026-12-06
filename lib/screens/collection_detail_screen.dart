@@ -28,6 +28,7 @@ import '../utils/media_server_http_client.dart';
 import '../utils/platform_detector.dart';
 import '../utils/snackbar_helper.dart';
 import '../widgets/app_bar_back_button.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/collapsible_text.dart';
 import '../widgets/cycling_media_backdrop.dart';
 import '../widgets/optimized_media_image.dart';
@@ -346,6 +347,68 @@ class _CollectionDetailScreenState extends BaseMediaListDetailScreen<CollectionD
     );
   }
 
+  Widget _buildDesktopCollageArtwork(double dimension) {
+    final candidates = loadedItems.values
+        .where((item) => item.thumbPath != null && item.thumbPath!.isNotEmpty)
+        .take(4)
+        .toList(growable: false);
+    if (candidates.length < 2) {
+      return _buildArtwork(dimension);
+    }
+    final tk = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final tileSize = dimension / 2;
+
+    Widget tile(int idx) {
+      if (idx >= candidates.length) {
+        return Container(
+          width: tileSize,
+          height: tileSize,
+          color: tk?.surfaceElevated ?? scheme.surfaceContainerHigh,
+          child: const Center(child: AppIcon(Symbols.collections_bookmark_rounded, size: 22)),
+        );
+      }
+      final item = candidates[idx];
+      return OptimizedMediaImage(
+        client: widget.isOffline ? null : mediaClient,
+        imagePath: item.thumbPath,
+        localFilePath: _offlineArtworkPath(item.thumbPath),
+        imageType: _isMusic ? ImageType.square : ImageType.poster,
+        width: tileSize,
+        height: tileSize,
+        fit: BoxFit.cover,
+        fallbackIcon: Symbols.movie_rounded,
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Color(0x52000000), blurRadius: 24, offset: Offset(0, 10))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: tk?.outline ?? Colors.white12),
+          ),
+          child: SizedBox(
+            width: dimension,
+            height: dimension,
+            child: Column(
+              children: [
+                Row(children: [tile(0), tile(1)]),
+                Row(children: [tile(2), tile(3)]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeader(BuildContext context, {required bool compact, required bool isTv, required double inset}) {
     final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final actionBar = FocusableActionBar(
@@ -355,6 +418,49 @@ class _CollectionDetailScreenState extends BaseMediaListDetailScreen<CollectionD
       onNavigateDown: navigateToGrid,
       onBack: () => Navigator.pop(context),
     );
+
+    if (PlatformDetector.isDesktopNonTv(context) && !compact) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _buildDesktopCollageArtwork(200),
+            const SizedBox(width: 28),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildInfo(context, centered: false, isTv: false),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (hasItems) ...[
+                        FilledButton.icon(
+                          onPressed: playItems,
+                          icon: const AppIcon(Symbols.play_arrow_rounded, fill: 1, size: 18),
+                          label: const Text('顺序播放全部'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: shufflePlayItems,
+                          icon: const AppIcon(Symbols.shuffle_rounded, size: 18),
+                          label: const Text('随机连播'),
+                        ),
+                      ],
+                      actionBar,
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     if (compact) {
       return Padding(

@@ -65,6 +65,7 @@ import '../providers/companion_remote_provider.dart';
 import '../utils/desktop_window_padding.dart';
 import '../services/deep_links/deep_link_launcher.dart';
 import '../services/deep_links/deep_link_service.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/music/mini_player.dart';
 import '../widgets/navigation_label_fit.dart';
 import '../widgets/mobile_navigation_rail.dart';
@@ -73,6 +74,7 @@ import '../widgets/side_navigation_rail.dart';
 import '../focus/covered_route_focus_boundary.dart';
 import '../focus/dpad_navigator.dart';
 import '../focus/key_event_utils.dart';
+import 'auth/device_login_screen.dart';
 import 'discover_screen.dart';
 import 'explore_screen.dart';
 import 'iptv/iptv_screen.dart';
@@ -80,9 +82,12 @@ import 'libraries/library_quick_picker_sheet.dart';
 import 'libraries/libraries_screen.dart';
 import 'livetv/live_tv_screen.dart';
 import '../iptv/iptv_provider.dart';
+import 'music/now_playing_screen.dart';
 import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
+import 'storage/mounts_screen.dart';
+import 'ttplay_admin/ttplay_admin_guard.dart';
 import 'profile/profile_switch_screen.dart';
 import 'video_player_screen.dart';
 import '../library/library_scan_service.dart';
@@ -1828,10 +1833,12 @@ class _MainScreenState extends State<MainScreen>
     return dispatchPageRefreshShortcut(event, _screenKeys[_currentTab]?.currentState);
   }
 
-  /// Handle Cmd+F (macOS) / Ctrl+F (Windows/Linux) to navigate to search.
+  /// Handle Cmd+F/K (macOS) / Ctrl+F/K (Windows/Linux) to navigate to search.
   KeyEventResult _handleSearchShortcut(KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey != LogicalKeyboardKey.keyF) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.keyF && event.logicalKey != LogicalKeyboardKey.keyK) {
+      return KeyEventResult.ignored;
+    }
 
     final isMetaPressed = HardwareKeyboard.instance.isMetaPressed;
     final isControlPressed = HardwareKeyboard.instance.isControlPressed;
@@ -1842,13 +1849,81 @@ class _MainScreenState extends State<MainScreen>
     if (!isMacShortcut && !isOtherShortcut) return KeyEventResult.ignored;
     if (_isOffline) return KeyEventResult.handled;
 
+    _openSearchTabFromShell();
+    return KeyEventResult.handled;
+  }
+
+  void _openSearchTabFromShell() {
+    if (_isOffline) return;
     _selectTab(NavigationTabId.search);
     if (_isSidebarFocused) _focusContent();
     // Schedule focus after the frame so the search screen is visible in the IndexedStack
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onScreen<SearchInputFocusable>(NavigationTabId.search, (screen) => screen.focusSearchInput());
     });
-    return KeyEventResult.handled;
+  }
+
+  void _refreshCurrentDesktopTab() {
+    final Object? state = _screenKeys[_currentTab]?.currentState;
+    if (state is ManualRefreshable) {
+      state.manualRefresh();
+    } else if (state is Refreshable) {
+      state.refresh();
+    }
+  }
+
+  void _openDesktopSources(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountsScreen()));
+  }
+
+  void _openDesktopAccount(BuildContext context) {
+    final session = maybeReadAppSession(context);
+    if (session != null && session.selfHostedSession == null) {
+      unawaited(openAccountLogin(context));
+    } else {
+      _openSettings();
+    }
+  }
+
+  String _desktopPageTitle(BuildContext context) {
+    switch (_currentTab) {
+      case NavigationTabId.discover:
+        return t.discover.title;
+      case NavigationTabId.libraries:
+        if (_selectedLibraryGlobalKey != null) {
+          try {
+            final libs = context.read<LibrariesProvider?>()?.libraries;
+            if (libs != null) {
+              for (final lib in libs) {
+                if (lib.globalKey == _selectedLibraryGlobalKey) return lib.title;
+              }
+            }
+          } on ProviderNotFoundException {
+            // Fall through to generic label.
+          }
+        }
+        return t.navigation.libraries;
+      case NavigationTabId.iptv:
+        try {
+          final active = context.read<IptvProvider?>()?.activeSource;
+          if (active != null && active.name.isNotEmpty) return active.name;
+        } on ProviderNotFoundException {
+          // Fall through.
+        }
+        return t.liveTv.live;
+      case NavigationTabId.liveTv:
+        return t.navigation.liveTv;
+      case NavigationTabId.explore:
+        return t.navigation.explore;
+      case NavigationTabId.search:
+        return t.common.search;
+      case NavigationTabId.downloads:
+        return t.navigation.downloads;
+      case NavigationTabId.settings:
+        return t.settings.title;
+      case NavigationTabId.servers:
+        return t.storage.mediaSources;
+    }
   }
 
   /// Handle Cmd+, (macOS) / Ctrl+, (Windows/Linux) to open settings (#1909).
@@ -2351,7 +2426,28 @@ class _MainScreenState extends State<MainScreen>
                                 node: _contentFocusScope,
                                 // No autofocus - we control focus programmatically to prevent
                                 // autofocus from stealing focus back after setState() rebuilds
-                                child: _buildTickerAwareStack(),
+                                child: PlatformDetector.isDesktopNonTv(context)
+                                    ? DesktopTopBarScope(
+                                        hasTopBar: true,
+                                        child: Column(
+                                          children: [
+                                            DesktopTopBar(
+                                              title: _desktopPageTitle(context),
+                                              showBack: _currentTab != _defaultTabForMode(_isOffline),
+                                              onBack: () => _selectTab(_defaultTabForMode(_isOffline)),
+                                              onOpenSearch: _openSearchTabFromShell,
+                                              onRefresh: _refreshCurrentDesktopTab,
+                                              onOpenSources: () => _openDesktopSources(context),
+                                              onOpenMusic: () => Navigator.of(
+                                                context,
+                                              ).push(MaterialPageRoute<void>(builder: (_) => const NowPlayingScreen())),
+                                              onOpenAccount: () => _openDesktopAccount(context),
+                                            ),
+                                            Expanded(child: _buildTickerAwareStack()),
+                                          ],
+                                        ),
+                                      )
+                                    : _buildTickerAwareStack(),
                               ),
                               // Duration/curve must stay in sync with
                               // SideNavigationBleedBuilder and the rail's width
@@ -2406,6 +2502,7 @@ class _MainScreenState extends State<MainScreen>
                                   setState(() => _isSidebarFloatingPanel = floating);
                                 },
                                 onReconnect: _triggerReconnect,
+                                onAccountTap: () => _openDesktopAccount(context),
                               ),
                             ),
                           ),

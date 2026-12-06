@@ -63,6 +63,7 @@ class MediaCardSliverLayout extends StatelessWidget {
     this.onGridGeometry,
     this.listEpoch,
     this.gridEpochBuilder,
+    this.desktopTwoColumnList = false,
   });
 
   final ViewMode viewMode;
@@ -82,27 +83,78 @@ class MediaCardSliverLayout extends StatelessWidget {
   final ValueChanged<MediaGridGeometry>? onGridGeometry;
   final Object? listEpoch;
   final Object? Function(MediaGridGeometry geometry)? gridEpochBuilder;
+  final bool desktopTwoColumnList;
 
   @override
   Widget build(BuildContext context) {
     if (viewMode == ViewMode.list) {
+      Widget buildSingleColumnList() => SliverPadding(
+            padding: padding,
+            sliver: SliverList.builder(
+              addAutomaticKeepAlives: false,
+              addSemanticIndexes: false,
+              itemCount: itemCount,
+              findChildIndexCallback: findChildIndexCallback,
+              itemBuilder: (context, index) => _buildChild(
+                context,
+                MediaCardSliverPosition(
+                  index: index,
+                  itemCount: itemCount,
+                  columnCount: 1,
+                  isGrid: false,
+                  layoutEpoch: listEpoch,
+                ),
+              ),
+            ),
+          );
+
+      if (!desktopTwoColumnList) return buildSingleColumnList();
+
       return SliverPadding(
         padding: padding,
-        sliver: SliverList.builder(
-          addAutomaticKeepAlives: false,
-          addSemanticIndexes: false,
-          itemCount: itemCount,
-          findChildIndexCallback: findChildIndexCallback,
-          itemBuilder: (context, index) => _buildChild(
-            context,
-            MediaCardSliverPosition(
-              index: index,
+        sliver: SliverCrossAxisLayoutBuilder(
+          builder: (context, crossAxisExtent) {
+            if (crossAxisExtent < 820) {
+              return SliverList.builder(
+                addAutomaticKeepAlives: false,
+                addSemanticIndexes: false,
+                itemCount: itemCount,
+                findChildIndexCallback: findChildIndexCallback,
+                itemBuilder: (context, index) => _buildChild(
+                  context,
+                  MediaCardSliverPosition(
+                    index: index,
+                    itemCount: itemCount,
+                    columnCount: 1,
+                    isGrid: false,
+                    layoutEpoch: listEpoch,
+                  ),
+                ),
+              );
+            }
+            return SliverGrid.builder(
+              addAutomaticKeepAlives: false,
+              addSemanticIndexes: false,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 128,
+              ),
               itemCount: itemCount,
-              columnCount: 1,
-              isGrid: false,
-              layoutEpoch: listEpoch,
-            ),
-          ),
+              findChildIndexCallback: findChildIndexCallback,
+              itemBuilder: (context, index) => _buildChild(
+                context,
+                MediaCardSliverPosition(
+                  index: index,
+                  itemCount: itemCount,
+                  columnCount: 2,
+                  isGrid: false,
+                  layoutEpoch: listEpoch,
+                ),
+              ),
+            );
+          },
         ),
       );
     }
