@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TTPlay 手机版 UI 中式易用性重设计 · 全页面交互演示</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="wb-app">
+    <!-- Left Navigation Sidebar -->
+    <aside class="wb-sidebar">
+      <div class="wb-brand">
+        <div class="wb-brand-top">
+          <img class="wb-brand-logo" src="../../assets/ttplay_icon.png" alt="TTPlay">
+          <div>
+            <div class="wb-brand-title">TTPlay 手机版重设计</div>
+            <div class="wb-brand-sub">逻辑完全不变 · 27 页全流程演示</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wb-controls">
+        <div class="wb-ctrl-row">
+          <div class="wb-ctrl-label"><span>审查视图</span><span>单屏 / 对比 / 全景</span></div>
+          <div class="wb-seg">
+            <button type="button" data-view-btn="single" class="active">单屏交互</button>
+            <button type="button" data-view-btn="compare">新旧对比</button>
+            <button type="button" data-view-btn="gallery">全景画廊</button>
+          </div>
+        </div>
+
+        <div class="wb-ctrl-row">
+          <div class="wb-ctrl-label"><span>手机主题</span><span>实时换肤</span></div>
+          <div class="wb-seg">
+            <button type="button" data-theme-btn="dark" class="active">影院深色</button>
+            <button type="button" data-theme-btn="oled">OLED纯黑</button>
+            <button type="button" data-theme-btn="light">清透浅色</button>
+          </div>
+        </div>
+
+        <div class="wb-search-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <input id="wb-nav-filter" class="wb-search" type="text" placeholder="搜索页面或源码文件名…">
+        </div>
+      </div>
+
+      <nav class="wb-nav-list" id="wb-nav-list"></nav>
+    </aside>
+
+    <!-- Center Phone Stage -->
+    <main class="wb-stage">
+      <header class="wb-stage-bar">
+        <div class="wb-stage-crumb" id="wb-crumb"></div>
+        <div class="wb-stage-tools">
+          <button type="button" class="wb-pill-btn" data-view-btn="compare">对比现版实机图</button>
+          <button type="button" class="wb-pill-btn" data-action="switchTab" data-page="home">回到首页</button>
+        </div>
+      </header>
+      <div class="wb-canvas" id="wb-canvas"></div>
+    </main>
+
+    <!-- Right Design Inspector -->
+    <aside class="wb-inspector">
+      <div class="wb-insp-body" id="wb-insp-body"></div>
+      <div class="wb-insp-footer">
+        <button type="button" class="wb-step-btn" id="wb-prev-btn">‹ 上一页</button>
+        <button type="button" class="wb-step-btn" id="wb-next-btn">下一页 ›</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Plain sequential scripts so double-clicking file:// works in any browser without CORS -->
+  <script src="data.js"></script>
+  <script src="screens-core.js"></script>
+  <script src="screens-secondary.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
