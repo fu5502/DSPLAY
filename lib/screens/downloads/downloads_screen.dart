@@ -10,9 +10,11 @@ import '../../media/media_item.dart';
 import '../../media/media_server_client.dart';
 import '../../providers/download_provider.dart';
 import '../../providers/multi_server_provider.dart';
+import '../../services/download_storage_service.dart';
 import '../../services/music/music_playback_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
+import '../../utils/formatters.dart';
 import '../../utils/music_navigation.dart';
 import '../../models/download_models.dart';
 import '../../widgets/app_icon.dart';
@@ -267,14 +269,22 @@ class DownloadsScreenState extends State<DownloadsScreen>
                         Column(
                           children: [
                             ExcludeFocus(
-                              child: Selector<DownloadProvider, ({int total, int active, int completed, int failed})>(
+                              child: Selector<
+                                DownloadProvider,
+                                ({int total, int active, int completed, int failed, int downloadedBytes, double speed})
+                              >(
                                 selector: (_, provider) {
                                   var active = 0;
                                   var completed = 0;
                                   var failed = 0;
+                                  var downloadedBytes = 0;
+                                  var speed = 0.0;
                                   for (final p in provider.downloads.values) {
+                                    downloadedBytes += p.downloadedBytes;
                                     switch (p.status) {
                                       case DownloadStatus.downloading:
+                                        active++;
+                                        speed += p.speed;
                                       case DownloadStatus.queued:
                                         active++;
                                       case DownloadStatus.completed:
@@ -292,12 +302,90 @@ class DownloadsScreenState extends State<DownloadsScreen>
                                     active: active,
                                     completed: completed,
                                     failed: failed,
+                                    downloadedBytes: downloadedBytes,
+                                    speed: speed,
                                   );
                                 },
                                 builder: (context, summary, _) {
-                                  if (summary.total == 0) return const SizedBox.shrink();
+                                  final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+                                  if (summary.total == 0 && !isDesktopNonTv) return const SizedBox.shrink();
                                   final tTokens = maybeTokens(context);
                                   final scheme = Theme.of(context).colorScheme;
+                                  if (isDesktopNonTv) {
+                                    return Padding(
+                                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: tTokens?.surface ?? scheme.surfaceContainerLow,
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
+                                        ),
+                                        child: Wrap(
+                                          spacing: 10,
+                                          runSpacing: 8,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                AppIcon(
+                                                  Symbols.hard_drive_rounded,
+                                                  size: 16,
+                                                  color: tTokens?.accent ?? scheme.primary,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  '已缓存 ${ByteFormatter.formatBytes(summary.downloadedBytes)}',
+                                                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            if (summary.speed > 0)
+                                              V3StatusPill(
+                                                label: '速度 ${ByteFormatter.formatSpeed(summary.speed)}',
+                                                color: tTokens?.accent ?? scheme.primary,
+                                              ),
+                                            if (summary.active > 0)
+                                              V3StatusPill(label: '下载中 ${summary.active}', color: scheme.primary),
+                                            if (summary.completed > 0)
+                                              V3StatusPill(
+                                                label: '已完成 ${summary.completed}',
+                                                color: tTokens?.good ?? Colors.green,
+                                              ),
+                                            if (summary.failed > 0)
+                                              V3StatusPill(
+                                                label: '失败 ${summary.failed}',
+                                                color: tTokens?.danger ?? scheme.error,
+                                              ),
+                                            if (summary.total == 0)
+                                              V3StatusPill(
+                                                label: '暂无下载任务',
+                                                color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                                showDot: false,
+                                              ),
+                                            FutureBuilder<String>(
+                                              future: DownloadStorageService.instance.getCurrentDownloadPathDisplay(),
+                                              builder: (context, snapshot) {
+                                                final path = snapshot.data;
+                                                if (path == null || path.isEmpty) return const SizedBox.shrink();
+                                                return Text(
+                                                  '存储位置: $path',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                    color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }
                                   return Padding(
                                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                                     child: Align(

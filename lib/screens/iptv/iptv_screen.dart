@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -838,10 +839,182 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                 );
               }
 
-              final categoryWidth = constraints.maxWidth >= 720 ? 196.0 : 136.0;
+              final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+              final categoryWidth = isDesktopNonTv
+                  ? (constraints.maxWidth >= 960 ? 224.0 : 196.0)
+                  : (constraints.maxWidth >= 720 ? 196.0 : 136.0);
               final rightWidth = (constraints.maxWidth - categoryWidth - 1).clamp(1.0, double.infinity);
               final gridUsableWidth = (rightWidth - 32).clamp(1.0, double.infinity);
               final crossAxisCount = ((gridUsableWidth + 12) / (260 + 12)).floor().clamp(1, 4);
+
+              Widget buildDesktopSourceStatusCard() {
+                final accent = tTokens?.accent ?? scheme.primary;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: tTokens?.surface ?? scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            AppIcon(Symbols.live_tv_rounded, size: 15, fill: 1, color: accent),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                activeSource.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${channels.length} 频道 · ${epg.isEmpty ? '无 EPG 节目单' : 'EPG 已加载'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: _openManageSources,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: tTokens?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AppIcon(
+                                  Symbols.tune_rounded,
+                                  size: 13,
+                                  color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '管理直播源',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              Widget buildDesktopToolbar() {
+                final accent = tTokens?.accent ?? scheme.primary;
+                final isFavOnly = effectiveGroup == _favoritesGroupKey;
+                final favCount = categoryEntries
+                    .where((e) => e.value == _favoritesGroupKey)
+                    .map((e) => e.count)
+                    .firstOrNull;
+                return Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant)),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: math.min(320.0, math.max(180.0, rightWidth * 0.42)),
+                        child: FocusableTextField(
+                          controller: _searchController,
+                          focusNode: _searchFocusNode,
+                          decoration: InputDecoration(
+                            hintText: '搜索频道名称或分组…',
+                            prefixIcon: const AppIcon(Symbols.search_rounded, size: 18),
+                            suffixIcon: _searchQuery.isEmpty
+                                ? null
+                                : ExcludeFocus(
+                                    child: IconButton(
+                                      icon: const AppIcon(Symbols.close_rounded, size: 18),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                    ),
+                                  ),
+                            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(999))),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(999)),
+                              borderSide: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(999)),
+                              borderSide: BorderSide(color: accent, width: 1.5),
+                            ),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                          onNavigateUp: () => _focusAppBar(hasSourceChips: hasSourceChips),
+                          onNavigateDown: _focusChannelGrid,
+                          onNavigateLeft: _focusSelectedGroup,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      V3StatusPill(
+                        label: '${filtered.length} 个频道',
+                        color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                        backgroundColor: tTokens?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                        borderColor: tTokens?.outline ?? scheme.outlineVariant,
+                        showDot: false,
+                      ),
+                      if (favCount != null && favCount > 0) ...[
+                        const SizedBox(width: 8),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => _selectGroup(isFavOnly ? null : _favoritesGroupKey),
+                          child: V3StatusPill(
+                            label: '我的收藏 ($favCount)',
+                            color: isFavOnly ? accent : (tTokens?.textMuted ?? scheme.onSurfaceVariant),
+                            backgroundColor: isFavOnly
+                                ? (tTokens?.accentSoft ?? accent.withValues(alpha: 0.14))
+                                : (tTokens?.surfaceElevated ?? scheme.surfaceContainerHigh),
+                            borderColor: isFavOnly
+                                ? (tTokens?.accentBorder ?? accent)
+                                : (tTokens?.outline ?? scheme.outlineVariant),
+                            showDot: false,
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      OutlinedButton.icon(
+                        onPressed: _isRefreshing ? null : manualRefresh,
+                        icon: const AppIcon(Symbols.refresh_rounded, size: 16),
+                        label: Text(_isRefreshing ? '刷新中…' : '刷新频道'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
 
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -849,27 +1022,35 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                   SizedBox(
                     width: categoryWidth,
                     child: FocusTraversalGroup(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 8, 24),
-                        itemCount: categoryEntries.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 4),
-                        itemBuilder: (_, index) {
-                          final item = categoryEntries[index];
-                          return _GroupNavTile(
-                            focusNode: _groupFocusTracker.get(item.key),
-                            label: item.label,
-                            count: item.count,
-                            icon: item.icon,
-                            iconColor: item.iconColor,
-                            selected: effectiveGroup == item.value,
-                            onTap: () => _selectGroup(item.value),
-                            onSelect: () => _selectGroup(item.value, focusGridIfAlreadySelected: true),
-                            onNavigateUp: index == 0 ? () => _focusAppBar(hasSourceChips: hasSourceChips) : null,
-                            onNavigateLeft: _focusSidebar,
-                            onNavigateRight: () => _selectGroupAndFocusGrid(item.value),
-                            onBack: _focusSidebar,
-                          );
-                        },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (isDesktopNonTv) buildDesktopSourceStatusCard(),
+                          Expanded(
+                            child: ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 8, 24),
+                              itemCount: categoryEntries.length,
+                              separatorBuilder: (_, _) => const SizedBox(height: 4),
+                              itemBuilder: (_, index) {
+                                final item = categoryEntries[index];
+                                return _GroupNavTile(
+                                  focusNode: _groupFocusTracker.get(item.key),
+                                  label: item.label,
+                                  count: item.count,
+                                  icon: item.icon,
+                                  iconColor: item.iconColor,
+                                  selected: effectiveGroup == item.value,
+                                  onTap: () => _selectGroup(item.value),
+                                  onSelect: () => _selectGroup(item.value, focusGridIfAlreadySelected: true),
+                                  onNavigateUp: index == 0 ? () => _focusAppBar(hasSourceChips: hasSourceChips) : null,
+                                  onNavigateLeft: _focusSidebar,
+                                  onNavigateRight: () => _selectGroupAndFocusGrid(item.value),
+                                  onBack: _focusSidebar,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -878,7 +1059,10 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                     child: FocusTraversalGroup(
                       child: Column(
                         children: [
-                          if (_searchVisible) buildSearchBar(compactLayout: false),
+                          if (isDesktopNonTv)
+                            buildDesktopToolbar()
+                          else if (_searchVisible)
+                            buildSearchBar(compactLayout: false),
                           Expanded(
                             child: buildChannelGrid(
                               crossAxisCount: crossAxisCount,
@@ -1237,13 +1421,34 @@ class _IptvChannelCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const Spacer(),
-                      Text(
-                        subProgramLabel,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              subProgramLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (!compact && PlatformDetector.isDesktopNonTv(context))
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: tTokens?.accent ?? scheme.primary,
+                              ),
+                              child: Icon(
+                                Symbols.play_arrow_rounded,
+                                size: 15,
+                                fill: 1,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),

@@ -81,7 +81,10 @@ String? mountLocationSummary(StorageMount mount) {
 enum _MountAction { browse, scan, refreshToken, remove }
 
 class MountsScreen extends StatefulWidget {
-  const MountsScreen({super.key});
+  const MountsScreen({super.key, this.embedded = false, this.desktopTwoColumn = false});
+
+  final bool embedded;
+  final bool desktopTwoColumn;
 
   @override
   State<MountsScreen> createState() => _MountsScreenState();
@@ -176,6 +179,8 @@ class _MountsScreenState extends State<MountsScreen> {
             .toList(growable: false);
         return SourceSettingsPage(
           title: t.storage.title,
+          embedded: widget.embedded,
+          desktopTwoColumn: widget.desktopTwoColumn || PlatformDetector.isDesktopNonTv(context),
           emptyIcon: Symbols.hard_drive_rounded,
           emptyTitle: t.storage.emptyTitle,
           emptyDescription: isTv ? '还没有已同步的存储挂载。请在电脑或手机端登录同一账号添加后自动同步。' : t.storage.empty,
@@ -215,6 +220,7 @@ class _MountsScreenState extends State<MountsScreen> {
               onRefreshToken: () => _refreshToken(context, mount),
               onEdit: () => _edit(context, mount),
               onRemove: () => _confirmRemove(context, mount),
+              showDesktopActions: PlatformDetector.isDesktopNonTv(context),
             );
           },
         );
@@ -268,6 +274,7 @@ class _MountCard extends StatelessWidget {
     required this.onRemove,
     this.refreshingToken = false,
     this.autofocus = false,
+    this.showDesktopActions = false,
   });
 
   final StorageMount mount;
@@ -280,6 +287,7 @@ class _MountCard extends StatelessWidget {
   final VoidCallback onRemove;
   final bool refreshingToken;
   final bool autofocus;
+  final bool showDesktopActions;
 
   @override
   Widget build(BuildContext context) {
@@ -364,6 +372,41 @@ class _MountCard extends StatelessWidget {
                       Text(readOnlyHint!, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 6),
                     _ScanLine(mountId: mount.id, status: status),
+                    if (showDesktopActions) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          ActionChip(
+                            avatar: const AppIcon(Symbols.folder_open_rounded, size: 15),
+                            label: const Text('浏览', style: TextStyle(fontSize: 12)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: onBrowse,
+                          ),
+                          if (!readOnly) ...[
+                            ActionChip(
+                              avatar: AppIcon(
+                                participating || status.isRunning ? Symbols.stop_circle_rounded : Symbols.sync_rounded,
+                                size: 15,
+                              ),
+                              label: Text(
+                                participating || status.isRunning ? '停止' : '扫描',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: (update == null || update.isBackground || participating) ? onScan : null,
+                            ),
+                            ActionChip(
+                              avatar: const AppIcon(Symbols.edit_rounded, size: 15),
+                              label: const Text('编辑', style: TextStyle(fontSize: 12)),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: onEdit,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

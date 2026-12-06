@@ -26,9 +26,11 @@ import '../../services/device_performance.dart';
 import '../../services/music/music_playback_service.dart';
 import '../../theme/mono_motion.dart';
 import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../utils/formatters.dart';
 import '../../utils/desktop_window_padding.dart';
 import '../../utils/media_image_helper.dart';
+import '../../utils/media_quality_labels.dart';
 import '../../utils/music_navigation.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/provider_extensions.dart';
@@ -64,7 +66,7 @@ class NowPlayingScreen extends StatefulWidget {
 }
 
 class _NowPlayingScreenState extends State<NowPlayingScreen>
-    with ContextMenuTapMixin<NowPlayingScreen>, SingleTickerProviderStateMixin {
+    with ContextMenuTapMixin<NowPlayingScreen>, TickerProviderStateMixin {
   MusicPlaybackService? _service;
   StreamSubscription<Object>? _errorsSub;
 
@@ -83,6 +85,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   /// the screen.
   final ValueNotifier<double> _dismissDrag = ValueNotifier<double>(0);
   late final AnimationController _dismissSettle;
+  late final AnimationController _vinylController;
+  bool _vinylSpinning = false;
   double _dismissSettleFrom = 0;
 
   final FocusNode _seekFocusNode = FocusNode(debugLabel: 'now_playing_seek');
@@ -98,6 +102,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     super.initState();
     _dismissSettle = AnimationController(vsync: this, duration: const Duration(milliseconds: 200))
       ..addListener(_onDismissSettleTick);
+    _vinylController = AnimationController(vsync: this, duration: const Duration(seconds: 24));
   }
 
   @override
@@ -128,6 +133,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   void dispose() {
     _errorsSub?.cancel();
     _dismissSettle.dispose();
+    _vinylController.dispose();
     _dismissDrag.dispose();
     _seekFocusNode.dispose();
     _overflowFocusNode.dispose();
@@ -289,6 +295,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           child: LayoutBuilder(
             builder: (context, constraints) {
               if (isTV) return _buildTvLayout(service, track, client);
+              if (PlatformDetector.isDesktopNonTv(context) &&
+                  constraints.maxWidth >= 860 &&
+                  constraints.maxWidth > constraints.maxHeight) {
+                return _buildDesktopMusicStage(service, track, client);
+              }
               final twoPane = constraints.maxWidth >= 800 && constraints.maxWidth > constraints.maxHeight;
               return twoPane ? _buildWideLayout(service, track, client) : _buildPortraitLayout(service, track, client);
             },
@@ -358,6 +369,193 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         _buildTransportRow(service),
         _buildUtilityRow(showQueueButton: true),
         const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Widget _buildDesktopMusicStage(MusicPlaybackService service, MediaItem track, MediaServerClient? client) {
+    final tk = tokens(context);
+    final accent = tk.accent;
+    if (service.isPlaying != _vinylSpinning) {
+      _vinylSpinning = service.isPlaying;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_vinylSpinning) {
+          _vinylController.repeat();
+        } else {
+          _vinylController.stop();
+        }
+      });
+    }
+    final hasVersions = track.mediaVersions?.isNotEmpty == true;
+    final qualityLabels = hasVersions ? buildMediaQualityLabels(track) : const <String>[];
+
+    return Column(
+      children: [
+        _buildTopBar(track, service.playContext),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 4, 28, 22),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 9,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      RotationTransition(
+                        turns: _vinylController,
+                        child: Container(
+                          width: 224,
+                          height: 224,
+                          padding: const EdgeInsets.all(22),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF14151B),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 2),
+                            boxShadow: const [
+                              BoxShadow(color: Color(0x77000000), blurRadius: 32, offset: Offset(0, 14)),
+                            ],
+                            gradient: const RadialGradient(
+                              colors: [Color(0xFF232530), Color(0xFF101117), Color(0xFF191B24), Color(0xFF0E0F14)],
+                              stops: [0.35, 0.65, 0.85, 1.0],
+                            ),
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              ClipOval(
+                                child: OptimizedMediaImage(
+                                  client: client,
+                                  imagePath: track.thumbPath,
+                                  imageType: ImageType.square,
+                                  width: 176,
+                                  height: 176,
+                                  fallbackIcon: Symbols.music_note_rounded,
+                                ),
+                              ),
+                              Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: tk.bg,
+                                  border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 2),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildTrackInfo(track, centered: true),
+                      ),
+                      if (qualityLabels.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        V3StatusPill(
+                          label: qualityLabels.join(' · '),
+                          color: accent,
+                          showDot: false,
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: _buildSeekBar(track)),
+                      const SizedBox(height: 8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildTransportRow(service),
+                            const SizedBox(width: 12),
+                            _buildVolumeCluster(service),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 28),
+                Expanded(
+                  flex: 11,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: V3GlassBox(
+                          borderRadius: 18,
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  AppIcon(Symbols.lyrics_rounded, size: 17, color: accent),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    t.music.lyrics,
+                                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: LyricsView(
+                                  lyricsFuture: _lyricsFutureFor(track),
+                                  focusNode: _lyricsPaneFocusNode,
+                                  onExit: _focusTransport,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        flex: 5,
+                        child: V3GlassBox(
+                          borderRadius: 18,
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  AppIcon(Symbols.queue_music_rounded, size: 18, color: accent),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '待播队列 (${service.queue.length})',
+                                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const Spacer(),
+                                  TextButton.icon(
+                                    onPressed: service.queue.length <= 1 ? null : service.clearUpcoming,
+                                    icon: const AppIcon(Symbols.clear_all_rounded, size: 16),
+                                    label: const Text('清空待播'),
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      foregroundColor: tk.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              const Expanded(child: QueueList()),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

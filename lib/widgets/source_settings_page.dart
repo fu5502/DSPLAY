@@ -24,9 +24,12 @@ class SourceSettingsPage extends StatelessWidget {
     this.header,
     this.isLoading = false,
     this.actions = const [],
+    this.embedded = false,
+    this.desktopTwoColumn = false,
   });
 
   static const double contentMaxWidth = 640;
+  static const double twoColumnMaxWidth = 1120;
 
   final String title;
   final IconData emptyIcon;
@@ -39,12 +42,15 @@ class SourceSettingsPage extends StatelessWidget {
   final Widget? header;
   final bool isLoading;
   final List<Widget> actions;
+  final bool embedded;
+  final bool desktopTwoColumn;
 
-  Widget _padToContent(Widget sliver, {double vertical = 0}) {
+  Widget _padToContent(Widget sliver, {double vertical = 0, double? maxWidth}) {
+    final limit = maxWidth ?? contentMaxWidth;
     return SliverLayoutBuilder(
       builder: (context, constraints) => SliverPadding(
         padding: EdgeInsets.symmetric(
-          horizontal: 16 + math.max(0.0, (constraints.crossAxisExtent - contentMaxWidth) / 2),
+          horizontal: 16 + math.max(0.0, (constraints.crossAxisExtent - limit) / 2),
           vertical: vertical,
         ),
         sliver: sliver,
@@ -65,79 +71,119 @@ class SourceSettingsPage extends StatelessWidget {
         if (Platform.isWindows && ((itemCount > 0 && onAdd != null) || actions.isNotEmpty)) const SizedBox(width: 12),
       ],
     );
+
+    Widget buildListSliver(double crossAxisExtent) {
+      final useTwoColumns = desktopTwoColumn && crossAxisExtent >= 820;
+      if (!useTwoColumns) {
+        return _padToContent(
+          SliverList.separated(
+            itemCount: itemCount + (header == null ? 0 : 1),
+            itemBuilder: (context, index) {
+              if (header != null) {
+                if (index == 0) return header!;
+                return itemBuilder(context, index - 1);
+              }
+              return itemBuilder(context, index);
+            },
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+          ),
+          vertical: 16,
+        );
+      }
+
+      final rowCount = (itemCount + 1) ~/ 2 + (header == null ? 0 : 1);
+      return _padToContent(
+        SliverList.separated(
+          itemCount: rowCount,
+          itemBuilder: (context, rowIndex) {
+            if (header != null) {
+              if (rowIndex == 0) return header!;
+              rowIndex--;
+            }
+            final leftIndex = rowIndex * 2;
+            final rightIndex = leftIndex + 1;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: itemBuilder(context, leftIndex)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: rightIndex < itemCount ? itemBuilder(context, rightIndex) : const SizedBox.shrink(),
+                ),
+              ],
+            );
+          },
+          separatorBuilder: (_, _) => const SizedBox(height: 14),
+        ),
+        vertical: 16,
+        maxWidth: twoColumnMaxWidth,
+      );
+    }
+
+    final scrollBody = SafeArea(
+      top: false,
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          slivers: [
+            if (!embedded) toolbar,
+            if (itemCount > 0)
+              buildListSliver(constraints.maxWidth)
+            else
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppIcon(emptyIcon, size: 64, color: theme.colorScheme.outline),
+                                const SizedBox(height: 16),
+                                Text(emptyTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                                const SizedBox(height: 8),
+                                Text(
+                                  emptyDescription,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                if (onAdd != null) ...[
+                                  const SizedBox(height: 24),
+                                  FilledButton.icon(
+                                    autofocus: true,
+                                    onPressed: onAdd,
+                                    style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
+                                    icon: const AppIcon(Symbols.add_rounded),
+                                    label: Text(addLabel),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            const SliverSystemBottomInset(),
+          ],
+        ),
+      ),
+    );
+
+    if (embedded) return scrollBody;
+
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
       onKeyEvent: (_, event) =>
           isTextEditingFocused() ? KeyEventResult.ignored : handleBackKeyNavigation(context, event),
-      child: Scaffold(
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: CustomScrollView(
-            slivers: [
-              toolbar,
-              if (itemCount > 0)
-                _padToContent(
-                  SliverList.separated(
-                    itemCount: itemCount + (header == null ? 0 : 1),
-                    itemBuilder: (context, index) {
-                      if (header != null) {
-                        if (index == 0) return header!;
-                        return itemBuilder(context, index - 1);
-                      }
-                      return itemBuilder(context, index);
-                    },
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  ),
-                  vertical: 16,
-                )
-              else
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  AppIcon(emptyIcon, size: 64, color: theme.colorScheme.outline),
-                                  const SizedBox(height: 16),
-                                  Text(emptyTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    emptyDescription,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  if (onAdd != null) ...[
-                                    const SizedBox(height: 24),
-                                    FilledButton.icon(
-                                      autofocus: true,
-                                      onPressed: onAdd,
-                                      style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
-                                      icon: const AppIcon(Symbols.add_rounded),
-                                      label: Text(addLabel),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                ),
-              const SliverSystemBottomInset(),
-            ],
-          ),
-        ),
-      ),
+      child: Scaffold(body: scrollBody),
     );
   }
 }

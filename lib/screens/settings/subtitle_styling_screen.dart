@@ -175,7 +175,8 @@ class SubtitleStylingScreen extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 900) {
+        if (constraints.maxWidth >= 720) {
+          final previewWidth = (constraints.maxWidth * 0.44).clamp(280.0, 420.0);
           return SettingsPage.slivers(
             title: Text(t.screens.subtitleStyling),
             embedded: embedded,
@@ -194,10 +195,10 @@ class SubtitleStylingScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
-                      width: 376,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
-                        child: const _SubtitleLivePreview(),
+                      width: previewWidth,
+                      child: const Padding(
+                        padding: EdgeInsets.fromLTRB(0, 16, 16, 16),
+                        child: _SubtitleLivePreview(),
                       ),
                     ),
                   ],
@@ -224,8 +225,15 @@ class SubtitleStylingScreen extends StatelessWidget {
   }
 }
 
-class _SubtitleLivePreview extends StatelessWidget {
+class _SubtitleLivePreview extends StatefulWidget {
   const _SubtitleLivePreview();
+
+  @override
+  State<_SubtitleLivePreview> createState() => _SubtitleLivePreviewState();
+}
+
+class _SubtitleLivePreviewState extends State<_SubtitleLivePreview> {
+  bool _dayScene = false;
 
   static Color _parseHexColor(String hex, Color fallback) {
     final cleaned = hex.trim().replaceFirst('#', '');
@@ -299,11 +307,13 @@ class _SubtitleLivePreview extends StatelessWidget {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: tTokens?.glassBorder ?? scheme.outlineVariant),
                       ),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [Color(0xFF171D2A), Color(0xFF0E1118), Color(0xFF1A1416)],
+                          colors: _dayScene
+                              ? const [Color(0xFF6B8FAD), Color(0xFF91AFC4), Color(0xFFD7D2C6)]
+                              : const [Color(0xFF171D2A), Color(0xFF0E1118), Color(0xFF1A1416)],
                         ),
                       ),
                       child: Stack(
@@ -327,11 +337,32 @@ class _SubtitleLivePreview extends StatelessWidget {
                             child: Row(
                               children: [
                                 V3StatusPill(label: '实时预览', color: accent),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () => setState(() => _dayScene = !_dayScene),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                                    ),
+                                    child: Text(
+                                      _dayScene ? '日间海湾' : '暗夜剧场',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                                 const Spacer(),
                                 Text(
                                   '${fontSize}px · $position%',
                                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.72),
+                                    color: Colors.white.withValues(alpha: 0.84),
                                     fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),

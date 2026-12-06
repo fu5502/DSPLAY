@@ -16,24 +16,29 @@ import '../media/search_hit.dart';
 import '../mixins/debounced_media_search.dart';
 import '../mixins/mounted_set_state_mixin.dart';
 import '../mixins/refreshable.dart';
+import '../navigation/main_screen_scope.dart';
 import '../providers/hidden_libraries_provider.dart';
 import '../providers/libraries_provider.dart';
 import '../providers/multi_server_provider.dart';
 import '../services/data_aggregation_service.dart';
 import '../services/settings_service.dart';
 import '../theme/mono_tokens.dart';
+import '../theme/v3_surfaces.dart';
 import '../utils/app_logger.dart';
+import '../utils/content_utils.dart';
 import '../utils/platform_detector.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/media_server_http_client.dart';
 import '../utils/search_relevance.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/desktop_app_bar.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/loading_indicator_box.dart';
 import '../widgets/search_input_field.dart';
 import '../widgets/focusable_media_card.dart';
 import '../widgets/focusable_tab_chip.dart';
 import '../widgets/person_search_row.dart';
+import '../widgets/sliver_cross_axis_layout_builder.dart';
 import '../utils/focus_utils.dart';
 import 'libraries/state_messages.dart';
 import 'main_screen.dart';
@@ -506,130 +511,324 @@ class _SearchScreenState extends State<SearchScreen>
     final showServerName = multiServer.totalServerCount > 1;
     final showChips = _showFilterChips;
     final visible = _visibleResults;
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+
+    Widget buildHitTile(int index) {
+      final isFirst = index == 0;
+      final onNavigateUp = isFirst ? (showChips ? _focusFilterChips : focusSearchInput) : null;
+      return switch (visible[index]) {
+        MediaSearchHit(:final item) => FocusableMediaCard(
+          key: Key(item.globalKey),
+          item: item,
+          viewModeOverride: ViewMode.list,
+          disableScale: true,
+          focusNode: isFirst ? firstResultFocusNode : null,
+          onRefresh: updateItem,
+          onListRefresh: refresh,
+          onNavigateLeft: _navigateToSidebar,
+          onNavigateUp: onNavigateUp,
+          showServerName: showServerName,
+          libraryName: libraries.libraryLabelFor(item),
+        ),
+        PersonSearchHit(:final person) => PersonSearchRow(
+          key: Key(person.globalKey),
+          person: person,
+          focusNode: isFirst ? firstResultFocusNode : null,
+          showServerName: showServerName,
+          onNavigateLeft: _navigateToSidebar,
+          onNavigateUp: onNavigateUp,
+        ),
+      };
+    }
+
+    if (isDesktopNonTv) {
+      return SliverPadding(
+        padding: showChips ? const EdgeInsets.fromLTRB(24, 8, 24, 24) : const EdgeInsets.all(24),
+        sliver: SliverCrossAxisLayoutBuilder(
+          builder: (context, crossAxisExtent) {
+            if (crossAxisExtent < 820) {
+              return SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => buildHitTile(index),
+                  childCount: visible.length,
+                  addAutomaticKeepAlives: false,
+                  addSemanticIndexes: false,
+                ),
+              );
+            }
+            return SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 128,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => buildHitTile(index),
+                childCount: visible.length,
+                addAutomaticKeepAlives: false,
+                addSemanticIndexes: false,
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     return buildResultsSliver(
       childCount: visible.length,
       // Half the default top padding when the chip strip sits directly above:
       // the strip already separates results from the search field.
       padding: showChips ? const EdgeInsets.fromLTRB(16, 8, 16, 16) : const EdgeInsets.all(16),
-      (context, index) {
-        final isFirst = index == 0;
-        final onNavigateUp = isFirst ? (showChips ? _focusFilterChips : focusSearchInput) : null;
-        return switch (visible[index]) {
-          MediaSearchHit(:final item) => FocusableMediaCard(
-            key: Key(item.globalKey),
-            item: item,
-            viewModeOverride: ViewMode.list,
-            disableScale: true,
-            focusNode: isFirst ? firstResultFocusNode : null,
-            onRefresh: updateItem,
-            onListRefresh: refresh,
-            onNavigateLeft: _navigateToSidebar,
-            onNavigateUp: onNavigateUp,
-            showServerName: showServerName,
-            libraryName: libraries.libraryLabelFor(item),
+      (context, index) => buildHitTile(index),
+    );
+  }
+
+  Widget _buildDesktopIdleContent(BuildContext context) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+
+    LibrariesProvider? librariesProvider;
+    try {
+      librariesProvider = context.watch<LibrariesProvider?>();
+    } on ProviderNotFoundException {
+      librariesProvider = null;
+    }
+    HiddenLibrariesProvider? hiddenProvider;
+    try {
+      hiddenProvider = context.watch<HiddenLibrariesProvider?>();
+    } on ProviderNotFoundException {
+      hiddenProvider = null;
+    }
+    final hiddenKeys = hiddenProvider?.hiddenLibraryKeys ?? const <String>{};
+    final visibleLibs = (librariesProvider?.libraries ?? const [])
+        .where((l) => !hiddenKeys.contains(l.globalKey))
+        .toList(growable: false);
+
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: AppIcon(Symbols.search_rounded, size: 34, color: accent),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  t.search.searchYourMedia,
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  t.search.enterTitleActorOrKeyword,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+                  textAlign: TextAlign.center,
+                ),
+                if (visibleLibs.isNotEmpty) ...[
+                  const SizedBox(height: 28),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '按媒体库快速浏览',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: th?.textMuted ?? scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final lib in visibleLibs)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => MainScreenFocusScope.of(context, listen: false)?.selectLibrary?.call(lib.globalKey),
+                          child: Container(
+                            width: 214,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: th?.surface ?? scheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: AppIcon(
+                                    ContentTypeHelper.getLibraryIcon(lib.kind.id),
+                                    size: 19,
+                                    fill: 1,
+                                    color: accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        lib.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                                      ),
+                                      if (lib.serverName != null)
+                                        Text(
+                                          lib.serverName!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.labelSmall?.copyWith(
+                                            color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                AppIcon(
+                                  Symbols.chevron_right_rounded,
+                                  size: 18,
+                                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
-          PersonSearchHit(:final person) => PersonSearchRow(
-            key: Key(person.globalKey),
-            person: person,
-            focusNode: isFirst ? firstResultFocusNode : null,
-            showServerName: showServerName,
-            onNavigateLeft: _navigateToSidebar,
-            onNavigateUp: onNavigateUp,
-          ),
-        };
-      },
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final hasDesktopTopBar = isDesktopNonTv && DesktopTopBarScope.of(context);
+    final searchField = SearchInputField(
+      controller: searchController,
+      focusNode: searchFocusNode,
+      debugLabel: searchDebugLabel,
+      hintText: t.search.hint,
+      tvTextInputController: _tvTextInputController,
+      onNavigateLeft: _navigateToSidebar,
+      onNavigateDown: searchResults.isNotEmpty && !isSearching
+          ? (_showFilterChips ? _focusFilterChips : firstResultFocusNode.requestFocus)
+          : null,
+      onEditingComplete: PlatformDetector.isTV() ? handleSearchSubmit : null,
+      onBack: () {
+        if (searchController.text.isNotEmpty) {
+          searchController.clear();
+        } else {
+          _navigateToSidebar();
+        }
+      },
+    );
+
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(
           primary: false,
           slivers: [
-            DesktopSliverAppBar(title: Text(t.common.search), floating: true),
+            if (!hasDesktopTopBar) DesktopSliverAppBar(title: Text(t.common.search), floating: true),
             SliverToBoxAdapter(
-              child: SearchInputField(
-                controller: searchController,
-                focusNode: searchFocusNode,
-                debugLabel: searchDebugLabel,
-                hintText: t.search.hint,
-                tvTextInputController: _tvTextInputController,
-                onNavigateLeft: _navigateToSidebar,
-                onNavigateDown: searchResults.isNotEmpty && !isSearching
-                    ? (_showFilterChips ? _focusFilterChips : firstResultFocusNode.requestFocus)
-                    : null,
-                onEditingComplete: PlatformDetector.isTV() ? handleSearchSubmit : null,
-                onBack: () {
-                  if (searchController.text.isNotEmpty) {
-                    searchController.clear();
-                  } else {
-                    _navigateToSidebar();
-                  }
-                },
-              ),
+              child: isDesktopNonTv
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
+                      child: Center(
+                        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: searchField),
+                      ),
+                    )
+                  : searchField,
             ),
             if (isSearching)
               LoadingIndicatorBox.sliver
             else if (!hasSearched)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Builder(
-                      builder: (context) {
-                        final th = maybeTokens(context);
-                        final scheme = Theme.of(context).colorScheme;
-                        return ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-                            decoration: BoxDecoration(
-                              color: th?.surface ?? scheme.surface,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: th?.outline ?? scheme.outline),
-                            ),
-                            child: Column(
-                              mainAxisSize: .min,
-                              children: [
-                                Container(
-                                  width: 68,
-                                  height: 68,
+              (isDesktopNonTv
+                  ? _buildDesktopIdleContent(context)
+                  : SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Builder(
+                            builder: (context) {
+                              final th = maybeTokens(context);
+                              final scheme = Theme.of(context).colorScheme;
+                              return ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 420),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
                                   decoration: BoxDecoration(
-                                    color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
-                                    shape: BoxShape.circle,
+                                    color: th?.surface ?? scheme.surface,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: th?.outline ?? scheme.outline),
                                   ),
-                                  child: AppIcon(
-                                    Symbols.search_rounded,
-                                    size: 34,
-                                    color: th?.accent ?? scheme.primary,
+                                  child: Column(
+                                    mainAxisSize: .min,
+                                    children: [
+                                      Container(
+                                        width: 68,
+                                        height: 68,
+                                        decoration: BoxDecoration(
+                                          color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: AppIcon(
+                                          Symbols.search_rounded,
+                                          size: 34,
+                                          color: th?.accent ?? scheme.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 18),
+                                      Text(
+                                        t.search.searchYourMedia,
+                                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: .w700),
+                                        textAlign: .center,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        t.search.enterTitleActorOrKeyword,
+                                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                        ),
+                                        textAlign: .center,
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 18),
-                                Text(
-                                  t.search.searchYourMedia,
-                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: .w700),
-                                  textAlign: .center,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  t.search.enterTitleActorOrKeyword,
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                  ),
-                                  textAlign: .center,
-                                ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              )
+                        ),
+                      ),
+                    ))
             else if (lastSearchFailed)
               SliverFillRemaining(
                 child: StateMessageWidget(message: t.explore.searchFailed, icon: Symbols.error_rounded, iconSize: 80),
@@ -645,6 +844,23 @@ class _SearchScreenState extends State<SearchScreen>
               )
             else ...[
               if (_showFilterChips) _buildFilterChips(),
+              if (isDesktopNonTv)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: V3StatusPill(
+                        label: '共 ${_visibleResults.length} 条结果',
+                        color: maybeTokens(context)?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
+                        backgroundColor:
+                            maybeTokens(context)?.surfaceElevated ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+                        borderColor: maybeTokens(context)?.outline ?? Theme.of(context).colorScheme.outlineVariant,
+                        showDot: false,
+                      ),
+                    ),
+                  ),
+                ),
               _buildResultsList(context),
             ],
           ],

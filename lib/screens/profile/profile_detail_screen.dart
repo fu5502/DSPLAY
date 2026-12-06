@@ -19,7 +19,10 @@ import '../../profiles/profile_connection.dart';
 import '../../profiles/profile_connection_registry.dart';
 import '../../profiles/profile_merge.dart';
 import '../../profiles/profile_registry.dart';
+import '../../providers/libraries_provider.dart';
 import '../../providers/multi_server_provider.dart';
+import '../../theme/mono_tokens.dart';
+import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../focus/focusable_button.dart';
 import '../../widgets/app_icon.dart';
@@ -39,15 +42,26 @@ import 'profile_name_field.dart';
 
 /// Source management entry point, including the first launch before a profile exists.
 class ServerConnectionsScreen extends StatelessWidget {
-  const ServerConnectionsScreen({super.key});
+  const ServerConnectionsScreen({super.key, this.embedded = false, this.desktopTwoColumn = false});
+
+  final bool embedded;
+  final bool desktopTwoColumn;
 
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ActiveProfileProvider?>()?.active;
     if (profile != null) {
-      return ProfileDetailScreen(key: ValueKey(profile.id), profile: profile, mediaSourcesOnly: true);
+      return ProfileDetailScreen(
+        key: ValueKey(profile.id),
+        profile: profile,
+        mediaSourcesOnly: true,
+        embedded: embedded,
+        desktopTwoColumn: desktopTwoColumn,
+      );
     }
     return _ServerConnectionsPage(
+      embedded: embedded,
+      desktopTwoColumn: desktopTwoColumn,
       onAdd: () => Navigator.of(
         context,
       ).push(MaterialPageRoute<void>(builder: (_) => const AddConnectionScreen(mediaBrowserOnly: true))),
@@ -56,12 +70,21 @@ class ServerConnectionsScreen extends StatelessWidget {
 }
 
 class _ServerConnectionsPage extends StatelessWidget {
-  const _ServerConnectionsPage({this.profile, this.connections = const [], this.loading = false, required this.onAdd});
+  const _ServerConnectionsPage({
+    this.profile,
+    this.connections = const [],
+    this.loading = false,
+    required this.onAdd,
+    this.embedded = false,
+    this.desktopTwoColumn = false,
+  });
 
   final Profile? profile;
   final List<Widget> connections;
   final bool loading;
   final VoidCallback onAdd;
+  final bool embedded;
+  final bool desktopTwoColumn;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +94,8 @@ class _ServerConnectionsPage extends StatelessWidget {
         final rows = <Widget>[...?pending, ...connections];
         return SourceSettingsPage(
           title: '添加外部服务器',
+          embedded: embedded,
+          desktopTwoColumn: desktopTwoColumn || PlatformDetector.isDesktopNonTv(context),
           emptyIcon: Symbols.dns_rounded,
           emptyTitle: t.profiles.noConnections,
           emptyDescription: '连接 Emby 或 Jellyfin 外部媒体服务器，浏览和播放服务器上的媒体。',
@@ -94,8 +119,16 @@ class _ServerConnectionsPage extends StatelessWidget {
 class ProfileDetailScreen extends StatefulWidget {
   final Profile profile;
   final bool mediaSourcesOnly;
+  final bool embedded;
+  final bool desktopTwoColumn;
 
-  const ProfileDetailScreen({super.key, required this.profile, this.mediaSourcesOnly = false});
+  const ProfileDetailScreen({
+    super.key,
+    required this.profile,
+    this.mediaSourcesOnly = false,
+    this.embedded = false,
+    this.desktopTwoColumn = false,
+  });
 
   @override
   State<ProfileDetailScreen> createState() => _ProfileDetailScreenState();
@@ -281,6 +314,8 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
       onRemove: _removeConnection,
       onEdit: _editConnection,
       onSignOutParent: _signOutParentAccount,
+      embedded: widget.embedded,
+      desktopTwoColumn: widget.desktopTwoColumn,
     );
     if (widget.mediaSourcesOnly) return connectionList;
     final theme = Theme.of(context);
@@ -372,6 +407,8 @@ class _ConnectionsList extends StatefulWidget {
   final Future<void> Function(ProfileConnection pc, Connection conn) onRemove;
   final Future<void> Function(Connection conn) onEdit;
   final Future<void> Function(Connection conn) onSignOutParent;
+  final bool embedded;
+  final bool desktopTwoColumn;
 
   const _ConnectionsList({
     required this.profile,
@@ -379,6 +416,8 @@ class _ConnectionsList extends StatefulWidget {
     required this.onRemove,
     required this.onEdit,
     required this.onSignOutParent,
+    this.embedded = false,
+    this.desktopTwoColumn = false,
   });
 
   @override
@@ -411,6 +450,8 @@ class _ConnectionsListState extends State<_ConnectionsList> {
         connections: connectionCards,
         loading: loading,
         onAdd: onAdd,
+        embedded: widget.embedded,
+        desktopTwoColumn: widget.desktopTwoColumn,
       );
     }
     if (loading) return const Center(child: CircularProgressIndicator());
@@ -581,13 +622,26 @@ class _ServerConnectionCard extends StatelessWidget {
     } on ProviderNotFoundException {
       multiServer = null;
     }
+    LibrariesProvider? librariesProvider;
+    try {
+      librariesProvider = context.watch<LibrariesProvider?>();
+    } on ProviderNotFoundException {
+      librariesProvider = null;
+    }
     bool? isOnline;
-    if (multiServer != null && connection is JellyfinConnection) {
+    int? libraryCount;
+    if (connection is JellyfinConnection) {
       final serverId = (connection as JellyfinConnection).serverMachineId;
-      if (multiServer.serverIds.contains(serverId)) {
+      if (multiServer != null && multiServer.serverIds.contains(serverId)) {
         isOnline = multiServer.isServerOnline(ServerId(serverId));
       }
+      if (librariesProvider != null) {
+        final count = librariesProvider.libraryCountForServer(serverId);
+        if (count > 0) libraryCount = count;
+      }
     }
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final tTokens = isDesktopNonTv ? maybeTokens(context) : null;
 
     Widget statusPill(String label, Color bg, Color fg) {
       return Padding(
@@ -647,6 +701,37 @@ class _ServerConnectionCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     if (connection.displayLabel != productLabel) Text(productLabel, style: muted),
                     if (subtitle != null) Text(subtitle, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (libraryCount != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '$libraryCount 个媒体库',
+                          style: muted?.copyWith(color: tTokens?.accent ?? scheme.primary, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    if (isDesktopNonTv) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (onEdit != null)
+                            ActionChip(
+                              avatar: const AppIcon(Symbols.edit_rounded, size: 15),
+                              label: Text(t.common.edit, style: const TextStyle(fontSize: 12)),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: onEdit,
+                            ),
+                          if (!pc.isDefault)
+                            ActionChip(
+                              avatar: const AppIcon(Symbols.star_rounded, size: 15),
+                              label: Text(t.profiles.makeDefault, style: const TextStyle(fontSize: 12)),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: onMakeDefault,
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

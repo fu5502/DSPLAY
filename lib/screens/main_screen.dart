@@ -86,7 +86,7 @@ import 'music/now_playing_screen.dart';
 import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
-import 'storage/mounts_screen.dart';
+import 'storage/desktop_sources_hub_screen.dart';
 import 'ttplay_admin/ttplay_admin_guard.dart';
 import 'profile/profile_switch_screen.dart';
 import 'video_player_screen.dart';
@@ -1873,7 +1873,7 @@ class _MainScreenState extends State<MainScreen>
   }
 
   void _openDesktopSources(BuildContext context) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountsScreen()));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopSourcesHubScreen()));
   }
 
   void _openDesktopAccount(BuildContext context) {

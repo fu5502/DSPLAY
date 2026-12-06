@@ -239,7 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
 
     final size = MediaQuery.sizeOf(sheetContext);
     final useDualPane =
-        size.width >= 1100 &&
+        size.width >= 800 &&
         size.width > size.height &&
         (PlatformDetector.isDesktopOS() || PlatformDetector.isTV());
     if (useDualPane) {
@@ -424,6 +424,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     ];
 
     final activeIdx = _selectedCategory.clamp(0, categories.length - 1);
+    final navWidth = MediaQuery.sizeOf(sheetContext).width >= 1000 ? 220.0 : 192.0;
 
     return Scaffold(
       body: SafeArea(
@@ -433,7 +434,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              width: 224,
+              width: navWidth,
               decoration: BoxDecoration(
                 color: tTokens?.surface ?? scheme.surface,
                 border: Border(right: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant)),

@@ -22,6 +22,7 @@ import '../session/app_session_controller.dart';
 import '../theme/mono_tokens.dart';
 import '../theme/v3_surfaces.dart';
 import '../ttplay/ttplay_session_binder.dart';
+import '../utils/platform_detector.dart';
 import '../widgets/app_icon.dart';
 import 'auth/device_login_screen.dart';
 
@@ -212,7 +213,9 @@ class _AuthScreenState extends State<AuthScreen> {
         onSignedIn: () => unawaited(_enterProfileSession(includeLocalLibrary: true)),
       );
     }
-    final isDesktop = MediaQuery.sizeOf(context).width > 700;
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width > 700;
+    final isDesktopWide = PlatformDetector.isDesktopNonTv(context) && width >= 860;
 
     final tTokens = maybeTokens(context);
     return Focus(
@@ -222,32 +225,58 @@ class _AuthScreenState extends State<AuthScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
+            if (isDesktopWide) ...[
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/login-glacier.webp',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Color(0xD80A0C12), Color(0x990A0C12), Color(0xC80A0C12)],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const V3AmbientGlow(alignment: Alignment(-0.75, -0.65), radius: 0.95, opacity: 0.14),
             const V3AmbientGlow(alignment: Alignment(0.8, 0.75), radius: 0.85, opacity: 0.10),
             Center(
               child: Container(
-                constraints: BoxConstraints(maxWidth: isDesktop ? 820 : 420),
+                constraints: BoxConstraints(maxWidth: isDesktop ? (isDesktopWide ? 960 : 820) : 420),
                 padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
                 child: isDesktop
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Expanded(child: _buildBrandColumn(context)),
+                          Expanded(child: _buildBrandColumn(context, desktopHero: isDesktopWide)),
                           const SizedBox(width: 48),
                           Expanded(
                             child: Center(
                               child: SingleChildScrollView(
-                                child: Container(
-                                  padding: const EdgeInsets.all(24),
-                                  decoration: BoxDecoration(
-                                    color: tTokens?.surface ?? Theme.of(context).colorScheme.surfaceContainerLow,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: tTokens?.glassBorder ?? Theme.of(context).colorScheme.outlineVariant,
-                                    ),
-                                  ),
-                                  child: _buildEntryActions(context),
-                                ),
+                                child: isDesktopWide
+                                    ? V3GlassBox(
+                                        borderRadius: 22,
+                                        padding: const EdgeInsets.all(28),
+                                        child: _buildEntryActions(context),
+                                      )
+                                    : Container(
+                                        padding: const EdgeInsets.all(24),
+                                        decoration: BoxDecoration(
+                                          color: tTokens?.surface ?? Theme.of(context).colorScheme.surfaceContainerLow,
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: tTokens?.glassBorder ?? Theme.of(context).colorScheme.outlineVariant,
+                                          ),
+                                        ),
+                                        child: _buildEntryActions(context),
+                                      ),
                               ),
                             ),
                           ),
@@ -282,19 +311,44 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  Widget _buildBrandColumn(BuildContext context) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      Image.asset('assets/ttplay.png', width: 120, height: 120),
-      const SizedBox(height: 24),
-      Text(
-        t.app.title,
-        style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-        textAlign: TextAlign.center,
-      ),
-    ],
-  );
+  Widget _buildBrandColumn(BuildContext context, {bool desktopHero = false}) {
+    final theme = Theme.of(context);
+    final tTokens = maybeTokens(context);
+    final accent = tTokens?.accent ?? theme.colorScheme.primary;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: desktopHero ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      children: [
+        Image.asset('assets/ttplay.png', width: desktopHero ? 92 : 120, height: desktopHero ? 92 : 120),
+        const SizedBox(height: 20),
+        Text(
+          t.app.title,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            fontSize: desktopHero ? 36 : null,
+          ),
+          textAlign: desktopHero ? TextAlign.left : TextAlign.center,
+        ),
+        if (desktopHero) ...[
+          const SizedBox(height: 10),
+          Text(
+            '本地挂载、多端对齐、原盘直出解码的新一代私人影院',
+            style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white.withValues(alpha: 0.78)),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              V3StatusPill(label: '网盘 / NAS 直连', color: accent, showDot: false),
+              const V3StatusPill(label: '跨端观看同步', color: Colors.white70, showDot: false),
+              const V3StatusPill(label: 'MPV 硬解杜比/HDR', color: Colors.white70, showDot: false),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _buildEntryActions(BuildContext context) {
     final theme = Theme.of(context);
