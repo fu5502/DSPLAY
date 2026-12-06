@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:flutter/services.dart';
 import '../focus/dpad_navigator.dart';
 import '../focus/input_mode_tracker.dart';
 import '../focus/key_event_utils.dart';
+import '../services/device_performance.dart';
+import '../theme/mono_tokens.dart';
 import '../utils/iphone_duo.dart';
 import '../utils/platform_detector.dart';
 
@@ -780,10 +783,15 @@ class _OverlaySheetHostState extends State<OverlaySheetHost> with SingleTickerPr
     final slideDirection = isTop ? -1.0 : 1.0;
     final slideDistance = size.height;
     final borderRadius = isTop
-        ? const BorderRadius.vertical(bottom: Radius.circular(16))
-        : const BorderRadius.vertical(top: Radius.circular(16));
+        ? const BorderRadius.vertical(bottom: Radius.circular(20))
+        : const BorderRadius.vertical(top: Radius.circular(20));
 
     final colorScheme = Theme.of(context).colorScheme;
+    final tTokens = maybeTokens(context);
+    final borderColor = tTokens?.glassBorder ?? colorScheme.outlineVariant.withValues(alpha: 0.3);
+    final useBlur = _explicitBackgroundColor == null && !DevicePerformance.isReduced;
+    final surfaceColor =
+        _explicitBackgroundColor ?? (useBlur ? (tTokens?.glassStrong ?? colorScheme.surface) : colorScheme.surface);
 
     Widget content = _pageStack.isNotEmpty ? _buildPageStack() : const SizedBox.shrink();
     // Keep sheet scrollables from attaching to the route's primary controller.
@@ -845,13 +853,13 @@ class _OverlaySheetHostState extends State<OverlaySheetHost> with SingleTickerPr
       sheetContent = Column(
         mainAxisSize: .min,
         children: [
-          // M3 drag handle: 32x4, rounded, with 12dp top / 4dp bottom margin
+          // M3 drag handle: 36x4, rounded, with 12dp top / 4dp bottom margin
           Container(
-            width: 32,
+            width: 36,
             height: 4,
             margin: const EdgeInsets.only(top: 12, bottom: 4),
             decoration: BoxDecoration(
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
               borderRadius: const BorderRadius.all(Radius.circular(2)),
             ),
           ),
@@ -888,28 +896,45 @@ class _OverlaySheetHostState extends State<OverlaySheetHost> with SingleTickerPr
                 right: !spansWidth,
                 top: false,
                 bottom: false,
-                child: Material(
-                  key: _sheetKey,
-                  color: _explicitBackgroundColor ?? colorScheme.surface,
-                  borderRadius: borderRadius,
-                  clipBehavior: Clip.antiAlias,
-                  child: SafeArea(
-                    top: isTop,
-                    bottom: !isTop,
-                    left: false,
-                    right: false,
-                    // Content is sized by the sheet body, so pushing a nested
-                    // page or resolving async content changes the sheet's
-                    // height. Ease the box between those heights instead of
-                    // snapping. The child is laid out at its final size and
-                    // pinned to the anchored edge throughout, so it is revealed
-                    // rather than stretched.
-                    child: AnimatedSize(
-                      key: ValueKey(_sheetSession),
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      alignment: isTop ? Alignment.topCenter : Alignment.bottomCenter,
-                      child: ConstrainedBox(constraints: effectiveConstraints, child: sheetContent),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: borderRadius,
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x66000000), blurRadius: 32, offset: Offset(0, -4)),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: borderRadius,
+                    child: _wrapSheetBlur(
+                      useBlur: useBlur,
+                      child: Material(
+                        key: _sheetKey,
+                        color: surfaceColor,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: borderRadius,
+                          side: BorderSide(color: borderColor),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: SafeArea(
+                          top: isTop,
+                          bottom: !isTop,
+                          left: false,
+                          right: false,
+                          // Content is sized by the sheet body, so pushing a nested
+                          // page or resolving async content changes the sheet's
+                          // height. Ease the box between those heights instead of
+                          // snapping. The child is laid out at its final size and
+                          // pinned to the anchored edge throughout, so it is revealed
+                          // rather than stretched.
+                          child: AnimatedSize(
+                            key: ValueKey(_sheetSession),
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            alignment: isTop ? Alignment.topCenter : Alignment.bottomCenter,
+                            child: ConstrainedBox(constraints: effectiveConstraints, child: sheetContent),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -951,6 +976,14 @@ class _OverlaySheetHostState extends State<OverlaySheetHost> with SingleTickerPr
     }
 
     return sheet;
+  }
+
+  Widget _wrapSheetBlur({required bool useBlur, required Widget child}) {
+    if (!useBlur) return child;
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+      child: child,
+    );
   }
 }
 

@@ -1380,7 +1380,7 @@ class Translations$discover$zh extends Translations$discover$en {
 	@override String minutesLeft({required Object minutes}) => '剩余 ${minutes} 分钟';
 	@override String get moreLikeThis => '更多类似内容';
 	@override String titleCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n,
-		other: '${n} 个标题',
+		other: '${n} 部作品',
 	);
 	@override late final Translations$discover$person$zh person = Translations$discover$person$zh.internal(_root);
 }
@@ -1454,11 +1454,13 @@ class Translations$libraries$zh extends Translations$libraries$en {
 	@override String get showLibrary => '显示媒体库';
 	@override String get hideLibrary => '隐藏媒体库';
 	@override String get libraryOptions => '媒体库选项';
+	@override String get shuffleLibrary => '随机播放媒体库';
 	@override String get content => '媒体库内容';
 	@override String get selectLibrary => '选择媒体库';
 	@override String filtersWithCount({required Object count}) => '筛选器（${count}）';
 	@override String get noRecommendations => '暂无推荐';
 	@override String get noCollections => '此媒体库中没有合集';
+	@override String get noGenres => '暂无类型';
 	@override String get noFoldersFound => '未找到文件夹';
 	@override String get folders => '文件夹';
 	@override late final Translations$libraries$tabs$zh tabs = Translations$libraries$tabs$zh.internal(_root);
@@ -3434,6 +3436,7 @@ class Translations$libraries$tabs$zh extends Translations$libraries$tabs$en {
 	@override String get recommended => '推荐';
 	@override String get browse => '浏览';
 	@override String get collections => '合集';
+	@override String get genres => '类型';
 	@override String get playlists => '播放列表';
 }
 
@@ -5292,7 +5295,7 @@ extension on TranslationsZh {
 			'discover.tvShow' => '电视剧',
 			'discover.minutesLeft' => ({required Object minutes}) => '剩余 ${minutes} 分钟',
 			'discover.moreLikeThis' => '更多类似内容',
-			'discover.titleCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, other: '${n} 个标题', ), 
+			'discover.titleCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, other: '${n} 部作品', ), 
 			'discover.person.born' => '出生',
 			'discover.person.died' => '逝世',
 			'discover.person.birthplace' => '出生地',
@@ -5351,16 +5354,19 @@ extension on TranslationsZh {
 			'libraries.showLibrary' => '显示媒体库',
 			'libraries.hideLibrary' => '隐藏媒体库',
 			'libraries.libraryOptions' => '媒体库选项',
+			'libraries.shuffleLibrary' => '随机播放媒体库',
 			'libraries.content' => '媒体库内容',
 			'libraries.selectLibrary' => '选择媒体库',
 			'libraries.filtersWithCount' => ({required Object count}) => '筛选器（${count}）',
 			'libraries.noRecommendations' => '暂无推荐',
 			'libraries.noCollections' => '此媒体库中没有合集',
+			'libraries.noGenres' => '暂无类型',
 			'libraries.noFoldersFound' => '未找到文件夹',
 			'libraries.folders' => '文件夹',
 			'libraries.tabs.recommended' => '推荐',
 			'libraries.tabs.browse' => '浏览',
 			'libraries.tabs.collections' => '合集',
+			'libraries.tabs.genres' => '类型',
 			'libraries.tabs.playlists' => '播放列表',
 			'libraries.groupings.title' => '分组',
 			'libraries.groupings.all' => '全部',
@@ -5674,11 +5680,11 @@ extension on TranslationsZh {
 			'liveTv.record' => '录制',
 			'liveTv.recordEpisode' => '录制单集',
 			'liveTv.recordSeries' => '录制系列节目',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordOptions' => '录制选项',
 			'liveTv.saveTo' => '保存到',
 			'liveTv.recordings' => '录制内容',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.scheduledRecordings' => '计划录制',
 			'liveTv.recordingRules' => '录制规则',
 			'liveTv.noScheduledRecordings' => '没有安排的录制',
@@ -6188,11 +6194,11 @@ extension on TranslationsZh {
 			'companionRemote.remote.volume' => '音量',
 			'companionRemote.remote.volumeDown' => '降低音量',
 			'companionRemote.remote.volumeUp' => '提高音量',
+			_ => null,
+		} ?? switch (path) {
 			'companionRemote.remote.fullscreen' => '全屏',
 			'companionRemote.remote.subtitles' => '字幕',
 			'companionRemote.remote.audio' => '音频',
-			_ => null,
-		} ?? switch (path) {
 			'companionRemote.remote.searchHint' => '在桌面端搜索…',
 			'companionRemote.errors.noNetworkInterface' => '未找到网络接口',
 			'companionRemote.errors.authenticationFailed' => '身份验证失败',
@@ -6702,11 +6708,11 @@ extension on TranslationsZh {
 			'storage.continueWatching' => '继续观看',
 			'storage.scraping' => '正在刮削元数据…',
 			'storage.scrapeNoKey' => '尚未设置 TMDB API key，影片暂时没有元数据',
+			_ => null,
+		} ?? switch (path) {
 			'storage.scraperSettings' => '刮削设置',
 			'storage.tmdbKey' => 'TMDB API key',
 			'storage.tmdbKeyHelp' => 'themoviedb.org 的 v3 API key 或 v4 读取令牌。电影和电视剧的刮削需要它。',
-			_ => null,
-		} ?? switch (path) {
 			'storage.metadataLanguage' => '元数据语言',
 			'storage.bangumiForAnime' => '动漫使用 Bangumi',
 			'storage.bangumiForAnimeHelp' => '动漫先查 Bangumi，查不到再查 TMDB',

@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 
 MonoTokens tokens(BuildContext context) => Theme.of(context).extension<MonoTokens>()!;
 
+/// Nullable accessor for tests or minimal harnesses that omit [MonoTokens].
+MonoTokens? maybeTokens(BuildContext context) => Theme.of(context).extension<MonoTokens>();
+
 /// M3E connected-group geometry for item [index] of a [count]-item group:
 /// large radii on the group's outer corners, small radii between adjacent
 /// items. Pair with `MonoTokens.groupGap` spacing for the hairline gaps.
@@ -48,6 +51,29 @@ class MonoTokens extends ThemeExtension<MonoTokens> {
   /// Interactive and selected-state colour; equal to [text] on the built-in
   /// themes. Mirrors `colorScheme.primary`.
   final Color accent;
+
+  bool get isDark => ThemeData.estimateBrightnessForColor(bg) == Brightness.dark;
+  bool get isOled => bg == const Color(0xFF000000);
+
+  Color get surfaceElevated =>
+      isOled ? const Color(0xFF1B1C22) : Color.alphaBlend(text.withValues(alpha: isDark ? 0.06 : 0.045), surface);
+
+  Color get outlineStrong => text.withValues(alpha: isDark ? 0.18 : 0.14);
+  Color get accentSoft => accent.withValues(alpha: isDark ? 0.16 : 0.12);
+  Color get accentBorder => accent.withValues(alpha: isDark ? 0.42 : 0.34);
+
+  Color get glass => isOled ? const Color(0xCC0C0C0F) : surface.withValues(alpha: isDark ? 0.78 : 0.84);
+  Color get glassStrong => isOled ? const Color(0xEB09090D) : surface.withValues(alpha: isDark ? 0.90 : 0.94);
+  Color get glassBorder => isDark ? const Color(0x24FFFFFF) : const Color(0x1614171F);
+  Color get dockBg =>
+      isOled ? const Color(0xD9101014) : (isDark ? const Color(0xCC181B24) : const Color(0xDEFFFFFF));
+
+  Color get liveRed => const Color(0xFFFF4D4F);
+  Color get good => isDark ? const Color(0xFF4CD495) : const Color(0xFF18A96B);
+  Color get warn => isDark ? const Color(0xFFFFB648) : const Color(0xFFD98200);
+  Color get danger => isDark ? const Color(0xFFFF6262) : const Color(0xFFDF3B3B);
+  Color get info => isDark ? const Color(0xFF5EB5FF) : const Color(0xFF1D7FE6);
+  Color get badgeBg => const Color(0xBD0C0E12);
 
   const MonoTokens({
     required this.radiusSm,

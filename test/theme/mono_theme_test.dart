@@ -88,22 +88,21 @@ void main() {
     }
   });
 
-  test('built-in palettes stay monochrome: accent is the text colour', () {
+  test('built-in palettes carry the unified coral brand accent while surfaceTint stays neutral', () {
     for (final MapEntry(key: name, value: palette) in _builtIns.entries) {
       final theme = monoTheme(palette);
       final tokens = theme.extension<MonoTokens>()!;
       final button = theme.filledButtonTheme.style!;
-      expect(palette.accent, palette.text, reason: name);
-      expect(tokens.accent, tokens.text, reason: name);
-      expect(theme.colorScheme.primary, palette.text, reason: name);
-      expect(button.backgroundColor!.resolve(const {}), palette.text, reason: name);
+      expect(tokens.accent, palette.accent, reason: name);
+      expect(theme.colorScheme.primary, palette.accent, reason: name);
+      expect(theme.colorScheme.onPrimary, palette.onAccent, reason: name);
+      expect(button.backgroundColor!.resolve(const {}), palette.accent, reason: name);
+      expect(button.foregroundColor!.resolve(const {}), palette.onAccent, reason: name);
       expect(theme.colorScheme.surfaceTint, palette.text, reason: name);
     }
-    // The colour drawn on a filled button is unchanged: page background on
-    // the dark built-ins, white on Light.
-    expect(monoTheme(MonoPalette.dark).colorScheme.onPrimary, MonoPalette.dark.bg);
-    expect(monoTheme(MonoPalette.oled).colorScheme.onPrimary, MonoPalette.oled.bg);
-    expect(monoTheme(MonoPalette.light).colorScheme.onPrimary, const Color(0xFFFFFFFF));
+    expect(MonoPalette.dark.accent, const Color(0xFFFF7E57));
+    expect(MonoPalette.oled.accent, const Color(0xFFFF7E57));
+    expect(MonoPalette.light.accent, const Color(0xFFC8431B));
   });
 
   test('a preset accent drives interactive colour while body text stays neutral', () {

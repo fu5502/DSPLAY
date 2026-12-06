@@ -61,30 +61,30 @@ class MonoPalette {
   /// focus ring. The built-ins set it to [text], which keeps them monochrome.
   final Color accent;
 
-  // Neutral greys tuned for crisp contrast.
+  // v3 unified warm coral brand palettes tuned for crisp contrast.
   static const light = MonoPalette(
     bg: Color(0xFFF7F7F8),
     surface: Color(0xFFFFFFFF),
-    outline: Color(0x19000000),
-    text: Color(0xFF111111),
-    textMuted: Color(0x99111111),
-    accent: Color(0xFF111111),
+    outline: Color(0x1414171F),
+    text: Color(0xFF14171F),
+    textMuted: Color(0xAD14171F),
+    accent: Color(0xFFC8431B),
   );
   static const dark = MonoPalette(
-    bg: Color(0xFF0E0F12),
-    surface: Color(0xFF15171C),
-    outline: Color(0x1FFFFFFF),
-    text: Color(0xFFEDEDED),
-    textMuted: Color(0x99EDEDED),
-    accent: Color(0xFFEDEDED),
+    bg: Color(0xFF0E1015),
+    surface: Color(0xFF1B1F29),
+    outline: Color(0x18FFFFFF),
+    text: Color(0xFFF3F5F8),
+    textMuted: Color(0xA8F3F5F8),
+    accent: Color(0xFFFF7E57),
   );
   static const oled = MonoPalette(
     bg: Color(0xFF000000), // Pure black for OLED
-    surface: Color(0xFF0A0A0A),
-    outline: Color(0x1FFFFFFF),
-    text: Color(0xFFEDEDED),
-    textMuted: Color(0x99EDEDED),
-    accent: Color(0xFFEDEDED),
+    surface: Color(0xFF121216),
+    outline: Color(0x1CFFFFFF),
+    text: Color(0xFFF5F5F7),
+    textMuted: Color(0xA3F5F5F7),
+    accent: Color(0xFFFF7E57),
   );
 
   // Presets keep bg/surface low-chroma so artwork stays the loudest thing on
@@ -329,9 +329,28 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       color: c.surface,
       elevation: 0,
       margin: .zero,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(14)),
+        side: BorderSide(color: c.outline),
+      ),
     ),
-    inputDecorationTheme: _inputDecorationTheme(c.text, c.textMuted),
+    dialogTheme: DialogThemeData(
+      backgroundColor: c.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(20)),
+        side: BorderSide(color: c.outline),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: c.surface,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(14)),
+        side: BorderSide(color: c.outline),
+      ),
+    ),
+    inputDecorationTheme: _inputDecorationTheme(c.text, c.textMuted, c.outline, c.accent),
     elevatedButtonTheme: ElevatedButtonThemeData(style: buttonStyle),
     filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
     textButtonTheme: TextButtonThemeData(style: ButtonStyle(mouseCursor: clickableCursor)),
@@ -358,11 +377,32 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
       iconColor: c.text,
       textColor: c.text,
     ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return c.text.withValues(alpha: 0.38);
+        return states.contains(WidgetState.selected) ? onAccent : c.textMuted;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return c.text.withValues(alpha: 0.12);
+        return states.contains(WidgetState.selected) ? c.accent : c.surface;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? Colors.transparent : c.outline,
+      ),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: c.bg,
       elevation: 0,
-      indicatorColor: Colors.transparent,
-      labelTextStyle: WidgetStatePropertyAll(TextStyle(color: c.textMuted, fontSize: 11)),
+      indicatorColor: c.accent.withValues(alpha: brightness == Brightness.dark ? 0.18 : 0.12),
+      indicatorShape: const StadiumBorder(),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final active = states.contains(WidgetState.selected);
+        return TextStyle(
+          color: active ? c.accent : c.textMuted,
+          fontSize: 11,
+          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+        );
+      }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final active = states.contains(WidgetState.selected);
         return IconThemeData(opacity: active ? 1 : 0.6, size: 22, color: active ? c.accent : c.text);
@@ -407,10 +447,17 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
 }
 
 /// Brighter fill on focus so input focus is visible inside TV overscan.
-InputDecorationTheme _inputDecorationTheme(Color text, Color textMuted) {
+InputDecorationTheme _inputDecorationTheme(Color text, Color textMuted, Color outline, Color accent) {
   final unfocusedFill = text.withValues(alpha: 0.08);
   final focusedFill = text.withValues(alpha: 0.18);
-  const border = OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide.none);
+  final enabledBorder = OutlineInputBorder(
+    borderRadius: const BorderRadius.all(Radius.circular(12)),
+    borderSide: BorderSide(color: outline),
+  );
+  final focusedBorder = OutlineInputBorder(
+    borderRadius: const BorderRadius.all(Radius.circular(12)),
+    borderSide: BorderSide(color: accent, width: 1.5),
+  );
   return InputDecorationTheme(
     filled: true,
     fillColor: WidgetStateColor.resolveWith(
@@ -418,9 +465,9 @@ InputDecorationTheme _inputDecorationTheme(Color text, Color textMuted) {
     ),
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    border: border,
-    enabledBorder: border,
-    focusedBorder: border,
+    border: enabledBorder,
+    enabledBorder: enabledBorder,
+    focusedBorder: focusedBorder,
     hintStyle: TextStyle(color: textMuted),
   );
 }

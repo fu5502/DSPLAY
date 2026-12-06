@@ -14,9 +14,9 @@ class FocusTheme {
   static const double playerControlFocusScale = 1.12;
   static const double focusBorderWidth = 2.5;
   static const double defaultBorderRadius = 8.0;
-  static const double focusGlowInnerBlurRadius = 18;
-  static const double focusGlowOuterBlurRadius = 34;
-  static const double focusGlowSpreadRadius = 1.5;
+  static const double focusGlowInnerBlurRadius = 20;
+  static const double focusGlowOuterBlurRadius = 36;
+  static const double focusGlowSpreadRadius = 2.0;
 
   static Color getFocusBorderColor(BuildContext context) {
     return Theme.of(context).colorScheme.primary;
@@ -72,11 +72,11 @@ class FocusTheme {
   static List<BoxShadow> focusGlowShadows(Color color) {
     return [
       BoxShadow(
-        color: color.withValues(alpha: 0.34),
+        color: color.withValues(alpha: 0.42),
         blurRadius: focusGlowInnerBlurRadius,
         spreadRadius: focusGlowSpreadRadius,
       ),
-      BoxShadow(color: color.withValues(alpha: 0.2), blurRadius: focusGlowOuterBlurRadius),
+      BoxShadow(color: color.withValues(alpha: 0.22), blurRadius: focusGlowOuterBlurRadius),
     ];
   }
 
