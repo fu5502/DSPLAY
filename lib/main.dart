@@ -351,8 +351,21 @@ Future<_StartupDependencies> _initializeApplication() async {
       if (gitCommit.isNotEmpty) {
         await Future.sync(() => Sentry.configureScope((scope) => scope.setTag('app.commit', gitCommit)));
       }
+      final dsnHost = Uri.tryParse(_sentryDsn)?.host ?? 'unknown';
+      final optedIn = settings.read(SettingsService.crashReporting);
+      appLogger.i(
+        '[CrashReporting] enabled host=$dsnHost release=${_sentryRelease()} '
+        'dist=${_sentryDist.isEmpty ? "none" : _sentryDist} '
+        'env=${_sentryEnvironment.isEmpty ? "default" : _sentryEnvironment} '
+        'optedIn=$optedIn nativeDb=${nativeDatabasePath ?? "none"}',
+      );
     });
     sentryMs = sentryWatch.elapsedMilliseconds;
+    if (!_crashReporterReady) {
+      appLogger.w('[CrashReporting] init did not complete; reporting inactive');
+    }
+  } else {
+    appLogger.d('[CrashReporting] disabled in build (enableSentry=$_enableSentry hasDsn=${_sentryDsn.isNotEmpty})');
   }
 
   // Registered rather than awaited: sending must not sit on the critical path,
@@ -397,8 +410,11 @@ String _truncateBreadcrumbText(String value, int maxLen) {
   return '${value.substring(0, maxLen)}…';
 }
 
+@visibleForTesting
+bool shouldRecordLogBreadcrumb(String message) => !message.startsWith('[CrashReporting]');
+
 void _recordLogBreadcrumb(Level level, String message, String? error) {
-  if (!_crashReporterReady) return;
+  if (!_crashReporterReady || !shouldRecordLogBreadcrumb(message)) return;
   final instance = SettingsService.instanceOrNull;
   if (instance != null && !instance.read(SettingsService.crashReporting)) return;
 
@@ -1420,10 +1436,19 @@ Breadcrumb? _beforeBreadcrumb(Breadcrumb? breadcrumb, Hint _) {
   return breadcrumb;
 }
 
+@visibleForTesting
+FutureOr<SentryEvent?> debugBeforeSend(SentryEvent event, Hint hint) => _beforeSend(event, hint);
+
 FutureOr<SentryEvent?> _beforeSend(SentryEvent event, Hint _) {
+  final eventId = event.eventId.toString();
+  final summary = event.exceptions?.firstOrNull?.type ?? event.message?.formatted ?? 'event';
+
   // Drop event if user opted out of crash reporting.
   final instance = SettingsService.instanceOrNull;
-  if (instance != null && !instance.read(SettingsService.crashReporting)) return null;
+  if (instance != null && !instance.read(SettingsService.crashReporting)) {
+    appLogger.d('[CrashReporting] dropped event=$eventId type=$summary reason=opted_out');
+    return null;
+  }
 
   // Drop unactionable errors
   final exceptions = event.exceptions;
@@ -1458,7 +1483,10 @@ FutureOr<SentryEvent?> _beforeSend(SentryEvent event, Hint _) {
       return false;
     }
 
-    if (exceptions.any(shouldDrop)) return null;
+    if (exceptions.any(shouldDrop)) {
+      appLogger.d('[CrashReporting] dropped event=$eventId type=$summary reason=filtered');
+      return null;
+    }
 
     // Scrub Plex tokens and server URLs from exception messages
     for (final e in exceptions) {
@@ -1500,6 +1528,7 @@ FutureOr<SentryEvent?> _beforeSend(SentryEvent event, Hint _) {
     }
   }
 
+  appLogger.i('[CrashReporting] sending event=$eventId type=$summary level=${event.level?.name ?? "error"}');
   return event;
 }
 
