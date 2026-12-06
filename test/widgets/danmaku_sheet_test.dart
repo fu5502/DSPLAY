@@ -11,6 +11,7 @@ import 'package:ttplay/services/danmaku/danmaku_controller.dart';
 import 'package:ttplay/services/danmaku/danmaku_models.dart';
 import 'package:ttplay/services/danmaku/danmaku_service.dart';
 import 'package:ttplay/services/settings_service.dart';
+import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/focusable_list_tile.dart';
 import 'package:ttplay/widgets/overlay_sheet.dart';
 import 'package:ttplay/widgets/video_controls/sheets/danmaku_sheet.dart';
@@ -26,6 +27,7 @@ void main() {
 
   setUp(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
+    TvDetectionService.debugReset();
     resetSharedPreferencesForTest();
     SettingsService.resetForTesting();
     await SettingsService.getInstance();
@@ -36,6 +38,7 @@ void main() {
   tearDown(() {
     controller.dispose();
     service.close();
+    TvDetectionService.debugReset();
   });
 
   Widget wrapSheet() {
@@ -87,6 +90,9 @@ void main() {
     Focus.of(tester.element(enabledTileText)).requestFocus();
     await tester.pump();
 
+    expect(controller.enabled, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
     expect(controller.enabled, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

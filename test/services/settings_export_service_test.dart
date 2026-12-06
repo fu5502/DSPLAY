@@ -169,6 +169,42 @@ void main() {
       }
     });
 
+    test('excludes danmaku_enabled from export and import while keeping other danmaku prefs portable', () async {
+      final prefs = await BaseSharedPreferencesService.sharedCache();
+      await prefs.setBool(SettingsService.danmakuEnabled.key, true);
+      await prefs.setDouble(SettingsService.danmakuFontSize.key, 28.0);
+      await prefs.setStringList(SettingsService.danmakuBlockedKeywords.key, ['spoiler']);
+
+      final out = SettingsExportService.buildExportMap(prefs, currentUserUuid: 'alice');
+      final exported = out['prefs'] as Map<String, dynamic>;
+
+      expect(exported, isNot(contains(SettingsService.danmakuEnabled.key)));
+      expect(exported[SettingsService.danmakuFontSize.key], {'type': 'double', 'value': 28.0});
+      expect(exported[SettingsService.danmakuBlockedKeywords.key], {
+        'type': 'stringList',
+        'value': ['spoiler'],
+      });
+
+      await prefs.clear();
+      await prefs.setBool(SettingsService.danmakuEnabled.key, false);
+      final result = await SettingsExportService.applyImportMap(
+        {
+          'formatVersion': SettingsExportService.formatVersion,
+          'prefs': {
+            SettingsService.danmakuEnabled.key: {'type': 'bool', 'value': true},
+            SettingsService.danmakuFontSize.key: {'type': 'double', 'value': 30.0},
+          },
+        },
+        prefs,
+        currentUserUuid: 'bob',
+      );
+
+      expect(result.keysImported, 1);
+      expect(result.keysSkipped, 1);
+      expect(prefs.getBool(SettingsService.danmakuEnabled.key), isFalse);
+      expect(prefs.getDouble(SettingsService.danmakuFontSize.key), 30.0);
+    });
+
     test('does not export any user-scoped value without an active user', () async {
       final prefs = await BaseSharedPreferencesService.sharedCache();
       await prefs.setString('user_alice_library_order', jsonEncode(['movies']));

@@ -104,8 +104,19 @@ void main() {
     await settings.write(SettingsService.audioSyncOffset, 250);
     await settings.write(SettingsService.enableHardwareDecoding, false);
     await settings.write(SettingsService.enableDebugLogging, true);
+    await settings.write(SettingsService.danmakuEnabled, false);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(cloudBridge.puts.length, putsBeforeExcluded);
+
+    // Remote app.prefs entries for danmaku_enabled are ignored.
+    await syncStore.applyRemoteEntry({
+      'scope': 'account',
+      'namespace': 'app.prefs',
+      'item_key': SettingsService.danmakuEnabled.key,
+      'value': {'v': true},
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(settings.read(SettingsService.danmakuEnabled), isFalse);
 
     // Remote apply updates SettingsService without echoing back upstream (zero loop).
     final putsBeforeRemote = cloudBridge.puts.length;

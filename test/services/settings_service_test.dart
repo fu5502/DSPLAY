@@ -520,6 +520,50 @@ void main() {
       expect(settings.isLibraryAllowedForTracker(TrackerService.trakt, 'server:allowed'), isTrue);
     });
   });
+
+  group('danmakuEnabled platform defaults', () {
+    tearDown(TvDetectionService.debugReset);
+
+    test('defaultDanmakuEnabledFor enables non-TV/non-automotive and disables TV/automotive', () {
+      expect(SettingsService.defaultDanmakuEnabledFor(isTv: false, isAutomotive: false), isTrue);
+      expect(SettingsService.defaultDanmakuEnabledFor(isTv: true, isAutomotive: false), isFalse);
+      expect(SettingsService.defaultDanmakuEnabledFor(isTv: false, isAutomotive: true), isFalse);
+      expect(SettingsService.defaultDanmakuEnabledFor(isTv: true, isAutomotive: true), isFalse);
+    });
+
+    test('unset danmaku_enabled follows device form factor', () async {
+      final settings = await SettingsService.getInstance();
+
+      TvDetectionService.debugSetAppleTVOverride(false);
+      TvDetectionService.debugSetAutomotiveOverride(false);
+      expect(settings.read(SettingsService.danmakuEnabled), isTrue);
+
+      TvDetectionService.debugSetAppleTVOverride(true);
+      expect(settings.read(SettingsService.danmakuEnabled), isFalse);
+
+      TvDetectionService.debugSetAppleTVOverride(false);
+      TvDetectionService.debugSetAutomotiveOverride(true);
+      expect(settings.read(SettingsService.danmakuEnabled), isFalse);
+    });
+
+    test('explicit write overrides platform default and resetAllSettings restores it', () async {
+      final settings = await SettingsService.getInstance();
+
+      TvDetectionService.debugSetAppleTVOverride(false);
+      await settings.write(SettingsService.danmakuEnabled, false);
+      expect(settings.read(SettingsService.danmakuEnabled), isFalse);
+
+      await settings.resetAllSettings();
+      expect(settings.read(SettingsService.danmakuEnabled), isTrue);
+
+      TvDetectionService.debugSetAppleTVOverride(true);
+      await settings.write(SettingsService.danmakuEnabled, true);
+      expect(settings.read(SettingsService.danmakuEnabled), isTrue);
+
+      await settings.resetAllSettings();
+      expect(settings.read(SettingsService.danmakuEnabled), isFalse);
+    });
+  });
   group('BaseSharedPreferencesService initialization generations', () {
     test('a reset-raced initialization resolves to the replacement backend', () async {
       resetSharedPreferencesForTest(initialAsync: const {'generation_marker': 'old'});

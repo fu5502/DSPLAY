@@ -133,7 +133,10 @@ class DanmakuController extends ChangeNotifier {
 
   void _loadPrefsFromSettings() {
     final s = SettingsService.instanceOrNull;
-    if (s == null) return;
+    if (s == null) {
+      _enabled = SettingsService.danmakuEnabled.resolvedDefault;
+      return;
+    }
     _enabled = s.read(SettingsService.danmakuEnabled);
     _autoMatch = s.read(SettingsService.danmakuAutoMatch);
     _settings = DanmakuRenderSettings(

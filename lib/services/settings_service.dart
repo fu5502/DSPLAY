@@ -692,7 +692,16 @@ class SettingsService extends BaseSharedPreferencesService {
   /// widescreen video (#1730). ExoPlayer backend only; MPV uses
   /// [subtitleUseMargins] instead.
   static const subtitleAnchorToScreen = BoolPref('subtitle_anchor_to_screen');
-  static const danmakuEnabled = BoolPref('danmaku_enabled');
+  @visibleForTesting
+  static bool defaultDanmakuEnabledFor({required bool isTv, required bool isAutomotive}) => !isTv && !isAutomotive;
+
+  static bool _defaultDanmakuEnabled() =>
+      defaultDanmakuEnabledFor(isTv: PlatformDetector.isTV(), isAutomotive: PlatformDetector.isAutomotive());
+
+  /// Per-device danmaku visibility toggle. Defaults on for phone/tablet/desktop
+  /// and off on TV/automotive; kept reset-only so manual settings imports never
+  /// overwrite another device's preference.
+  static const danmakuEnabled = BoolPref('danmaku_enabled', defaultValueProvider: _defaultDanmakuEnabled);
   static const danmakuAutoMatch = BoolPref('danmaku_auto_match', defaultValue: true);
   static const danmakuFontSize = DoublePref('danmaku_font_size', defaultValue: 22.0);
   static const danmakuOpacity = DoublePref('danmaku_opacity', defaultValue: 0.85);
@@ -1532,7 +1541,6 @@ class SettingsService extends BaseSharedPreferencesService {
     subtitleBorderColor,
     subtitleBackgroundColor,
     subtitleBackgroundOpacity,
-    danmakuEnabled,
     danmakuAutoMatch,
     danmakuFontSize,
     danmakuOpacity,
@@ -1676,6 +1684,7 @@ class SettingsService extends BaseSharedPreferencesService {
   /// should travel between installations.
   static final List<Pref<Object?>> _resetOnlyPrefs = [
     customDownloadPathType,
+    danmakuEnabled,
     mediaVersionPreferences,
     localLastPlayedAt,
     customDownloadPath,
@@ -1706,6 +1715,7 @@ class SettingsService extends BaseSharedPreferencesService {
           pref != globalShaderPreset)
         pref,
     crashReporting,
+    danmakuEnabled,
     mpvConfigText,
     rememberedBrightnessLevel,
   ]);
