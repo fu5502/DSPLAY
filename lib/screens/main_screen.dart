@@ -47,6 +47,8 @@ import '../providers/libraries_provider.dart';
 import '../providers/playback_state_provider.dart';
 import '../providers/seerr_account_provider.dart';
 import '../providers/update_provider.dart';
+import '../theme/mono_tokens.dart';
+import '../theme/v3_surfaces.dart';
 import '../widgets/settings_builder.dart';
 import '../widgets/tv_virtual_keyboard.dart';
 import '../services/api_cache.dart';
@@ -2515,59 +2517,99 @@ class _MainScreenState extends State<MainScreen>
   }
 
   Widget _buildPortraitShell(BuildContext context) {
+    final tTokens = maybeTokens(context);
+    final dockColor = tTokens?.dockBg ?? Theme.of(context).colorScheme.surface.withValues(alpha: 0.9);
+    final borderColor = tTokens?.glassBorder ?? Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.25);
+    final accentSoft = tTokens?.accentSoft ?? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14);
+
     return Scaffold(
       body: _buildTickerAwareStack(),
-      bottomNavigationBar: Column(
-        key: _navBarKey,
-        mainAxisSize: .min,
-        children: [
-          // Reconnect bar when offline
-          if (_isOffline)
-            Material(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              child: InkWell(
-                onTap: _isReconnecting ? null : _triggerReconnect,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    mainAxisAlignment: .center,
-                    children: [
-                      if (_isReconnecting)
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        )
-                      else
-                        AppIcon(Symbols.wifi_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        t.common.reconnect,
-                        style: TextStyle(fontSize: 14, fontWeight: .w500, color: Theme.of(context).colorScheme.primary),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          key: _navBarKey,
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              // Reconnect bar when offline
+              if (_isOffline)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: tTokens?.surfaceElevated ?? Theme.of(context).colorScheme.surfaceContainerHighest,
+                    shape: StadiumBorder(
+                      side: BorderSide(color: tTokens?.accentBorder ?? Theme.of(context).colorScheme.primary),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _isReconnecting ? null : _triggerReconnect,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                        child: Row(
+                          mainAxisAlignment: .center,
+                          children: [
+                            if (_isReconnecting)
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              )
+                            else
+                              AppIcon(Symbols.wifi_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+                            const SizedBox(width: 8),
+                            Text(
+                              t.common.reconnect,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: .w600,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
+              SettingValueBuilder<bool>(
+                pref: SettingsService.showNavBarLabels,
+                builder: (context, showNavBarLabels, _) {
+                  final hideLabels = !showNavBarLabels;
+                  // Re-measure whenever the bar's composition can change:
+                  // this builder reruns on label toggles AND on every
+                  // MainScreen rebuild (offline bar appearing/disappearing).
+                  _scheduleNavBarMeasure(rail: false);
+                  return V3GlassBox(
+                    borderRadius: 26,
+                    blurSigma: 22,
+                    color: dockColor,
+                    borderColor: borderColor,
+                    shadows: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: tTokens?.isDark == false ? 0.12 : 0.45),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                    child: NavigationBarTheme(
+                      data: NavigationBarTheme.of(context).copyWith(
+                        backgroundColor: Colors.transparent,
+                        indicatorColor: accentSoft,
+                        indicatorShape: const StadiumBorder(),
+                        height: hideLabels ? 56 : 64,
+                      ),
+                      child: _buildBottomNavigationBar(context, hideLabels: hideLabels),
+                    ),
+                  );
+                },
               ),
-            ),
-          SettingValueBuilder<bool>(
-            pref: SettingsService.showNavBarLabels,
-            builder: (context, showNavBarLabels, _) {
-              final hideLabels = !showNavBarLabels;
-              // Re-measure whenever the bar's composition can change:
-              // this builder reruns on label toggles AND on every
-              // MainScreen rebuild (offline bar appearing/disappearing).
-              _scheduleNavBarMeasure(rail: false);
-              return NavigationBarTheme(
-                data: NavigationBarTheme.of(context).copyWith(height: hideLabels ? 56 : null),
-                child: _buildBottomNavigationBar(context, hideLabels: hideLabels),
-              );
-            },
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

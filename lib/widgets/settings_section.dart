@@ -22,11 +22,16 @@ class SettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = tokens(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: tokens(context).textMuted, fontWeight: .w600),
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: t.textMuted,
+          fontWeight: .w700,
+          letterSpacing: 0.2,
+        ),
       ),
     );
   }
@@ -79,7 +84,10 @@ class SettingsGroup extends StatelessWidget {
                   Material(
                     color: t.surface,
                     clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(borderRadius: groupItemRadii(context, i, children.length)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: groupItemRadii(context, i, children.length),
+                      side: BorderSide(color: t.outline),
+                    ),
                     child: children[i],
                   ),
                 ],

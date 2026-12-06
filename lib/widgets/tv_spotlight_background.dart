@@ -99,10 +99,10 @@ class TvSpotlightBackground extends StatelessWidget {
                 // Hard stop at the clear point so neither ramp blends toward
                 // the other's color while fading out.
                 colors: [
-                  Colors.black.withValues(alpha: 0.45),
+                  Colors.black.withValues(alpha: 0.52),
                   Colors.black.withValues(alpha: 0),
                   bgColor.withValues(alpha: 0),
-                  bgColor.withValues(alpha: 0.96),
+                  bgColor.withValues(alpha: 0.98),
                 ],
                 stops: const [0.0, 0.38, 0.38, 1.0],
               ),

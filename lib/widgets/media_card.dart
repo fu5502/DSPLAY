@@ -1077,12 +1077,23 @@ bool _isArtist(Object item) => item is MediaItem && item.kind == MediaKind.artis
 /// rounded rect.
 Widget _clipPosterImage(BuildContext context, Object item, Widget image) {
   if (_isArtist(item)) return ClipOval(child: image);
-  return ClipRRect(borderRadius: BorderRadius.circular(tokens(context).radiusSm), child: image);
+  final radius = tokens(context).radiusMd;
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: tokens(context).outline, width: 0.8),
+      ),
+      child: image,
+    ),
+  );
 }
 
 /// Focus border radius matching [_clipPosterImage]'s clip shape.
 double _posterFocusRadius(BuildContext context, Object item) =>
-    _isArtist(item) ? _circularFocusRadius : tokens(context).radiusSm;
+    _isArtist(item) ? _circularFocusRadius : tokens(context).radiusMd;
 
 /// Watched/progress overlays are suppressed for artists: a corner checkmark
 /// sits outside the circular artwork and play-state on an artist is noise.
@@ -1459,11 +1470,12 @@ class _CatalogBadges extends StatelessWidget {
             if (index > 0) const SizedBox(height: 3),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.76),
-                borderRadius: BorderRadius.circular(4),
+                color: maybeTokens(context)?.badgeBg ?? Colors.black.withValues(alpha: 0.76),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0x28FFFFFF), width: 0.75),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 child: Text(
                   labels[index],
                   maxLines: 1,

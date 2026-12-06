@@ -92,7 +92,7 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
           children: [
             const Padding(
               padding: .only(top: 2),
-              child: AppIcon(Symbols.star_rounded, size: 12, fill: 1, color: Colors.amber),
+              child: AppIcon(Symbols.star_rounded, size: 12, fill: 1, color: Color(0xFFFFB648)),
             ),
             const SizedBox(width: 2),
             Text(
@@ -159,10 +159,14 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
               hoverColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.05),
               child: Container(
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(FocusTheme.defaultBorderRadius),
+                  color: maybeTokens(context)?.surface ?? Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(maybeTokens(context)?.radiusMd ?? 12),
+                  border: Border.all(
+                    color: maybeTokens(context)?.outline ?? Theme.of(context).colorScheme.outlineVariant,
+                    width: 0.8,
+                  ),
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
                 child: Row(
                   crossAxisAlignment: .start,
                   children: [
@@ -171,7 +175,7 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
                       child: Stack(
                         children: [
                           ClipRRect(
-                            borderRadius: const BorderRadius.all(Radius.circular(6)),
+                            borderRadius: const BorderRadius.all(Radius.circular(10)),
                             child: AspectRatio(
                               aspectRatio: 16 / 9,
                               child: shouldBlur
@@ -188,19 +192,20 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
                           Positioned.fill(
                             child: Container(
                               decoration: BoxDecoration(
-                                borderRadius: const BorderRadius.all(Radius.circular(6)),
+                                borderRadius: const BorderRadius.all(Radius.circular(10)),
                                 gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
-                                  colors: [Colors.transparent, Colors.black.withValues(alpha: 0.2)],
+                                  colors: [Colors.transparent, Colors.black.withValues(alpha: 0.28)],
                                 ),
                               ),
                               child: Center(
                                 child: Container(
                                   padding: const EdgeInsets.all(6),
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.6),
+                                    color: const Color(0x9E101218),
                                     shape: BoxShape.circle,
+                                    border: Border.all(color: const Color(0x38FFFFFF)),
                                   ),
                                   child: const AppIcon(
                                     Symbols.play_arrow_rounded,

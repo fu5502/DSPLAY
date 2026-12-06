@@ -15,12 +15,12 @@ import 'unwatched_count_badge.dart';
 /// Add a preset here instead of hand-rolling a new overlay variant.
 enum WatchedIndicatorSize {
   standard(
-    checkInset: 4,
+    checkInset: 5,
     checkPadding: 4,
-    checkIconSize: 16,
+    checkIconSize: 15,
     badgeSize: 24,
     badgeFontSize: 12,
-    barRadius: 8,
+    barRadius: 12,
     barMinHeight: 4,
   ),
   compact(
@@ -95,11 +95,16 @@ class WatchedIndicator extends StatelessWidget {
             child: Container(
               padding: EdgeInsets.all(size.checkPadding),
               decoration: BoxDecoration(
-                color: tokens(context).text,
+                color: Theme.of(context).colorScheme.primary,
                 shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 4)],
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 6)],
               ),
-              child: AppIcon(Symbols.check_rounded, fill: 1, color: tokens(context).bg, size: size.checkIconSize),
+              child: AppIcon(
+                Symbols.check_rounded,
+                fill: 1,
+                color: Theme.of(context).colorScheme.onPrimary,
+                size: size.checkIconSize,
+              ),
             ),
           ),
         // Unwatched count for shows/seasons

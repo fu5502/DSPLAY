@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show ImageFilter, lerpDouble;
 import '../media/ids.dart';
 import '../media/media_backend.dart';
 import '../connection/connection.dart';
@@ -189,7 +189,7 @@ class NavigationRailItem extends StatelessWidget {
     // active pill over artwork is noise there, so it shows focus only.
     final showSelected = isSelected && !suppressSelectedBackground && !(collapsedLayout && PlatformDetector.isTV());
     if (focused) return t.text.withValues(alpha: showSelected ? selectedFocusAlpha : focusAlpha);
-    if (showSelected) return t.text.withValues(alpha: 0.1);
+    if (showSelected) return t.accentSoft;
     return null;
   }
 
@@ -247,10 +247,15 @@ class NavigationRailItem extends StatelessWidget {
     final inheritsTextColor =
         label is Text &&
         (textStyle == null || (textStyle.inherit && textStyle.color == null && textStyle.foreground == null));
-    final color = inheritsTextColor ? labelColor ?? DefaultTextStyle.of(context).style.color : null;
+    final color = inheritsTextColor
+        ? labelColor ?? (isSelected ? tokens(context).accent : DefaultTextStyle.of(context).style.color)
+        : null;
     if (color != null) {
       return DefaultTextStyle.merge(
-        style: TextStyle(color: color.withValues(alpha: color.a * opacity)),
+        style: TextStyle(
+          color: color.withValues(alpha: color.a * opacity),
+          fontWeight: isSelected ? FontWeight.w600 : null,
+        ),
         child: label,
       );
     }
@@ -1144,30 +1149,43 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                     // covers content, so it paints its surface on every
                     // platform (#2079).
                     Positioned.fill(
-                      child: AnimatedOpacity(
-                        opacity: PlatformDetector.isTV() && !_isFloatingPanel ? 0.0 : 1.0,
-                        // Shares the width morph's duration/curve: a shorter
-                        // fade strands a fully grown, fully transparent panel
-                        // over the content part-way through the collapse.
-                        duration: expandDuration,
-                        curve: expandCurve,
-                        child: AnimatedContainer(
+                      child: _wrapRailSurfaceBlur(
+                        useBlur: _isFloatingPanel && !DevicePerformance.isReduced,
+                        borderRadius: isCollapsed
+                            ? BorderRadius.zero
+                            : BorderRadius.horizontal(
+                                right: Radius.circular(_isFloatingPanel ? overlayCornerRadius : t.radiusLg),
+                              ),
+                        child: AnimatedOpacity(
+                          opacity: PlatformDetector.isTV() && !_isFloatingPanel ? 0.0 : 1.0,
+                          // Shares the width morph's duration/curve: a shorter
+                          // fade strands a fully grown, fully transparent panel
+                          // over the content part-way through the collapse.
                           duration: expandDuration,
                           curve: expandCurve,
-                          decoration: BoxDecoration(
-                            color: t.surface,
-                            // Open rails read as an M3E panel: rounded
-                            // trailing corners, extra-rounded plus an edge
-                            // shadow while floating over content (modal)
-                            // instead of pushing it.
-                            borderRadius: isCollapsed
-                                ? BorderRadius.zero
-                                : BorderRadius.horizontal(
-                                    right: Radius.circular(_isFloatingPanel ? overlayCornerRadius : t.radiusLg),
-                                  ),
-                            boxShadow: _isFloatingPanel
-                                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 24)]
-                                : const [],
+                          child: AnimatedContainer(
+                            duration: expandDuration,
+                            curve: expandCurve,
+                            decoration: BoxDecoration(
+                              color: _isFloatingPanel && !DevicePerformance.isReduced ? t.glassStrong : t.surface,
+                              // Open rails read as an M3E panel: rounded
+                              // trailing corners, extra-rounded plus an edge
+                              // shadow while floating over content (modal)
+                              // instead of pushing it.
+                              borderRadius: isCollapsed
+                                  ? BorderRadius.zero
+                                  : BorderRadius.horizontal(
+                                      right: Radius.circular(_isFloatingPanel ? overlayCornerRadius : t.radiusLg),
+                                    ),
+                              border: _isFloatingPanel
+                                  ? Border.all(color: t.glassBorder)
+                                  : (!PlatformDetector.isTV()
+                                        ? Border(right: BorderSide(color: t.outline))
+                                        : null),
+                              boxShadow: _isFloatingPanel
+                                  ? [BoxShadow(color: Colors.black.withValues(alpha: 0.42), blurRadius: 28)]
+                                  : const [],
+                            ),
                           ),
                         ),
                       ),
@@ -1885,6 +1903,18 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       expandedHeight: 40,
       suppressSelectedBackground: widget.isSidebarFocused,
       onNavigateRight: widget.onNavigateToContent,
+    );
+  }
+
+  Widget _wrapRailSurfaceBlur({
+    required bool useBlur,
+    required BorderRadius borderRadius,
+    required Widget child,
+  }) {
+    if (!useBlur) return child;
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: child),
     );
   }
 }

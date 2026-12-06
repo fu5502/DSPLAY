@@ -495,9 +495,10 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     final isKeyboardMode = InputModeTracker.isKeyboardMode(context);
     final isTv = PlatformDetector.isTV();
     final leadingPadding = _leadingPaddingFor(isTv);
+    final th = maybeTokens(context);
     final titleStyle = Theme.of(
       context,
-    ).textTheme.titleLarge?.copyWith(fontSize: isTv ? 26 : null, fontWeight: isTv ? FontWeight.w700 : null);
+    ).textTheme.titleLarge?.copyWith(fontSize: isTv ? 26 : null, fontWeight: FontWeight.w700, letterSpacing: -0.2);
 
     return Padding(
       padding: .only(
@@ -526,8 +527,22 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
                   child: Row(
                     mainAxisSize: .min,
                     children: [
-                      AppIcon(widget.icon, fill: 1, size: isTv ? 28 : null),
-                      SizedBox(width: isTv ? 12 : 8),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: th?.accentSoft ?? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(isTv ? 10 : 8),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(isTv ? 6 : 5),
+                          child: AppIcon(
+                            widget.icon,
+                            fill: 1,
+                            size: isTv ? 22 : 18,
+                            color: th?.accent ?? Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: isTv ? 12 : 10),
                       Flexible(
                         child: Text(widget.hub.title, style: titleStyle, overflow: .ellipsis, maxLines: 1),
                       ),

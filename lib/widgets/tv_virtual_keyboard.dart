@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../focus/dpad_navigator.dart';
 import '../focus/key_event_utils.dart';
 import '../i18n/strings.g.dart';
+import '../theme/mono_tokens.dart';
 import '../utils/platform_detector.dart';
 import 'app_icon.dart';
 import 'clickable_cursor.dart';
@@ -649,8 +650,15 @@ class _TvVirtualKeyboardDialogState extends State<_TvVirtualKeyboardDialog> {
           constraints: BoxConstraints(maxWidth: metrics.panelWidth),
           padding: .all(metrics.panelPadding),
           decoration: BoxDecoration(
-            color: colorScheme.surface.withValues(alpha: 0.96),
+            color: maybeTokens(context)?.glassStrong ?? colorScheme.surface.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(metrics.panelRadius),
+            boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 36, offset: Offset(0, 10))],
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(metrics.panelRadius),
+            border: Border.all(
+              color: maybeTokens(context)?.glassBorder ?? colorScheme.outlineVariant.withValues(alpha: 0.35),
+            ),
           ),
           child: SizedBox(
             width: metrics.gridWidth,
@@ -725,8 +733,9 @@ class _TvVirtualKeyboardDialogState extends State<_TvVirtualKeyboardDialog> {
       alignment: .centerLeft,
       padding: .symmetric(horizontal: metrics.keySize * 0.3),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        color: maybeTokens(context)?.surfaceElevated ?? colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(metrics.previewRadius),
+        border: Border.all(color: maybeTokens(context)?.outline ?? colorScheme.outlineVariant.withValues(alpha: 0.3)),
       ),
       child: multiline
           ? SingleChildScrollView(reverse: true, child: Text(previewText, maxLines: 3, style: style))
