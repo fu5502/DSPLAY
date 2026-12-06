@@ -47,9 +47,10 @@
     playerSpeed: '1.0x',
     playerZoom: '适应屏幕',
     playerAudio: 0,
-    playerSub: 0,
-    playerDrawer: '',
-    playerGesture: '',
+    playerSub: 1,
+    playerSheet: '',
+    sheetDanmakuTab: 'display',
+    sheetAutoNext: true,
 
     // Live / IPTV
     activeServerId: 'srv-emby',
@@ -110,9 +111,7 @@
     }
     state.pageId = pageId;
     state.sheet = null;
-    state.playerDrawer = '';
-    state.liveDrawerOpen = false;
-    state.playerGesture = '';
+    state.playerSheet = '';
     if (state.viewMode === 'gallery' && opts.exitGallery) {
       state.viewMode = 'single';
     }
@@ -120,6 +119,11 @@
   }
 
   function navigateBack() {
+    if (state.playerSheet) {
+      state.playerSheet = '';
+      renderPhoneOnly();
+      return;
+    }
     if (state.sheet) {
       state.sheet = null;
       renderPhoneOnly();
@@ -489,10 +493,12 @@
     if (act === 'setState') {
       const k = el.getAttribute('data-key');
       let v = el.getAttribute('data-val');
-      if (v === '1') v = true;
-      else if (v === '' && (k === 'touchpadMode' || k === 'playerGesture')) v = false;
-      else if (/^\d+$/.test(v) && (k === 'currentSeason' || k === 'subSize' || k === 'subBgAlpha' || k === 'playerAudio' || k === 'playerSub' || k === 'selectedVersionIdx')) {
+      if (/^\d+$/.test(v) && (k === 'currentSeason' || k === 'subSize' || k === 'subBgAlpha' || k === 'playerAudio' || k === 'playerSub' || k === 'selectedVersionIdx')) {
         v = Number(v);
+      } else if (v === '1') {
+        v = true;
+      } else if (v === '' && (k === 'touchpadMode')) {
+        v = false;
       }
       state[k] = v;
       renderPhoneOnly();
@@ -552,16 +558,34 @@
       showToast('正在播放第 ' + state.currentEpNum + ' 集');
       return;
     }
-    if (act === 'openPlayerDrawer') {
-      const d = el.getAttribute('data-drawer');
-      state.playerDrawer = state.playerDrawer === d ? '' : d;
+    if (act === 'openPlayerSheet') {
+      const s = el.getAttribute('data-sheet');
+      state.playerSheet = state.playerSheet === s ? '' : s;
       renderPhoneOnly();
       return;
     }
-    if (act === 'toggleGesture') {
-      const v = el.getAttribute('data-val');
-      state.playerGesture = state.playerGesture === v ? '' : v;
+    if (act === 'closePlayerSheet' || (act === 'closePlayerSheetBackdrop' && e.target === el)) {
+      state.playerSheet = '';
       renderPhoneOnly();
+      return;
+    }
+    if (act === 'cyclePlayerSpeed') {
+      const sp = ['0.75x', '1.0x', '1.25x', '1.5x', '2.0x'];
+      state.playerSpeed = sp[(sp.indexOf(state.playerSpeed) + 1) % sp.length];
+      renderPhoneOnly();
+      return;
+    }
+    if (act === 'cyclePlayerZoom') {
+      const zs = ['适应屏幕', '铺满屏幕', '16:9'];
+      state.playerZoom = zs[(zs.indexOf(state.playerZoom) + 1) % zs.length];
+      renderPhoneOnly();
+      return;
+    }
+    if (act === 'pickLiveLineInPlayer') {
+      state.activeLineIdx = Number(el.getAttribute('data-idx') || 0);
+      state.playerSheet = '';
+      renderPhoneOnly();
+      showToast('已切换直播线路');
       return;
     }
     if (act === 'openServer') {
@@ -614,8 +638,9 @@
     }
     if (act === 'pickLiveChannel') {
       state.activeChannelId = el.getAttribute('data-id');
-      state.liveDrawerOpen = false;
+      state.playerSheet = '';
       renderPhoneOnly();
+      showToast('已切换频道');
       return;
     }
     if (act === 'cycleLiveLine') {

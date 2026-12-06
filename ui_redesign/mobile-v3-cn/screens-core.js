@@ -714,92 +714,129 @@
     );
   };
 
-  // 14. player (Landscape 852x393 + 6 Right Glass Drawers)
-  function renderPlayerDrawer(state) {
-    const d = state.playerDrawer;
-    if (!d) return '';
+  // 14 & 15 Shared Centered OverlaySheet (Matches original Flutter OverlaySheet behavior + v3 skin)
+  function renderPhonePlayerSheet(state) {
+    const sheet = state.playerSheet;
+    if (!sheet) return '';
     let title = '';
+    let titleIcon = 'tune';
     let body = '';
 
-    if (d === 'episodes') {
-      title = '选集队列 (春日列车 · 第一季)';
-      body = '<div class="ep-num-grid" style="grid-template-columns:repeat(4,1fr);">' +
-        P.SERIES[0].episodes.map(function (ep) {
-          const cur = ep.num === state.currentEpNum;
-          return '<button class="ep-cell' + (cur ? ' current' : '') + '" style="background:rgba(255,255,255,0.08);color:' + (cur ? 'var(--accent)' : '#fff') + ';" data-action="pickEpisodeInPlayer" data-ep="' + ep.num + '">' + ep.num + '</button>';
-        }).join('') +
-      '</div>';
-    } else if (d === 'speed') {
-      title = '播放倍速';
-      body = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
-        ['0.75x', '1.0x', '1.25x', '1.5x', '2.0x', '3.0x'].map(function (sp) {
-          const active = state.playerSpeed === sp;
-          return '<button class="mini-action-btn' + (active ? ' primary' : '') + '" style="padding:12px 6px;" data-action="setState" data-key="playerSpeed" data-val="' + sp + '">' + sp + '</button>';
-        }).join('') +
-      '</div><div style="font-size:11.5px;color:#a9b2c2;margin-top:12px;">提示：播放界面长按屏幕右侧可直接触发 2.0x 临时倍速快进。</div>';
-    } else if (d === 'quality') {
-      title = '版本与片源切换';
-      body = P.MOVIES[0].versions.map(function (v, idx) {
-        const active = state.selectedVersionIdx === idx;
-        return (
-          '<div style="padding:10px;border-radius:12px;margin-bottom:8px;cursor:pointer;border:1px solid ' + (active ? 'var(--accent)' : 'rgba(255,255,255,0.12)') + ';background:' + (active ? 'rgba(255,126,87,0.14)' : 'rgba(255,255,255,0.05)') + ';" data-action="setState" data-key="selectedVersionIdx" data-val="' + idx + '">' +
-            '<div style="font-size:12.5px;font-weight:700;display:flex;justify-content:space-between;"><span>' + esc(v.name) + '</span>' + (active ? '<span style="color:var(--accent);">当前</span>' : '') + '</div>' +
-            '<div style="font-size:11px;color:#a9b2c2;margin-top:3px;">' + esc(v.detail) + '</div>' +
-          '</div>'
-        );
-      }).join('');
-    } else if (d === 'tracks') {
-      title = '音轨与字幕';
+    if (sheet === 'danmaku') {
+      title = '弹幕';
+      titleIcon = 'danmaku';
+      const tab = state.sheetDanmakuTab || 'display';
       body =
-        '<div style="font-size:11px;color:#9aa3b2;margin-bottom:5px;">音频轨道</div>' +
-        ['中文国语 · AAC 5.1 (默认)', '原声导评 · DTS 5.1'].map(function (t, i) {
-          const on = state.playerAudio === i;
-          return '<button class="mini-action-btn' + (on ? ' primary' : '') + '" style="width:100%;justify-content:space-between;margin-bottom:5px;padding:7px 10px;" data-action="setState" data-key="playerAudio" data-val="' + i + '"><span>' + t + '</span>' + (on ? ico('check', 14) : '') + '</button>';
-        }).join('') +
-        '<div style="font-size:11px;color:#9aa3b2;margin:8px 0 5px;">字幕轨道</div>' +
-        ['简体中文 · ASS 特效字幕', '中英双语 · SRT', '关闭字幕'].map(function (t, i) {
-          const on = state.playerSub === i;
-          return '<button class="mini-action-btn' + (on ? ' primary' : '') + '" style="width:100%;justify-content:space-between;margin-bottom:5px;padding:7px 10px;" data-action="setState" data-key="playerSub" data-val="' + i + '"><span>' + t + '</span>' + (on ? ico('check', 14) : '') + '</button>';
-        }).join('') +
-        '<button class="btn-secondary" style="margin-top:6px;padding:8px 12px;font-size:12px;background:rgba(255,255,255,0.08);color:#fff;border-color:rgba(255,255,255,0.16);" data-action="toast" data-msg="已调用射手/SubHD 在线匹配 6 条字幕">' + ico('search', 14) + '<span>在线搜索匹配字幕</span></button>';
-    } else if (d === 'danmaku') {
-      title = '弹幕显示与过滤';
-      body =
-        '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;"><span>开启弹幕</span>' + renderSwitch(state.danmakuOn, 'toggle', 'danmakuOn') + '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;"><span>自动匹配弹幕池</span>' + renderSwitch(true, 'toast', '已绑定弹弹play 第 3 集弹幕池 (1,420 条)') + '</div>' +
-        '<div style="margin-top:8px;font-size:12px;color:#a9b2c2;">显示区域</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;">' +
-          ['1/4 屏', '半屏', '全屏'].map(function (z, i) {
-            return '<button class="mini-action-btn' + (i === 1 ? ' primary' : '') + '" data-action="toast" data-msg="弹幕显示区域：' + z + '">' + z + '</button>';
+        '<div class="player-os-tabs">' +
+          [
+            { id: 'display', label: '显示设置' },
+            { id: 'filter', label: '屏蔽过滤' },
+            { id: 'source', label: '弹幕源' }
+          ].map(function (t) {
+            return '<button class="' + (tab === t.id ? 'active' : '') + '" data-action="setState" data-key="sheetDanmakuTab" data-val="' + t.id + '">' + t.label + '</button>';
           }).join('') +
         '</div>' +
-        '<div style="margin-top:12px;font-size:12px;color:#a9b2c2;">屏蔽类型</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">' +
-          '<span class="chip active" style="font-size:11px;padding:4px 9px;">屏蔽顶部</span>' +
-          '<span class="chip" style="font-size:11px;padding:4px 9px;color:#fff;">屏蔽彩色</span>' +
-          '<span class="chip" style="font-size:11px;padding:4px 9px;color:#fff;">关键词过滤 (3)</span>' +
+        (tab === 'display'
+          ? '<div class="player-os-list">' +
+              '<div class="player-os-row"><span>显示弹幕</span>' + renderSwitch(state.danmakuOn, 'toggle', 'danmakuOn') + '</div>' +
+              '<div class="player-os-row"><span>播放时自动匹配弹幕</span>' + renderSwitch(true, 'toast', '已开启自动匹配弹幕') + '</div>' +
+              '<div class="player-os-slider-row"><div class="player-os-slider-top"><span>字体大小</span><strong>22</strong></div><div class="player-os-slider"><i style="width:42%;"></i></div></div>' +
+              '<div class="player-os-slider-row"><div class="player-os-slider-top"><span>不透明度</span><strong>85%</strong></div><div class="player-os-slider"><i style="width:85%;"></i></div></div>' +
+              '<div class="player-os-slider-row"><div class="player-os-slider-top"><span>显示区域</span></div><div style="display:flex;gap:6px;margin-top:6px;">' +
+                ['1/4 屏', '1/2 屏', '3/4 屏', '全屏'].map(function (z, i) {
+                  return '<button class="chip' + (i === 1 ? ' active' : '') + '" style="padding:4px 10px;" data-action="toast" data-msg="弹幕显示区域：' + z + '">' + z + '</button>';
+                }).join('') +
+              '</div></div>' +
+            '</div>'
+          : (tab === 'filter'
+              ? '<div class="player-os-list">' +
+                  '<div class="player-os-row"><span>屏蔽顶部弹幕</span>' + renderSwitch(true, 'toast', '已切换顶部弹幕过滤') + '</div>' +
+                  '<div class="player-os-row"><span>屏蔽彩色弹幕</span>' + renderSwitch(false, 'toast', '已切换彩色弹幕过滤') + '</div>' +
+                  '<div class="player-os-row"><span>关键词过滤</span><span class="player-os-val">3 条规则 ›</span></div>' +
+                '</div>'
+              : '<div class="player-os-list">' +
+                  '<button class="player-os-row clickable" data-action="toast" data-msg="已绑定 B站 + 弹弹play 弹幕池"><div><strong>B站 + 弹弹play 自动匹配</strong><small>共 1,420 条时间轴弹幕</small></div><span class="spec-tag accent">使用中</span></button>' +
+                '</div>'));
+    } else if (sheet === 'tracks') {
+      title = '音频和字幕';
+      titleIcon = 'cc';
+      body =
+        '<div class="player-os-split">' +
+          '<div class="player-os-col">' +
+            '<div class="player-os-col-hdr">音频</div>' +
+            [
+              { t: 'Chinese', s: '国语 · AAC · 立体声' },
+              { t: 'English', s: '英语 · DTS · 5.1' }
+            ].map(function (a, i) {
+              const on = state.playerAudio === i;
+              return '<button class="player-os-pick' + (on ? ' active' : '') + '" data-action="setState" data-key="playerAudio" data-val="' + i + '"><div><strong>' + a.t + '</strong><small>' + a.s + '</small></div>' + (on ? ico('check', 15) : '') + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="player-os-col">' +
+            '<div class="player-os-col-hdr">字幕</div>' +
+            [
+              { t: '关闭', s: '' },
+              { t: 'Chinese', s: '简体中文 · SRT' },
+              { t: '中英双语', s: 'ASS' }
+            ].map(function (sb, i) {
+              const on = state.playerSub === i;
+              return '<button class="player-os-pick' + (on ? ' active' : '') + '" data-action="setState" data-key="playerSub" data-val="' + i + '"><div><strong>' + sb.t + '</strong>' + (sb.s ? '<small>' + sb.s + '</small>' : '') + '</div>' + (on ? ico('check', 15) : '') + '</button>';
+            }).join('') +
+            '<button class="player-os-pick" data-action="toast" data-msg="已调用在线字幕搜索">' + ico('search', 14) + '<span>搜索字幕</span></button>' +
+          '</div>' +
         '</div>';
-    } else if (d === 'more') {
-      title = '更多播放设置';
+    } else if (sheet === 'settings') {
+      title = '播放设置';
+      titleIcon = 'settings';
       body =
-        '<div style="font-size:11.5px;color:#9aa3b2;margin-bottom:6px;">画面比例 / 缩放</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;">' +
-          ['适应屏幕', '铺满裁剪', '拉伸 16:9'].map(function (z) {
-            return '<button class="mini-action-btn' + (state.playerZoom === z ? ' primary' : '') + '" data-action="setState" data-key="playerZoom" data-val="' + z + '">' + z + '</button>';
+        '<div class="player-os-list">' +
+          '<button class="player-os-row clickable" data-action="cyclePlayerSpeed"><div class="player-os-ico-lbl">' + ico('speed', 16) + '<span>播放速度</span></div><span class="player-os-val">' + (state.playerSpeed === '1.0x' ? '正常' : esc(state.playerSpeed)) + ' ›</span></button>' +
+          '<button class="player-os-row clickable" data-action="cyclePlayerZoom"><div class="player-os-ico-lbl">' + ico('zoom', 16) + '<span>缩放</span></div><span class="player-os-val">' + esc(state.playerZoom === '适应屏幕' ? '100%' : state.playerZoom) + ' ›</span></button>' +
+          '<button class="player-os-row clickable" data-action="toast" data-msg="版本：影院版 4K HEVC MKV (18.0 Mbps)"><div class="player-os-ico-lbl">' + ico('library', 16) + '<span>版本与画质</span></div><span class="player-os-val">影院版 · 4K HEVC MKV / 原始 ›</span></button>' +
+          '<button class="player-os-row clickable" data-action="toast" data-msg="睡眠定时器：关闭"><div class="player-os-ico-lbl">' + ico('moon', 16) + '<span>睡眠定时器</span></div><span class="player-os-val">关闭 ›</span></button>' +
+          '<button class="player-os-row clickable" data-action="toast" data-msg="音频同步：+0毫秒"><div class="player-os-ico-lbl">' + ico('refresh', 16) + '<span>音频同步</span></div><span class="player-os-val">+0毫秒 ›</span></button>' +
+          '<div class="player-os-row"><div class="player-os-ico-lbl">' + ico('next', 16) + '<span>自动播放下一集</span></div>' + renderSwitch(state.sheetAutoNext, 'toggle', 'sheetAutoNext') + '</div>' +
+        '</div>';
+    } else if (sheet === 'channels') {
+      title = '频道列表';
+      titleIcon = 'tv';
+      body =
+        '<div class="player-os-list">' +
+          P.IPTV_CHANNELS.map(function (item) {
+            const cur = item.id === state.activeChannelId;
+            return (
+              '<button class="player-os-row clickable' + (cur ? ' active' : '') + '" data-action="pickLiveChannel" data-id="' + item.id + '">' +
+                '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+                  '<span class="iptv-emblem" style="background:' + esc(item.color) + ';padding:3px 7px;font-size:10px;">' + esc(item.code) + '</span>' +
+                  '<div style="text-align:left;min-width:0;"><strong>' + esc(item.name) + '</strong><small>' + esc(item.now) + '</small></div>' +
+                '</div>' +
+                '<span class="spec-tag' + (cur ? ' accent' : '') + '">' + (cur ? '播放中' : esc(item.quality)) + '</span>' +
+              '</button>'
+            );
           }).join('') +
-        '</div>' +
-        '<button class="m3-tile" style="padding:10px 4px;border-color:rgba(255,255,255,0.1);color:#fff;" data-action="toast" data-msg="已设定播完本集自动停止"><div class="m3-tile-body"><div class="m3-tile-title" style="color:#fff;">定时关闭</div><div class="m3-tile-sub">播完本集 / 30分钟</div></div>' + ico('chevron', 15) + '</button>' +
-        '<button class="m3-tile" style="padding:10px 4px;border-color:rgba(255,255,255,0.1);color:#fff;" data-action="toast" data-msg="音频偏移 +0 ms"><div class="m3-tile-body"><div class="m3-tile-title" style="color:#fff;">音画同步微调</div><div class="m3-tile-sub">当前 +0 毫秒</div></div>' + ico('chevron', 15) + '</button>' +
-        '<button class="m3-tile" style="padding:10px 4px;border-color:rgba(255,255,255,0.1);color:#fff;" data-action="toast" data-msg="片头 01:30 · 片尾 02:10 已保存"><div class="m3-tile-body"><div class="m3-tile-title" style="color:#fff;">跳过片头片尾</div><div class="m3-tile-sub">片头 01:30 · 自动跳过</div></div>' + ico('chevron', 15) + '</button>';
+        '</div>';
+    } else if (sheet === 'liveLines') {
+      const ch = P.IPTV_CHANNELS.find(function (c) { return c.id === state.activeChannelId; }) || P.IPTV_CHANNELS[0];
+      title = ch.name + ' · 选择线路';
+      titleIcon = 'server';
+      body =
+        '<div class="player-os-list">' +
+          ch.lines.map(function (l, idx) {
+            const cur = (state.activeLineIdx % ch.lines.length) === idx;
+            return '<button class="player-os-row clickable' + (cur ? ' active' : '') + '" data-action="pickLiveLineInPlayer" data-idx="' + idx + '"><strong>' + esc(l) + '</strong>' + (cur ? ico('check', 15) : '') + '</button>';
+          }).join('') +
+        '</div>';
     }
 
     return (
-      '<div class="player-side-drawer">' +
-        '<div style="padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;">' +
-          '<span style="font-size:13px;font-weight:700;">' + title + '</span>' +
-          '<button class="icon-btn glass" style="width:26px;height:26px;" data-action="setState" data-key="playerDrawer" data-val="">' + ico('close', 14) + '</button>' +
+      '<div class="player-os-backdrop" data-action="closePlayerSheetBackdrop">' +
+        '<div class="player-os-sheet">' +
+          '<div class="player-os-hdr">' +
+            '<div style="display:flex;align-items:center;gap:8px;">' + ico(titleIcon, 17) + '<span>' + esc(title) + '</span></div>' +
+            '<button class="player-icon-btn sm" data-action="closePlayerSheet">' + ico('close', 16) + '</button>' +
+          '</div>' +
+          '<div class="player-os-body">' + body + '</div>' +
         '</div>' +
-        '<div style="padding:10px 12px;overflow-y:auto;flex:1;">' + body + '</div>' +
       '</div>'
     );
   }
@@ -813,85 +850,57 @@
         '</div>'
       : '';
 
-    const gestureHtml = state.playerGesture
-      ? '<div class="player-gesture-badge">' + ico(state.playerGesture === '2x' ? 'forward' : 'sun', 15) + '<span>' + (state.playerGesture === '2x' ? '2.0x 倍速快进中' : '屏幕亮度 78%') + '</span></div>'
-      : '';
-
     return (
       '<div class="player-stage">' +
         '<img class="player-video-bg" src="' + ART.mountains + '" alt="">' +
         dmHtml +
         '<div class="player-scrim-top"></div>' +
         '<div class="player-scrim-bot"></div>' +
-        gestureHtml +
         '<div class="player-hud-top">' +
-          '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
-            '<button class="icon-btn glass" data-action="back">' + ico('back', 18) + '</button>' +
+          '<div style="display:flex;align-items:center;gap:12px;min-width:0;">' +
+            '<button class="player-icon-btn" data-action="back">' + ico('back', 20) + '</button>' +
             '<div style="min-width:0;">' +
-              '<div style="font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">山野来信 · 4K 杜比视界</div>' +
-              '<div style="font-size:11px;color:rgba(255,255,255,0.72);">夸克网盘直连 · 硬解 HEVC · 18.4 Mbps</div>' +
+              '<div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">山野来信</div>' +
+              '<div style="font-size:11.5px;color:rgba(255,255,255,0.74);">1小时 30分</div>' +
             '</div>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
-            '<button class="player-text-btn" data-action="toggleGesture" data-val="2x">长按 2x 演示</button>' +
-            '<button class="player-text-btn" data-action="toggleGesture" data-val="bright">亮度手势</button>' +
-            '<button class="icon-btn glass" style="width:32px;height:32px;" title="投屏到电视" data-action="goto" data-page="remote">' + ico('cast', 16) + '</button>' +
-            '<button class="icon-btn glass" style="width:32px;height:32px;" title="屏幕锁" data-action="toast" data-msg="已锁定屏幕防误触">' + ico('lock', 15) + '</button>' +
+            '<span style="font-size:13.5px;font-weight:600;font-family:var(--font-mono);color:rgba(255,255,255,0.9);margin-right:4px;">16:23</span>' +
+            '<div class="player-dm-pill">' +
+              '<button class="player-icon-btn sm' + (state.danmakuOn ? ' accent-active' : '') + '" title="开关弹幕" data-action="toggle" data-key="danmakuOn">' + ico('danmaku', 17) + '</button>' +
+              '<i class="player-v-sep inner"></i>' +
+              '<button class="player-icon-btn sm" title="弹幕设置" data-action="openPlayerSheet" data-sheet="danmaku">' + ico('tune', 15) + '</button>' +
+            '</div>' +
+            '<button class="player-icon-btn" title="音频和字幕" data-action="openPlayerSheet" data-sheet="tracks">' + ico('cc', 19) + '</button>' +
+            '<button class="player-icon-btn" title="播放设置" data-action="openPlayerSheet" data-sheet="settings">' + ico('settings', 19) + '</button>' +
+            '<i class="player-v-sep"></i>' +
+            '<button class="player-icon-btn" title="锁定屏幕方向" data-action="toast" data-msg="已锁定横屏方向">' + ico('rotLock', 18) + '</button>' +
+            '<button class="player-icon-btn" title="锁定屏幕" data-action="toast" data-msg="已锁定屏幕防误触">' + ico('lock', 18) + '</button>' +
           '</div>' +
         '</div>' +
-        '<button class="player-skip-pill" data-action="toast" data-msg="已跳过片头至 01:30">' + ico('forward', 14) + '<span>跳过片头 01:30</span></button>' +
+        '<div class="player-center-row">' +
+          '<button class="player-circle-btn sm" title="上一集" data-action="toast" data-msg="已是第一项">' + ico('prev', 22) + '</button>' +
+          '<button class="player-circle-btn lg" title="' + (state.playerPaused ? '播放' : '暂停') + '" data-action="toggle" data-key="playerPaused">' + ico(state.playerPaused ? 'play' : 'pause', 32) + '</button>' +
+          '<button class="player-circle-btn sm" title="下一集" data-action="toast" data-msg="已切换下一集">' + ico('next', 22) + '</button>' +
+        '</div>' +
         '<div class="player-hud-bot">' +
-          '<div class="player-timeline">' +
-            '<span style="font-size:11.5px;font-family:var(--font-mono);">37:18</span>' +
-            '<div class="player-track"><div class="player-track-fill"></div></div>' +
-            '<span style="font-size:11.5px;font-family:var(--font-mono);color:rgba(255,255,255,0.8);">01:30:00</span>' +
+          '<div class="player-timeline" style="margin-bottom:6px;">' +
+            '<div class="player-track bar-v3"><div class="player-track-fill bar-v3"></div></div>' +
           '</div>' +
-          '<div class="player-controls-row">' +
-            '<div style="display:flex;align-items:center;gap:7px;">' +
-              '<button class="icon-btn glass" data-action="toggle" data-key="playerPaused">' + ico(state.playerPaused ? 'play' : 'pause', 18) + '</button>' +
-              '<button class="icon-btn glass" title="下一集" data-action="toast" data-msg="已切换下一集">' + ico('next', 17) + '</button>' +
-              '<div style="display:inline-flex;align-items:center;background:rgba(255,255,255,0.12);border-radius:999px;padding:2px;">' +
-                '<button class="player-text-btn' + (state.danmakuOn ? ' active' : '') + '" style="padding:4px 9px;" data-action="toggle" data-key="danmakuOn">' + ico('danmaku', 14) + '<span>' + (state.danmakuOn ? '弹幕开' : '弹幕关') + '</span></button>' +
-                '<button class="player-text-btn" style="background:transparent;padding:4px 7px;" data-action="openPlayerDrawer" data-drawer="danmaku">' + ico('tune', 14) + '</button>' +
-              '</div>' +
-            '</div>' +
-            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">' +
-              '<button class="player-text-btn' + (state.playerDrawer === 'episodes' ? ' active' : '') + '" data-action="openPlayerDrawer" data-drawer="episodes">选集</button>' +
-              '<button class="player-text-btn' + (state.playerDrawer === 'speed' ? ' active' : '') + '" data-action="openPlayerDrawer" data-drawer="speed">' + esc(state.playerSpeed) + '</button>' +
-              '<button class="player-text-btn' + (state.playerDrawer === 'quality' ? ' active' : '') + '" data-action="openPlayerDrawer" data-drawer="quality">4K原画</button>' +
-              '<button class="player-text-btn' + (state.playerDrawer === 'tracks' ? ' active' : '') + '" data-action="openPlayerDrawer" data-drawer="tracks">音轨/字幕</button>' +
-              '<button class="player-text-btn' + (state.playerDrawer === 'more' ? ' active' : '') + '" data-action="openPlayerDrawer" data-drawer="more">更多</button>' +
-            '</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-family:var(--font-mono);color:rgba(255,255,255,0.9);">' +
+            '<span>37:18</span>' +
+            '<span>-52:42 · 17:16</span>' +
           '</div>' +
         '</div>' +
-        renderPlayerDrawer(state) +
+        renderPhonePlayerSheet(state) +
       '</div>'
     );
   };
 
-  // 15. live-player
+  // 15. live-player (Original live controls + centered OverlaySheet for channel/line pick)
   R['live-player'] = function (state) {
     const ch = P.IPTV_CHANNELS.find(function (c) { return c.id === state.activeChannelId; }) || P.IPTV_CHANNELS[0];
-    const lineName = ch.lines[state.activeLineIdx] || ch.lines[0];
-    const drawerHtml = state.liveDrawerOpen
-      ? '<div class="player-left-drawer">' +
-          '<div style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;">' +
-            '<span style="font-size:13.5px;font-weight:700;">快速换台</span>' +
-            '<button class="icon-btn glass" style="width:28px;height:28px;" data-action="toggle" data-key="liveDrawerOpen">' + ico('close', 14) + '</button>' +
-          '</div>' +
-          '<div style="padding:8px 10px;overflow-y:auto;flex:1;">' +
-            P.IPTV_CHANNELS.map(function (item) {
-              const cur = item.id === ch.id;
-              return (
-                '<div style="padding:9px 10px;border-radius:11px;margin-bottom:5px;cursor:pointer;background:' + (cur ? 'rgba(255,126,87,0.2)' : 'rgba(255,255,255,0.05)') + ';border:1px solid ' + (cur ? 'var(--accent)' : 'transparent') + ';" data-action="pickLiveChannel" data-id="' + item.id + '">' +
-                  '<div style="font-size:12.5px;font-weight:700;">' + esc(item.name) + '</div>' +
-                  '<div style="font-size:10.5px;color:#b8c0cf;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(item.now) + '</div>' +
-                '</div>'
-              );
-            }).join('') +
-          '</div>' +
-        '</div>'
-      : '';
+    const lineName = ch.lines[state.activeLineIdx % ch.lines.length];
 
     return (
       '<div class="player-stage">' +
@@ -899,28 +908,38 @@
         '<div class="player-scrim-top"></div>' +
         '<div class="player-scrim-bot"></div>' +
         '<div class="player-hud-top">' +
-          '<div style="display:flex;align-items:center;gap:10px;">' +
-            '<button class="icon-btn glass" data-action="back">' + ico('back', 18) + '</button>' +
-            '<div>' +
-              '<div style="font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:7px;"><span>' + esc(ch.name) + '</span><span style="font-size:10px;background:#e53935;padding:1px 6px;border-radius:4px;">LIVE</span></div>' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+            '<button class="player-icon-btn" data-action="back">' + ico('back', 20) + '</button>' +
+            '<div style="min-width:0;">' +
+              '<div style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:7px;"><span>' + esc(ch.name) + '</span><span class="iptv-emblem" style="background:' + esc(ch.color) + ';padding:2px 6px;font-size:9.5px;">' + esc(ch.code) + '</span></div>' +
               '<div style="font-size:11px;color:rgba(255,255,255,0.75);">正在播出：' + esc(ch.now) + '</div>' +
             '</div>' +
           '</div>' +
-          '<button class="player-text-btn" data-action="toggleFavChannel" data-id="' + ch.id + '">' + ico(ch.fav ? 'starFill' : 'star', 14) + '<span>' + (ch.fav ? '已收藏' : '收藏') + '</span></button>' +
+          '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">' +
+            '<span style="font-size:13.5px;font-weight:600;font-family:var(--font-mono);color:rgba(255,255,255,0.9);margin-right:3px;">16:23</span>' +
+            '<button class="player-icon-btn" title="频道列表" data-action="openPlayerSheet" data-sheet="channels">' + ico('list', 19) + '</button>' +
+            '<button class="player-icon-btn' + (ch.fav ? ' accent-active' : '') + '" title="收藏频道" data-action="toggleFavChannel" data-id="' + ch.id + '">' + ico(ch.fav ? 'starFill' : 'star', 18) + '</button>' +
+            '<button class="player-icon-btn" title="播放设置" data-action="openPlayerSheet" data-sheet="settings">' + ico('settings', 18) + '</button>' +
+            '<i class="player-v-sep"></i>' +
+            '<button class="player-icon-btn" title="锁定屏幕" data-action="toast" data-msg="已锁定屏幕">' + ico('lock', 17) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="player-center-row">' +
+          '<button class="player-circle-btn lg" title="' + (state.playerPaused ? '播放' : '暂停') + '" data-action="toggle" data-key="playerPaused">' + ico(state.playerPaused ? 'play' : 'pause', 32) + '</button>' +
         '</div>' +
         '<div class="player-hud-bot">' +
           '<div class="player-controls-row">' +
             '<div style="display:flex;align-items:center;gap:8px;">' +
-              '<button class="player-text-btn' + (state.liveDrawerOpen ? ' active' : '') + '" data-action="toggle" data-key="liveDrawerOpen">' + ico('list', 14) + '<span>换台列表</span></button>' +
-              '<button class="player-text-btn" data-action="cycleLiveLine">' + ico('refresh', 14) + '<span>' + esc(lineName) + '</span></button>' +
+              '<span style="font-size:10.5px;font-weight:800;background:#e53935;color:#fff;padding:2px 7px;border-radius:4px;">LIVE</span>' +
+              '<span style="font-size:12px;color:rgba(255,255,255,0.88);">下档：' + esc(ch.next) + '</span>' +
             '</div>' +
             '<div style="display:flex;align-items:center;gap:6px;">' +
-              '<button class="player-text-btn" data-action="toast" data-msg="下一档：' + esc(ch.next) + '">节目单</button>' +
-              '<button class="player-text-btn" data-action="toast" data-msg="画面比例：铺满屏幕">画面</button>' +
+              '<button class="player-text-btn" data-action="openPlayerSheet" data-sheet="channels">' + ico('tv', 13) + '<span>换台</span></button>' +
+              '<button class="player-text-btn" data-action="openPlayerSheet" data-sheet="liveLines">' + ico('refresh', 13) + '<span>' + esc(lineName) + '</span></button>' +
             '</div>' +
           '</div>' +
         '</div>' +
-        drawerHtml +
+        renderPhonePlayerSheet(state) +
       '</div>'
     );
   };
