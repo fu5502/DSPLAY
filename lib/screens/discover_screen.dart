@@ -1706,7 +1706,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                           _resetAutoScrollTimer();
                         }
                       },
-                      itemBuilder: (context, index) => _buildDesktopHeroItem(_onDeck[index], heroHeight),
+                      itemBuilder: (context, index) => Builder(
+                        builder: (itemContext) => _buildDesktopHeroItem(itemContext, _onDeck[index], heroHeight),
+                      ),
                     ),
                     Positioned(bottom: 16, right: 24, child: _buildHeroIndicatorBar(context)),
                   ],
@@ -1719,7 +1721,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
   }
 
-  Widget _buildDesktopHeroItem(MediaItem rawItem, double heroHeight) {
+  Widget _buildDesktopHeroItem(BuildContext context, MediaItem rawItem, double heroHeight) {
     final heroItem = context.withFreshWatchState(rawItem);
     final heroClient = _getMediaClientForItem(heroItem);
     final showName = heroItem.grandparentTitle ?? heroItem.displayTitle;
