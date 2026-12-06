@@ -7,6 +7,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../library_cloud/cloud_api_client.dart';
 import '../../session/account_qr_login.dart';
 import '../../session/app_session_controller.dart';
+import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../utils/device_identity.dart';
 import '../../utils/platform_detector.dart';
 import 'self_hosted_login_screen.dart';
@@ -128,7 +130,18 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
           height: size,
           alignment: Alignment.center,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25)),
+            boxShadow: [
+              BoxShadow(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
+                blurRadius: 20,
+                spreadRadius: 1,
+              ),
+            ],
+          ),
           child: error != null
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -210,10 +223,16 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tTokens = maybeTokens(context);
     if (!widget.tv) {
       return PopScope(
         canPop: !working,
         child: Dialog(
+          backgroundColor: tTokens?.surfaceElevated ?? colors.surfaceContainerHigh,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: tTokens?.glassBorder ?? colors.outlineVariant),
+          ),
           child: SizedBox(
             width: 448,
             child: Stack(
@@ -251,12 +270,17 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
                 ),
               ),
             ),
+            const V3AmbientGlow(alignment: Alignment(-0.5, 0.4), radius: 1.0, opacity: 0.16),
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, box) {
                   final wide = box.maxWidth >= 640;
                   final panel = Card(
-                    color: colors.surface.withValues(alpha: 0.96),
+                    color: (tTokens?.surface ?? colors.surface).withValues(alpha: 0.94),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: tTokens?.glassBorder ?? colors.outlineVariant),
+                    ),
                     child: _panel((box.maxHeight * .36).clamp(140.0, 300.0)),
                   );
                   if (!wide) return Center(child: panel);

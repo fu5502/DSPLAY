@@ -25,7 +25,9 @@ import 'settings_utils.dart';
 import 'subtitle_styling_screen.dart';
 
 class PlaybackSettingsScreen extends StatelessWidget {
-  const PlaybackSettingsScreen({super.key});
+  const PlaybackSettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +69,7 @@ class PlaybackSettingsScreen extends StatelessWidget {
 
         return SettingsPage(
           title: Text(t.settings.videoPlayback),
+          embedded: embedded,
           children: [
             SettingsGroup(
               title: t.settings.player,

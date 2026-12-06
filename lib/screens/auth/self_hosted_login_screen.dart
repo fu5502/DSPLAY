@@ -11,6 +11,8 @@ import '../../i18n/strings.g.dart';
 import '../../library/scrapers/server_metadata_provider.dart';
 import '../../session/app_session_controller.dart';
 import '../../session/app_session_models.dart';
+import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../widgets/app_icon.dart';
 
 class SelfHostedLoginScreen extends StatefulWidget {
@@ -175,7 +177,10 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: status.ok ? colorScheme.primaryContainer : colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: (status.ok ? colorScheme.primary : colorScheme.error).withValues(alpha: 0.35),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -279,7 +284,11 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: colorScheme.errorContainer, borderRadius: BorderRadius.circular(10)),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colorScheme.error.withValues(alpha: 0.35)),
+                  ),
                   child: Text(
                     _errorMessage!,
                     style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onErrorContainer),
@@ -303,12 +312,31 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
       ),
     );
     if (widget.onSignedIn != null) return form;
+    final tTokens = maybeTokens(context);
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) => handleBackKeyNavigation(context, event),
       child: Scaffold(
         appBar: AppBar(title: Text(t.session.signInButton)),
-        body: Center(child: form),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const V3AmbientGlow(alignment: Alignment(0, -0.65), radius: 0.95, opacity: 0.14),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: tTokens?.surface ?? colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: tTokens?.glassBorder ?? colorScheme.outlineVariant),
+                  ),
+                  child: form,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

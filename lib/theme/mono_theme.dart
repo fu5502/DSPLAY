@@ -82,8 +82,8 @@ class MonoPalette {
     bg: Color(0xFF000000), // Pure black for OLED
     surface: Color(0xFF121216),
     outline: Color(0x1CFFFFFF),
-    text: Color(0xFFF5F5F7),
-    textMuted: Color(0xA3F5F5F7),
+    text: Color(0xFFF3F5F8),
+    textMuted: Color(0xA8F3F5F8),
     accent: Color(0xFFFF7E57),
   );
 

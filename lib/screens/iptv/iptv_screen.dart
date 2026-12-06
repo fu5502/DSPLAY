@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cached_network_image_ce/cached_network_image.dart';
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -18,6 +17,8 @@ import '../../iptv/iptv_provider.dart';
 import '../../mixins/refreshable.dart';
 import '../../navigation/main_screen_scope.dart';
 import '../../providers/multi_server_provider.dart';
+import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../livetv/live_tv_screen.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/desktop_window_padding.dart';
@@ -600,6 +601,123 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     final epg = provider.epgFor(activeSource.id);
     final cachedAt = provider.cachedAtFor(activeSource.id);
     final scheme = Theme.of(context).colorScheme;
+    final tTokens = maybeTokens(context);
+
+    Widget buildSearchBar({double padBottom = 6, required bool compactLayout}) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 10, 16, padBottom),
+        child: FocusableTextField(
+          controller: _searchController,
+          focusNode: _searchFocusNode,
+          decoration: InputDecoration(
+            hintText: '搜索频道名称或分组...',
+            prefixIcon: const AppIcon(Symbols.search_rounded),
+            suffixIcon: _searchQuery.isEmpty
+                ? null
+                : ExcludeFocus(
+                    child: IconButton(
+                      icon: const AppIcon(Symbols.close_rounded),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    ),
+                  ),
+            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(999))),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(999)),
+              borderSide: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(999)),
+              borderSide: BorderSide(color: scheme.primary, width: 1.5),
+            ),
+            isDense: true,
+          ),
+          onChanged: (v) => setState(() => _searchQuery = v),
+          onNavigateUp: () => _focusAppBar(hasSourceChips: hasSourceChips),
+          onNavigateDown: _focusChannelGrid,
+          onNavigateLeft: compactLayout ? null : _focusSelectedGroup,
+          onBack: () => _toggleSearch(restoreGroupFocus: !compactLayout),
+        ),
+      );
+    }
+
+    Widget buildChannelGrid({
+      required int crossAxisCount,
+      required double mainAxisExtent,
+      required double spacing,
+      required EdgeInsets padding,
+      required bool phoneLayout,
+    }) {
+      if (filtered.isEmpty) {
+        return EmptyStateWidget(
+          icon: Symbols.filter_alt_off_rounded,
+          message: '未找到匹配的频道',
+          actionLabel: '清除筛选',
+          actionIcon: Symbols.clear_all_rounded,
+          actionFocusNode: _firstContentFocusNode,
+          onActionNavigateLeft: phoneLayout ? null : _focusSelectedGroup,
+          onActionNavigateUp: _searchVisible
+              ? () => _searchFocusNode.requestFocus()
+              : () => _focusAppBar(hasSourceChips: hasSourceChips),
+          onActionBack: phoneLayout ? null : _focusSelectedGroup,
+          onAction: () {
+            _searchController.clear();
+            setState(() {
+              _selectedGroup = null;
+              _searchQuery = '';
+            });
+            if (_gridScrollController.hasClients) {
+              _gridScrollController.jumpTo(0);
+            }
+          },
+        );
+      }
+
+      return CustomScrollView(
+        controller: _gridScrollController,
+        slivers: [
+          SliverPadding(
+            padding: padding,
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                mainAxisSpacing: spacing,
+                crossAxisSpacing: spacing,
+                mainAxisExtent: mainAxisExtent,
+              ),
+              delegate: SliverChildBuilderDelegate((context, idx) {
+                final channel = filtered[idx];
+                final prog = epg.currentAndNextFor(channel);
+                return _IptvChannelCard(
+                  channel: channel,
+                  focusNode: idx == 0 ? _firstContentFocusNode : null,
+                  isFavorite: provider.isFavorite(channel),
+                  currentProgram: prog.current,
+                  nextProgram: prog.next,
+                  timeFormat: _epgTimeFmt,
+                  compact: phoneLayout,
+                  onTap: () => _playChannel(channel, filtered),
+                  onLongPress: () => unawaited(_showChannelActions(channel, filtered)),
+                  onToggleFavorite: () => unawaited(provider.toggleFavorite(channel)),
+                  onPickVariant: channel.variants.length > 1
+                      ? () => unawaited(_pickAndPlayVariant(channel, filtered))
+                      : null,
+                  onNavigateLeft: !phoneLayout && idx % crossAxisCount == 0 ? _focusSelectedGroup : null,
+                  onNavigateUp: idx < crossAxisCount
+                      ? (_searchVisible
+                            ? () => _searchFocusNode.requestFocus()
+                            : () => _focusAppBar(hasSourceChips: hasSourceChips))
+                      : null,
+                  onBack: phoneLayout ? null : _focusSelectedGroup,
+                );
+              }, childCount: filtered.length),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Column(
       children: [
@@ -643,6 +761,83 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final usePhoneCards = PlatformDetector.isPhone(context) && constraints.maxWidth < 600;
+              if (usePhoneCards) {
+                return Column(
+                  children: [
+                    if (_searchVisible) buildSearchBar(padBottom: 4, compactLayout: true),
+                    SizedBox(
+                      height: 48,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                        itemCount: categoryEntries.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, index) {
+                          final item = categoryEntries[index];
+                          final selected = effectiveGroup == item.value;
+                          return Material(
+                            color: selected ? scheme.primary : (tTokens?.surface ?? scheme.surface),
+                            shape: StadiumBorder(
+                              side: BorderSide(
+                                color: selected ? scheme.primary : (tTokens?.outline ?? scheme.outlineVariant),
+                                width: 0.9,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => _selectGroup(item.value),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (item.icon != null) ...[
+                                      AppIcon(
+                                        item.icon!,
+                                        size: 14,
+                                        fill: 1.0,
+                                        color: selected ? scheme.onPrimary : (item.iconColor ?? scheme.onSurface),
+                                      ),
+                                      const SizedBox(width: 5),
+                                    ],
+                                    Text(
+                                      item.label,
+                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                        color: selected ? scheme.onPrimary : scheme.onSurface,
+                                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '${item.count}',
+                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                        color: selected
+                                            ? scheme.onPrimary.withValues(alpha: 0.82)
+                                            : (tTokens?.textMuted ?? scheme.onSurfaceVariant),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: buildChannelGrid(
+                        crossAxisCount: 2,
+                        mainAxisExtent: 170,
+                        spacing: 10,
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                        phoneLayout: true,
+                      ),
+                    ),
+                  ],
+                );
+              }
+
               final categoryWidth = constraints.maxWidth >= 720 ? 196.0 : 136.0;
               final rightWidth = (constraints.maxWidth - categoryWidth - 1).clamp(1.0, double.infinity);
               final gridUsableWidth = (rightWidth - 32).clamp(1.0, double.infinity);
@@ -683,101 +878,15 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                     child: FocusTraversalGroup(
                       child: Column(
                         children: [
-                          if (_searchVisible)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                              child: FocusableTextField(
-                                controller: _searchController,
-                                focusNode: _searchFocusNode,
-                                decoration: InputDecoration(
-                                  hintText: '搜索频道名称或分组...',
-                                  prefixIcon: const AppIcon(Symbols.search_rounded),
-                                  suffixIcon: _searchQuery.isEmpty
-                                      ? null
-                                      : ExcludeFocus(
-                                          child: IconButton(
-                                            icon: const AppIcon(Symbols.close_rounded),
-                                            onPressed: () {
-                                              _searchController.clear();
-                                              setState(() => _searchQuery = '');
-                                            },
-                                          ),
-                                        ),
-                                  border: const OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                onChanged: (v) => setState(() => _searchQuery = v),
-                                onNavigateUp: () => _focusAppBar(hasSourceChips: hasSourceChips),
-                                onNavigateDown: _focusChannelGrid,
-                                onNavigateLeft: _focusSelectedGroup,
-                                onBack: () => _toggleSearch(restoreGroupFocus: true),
-                              ),
-                            ),
+                          if (_searchVisible) buildSearchBar(compactLayout: false),
                           Expanded(
-                            child: filtered.isEmpty
-                                ? EmptyStateWidget(
-                                    icon: Symbols.filter_alt_off_rounded,
-                                    message: '未找到匹配的频道',
-                                    actionLabel: '清除筛选',
-                                    actionIcon: Symbols.clear_all_rounded,
-                                    actionFocusNode: _firstContentFocusNode,
-                                    onActionNavigateLeft: _focusSelectedGroup,
-                                    onActionNavigateUp: _searchVisible
-                                        ? () => _searchFocusNode.requestFocus()
-                                        : () => _focusAppBar(hasSourceChips: hasSourceChips),
-                                    onActionBack: _focusSelectedGroup,
-                                    onAction: () {
-                                      _searchController.clear();
-                                      setState(() {
-                                        _selectedGroup = null;
-                                        _searchQuery = '';
-                                      });
-                                      if (_gridScrollController.hasClients) {
-                                        _gridScrollController.jumpTo(0);
-                                      }
-                                    },
-                                  )
-                                : CustomScrollView(
-                                    controller: _gridScrollController,
-                                    slivers: [
-                                      SliverPadding(
-                                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                                        sliver: SliverGrid(
-                                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                            crossAxisCount: crossAxisCount,
-                                            mainAxisSpacing: 12,
-                                            crossAxisSpacing: 12,
-                                            mainAxisExtent: 124,
-                                          ),
-                                          delegate: SliverChildBuilderDelegate((context, idx) {
-                                            final channel = filtered[idx];
-                                            final prog = epg.currentAndNextFor(channel);
-                                            return _IptvChannelCard(
-                                              channel: channel,
-                                              focusNode: idx == 0 ? _firstContentFocusNode : null,
-                                              isFavorite: provider.isFavorite(channel),
-                                              currentProgram: prog.current,
-                                              nextProgram: prog.next,
-                                              timeFormat: _epgTimeFmt,
-                                              onTap: () => _playChannel(channel, filtered),
-                                              onLongPress: () => unawaited(_showChannelActions(channel, filtered)),
-                                              onToggleFavorite: () => unawaited(provider.toggleFavorite(channel)),
-                                              onPickVariant: channel.variants.length > 1
-                                                  ? () => unawaited(_pickAndPlayVariant(channel, filtered))
-                                                  : null,
-                                              onNavigateLeft: idx % crossAxisCount == 0 ? _focusSelectedGroup : null,
-                                              onNavigateUp: idx < crossAxisCount
-                                                  ? (_searchVisible
-                                                        ? () => _searchFocusNode.requestFocus()
-                                                        : () => _focusAppBar(hasSourceChips: hasSourceChips))
-                                                  : null,
-                                              onBack: _focusSelectedGroup,
-                                            );
-                                          }, childCount: filtered.length),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            child: buildChannelGrid(
+                              crossAxisCount: crossAxisCount,
+                              mainAxisExtent: 158,
+                              spacing: 12,
+                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                              phoneLayout: false,
+                            ),
                           ),
                         ],
                       ),
@@ -826,12 +935,13 @@ class _GroupNavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final fg = selected ? scheme.onSecondaryContainer : scheme.onSurface;
-    final countFg = selected ? scheme.onSecondaryContainer.withValues(alpha: 0.78) : scheme.onSurfaceVariant;
+    final tTokens = maybeTokens(context);
+    final fg = selected ? scheme.primary : scheme.onSurface;
+    final countFg = selected ? scheme.primary : scheme.onSurfaceVariant;
 
     return FocusableWrapper(
       focusNode: focusNode,
-      borderRadius: 10,
+      borderRadius: 12,
       useBackgroundFocus: true,
       disableScale: true,
       descendantsAreFocusable: false,
@@ -843,8 +953,13 @@ class _GroupNavTile extends StatelessWidget {
       onNavigateRight: onNavigateRight,
       onBack: onBack,
       child: Material(
-        color: selected ? scheme.secondaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        color: selected ? (tTokens?.accentSoft ?? scheme.primary.withValues(alpha: 0.14)) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? (tTokens?.accentBorder ?? scheme.primary.withValues(alpha: 0.4)) : Colors.transparent,
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           canRequestFocus: false,
@@ -864,12 +979,24 @@ class _GroupNavTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: fg,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
-                Text('$count', style: theme.textTheme.labelSmall?.copyWith(color: countFg)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? scheme.primary.withValues(alpha: 0.16)
+                        : (tTokens?.surfaceElevated ?? scheme.surfaceContainerHighest.withValues(alpha: 0.7)),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: theme.textTheme.labelSmall?.copyWith(color: countFg, fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
             ),
           ),
@@ -883,6 +1010,7 @@ class _IptvChannelCard extends StatelessWidget {
   final IptvChannel channel;
   final FocusNode? focusNode;
   final bool isFavorite;
+  final bool compact;
   final IptvEpgProgram? currentProgram;
   final IptvEpgProgram? nextProgram;
   final DateFormat timeFormat;
@@ -898,6 +1026,7 @@ class _IptvChannelCard extends StatelessWidget {
     required this.channel,
     this.focusNode,
     required this.isFavorite,
+    this.compact = false,
     required this.currentProgram,
     required this.nextProgram,
     required this.timeFormat,
@@ -910,26 +1039,59 @@ class _IptvChannelCard extends StatelessWidget {
     this.onBack,
   });
 
+  static const _brandTints = [
+    Color(0xFFCF3A34),
+    Color(0xFF2874C8),
+    Color(0xFF7D48C8),
+    Color(0xFF1F8E6E),
+    Color(0xFFC86D25),
+    Color(0xFF3E63D4),
+  ];
+
+  Color _ambientTint() {
+    var hash = 0;
+    for (final unit in ('${channel.group}:${channel.name}').codeUnits) {
+      hash = (hash * 31 + unit) & 0x3fffffff;
+    }
+    return _brandTints[hash % _brandTints.length];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tTokens = maybeTokens(context);
+    final tint = _ambientTint();
+    final isDark = theme.brightness == Brightness.dark;
 
     String programLabel;
+    String? subProgramLabel;
     bool hasLiveEpg = false;
+    double? epgProgress;
     if (currentProgram != null) {
       hasLiveEpg = true;
-      programLabel = '${timeFormat.format(currentProgram!.start.toLocal())} ${currentProgram!.title}';
+      final cur = currentProgram!;
+      programLabel = '${timeFormat.format(cur.start.toLocal())} ${cur.title}';
+      final totalMs = cur.end.difference(cur.start).inMilliseconds;
+      if (totalMs > 0) {
+        epgProgress = (DateTime.now().difference(cur.start).inMilliseconds / totalMs).clamp(0.0, 1.0);
+      }
+      if (nextProgram != null) {
+        subProgramLabel = '稍后 ${timeFormat.format(nextProgram!.start.toLocal())} ${nextProgram!.title}';
+      } else {
+        subProgramLabel = channel.group;
+      }
     } else if (nextProgram != null) {
       programLabel = '稍后 ${timeFormat.format(nextProgram!.start.toLocal())} ${nextProgram!.title}';
+      subProgramLabel = channel.group;
     } else {
-      final firstUri = Uri.tryParse(channel.variants.firstOrNull?.url ?? '');
-      programLabel = (firstUri != null && firstUri.host.isNotEmpty) ? firstUri.host : '点击播放';
+      programLabel = channel.group;
+      subProgramLabel = '点击立即观看';
     }
 
     return FocusableWrapper(
       focusNode: focusNode,
-      borderRadius: 12,
+      borderRadius: 16,
       enableLongPress: true,
       descendantsAreFocusable: false,
       semanticLabel: channel.name,
@@ -939,108 +1101,155 @@ class _IptvChannelCard extends StatelessWidget {
       onNavigateLeft: onNavigateLeft,
       onBack: onBack,
       child: Card(
+        margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: tTokens?.outline ?? scheme.outline),
+        ),
         child: InkWell(
           canRequestFocus: false,
           onTap: onTap,
           onLongPress: onLongPress,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: compact ? 66 : 62,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    _ChannelLogo(logoUrl: channel.logo),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            tint.withValues(alpha: isDark ? 0.34 : 0.22),
+                            tint.withValues(alpha: isDark ? 0.12 : 0.08),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                      child: Row(
                         children: [
-                          Text(
-                            channel.name,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, height: 1.25),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            channel.group,
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          _ChannelLogo(logoUrl: channel.logo, accentTint: tint),
+                          const Spacer(),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  V3StatusPill(
+                                    label: '直播中',
+                                    color: tTokens?.liveRed ?? const Color(0xFFFF4D4F),
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    fontSize: 9.5,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  ExcludeFocus(
+                                    child: IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                                      tooltip: isFavorite ? '取消收藏' : '收藏频道',
+                                      icon: AppIcon(
+                                        isFavorite ? Symbols.star_rounded : Symbols.star_outline_rounded,
+                                        size: 17,
+                                        fill: isFavorite ? 1.0 : 0.0,
+                                        color: isFavorite ? scheme.primary : scheme.onSurfaceVariant,
+                                      ),
+                                      onPressed: onToggleFavorite,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (onPickVariant != null)
+                                ExcludeFocus(
+                                  child: InkWell(
+                                    canRequestFocus: false,
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: onPickVariant,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: (tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.85)),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
+                                      ),
+                                      child: Text(
+                                        '${channel.variants.length} 线路',
+                                        style: theme.textTheme.labelSmall?.copyWith(
+                                          fontSize: 10,
+                                          color: scheme.onSurface,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                    ExcludeFocus(
-                      child: IconButton(
-                        visualDensity: VisualDensity.compact,
-                        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        tooltip: isFavorite ? '取消收藏' : '收藏频道',
-                        icon: AppIcon(
-                          isFavorite ? Symbols.star_rounded : Symbols.star_outline_rounded,
-                          size: 18,
-                          fill: isFavorite ? 1.0 : 0.0,
-                          color: isFavorite ? Colors.amber : scheme.onSurfaceVariant,
+                    if (epgProgress != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          value: epgProgress,
+                          minHeight: 3,
+                          backgroundColor: (tTokens?.outline ?? scheme.outline).withValues(alpha: 0.4),
+                          valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
                         ),
-                        onPressed: onToggleFavorite,
                       ),
-                    ),
                   ],
                 ),
-                const Spacer(),
-                Row(
-                  children: [
-                    if (hasLiveEpg) ...[
-                      Container(
-                        width: 6,
-                        height: 6,
-                        margin: const EdgeInsets.only(right: 6),
-                        decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        channel.name,
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                    Expanded(
-                      child: Text(
+                      const SizedBox(height: 4),
+                      Text(
                         programLabel,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: hasLiveEpg ? scheme.onSurface : scheme.onSurfaceVariant,
+                          color: hasLiveEpg ? scheme.primary : (tTokens?.textMuted ?? scheme.onSurfaceVariant),
+                          fontWeight: hasLiveEpg ? FontWeight.w600 : FontWeight.w400,
+                          height: 1.25,
+                        ),
+                        maxLines: compact ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const Spacer(),
+                      Text(
+                        subProgramLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    if (onPickVariant != null) ...[
-                      const SizedBox(width: 8),
-                      ExcludeFocus(
-                        child: InkWell(
-                          canRequestFocus: false,
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: onPickVariant,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: scheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${channel.variants.length} 线路',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onSecondaryContainer,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1050,29 +1259,33 @@ class _IptvChannelCard extends StatelessWidget {
 
 class _ChannelLogo extends StatelessWidget {
   final String? logoUrl;
+  final Color accentTint;
 
-  const _ChannelLogo({this.logoUrl});
+  const _ChannelLogo({this.logoUrl, required this.accentTint});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tTokens = maybeTokens(context);
     final url = logoUrl?.trim();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: DecoratedBox(
-        decoration: BoxDecoration(color: scheme.surfaceContainerHighest),
+        decoration: BoxDecoration(
+          color: tTokens?.surface ?? scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
+        ),
         child: SizedBox.square(
-          dimension: 40,
+          dimension: 44,
           child: (url != null && (url.startsWith('http://') || url.startsWith('https://')))
               ? CachedNetworkImage(
                   imageUrl: url,
                   fit: BoxFit.contain,
-                  placeholder: (_, _) =>
-                      Center(child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant)),
-                  errorBuilder: (_, _, _) =>
-                      Center(child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant)),
+                  placeholder: (_, _) => Center(child: AppIcon(Symbols.tv_rounded, size: 22, color: accentTint)),
+                  errorBuilder: (_, _, _) => Center(child: AppIcon(Symbols.tv_rounded, size: 22, color: accentTint)),
                 )
-              : Center(child: AppIcon(Symbols.tv_rounded, size: 20, color: scheme.onSurfaceVariant)),
+              : Center(child: AppIcon(Symbols.tv_rounded, size: 22, color: accentTint)),
         ),
       ),
     );

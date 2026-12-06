@@ -17,6 +17,7 @@ import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
+import '../../theme/mono_tokens.dart';
 import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
@@ -314,11 +315,12 @@ class _MountCard extends StatelessWidget {
     final status = scans.statusOf(mount.id);
     final update = scans.update;
     final participating = update != null && !update.isBackground && update.mountIds.contains(mount.id);
+    final tTokens = maybeTokens(context);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: colors.outline),
+        side: BorderSide(color: tTokens?.glassBorder ?? colors.outline),
         borderRadius: const BorderRadius.all(Radius.circular(16)),
       ),
       child: InkWell(

@@ -12,6 +12,8 @@ import '../../library/library_settings.dart';
 import '../../library/scrapers/scraped_metadata.dart';
 import '../../library/scrapers/server_metadata_provider.dart';
 import '../../utils/dialogs.dart';
+import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focusable_list_tile.dart';
@@ -141,6 +143,7 @@ class _ScraperSettingsScreenState extends State<ScraperSettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final tTokens = maybeTokens(context);
     return Scaffold(
       appBar: AppBar(title: Text(t.storage.scraperSettings)),
       body: !_loaded
@@ -154,6 +157,10 @@ class _ScraperSettingsScreenState extends State<ScraperSettingsScreen> {
                   children: [
                     Card(
                       margin: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: tTokens?.outline ?? colorScheme.outlineVariant),
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -168,6 +175,10 @@ class _ScraperSettingsScreenState extends State<ScraperSettingsScreen> {
                                     t.storage.metadataServiceTitle,
                                     style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                                   ),
+                                ),
+                                V3StatusPill(
+                                  label: '在线引擎',
+                                  color: tTokens?.good ?? const Color(0xFF34D399),
                                 ),
                               ],
                             ),

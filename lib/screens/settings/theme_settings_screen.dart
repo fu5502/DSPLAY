@@ -185,34 +185,41 @@ class _ThemeOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tTokens = maybeTokens(context);
     final primary = Theme.of(context).colorScheme.primary;
-    return FocusableListTile(
-      key: ValueKey(mode),
-      leading: palette == null && mode == settings.ThemeMode.custom
-          ? const _EmptySwatch()
-          : PaletteSwatch(palette: palette),
-      title: Text(themeModeLabel(mode)),
-      subtitle: subtitle == null ? null : Text(subtitle!),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (locked)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Semantics(
-                label: t.themeEditor.locked,
-                child: const AppIcon(Symbols.lock_rounded, fill: 1, size: 20),
+    return Material(
+      color: selected ? (tTokens?.accentSoft ?? primary.withValues(alpha: 0.12)) : Colors.transparent,
+      child: FocusableListTile(
+        key: ValueKey(mode),
+        leading: palette == null && mode == settings.ThemeMode.custom
+            ? const _EmptySwatch()
+            : PaletteSwatch(palette: palette, size: 40),
+        title: Text(
+          themeModeLabel(mode),
+          style: selected ? TextStyle(color: primary, fontWeight: FontWeight.w600) : null,
+        ),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (locked)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Semantics(
+                  label: t.themeEditor.locked,
+                  child: const AppIcon(Symbols.lock_rounded, fill: 1, size: 20),
+                ),
               ),
+            AppIcon(
+              selected ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded,
+              fill: 1,
+              color: selected ? primary : null,
             ),
-          AppIcon(
-            selected ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded,
-            fill: 1,
-            color: selected ? primary : null,
-          ),
-        ],
+          ],
+        ),
+        autofocus: autofocus,
+        onTap: onTap,
       ),
-      autofocus: autofocus,
-      onTap: onTap,
     );
   }
 }
@@ -223,10 +230,10 @@ class _EmptySwatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 36,
-      height: 36,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: tokens(context).outline),
       ),
       child: const AppIcon(Symbols.add_rounded, fill: 1, size: 20),

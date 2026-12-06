@@ -12,6 +12,7 @@ class SettingsPage extends StatelessWidget {
   final bool pinned;
   final bool automaticallyImplyLeading;
   final VoidCallback? onBackPressed;
+  final bool embedded;
 
   const SettingsPage({
     super.key,
@@ -22,6 +23,7 @@ class SettingsPage extends StatelessWidget {
     this.pinned = true,
     this.automaticallyImplyLeading = true,
     this.onBackPressed,
+    this.embedded = false,
   }) : slivers = null;
 
   const SettingsPage.slivers({
@@ -32,12 +34,44 @@ class SettingsPage extends StatelessWidget {
     this.pinned = true,
     this.automaticallyImplyLeading = true,
     this.onBackPressed,
+    this.embedded = false,
   }) : children = null,
        padding = null;
 
   @override
   Widget build(BuildContext context) {
     final pageSlivers = slivers ?? [_buildListSliver()];
+    if (embedded) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: CustomScrollView(
+            primary: false,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: DefaultTextStyle.merge(
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                          child: title,
+                        ),
+                      ),
+                      ...?actions,
+                    ],
+                  ),
+                ),
+              ),
+              ...pageSlivers,
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            ],
+          ),
+        ),
+      );
+    }
     return FocusedScrollScaffold(
       title: title,
       actions: actions,

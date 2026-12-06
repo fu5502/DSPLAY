@@ -10,7 +10,9 @@ import '../../theme/mono_tokens.dart';
 import 'licenses_screen.dart';
 
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key});
+  const AboutScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static final Future<PackageInfo> _packageInfoFuture = PackageInfo.fromPlatform();
 
@@ -22,55 +24,53 @@ class AboutScreen extends StatelessWidget {
       future: _packageInfoFuture,
       builder: (context, snapshot) {
         final appVersion = snapshot.data?.version ?? '';
+        final bodyChildren = [
+          Center(
+            child: Column(
+              children: [
+                const SizedBox(height: 24),
+                Image.asset('assets/ttplay.png', width: 80, height: 80),
+                const SizedBox(height: 16),
+                Text(appName, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: .bold)),
+                const SizedBox(height: 8),
+                Text(
+                  t.about.versionLabel(version: appVersion),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens(context).textMuted),
+                ),
+                const SizedBox(height: 24),
+                Text(t.about.appDescription, style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 40),
+
+          SettingsGroup(
+            margin: EdgeInsets.zero,
+            children: [
+              FocusableListTile(
+                leading: const AppIcon(Symbols.description_rounded, fill: 1),
+                title: Text(t.about.openSourceLicenses),
+                subtitle: Text(t.about.viewLicensesDescription),
+                trailing: const AppIcon(Symbols.chevron_right_rounded, fill: 1),
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const LicensesScreen()));
+                },
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+        ];
+        if (embedded) {
+          return Padding(padding: const EdgeInsets.all(16), child: Column(children: bodyChildren));
+        }
         return FocusedScrollScaffold(
           title: Text(t.about.title),
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.all(16),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  Center(
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 24),
-                        Image.asset('assets/ttplay.png', width: 80, height: 80),
-                        const SizedBox(height: 16),
-                        Text(appName, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: .bold)),
-                        const SizedBox(height: 8),
-                        Text(
-                          t.about.versionLabel(version: appVersion),
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens(context).textMuted),
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          t.about.appDescription,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 40),
-
-                  SettingsGroup(
-                    margin: EdgeInsets.zero,
-                    children: [
-                      FocusableListTile(
-                        leading: const AppIcon(Symbols.description_rounded, fill: 1),
-                        title: Text(t.about.openSourceLicenses),
-                        subtitle: Text(t.about.viewLicensesDescription),
-                        trailing: const AppIcon(Symbols.chevron_right_rounded, fill: 1),
-                        onTap: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (context) => const LicensesScreen()));
-                        },
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 24),
-                ]),
-              ),
+              sliver: SliverList(delegate: SliverChildListDelegate(bodyChildren)),
             ),
           ],
         );

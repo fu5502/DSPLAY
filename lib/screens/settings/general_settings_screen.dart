@@ -18,12 +18,15 @@ import 'settings_utils.dart';
 /// App-level preferences that are not about looks or playback: language,
 /// what happens at startup, and desktop window behavior.
 class GeneralSettingsScreen extends StatelessWidget {
-  const GeneralSettingsScreen({super.key});
+  const GeneralSettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     return SettingsPage(
       title: Text(t.settings.general),
+      embedded: embedded,
       children: [
         SettingsGroup(title: t.settings.languageAndRegion, children: [_languageSelector(context)]),
 

@@ -12,6 +12,7 @@ import '../../providers/download_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../services/music/music_playback_service.dart';
 import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../utils/music_navigation.dart';
 import '../../models/download_models.dart';
 import '../../widgets/app_icon.dart';
@@ -263,32 +264,97 @@ class DownloadsScreenState extends State<DownloadsScreen>
                     child: TabBarView(
                       controller: tabController,
                       children: [
-                        Consumer<DownloadProvider>(
-                          builder: (context, downloadProvider, _) {
-                            return DownloadTreeView(
-                              downloads: downloadProvider.downloads,
-                              metadata: downloadProvider.metadata,
-                              onPause: downloadProvider.pauseDownload,
-                              onResume: (globalKey) {
-                                final client = _clientForDownload(globalKey);
-                                if (client != null) {
-                                  downloadProvider.resumeDownload(globalKey, client);
-                                }
-                              },
-                              onRetry: (globalKey) {
-                                final client = _clientForDownload(globalKey);
-                                if (client != null) {
-                                  downloadProvider.retryDownload(globalKey, client);
-                                }
-                              },
-                              onRetryAll: _retryDownloads,
-                              onCancel: downloadProvider.cancelDownload,
-                              onDelete: downloadProvider.deleteDownload,
-                              onNavigateLeft: () => MainScreenFocusScope.focusSidebarOf(context),
-                              onBack: focusTabBar,
-                              suppressAutoFocus: suppressAutoFocus,
-                            );
-                          },
+                        Column(
+                          children: [
+                            ExcludeFocus(
+                              child: Selector<DownloadProvider, ({int total, int active, int completed, int failed})>(
+                                selector: (_, provider) {
+                                  var active = 0;
+                                  var completed = 0;
+                                  var failed = 0;
+                                  for (final p in provider.downloads.values) {
+                                    switch (p.status) {
+                                      case DownloadStatus.downloading:
+                                      case DownloadStatus.queued:
+                                        active++;
+                                      case DownloadStatus.completed:
+                                        completed++;
+                                      case DownloadStatus.failed:
+                                        failed++;
+                                      case DownloadStatus.paused:
+                                      case DownloadStatus.partial:
+                                      case DownloadStatus.cancelled:
+                                        break;
+                                    }
+                                  }
+                                  return (
+                                    total: provider.downloads.length,
+                                    active: active,
+                                    completed: completed,
+                                    failed: failed,
+                                  );
+                                },
+                                builder: (context, summary, _) {
+                                  if (summary.total == 0) return const SizedBox.shrink();
+                                  final tTokens = maybeTokens(context);
+                                  final scheme = Theme.of(context).colorScheme;
+                                  return Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        children: [
+                                          if (summary.active > 0)
+                                            V3StatusPill(label: '下载中 ${summary.active}', color: scheme.primary),
+                                          if (summary.completed > 0)
+                                            V3StatusPill(
+                                              label: '已完成 ${summary.completed}',
+                                              color: tTokens?.good ?? Colors.green,
+                                            ),
+                                          if (summary.failed > 0)
+                                            V3StatusPill(
+                                              label: '失败 ${summary.failed}',
+                                              color: tTokens?.danger ?? scheme.error,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            Expanded(
+                              child: Consumer<DownloadProvider>(
+                                builder: (context, downloadProvider, _) {
+                                  return DownloadTreeView(
+                                    downloads: downloadProvider.downloads,
+                                    metadata: downloadProvider.metadata,
+                                    onPause: downloadProvider.pauseDownload,
+                                    onResume: (globalKey) {
+                                      final client = _clientForDownload(globalKey);
+                                      if (client != null) {
+                                        downloadProvider.resumeDownload(globalKey, client);
+                                      }
+                                    },
+                                    onRetry: (globalKey) {
+                                      final client = _clientForDownload(globalKey);
+                                      if (client != null) {
+                                        downloadProvider.retryDownload(globalKey, client);
+                                      }
+                                    },
+                                    onRetryAll: _retryDownloads,
+                                    onCancel: downloadProvider.cancelDownload,
+                                    onDelete: downloadProvider.deleteDownload,
+                                    onNavigateLeft: () => MainScreenFocusScope.focusSidebarOf(context),
+                                    onBack: focusTabBar,
+                                    suppressAutoFocus: suppressAutoFocus,
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                         _DownloadsGridContent(
                           key: _tvShowsTabKey,

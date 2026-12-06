@@ -22,10 +22,15 @@ import 'settings_utils.dart';
 import 'theme_settings_screen.dart';
 
 class AppearanceSettingsScreen extends StatelessWidget {
-  const AppearanceSettingsScreen({super.key});
+  const AppearanceSettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
+    if (embedded && OverlaySheetController.maybeOf(context) != null) {
+      return _buildContent(context);
+    }
     // Hosts the App icon picker and the Supporter sheet it opens. Content
     // builds below the host so they find it instead of falling back to a
     // modal route, which keeps its drag handle and gives no D-pad focus on TV.
@@ -38,6 +43,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
     final hasExplore = context.watch<CatalogSourcesProvider?>()?.hasAnySource ?? false;
     return SettingsPage(
       title: Text(t.settings.appearance),
+      embedded: embedded,
       children: [
         SettingsGroup(
           title: t.settings.display,

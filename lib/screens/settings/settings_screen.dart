@@ -12,7 +12,10 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../focus/focus_memory_tracker.dart';
+import '../../focus/focusable_wrapper.dart';
 import '../../focus/input_mode_tracker.dart';
+import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../i18n/strings.g.dart';
 import '../main_screen.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
@@ -109,6 +112,9 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   BackgroundWorkDiagnosticsService get _backgroundWorkDiagnostics =>
       widget.backgroundWorkDiagnosticsService ?? BackgroundWorkDiagnosticsService.instance;
   late final FocusMemoryTracker _focusTracker;
+  late final FocusMemoryTracker _navFocusTracker;
+  final FocusScopeNode _detailFocusScope = FocusScopeNode(debugLabel: 'settings_detail_scope');
+  int _selectedCategory = 0;
 
   // Focus tracking keys
   static const _kDonate = 'donate';
@@ -160,6 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   void initState() {
     super.initState();
     _focusTracker = FocusMemoryTracker(debugLabelPrefix: 'settings');
+    _navFocusTracker = FocusMemoryTracker(debugLabelPrefix: 'settings_nav');
     try {
       _connectionsSubscription = context.read<ConnectionRegistry>().watchConnections().listen(
         (connections) => setStateIfMounted(() => _hasServerConnections = connections.isNotEmpty),
@@ -179,6 +186,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   void dispose() {
     _connectionsSubscription?.cancel();
     _focusTracker.dispose();
+    _navFocusTracker.dispose();
+    _detailFocusScope.dispose();
     super.dispose();
   }
 
@@ -228,6 +237,18 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
       return _buildPhoneContent(sheetContext, hasLibraries: hasLibraries);
     }
 
+    final size = MediaQuery.sizeOf(sheetContext);
+    final useDualPane =
+        size.width >= 1100 &&
+        size.width > size.height &&
+        (PlatformDetector.isDesktopOS() || PlatformDetector.isTV());
+    if (useDualPane) {
+      return _buildDualPaneContent(sheetContext, hasLibraries: hasLibraries);
+    }
+    return _buildSingleColumnContent(sheetContext, hasLibraries: hasLibraries);
+  }
+
+  Widget _buildSingleColumnContent(BuildContext sheetContext, {required bool hasLibraries}) {
     return Scaffold(
       body: Focus(
         onKeyEvent: _handleKeyEvent,
@@ -309,6 +330,231 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
               const SliverSystemBottomInset(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDualPaneContent(BuildContext sheetContext, {required bool hasLibraries}) {
+    final tTokens = maybeTokens(sheetContext);
+    final scheme = Theme.of(sheetContext).colorScheme;
+
+    final categories = <({String key, String label, IconData icon, Widget Function() builder})>[
+      (
+        key: 'account',
+        label: '账号与概览',
+        icon: Symbols.account_circle_rounded,
+        builder: () => _buildPaneList([
+          const SizedBox(height: 8),
+          _buildAccountCard(sheetContext),
+          SettingsGroup(
+            children: [
+              if (supporterBuildMode == SupporterMode.iap)
+                SupporterSettingsTile(focusNode: _focusTracker.get(_kSupporter))
+              else if (DonationService.isEnabled)
+                _buildDonateTile(),
+              if (hasLibraries) _buildManageLibrariesTile(sheetContext),
+              if (_hasServerConnections) _buildServicesTile(),
+            ],
+          ),
+          if (_hasServerConnections) _buildConnectionsSection(sheetContext),
+        ]),
+      ),
+      (
+        key: 'general',
+        label: '常规',
+        icon: Symbols.settings_rounded,
+        builder: () => const GeneralSettingsScreen(embedded: true),
+      ),
+      (
+        key: 'appearance',
+        label: '外观',
+        icon: Symbols.palette_rounded,
+        builder: () => const AppearanceSettingsScreen(embedded: true),
+      ),
+      (
+        key: 'playback',
+        label: '播放与字幕',
+        icon: Symbols.play_circle_rounded,
+        builder: () => const PlaybackSettingsScreen(embedded: true),
+      ),
+      (
+        key: 'sources',
+        label: '媒体源与刮削',
+        icon: Symbols.folder_open_rounded,
+        builder: () => _buildPaneList([
+          _buildMediaSourcesSection(sheetContext),
+          SettingsGroup(
+            children: [
+              SettingNavigationTile(
+                focusNode: _focusTracker.get(_kScraperSettings),
+                icon: Symbols.travel_explore_rounded,
+                title: t.storage.scraperSettings,
+                subtitle: t.storage.scraperSettingsDescription,
+                destinationBuilder: (_) => const ScraperSettingsScreen(),
+              ),
+            ],
+          ),
+          SettingsGroup(title: t.companionRemote.title, children: [_buildLanDevicesTile()]),
+        ]),
+      ),
+      if (!PlatformDetector.isAppleTV())
+        (
+          key: 'downloads',
+          label: '下载',
+          icon: Symbols.download_rounded,
+          builder: () => _buildPaneList([_buildDownloadsSection()]),
+        ),
+      (
+        key: 'advanced',
+        label: '控制与高级',
+        icon: Symbols.tune_rounded,
+        builder: () => _buildPaneList([_buildControlsSection(), _buildAdvancedSection()]),
+      ),
+      (
+        key: 'about',
+        label: '更新与关于',
+        icon: Symbols.info_rounded,
+        builder: () => _buildPaneList([
+          if (UpdateService.isUpdateCheckAvailable) _buildUpdateSection(),
+          if (!PlatformDetector.isTV() || PlatformDetector.isDesktopOS()) _buildBackupSection(),
+          const AboutScreen(embedded: true),
+        ]),
+      ),
+    ];
+
+    final activeIdx = _selectedCategory.clamp(0, categories.length - 1);
+
+    return Scaffold(
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 224,
+              decoration: BoxDecoration(
+                color: tTokens?.surface ?? scheme.surface,
+                border: Border(right: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant)),
+              ),
+              child: FocusTraversalGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 16, 12),
+                      child: Text(
+                        t.settings.title,
+                        style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                        itemCount: categories.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 4),
+                        itemBuilder: (_, index) {
+                          final item = categories[index];
+                          final selected = index == activeIdx;
+                          final fg = selected ? scheme.primary : scheme.onSurface;
+                          return FocusableWrapper(
+                            focusNode: _navFocusTracker.get(item.key),
+                            borderRadius: 12,
+                            useBackgroundFocus: true,
+                            disableScale: true,
+                            descendantsAreFocusable: false,
+                            semanticLabel: item.label,
+                            checked: selected,
+                            onSelect: () {
+                              setState(() => _selectedCategory = index);
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) _detailFocusScope.requestFocus();
+                              });
+                            },
+                            onNavigateLeft: _navigateToSidebar,
+                            onNavigateRight: () => _detailFocusScope.requestFocus(),
+                            onBack: _navigateToSidebar,
+                            child: Material(
+                              color: selected
+                                  ? (tTokens?.accentSoft ?? scheme.primary.withValues(alpha: 0.14))
+                                  : Colors.transparent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: selected
+                                      ? (tTokens?.accentBorder ?? scheme.primary.withValues(alpha: 0.35))
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                canRequestFocus: false,
+                                onTap: () => setState(() => _selectedCategory = index),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  child: Row(
+                                    children: [
+                                      AppIcon(item.icon, size: 18, fill: selected ? 1.0 : 0.0, color: fg),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          item.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
+                                            color: fg,
+                                            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Focus(
+                onKeyEvent: (node, event) {
+                  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                    _navFocusTracker.get(categories[activeIdx].key).requestFocus();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: FocusScope(
+                  node: _detailFocusScope,
+                  child: KeyedSubtree(key: ValueKey(categories[activeIdx].key), child: categories[activeIdx].builder()),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaneList(List<Widget> children) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 780),
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            SliverList(delegate: SliverChildListDelegate(children)),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            const SliverSystemBottomInset(),
+          ],
         ),
       ),
     );
@@ -587,7 +833,22 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           subtitle: session == null
               ? (controller?.renewalName == null ? null : const Text('需要重新登录'))
               : Text(conflict != null ? '有人工匹配冲突，点击查看' : binder?.syncStatus ?? '账号与同步'),
-          trailing: const AppIcon(Symbols.chevron_right_rounded),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (session != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: V3StatusPill(
+                    label: conflict != null ? '待处理' : '已同步',
+                    color: conflict != null
+                        ? (maybeTokens(context)?.warn ?? Colors.amber)
+                        : (maybeTokens(context)?.good ?? Colors.green),
+                  ),
+                ),
+              const AppIcon(Symbols.chevron_right_rounded),
+            ],
+          ),
           onTap: controller == null || controller.isBusy
               ? null
               : () async {
