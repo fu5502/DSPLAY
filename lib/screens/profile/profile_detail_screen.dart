@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../connection/connection.dart';
 import '../../connection/connection_registry.dart';
 import '../../i18n/strings.g.dart';
+import '../../media/ids.dart';
 import '../../mixins/controller_disposer_mixin.dart';
 import '../../models/plex/plex_home_user.dart';
 import '../../profiles/active_profile_binder.dart';
@@ -18,6 +19,7 @@ import '../../profiles/profile_connection.dart';
 import '../../profiles/profile_connection_registry.dart';
 import '../../profiles/profile_merge.dart';
 import '../../profiles/profile_registry.dart';
+import '../../providers/multi_server_provider.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../focus/focusable_button.dart';
 import '../../widgets/app_icon.dart';
@@ -31,6 +33,7 @@ import '../../utils/dialogs.dart';
 import '../settings/add_connection_screen.dart';
 import '../settings/restored_server_connections.dart';
 import '../settings/edit_jellyfin_connection_screen.dart';
+import '../storage/storage_visuals.dart';
 import 'profile_teardown.dart';
 import 'profile_name_field.dart';
 
@@ -53,10 +56,10 @@ class ServerConnectionsScreen extends StatelessWidget {
 }
 
 class _ServerConnectionsPage extends StatelessWidget {
-  const _ServerConnectionsPage({this.profile, this.connections, this.loading = false, required this.onAdd});
+  const _ServerConnectionsPage({this.profile, this.connections = const [], this.loading = false, required this.onAdd});
 
   final Profile? profile;
-  final Widget? connections;
+  final List<Widget> connections;
   final bool loading;
   final VoidCallback onAdd;
 
@@ -65,12 +68,12 @@ class _ServerConnectionsPage extends StatelessWidget {
     return RestoredServerConnections(
       profile: profile,
       builder: (pending) {
-        final rows = <Widget>[...?pending, ?connections];
+        final rows = <Widget>[...?pending, ...connections];
         return SourceSettingsPage(
-          title: '服务器连接',
+          title: '添加外部服务器',
           emptyIcon: Symbols.dns_rounded,
           emptyTitle: t.profiles.noConnections,
-          emptyDescription: '连接 Emby 或 Jellyfin 服务器，浏览和播放服务器上的媒体。',
+          emptyDescription: '连接 Emby 或 Jellyfin 外部媒体服务器，浏览和播放服务器上的媒体。',
           addLabel: t.connections.addConnection,
           onAdd: onAdd,
           isLoading: loading || pending == null,
@@ -401,9 +404,14 @@ class _ConnectionsListState extends State<_ConnectionsList> {
     _connectionsStream ??= context.read<ConnectionRegistry>().watchConnections();
   }
 
-  Widget _content({Widget? connections, bool loading = false}) {
+  Widget _content({Widget? connections, List<Widget> connectionCards = const [], bool loading = false}) {
     if (widget.onAddServer case final onAdd?) {
-      return _ServerConnectionsPage(profile: widget.profile, connections: connections, loading: loading, onAdd: onAdd);
+      return _ServerConnectionsPage(
+        profile: widget.profile,
+        connections: connectionCards,
+        loading: loading,
+        onAdd: onAdd,
+      );
     }
     if (loading) return const Center(child: CircularProgressIndicator());
     final theme = Theme.of(context);
@@ -455,6 +463,29 @@ class _ConnectionsListState extends State<_ConnectionsList> {
                 ).where((pc) => widget.onAddServer == null || byId[pc.connectionId] is JellyfinConnection).toList();
                 if (visiblePcs.isEmpty && parentConn == null) {
                   return _content();
+                }
+                if (widget.onAddServer != null) {
+                  final items = <(ProfileConnection, Connection)>[
+                    for (final pc in visiblePcs)
+                      if (byId[pc.connectionId] case final conn?) (pc, conn),
+                  ];
+                  return _content(
+                    connectionCards: [
+                      for (var i = 0; i < items.length; i++)
+                        _ServerConnectionCard(
+                          key: ValueKey(items[i].$2.id),
+                          profile: profile,
+                          pc: items[i].$1,
+                          connection: items[i].$2,
+                          autofocus: i == 0,
+                          onMakeDefault: () => unawaited(pcRegistry.setDefault(profile.id, items[i].$1.connectionId)),
+                          onEdit: items[i].$2 is JellyfinConnection
+                              ? () => unawaited(widget.onEdit(items[i].$2))
+                              : null,
+                          onRemove: () => unawaited(widget.onRemove(items[i].$1, items[i].$2)),
+                        ),
+                    ],
+                  );
                 }
                 // The screen already pads its content; SettingsGroup supplies
                 // the M3E connected-group card geometry.
@@ -511,6 +542,136 @@ class _ConnectionsListState extends State<_ConnectionsList> {
           },
         );
       },
+    );
+  }
+}
+
+class _ServerConnectionCard extends StatelessWidget {
+  const _ServerConnectionCard({
+    super.key,
+    required this.profile,
+    required this.pc,
+    required this.connection,
+    required this.onMakeDefault,
+    required this.onEdit,
+    required this.onRemove,
+    this.autofocus = false,
+  });
+
+  final Profile profile;
+  final ProfileConnection pc;
+  final Connection connection;
+  final VoidCallback onMakeDefault;
+  final VoidCallback? onEdit;
+  final VoidCallback onRemove;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = storageThemeColors(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: colors.textMuted);
+    final productLabel = backendProductLabel(connection.backend);
+    final subtitle = connection.displaySubtitle;
+
+    MultiServerProvider? multiServer;
+    try {
+      multiServer = context.watch<MultiServerProvider?>();
+    } on ProviderNotFoundException {
+      multiServer = null;
+    }
+    bool? isOnline;
+    if (multiServer != null && connection is JellyfinConnection) {
+      final serverId = (connection as JellyfinConnection).serverMachineId;
+      if (multiServer.serverIds.contains(serverId)) {
+        isOnline = multiServer.isServerOnline(ServerId(serverId));
+      }
+    }
+
+    Widget statusPill(String label, Color bg, Color fg) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: bg, borderRadius: const BorderRadius.all(Radius.circular(999))),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Text(label, style: theme.textTheme.labelSmall?.copyWith(color: fg)),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: colors.outline),
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+      ),
+      child: InkWell(
+        autofocus: autofocus,
+        onTap: onEdit,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
+          child: Row(
+            children: [
+              BackendIconBadge(backend: connection.backend, size: 44),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            connection.displayLabel,
+                            style: theme.textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (isOnline == true)
+                          statusPill(t.storage.statusOnline, scheme.primaryContainer, scheme.onPrimaryContainer)
+                        else if (isOnline == false)
+                          statusPill(t.storage.statusOffline, scheme.errorContainer, scheme.onErrorContainer),
+                        if (pc.isDefault)
+                          statusPill(
+                            t.profiles.connectionDefault,
+                            scheme.secondaryContainer,
+                            scheme.onSecondaryContainer,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    if (connection.displayLabel != productLabel) Text(productLabel, style: muted),
+                    if (subtitle != null) Text(subtitle, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              FocusablePopupMenuButton<String>(
+                icon: const AppIcon(Symbols.more_vert_rounded, fill: 1),
+                tooltip: t.profiles.manage,
+                onSelected: (value) {
+                  if (value == 'default') {
+                    onMakeDefault();
+                  } else if (value == 'edit') {
+                    onEdit?.call();
+                  } else if (value == 'remove') {
+                    onRemove();
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (!pc.isDefault) AppMenuItem(value: 'default', label: t.profiles.makeDefault),
+                  if (onEdit != null) AppMenuItem(value: 'edit', label: t.common.edit),
+                  AppMenuItem(value: 'remove', label: t.profiles.removeConnection),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

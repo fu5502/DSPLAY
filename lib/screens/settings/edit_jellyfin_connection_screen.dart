@@ -12,8 +12,10 @@ import '../../mixins/controller_disposer_mixin.dart';
 import '../../services/jellyfin_endpoint_discovery.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/backend_badge.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/loading_indicator_box.dart';
+import '../../widgets/source_settings_page.dart';
 import 'async_form_state_mixin.dart';
 
 class EditJellyfinConnectionScreen extends StatefulWidget {
@@ -69,47 +71,59 @@ class _EditJellyfinConnectionScreenState extends State<EditJellyfinConnectionScr
         SliverPadding(
           padding: const EdgeInsets.all(16),
           sliver: SliverToBoxAdapter(
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: .stretch,
-                children: [
-                  Text(
-                    t.connections.editMediaBrowserIntro(serverName: widget.connection.serverName),
-                    style: theme.textTheme.bodyMedium,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: SourceSettingsPage.contentMaxWidth),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      ServerBrandHeaderCard(
+                        backend: widget.connection.backend,
+                        title: widget.connection.serverName,
+                        subtitle: '${widget.connection.dialect.productName} · ${widget.connection.userName}',
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        t.connections.editMediaBrowserIntro(serverName: widget.connection.serverName),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      FocusableTextFormField(
+                        controller: _urlsController,
+                        focusNode: _urlsFocus,
+                        tvTextInputPresentation: TvTextInputPresentation.flutterOverlay,
+                        autofocus: true,
+                        keyboardType: TextInputType.url,
+                        minLines: 1,
+                        maxLines: 5,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        enabled: !busy,
+                        onNavigateDown: () => _saveFocus.requestFocus(),
+                        decoration: InputDecoration(
+                          labelText: t.addServer.serverUrls,
+                          prefixIcon: const AppIcon(Symbols.link_rounded, fill: 1),
+                        ),
+                        validator: (_) => _enteredUrls().isEmpty ? t.addServer.required : null,
+                      ),
+                      const SizedBox(height: 16),
+                      FocusableButton(
+                        focusNode: _saveFocus,
+                        useBackgroundFocus: true,
+                        onPressed: busy ? null : _save,
+                        child: FilledButton.icon(
+                          onPressed: busy ? null : _save,
+                          icon: busy ? const LoadingIndicatorBox() : const AppIcon(Symbols.save_rounded, fill: 1),
+                          label: Text(t.common.save),
+                        ),
+                      ),
+                      ...buildInlineError(theme),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  FocusableTextFormField(
-                    controller: _urlsController,
-                    focusNode: _urlsFocus,
-                    tvTextInputPresentation: TvTextInputPresentation.flutterOverlay,
-                    autofocus: true,
-                    keyboardType: TextInputType.url,
-                    minLines: 1,
-                    maxLines: 5,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    enabled: !busy,
-                    onNavigateDown: () => _saveFocus.requestFocus(),
-                    decoration: InputDecoration(
-                      labelText: t.addServer.serverUrls,
-                      prefixIcon: const AppIcon(Symbols.link_rounded, fill: 1),
-                    ),
-                    validator: (_) => _enteredUrls().isEmpty ? t.addServer.required : null,
-                  ),
-                  const SizedBox(height: 16),
-                  FocusableButton(
-                    focusNode: _saveFocus,
-                    useBackgroundFocus: true,
-                    onPressed: busy ? null : _save,
-                    child: FilledButton.icon(
-                      onPressed: busy ? null : _save,
-                      icon: busy ? const LoadingIndicatorBox() : const AppIcon(Symbols.save_rounded, fill: 1),
-                      label: Text(t.common.save),
-                    ),
-                  ),
-                  ...buildInlineError(theme),
-                ],
+                ),
               ),
             ),
           ),

@@ -40,6 +40,7 @@ void main() {
         MediaBackend.emby,
       ]),
     );
+    expect(find.byType(BackendIconBadge), findsNWidgets(2));
   });
 
   /// The pushed sign-in screen starts a 2s LAN discovery sweep and a

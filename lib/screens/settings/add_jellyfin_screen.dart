@@ -15,6 +15,7 @@ import '../../focus/focusable_button.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
+import '../../media/media_backend.dart';
 import '../../media/media_browser_dialect.dart';
 import '../../session/app_session_controller.dart';
 import '../../mixins/controller_disposer_mixin.dart';
@@ -27,14 +28,16 @@ import '../../services/jellyfin_auth_service.dart';
 import '../../services/jellyfin_endpoint_discovery.dart';
 import '../../services/jellyfin_lan_discovery_service.dart';
 import '../../services/storage_service.dart';
-import '../../theme/mono_tokens.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/device_identity.dart';
 import '../../utils/platform_detector.dart';
+import '../../widgets/backend_badge.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/loading_indicator_box.dart';
 import '../../widgets/quick_connect_code_panel.dart';
+import '../../widgets/source_settings_page.dart';
 import '../profile/profile_switch_screen.dart';
+import '../storage/storage_visuals.dart';
 import 'async_form_state_mixin.dart';
 import 'connection_persistence.dart';
 import 'quick_connect_flow_mixin.dart';
@@ -499,9 +502,15 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
           SliverPadding(
             padding: const EdgeInsets.all(16),
             sliver: SliverToBoxAdapter(
-              child: Form(
-                key: _formKey,
-                child: Column(crossAxisAlignment: .stretch, children: _buildBodyChildren(theme)),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: SourceSettingsPage.contentMaxWidth),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(crossAxisAlignment: .stretch, children: _buildBodyChildren(theme)),
+                  ),
+                ),
               ),
             ),
           ),
@@ -511,6 +520,12 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
 
   List<Widget> _buildBodyChildren(ThemeData theme) {
     return [
+      ServerBrandHeaderCard(
+        backend: widget.dialect.backend,
+        title: widget.dialect.productName,
+        subtitle: t.addServer.connectToMediaBrowserCardSubtitle,
+      ),
+      const SizedBox(height: 16),
       FocusableTextFormField(
         controller: _urlController,
         focusNode: _urlFocus,
@@ -624,48 +639,52 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
   }
 
   Widget _buildServerCard(ThemeData theme) {
-    return Container(
-      padding: const EdgeInsets.all(12),
+    final colors = storageThemeColors(context);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(tokens(context).radiusMd),
+        color: colors.surface,
+        border: Border.all(color: colors.outline),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: [
-          const AppIcon(Symbols.cloud_done_rounded, fill: 1),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(_serverInfo!.serverName, style: theme.textTheme.titleSmall),
-                Text(
-                  '${widget.dialect.productName} ${_serverInfo!.version}',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
-                ),
-              ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            BackendIconBadge(backend: widget.dialect.backend, size: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Text(_serverInfo!.serverName, style: theme.textTheme.titleSmall),
+                  Text(
+                    '${widget.dialect.productName} ${_serverInfo!.version}',
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted),
+                  ),
+                ],
+              ),
             ),
-          ),
-          FocusableButton(
-            focusNode: _changeServerFocus,
-            useBackgroundFocus: true,
-            onNavigateUp: () => _urlFocus.requestFocus(),
-            onNavigateDown: () => _usernameFocus.requestFocus(),
-            onPressed: busy
-                ? null
-                : () => setState(() {
-                    _clearResolvedServer();
-                  }),
-            child: TextButton(
+            FocusableButton(
+              focusNode: _changeServerFocus,
+              useBackgroundFocus: true,
+              onNavigateUp: () => _urlFocus.requestFocus(),
+              onNavigateDown: () => _usernameFocus.requestFocus(),
               onPressed: busy
                   ? null
                   : () => setState(() {
                       _clearResolvedServer();
                     }),
-              child: Text(t.addServer.change),
+              child: TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        _clearResolvedServer();
+                      }),
+                child: Text(t.addServer.change),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -690,7 +709,6 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
     }
 
     if (_localServers.isEmpty) return const [];
-    final tokensRef = tokens(context);
     return [
       const SizedBox(height: 16),
       Text(
@@ -699,10 +717,10 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
       ),
       const SizedBox(height: 8),
       for (final (i, server) in _localServers.indexed) ...[
-        if (i > 0) SizedBox(height: tokensRef.groupGap),
+        if (i > 0) const SizedBox(height: 10),
         _DiscoveredJellyfinServerTile(
           server: server,
-          borderRadius: groupItemRadii(context, i, _localServers.length),
+          backend: widget.dialect.backend,
           focusNode: _discoveredServerFocusNodes[server.id],
           onNavigateUp: () {
             final index = _localServers.indexOf(server);
@@ -730,7 +748,7 @@ class _AddJellyfinScreenState extends State<AddJellyfinScreen>
 
 class _DiscoveredJellyfinServerTile extends StatelessWidget {
   final DiscoveredJellyfinServer server;
-  final BorderRadius borderRadius;
+  final MediaBackend backend;
   final FocusNode? focusNode;
   final VoidCallback? onNavigateUp;
   final VoidCallback? onNavigateDown;
@@ -738,7 +756,7 @@ class _DiscoveredJellyfinServerTile extends StatelessWidget {
 
   const _DiscoveredJellyfinServerTile({
     required this.server,
-    required this.borderRadius,
+    required this.backend,
     required this.focusNode,
     required this.onNavigateUp,
     required this.onNavigateDown,
@@ -748,6 +766,8 @@ class _DiscoveredJellyfinServerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = storageThemeColors(context);
+    final radius = BorderRadius.circular(14);
     return FocusableWrapper(
       focusNode: focusNode,
       disableScale: true,
@@ -758,19 +778,23 @@ class _DiscoveredJellyfinServerTile extends StatelessWidget {
       onNavigateUp: onNavigateUp,
       onNavigateDown: onNavigateDown,
       child: CardFocusBorder(
-        borderRadii: borderRadius,
+        borderRadii: radius,
         strokeAlign: BorderSide.strokeAlignInside,
         child: Material(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: borderRadius,
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: colors.outline),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            borderRadius: borderRadius,
+            borderRadius: radius,
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  const AppIcon(Symbols.dns_rounded, fill: 1),
+                  BackendIconBadge(backend: backend, size: 36),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -783,15 +807,13 @@ class _DiscoveredJellyfinServerTile extends StatelessWidget {
                           server.address,
                           maxLines: 1,
                           overflow: .ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
+                          style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const AppIcon(Symbols.chevron_right_rounded, fill: 1),
+                  AppIcon(Symbols.chevron_right_rounded, fill: 1, color: colors.textMuted),
                 ],
               ),
             ),

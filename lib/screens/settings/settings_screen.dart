@@ -759,8 +759,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         SettingNavigationTile(
           focusNode: _focusTracker.get(_kMediaBrowserSources),
           icon: Symbols.dns_rounded,
-          title: '服务器连接',
-          subtitle: '管理 Emby / Jellyfin 媒体服务器',
+          title: '添加外部服务器',
+          subtitle: '管理 Emby / Jellyfin 外部媒体服务器',
           destinationBuilder: (_) => const ServerConnectionsScreen(),
         ),
         SettingNavigationTile(

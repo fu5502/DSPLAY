@@ -40,6 +40,7 @@ import '../libraries/tabs/library_recommended_tab.dart';
 import '../profile/profile_detail_screen.dart';
 import '../settings/add_connection_screen.dart';
 import '../settings/restored_server_connections.dart';
+import '../storage/storage_visuals.dart';
 
 class _ServerEntry {
   final String serverId;
@@ -315,7 +316,7 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
               onPressed: _isRefreshing ? null : manualRefresh,
             ),
             IconButton(
-              tooltip: '添加媒体服务器',
+              tooltip: '添加外部服务器',
               icon: const AppIcon(Symbols.add_rounded, size: 22),
               onPressed: () => unawaited(_openAddServer()),
             ),
@@ -325,7 +326,9 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
       body: servers.isEmpty
           ? CustomScrollView(
               slivers: [
-                SliverToBoxAdapter(child: restored),
+                SliverToBoxAdapter(
+                  child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: restored),
+                ),
                 SliverFillRemaining(hasScrollBody: false, child: _buildEmptyState(context, theme, tTokens)),
               ],
             )
@@ -336,10 +339,9 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
                 children: [
                   restored,
                   for (var i = 0; i < servers.length; i++) ...[
-                    if (i > 0) SizedBox(height: tTokens.groupGap),
+                    if (i > 0) const SizedBox(height: 12),
                     _ServerCard(
                       entry: servers[i],
-                      borderRadius: groupItemRadii(context, i, servers.length),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => PhoneServerLibrariesScreen(
@@ -351,29 +353,6 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  Material(
-                    color: tTokens.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(tTokens.radiusLg),
-                      side: BorderSide(color: tTokens.outline, width: 0.7),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => unawaited(_openAddServer()),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const AppIcon(Symbols.add_rounded, size: 20),
-                            const SizedBox(width: 8),
-                            Text('添加媒体服务器', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -427,87 +406,78 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
 }
 
 class _ServerCard extends StatelessWidget {
-  const _ServerCard({required this.entry, required this.borderRadius, required this.onTap});
+  const _ServerCard({required this.entry, required this.onTap});
 
   final _ServerEntry entry;
-  final BorderRadius borderRadius;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tTokens = tokens(context);
+    final scheme = theme.colorScheme;
+    final colors = storageThemeColors(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: colors.textMuted);
+    final productLabel = backendProductLabel(entry.backend);
     final libSummary = entry.libraries.isEmpty ? null : entry.libraries.take(4).map((l) => l.title).join(' · ');
 
-    return Material(
-      color: tTokens.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: borderRadius,
-        side: BorderSide(color: tTokens.outline, width: 0.6),
-      ),
+    return Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: colors.outline),
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+      ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: BackendBadge(backend: entry.backend, size: 24, color: theme.colorScheme.onSecondaryContainer),
-                ),
-              ),
-              const SizedBox(width: 14),
+              BackendIconBadge(backend: entry.backend, size: 44),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      entry.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
                     Row(
                       children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: entry.isOnline ? Colors.green : tTokens.textMuted,
-                            shape: BoxShape.circle,
+                        Expanded(
+                          child: Text(
+                            entry.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          entry.isOnline ? '已连接' : '离线',
-                          style: theme.textTheme.labelSmall?.copyWith(color: tTokens.textMuted),
-                        ),
-                        if (libSummary != null) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              libSummary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(color: tTokens.textMuted),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: entry.isOnline ? scheme.primaryContainer : scheme.errorContainer,
+                              borderRadius: const BorderRadius.all(Radius.circular(999)),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              child: Text(
+                                entry.isOnline ? '已连接' : '离线',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: entry.isOnline ? scheme.onPrimaryContainer : scheme.onErrorContainer,
+                                ),
+                              ),
                             ),
                           ),
-                        ],
+                        ),
                       ],
                     ),
+                    const SizedBox(height: 3),
+                    Text(productLabel, style: muted),
+                    if (libSummary != null)
+                      Text(libSummary, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              AppIcon(Symbols.chevron_right_rounded, size: 22, color: tTokens.textMuted),
+              AppIcon(Symbols.chevron_right_rounded, size: 22, color: colors.textMuted),
             ],
           ),
         ),

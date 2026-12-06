@@ -37,6 +37,7 @@ import 'package:ttplay/storage/mount_manager.dart';
 import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/theme/mono_theme.dart';
+import 'package:ttplay/widgets/backend_badge.dart';
 import 'package:ttplay/utils/media_server_http_client.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/overlay_sheet.dart';
@@ -496,7 +497,9 @@ void main() {
       expect(find.text('暂未添加媒体服务器'), findsNothing);
       expect(find.text('Emby 家庭影音'), findsOneWidget);
       expect(find.text('已连接'), findsOneWidget);
-      expect(find.text('添加媒体服务器'), findsOneWidget);
+      expect(find.byType(BackendIconBadge), findsOneWidget);
+      expect(find.byTooltip('添加外部服务器'), findsOneWidget);
+      expect(find.text('添加媒体服务器'), findsNothing);
     });
   });
 

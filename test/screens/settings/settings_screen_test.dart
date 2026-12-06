@@ -619,7 +619,7 @@ void main() {
       );
 
       expect(find.text(t.storage.title), findsOneWidget);
-      expect(find.text('服务器连接'), findsOneWidget);
+      expect(find.text('添加外部服务器'), findsOneWidget);
       expect(find.text('IPTV 直播源'), findsOneWidget);
       expect(find.text(t.storage.scraperSettings), findsOneWidget);
       expect(find.text(t.settings.services), findsOneWidget);
@@ -688,7 +688,7 @@ void main() {
       expect(find.text('IPTV 直播源'), findsOneWidget);
       expect(find.text('云端待匹配中心'), findsNothing);
       expect(find.text(t.storage.title), findsOneWidget);
-      expect(find.text('服务器连接'), findsOneWidget);
+      expect(find.text('添加外部服务器'), findsOneWidget);
       expect(find.text(t.storage.scraperSettings), findsOneWidget);
       expect(find.text(t.settings.services), findsOneWidget);
     } finally {
@@ -742,7 +742,7 @@ void main() {
       expect(find.text('家庭共享媒体源'), findsNothing);
       expect(find.text('云端待匹配中心'), findsNothing);
       expect(find.text(t.storage.title), findsOneWidget);
-      expect(find.text('服务器连接'), findsOneWidget);
+      expect(find.text('添加外部服务器'), findsOneWidget);
       expect(find.text(t.storage.scraperSettings), findsOneWidget);
     } finally {
       if (harness != null) {

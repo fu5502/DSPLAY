@@ -12,6 +12,8 @@ import '../../profiles/profile.dart';
 import '../../session/app_session_controller.dart';
 import '../../utils/dialogs.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/backend_badge.dart';
+import '../storage/storage_visuals.dart';
 import 'add_jellyfin_screen.dart';
 
 /// A synced bookmark becomes playable once this device obtains its own token.
@@ -68,12 +70,27 @@ class _RestoredServerConnectionsState extends State<RestoredServerConnections> {
     }).toList();
   }
 
-  Widget _buildRows(List<Widget>? rows) => widget.builder?.call(rows) ?? Column(children: rows ?? const []);
+  Widget _buildRows(List<Widget>? rows) {
+    if (widget.builder case final builder?) return builder(rows);
+    if (rows == null || rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), rows[i]],
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final scope = context.watch<AppSessionController?>()?.selfHostedSession?.scopeKey;
     if (scope == null || _db == null) return _buildRows(const []);
+    final theme = Theme.of(context);
+    final colors = storageThemeColors(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: colors.textMuted);
     return StreamBuilder(
       key: ValueKey((scope, widget.profile?.id)),
       stream: _changes,
@@ -83,44 +100,110 @@ class _RestoredServerConnectionsState extends State<RestoredServerConnections> {
           if (!snapshot.hasData && !snapshot.hasError) return _buildRows(null);
           return _buildRows([
             for (final entry in snapshot.data ?? const <Map<String, dynamic>>[])
-              ListTile(
-                title: Text(entry['name'] as String),
-                subtitle: Text('${entry['username']} · 此设备待授权'),
-                onTap: () async {
-                  final added = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) => AddJellyfinScreen(
-                        targetProfile: widget.profile,
-                        dialect: entry['kind'] == 'emby' ? MediaBrowserDialect.emby : MediaBrowserDialect.jellyfin,
-                        initialUrls: List<String>.from(entry['urls'] as List),
-                        initialUsername: entry['username'] as String,
-                        expectedServerId: entry['server'] as String,
-                        expectedUserId: entry['user'] as String,
-                        accountScope: scope,
+              () {
+                final dialect = entry['kind'] == 'emby' ? MediaBrowserDialect.emby : MediaBrowserDialect.jellyfin;
+                final urls = List<String>.from(entry['urls'] as List);
+                return Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    side: BorderSide(color: colors.outline),
+                    borderRadius: const BorderRadius.all(Radius.circular(16)),
+                  ),
+                  child: InkWell(
+                    onTap: () async {
+                      final added = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => AddJellyfinScreen(
+                            targetProfile: widget.profile,
+                            dialect: dialect,
+                            initialUrls: urls,
+                            initialUsername: entry['username'] as String,
+                            expectedServerId: entry['server'] as String,
+                            expectedUserId: entry['user'] as String,
+                            accountScope: scope,
+                          ),
+                        ),
+                      );
+                      if (added == true && mounted) setState(() {});
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
+                      child: Row(
+                        children: [
+                          BackendIconBadge(backend: dialect.backend, size: 44),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        entry['name'] as String,
+                                        style: theme.textTheme.titleMedium,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.secondaryContainer,
+                                          borderRadius: const BorderRadius.all(Radius.circular(999)),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          child: Text(
+                                            '待授权',
+                                            style: theme.textTheme.labelSmall?.copyWith(
+                                              color: theme.colorScheme.onSecondaryContainer,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Text(dialect.productName, style: muted),
+                                Text(
+                                  '${entry['username']} · 此设备待授权',
+                                  style: muted,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (urls.isNotEmpty)
+                                  Text(urls.first, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: AppIcon(Symbols.delete_outline_rounded, color: theme.colorScheme.error),
+                            tooltip: '移除账号中的连接',
+                            onPressed: () async {
+                              final ok = await showConfirmDialog(
+                                context,
+                                title: '移除服务器连接',
+                                message: '从此账号同步的服务器列表移除该连接？',
+                                confirmText: '移除',
+                                isDestructive: true,
+                              );
+                              if (ok && mounted) {
+                                await MemberSourceStore(
+                                  _db!,
+                                ).put('connection', entry['id'] as String, null, expectedScope: scope);
+                              }
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                  if (added == true && mounted) setState(() {});
-                },
-                trailing: IconButton(
-                  icon: const AppIcon(Symbols.delete_rounded),
-                  tooltip: '移除账号中的连接',
-                  onPressed: () async {
-                    final ok = await showConfirmDialog(
-                      context,
-                      title: '移除服务器连接',
-                      message: '从此账号同步的服务器列表移除该连接？',
-                      confirmText: '移除',
-                      isDestructive: true,
-                    );
-                    if (ok && mounted) {
-                      await MemberSourceStore(
-                        _db!,
-                      ).put('connection', entry['id'] as String, null, expectedScope: scope);
-                    }
-                  },
-                ),
-              ),
+                  ),
+                );
+              }(),
           ]);
         },
       ),

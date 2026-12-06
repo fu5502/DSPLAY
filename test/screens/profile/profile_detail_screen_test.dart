@@ -22,6 +22,7 @@ import 'package:ttplay/profiles/profile_registry.dart';
 import 'package:ttplay/screens/profile/profile_detail_screen.dart';
 import 'package:ttplay/services/storage_service.dart';
 import 'package:ttplay/utils/platform_detector.dart';
+import 'package:ttplay/widgets/backend_badge.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/backend_client_fixtures.dart';
@@ -75,7 +76,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('添加外部服务器'), findsOneWidget);
       expect(find.text('Synced server'), findsOneWidget);
+      expect(find.byType(BackendIconBadge), findsOneWidget);
       expect(find.text(t.profiles.noConnections), findsNothing);
       expect(
         find.descendant(of: find.byType(AppBar), matching: find.byTooltip(t.connections.addConnection)),
@@ -176,7 +179,10 @@ void main() {
         expect(find.text(t.profiles.noConnections), hasServer ? findsNothing : findsOneWidget);
         expect(find.text(t.connections.addConnection), hasServer ? findsNothing : findsOneWidget);
         expect(action, hasServer ? findsOneWidget : findsNothing);
-        if (hasServer) expect(find.text(server.displayLabel), findsOneWidget);
+        if (hasServer) {
+          expect(find.text(server.displayLabel), findsOneWidget);
+          expect(find.byType(BackendIconBadge), findsOneWidget);
+        }
         expect(find.byType(TextField), findsNothing);
         expect(find.text(t.profiles.deleteProfileButton), findsNothing);
         await tester.tap(hasServer ? action : find.text(t.connections.addConnection));
