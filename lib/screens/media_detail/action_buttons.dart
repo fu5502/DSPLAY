@@ -251,25 +251,39 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
         button: true,
         onTap: onPlayPressed,
         excludeSemantics: true,
-        child: SizedBox(
-          height: actionSize,
-          child: FilledButton(
-            onPressed: onPlayPressed,
-            style: actionButtonStyle(
-              showFocus: state.showFocus,
-              padding: .symmetric(horizontal: isTv ? 17 * tvScale : 16, vertical: isTv ? 9 * tvScale : 0),
-              shape: playShape,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(isTv ? 32 : 24),
+            boxShadow: (!isTv || state.showFocus)
+                ? [
+                    BoxShadow(
+                      color: colorScheme.primary.withValues(alpha: state.showFocus ? 0.36 : 0.24),
+                      blurRadius: state.showFocus ? 22 : 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: SizedBox(
+            height: actionSize,
+            child: FilledButton(
+              onPressed: onPlayPressed,
+              style: actionButtonStyle(
+                showFocus: state.showFocus,
+                padding: .symmetric(horizontal: isTv ? 17 * tvScale : 16, vertical: isTv ? 9 * tvScale : 0),
+                shape: playShape,
+              ),
+              child: playButtonLabel.isNotEmpty
+                  ? Row(
+                      mainAxisSize: .min,
+                      children: [
+                        playButtonIcon,
+                        SizedBox(width: isTv ? 7 * tvScale : 8),
+                        Text(playButtonLabel, style: playTextStyle),
+                      ],
+                    )
+                  : playButtonIcon,
             ),
-            child: playButtonLabel.isNotEmpty
-                ? Row(
-                    mainAxisSize: .min,
-                    children: [
-                      playButtonIcon,
-                      SizedBox(width: isTv ? 7 * tvScale : 8),
-                      Text(playButtonLabel, style: playTextStyle),
-                    ],
-                  )
-                : playButtonIcon,
           ),
         ),
       );

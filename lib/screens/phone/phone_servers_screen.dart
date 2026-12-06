@@ -23,6 +23,7 @@ import '../../providers/libraries_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../services/media_list_playback_launcher.dart';
 import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../ttplay/ttplay_external_server_client.dart';
 import '../../ttplay/ttplay_server_client.dart';
 import '../../ttplay/ttplay_session_binder.dart';
@@ -351,6 +352,16 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
                           ),
                         ),
                       ),
+                      onOpenLibrary: (lib) => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PhoneServerLibrariesScreen(
+                            serverId: servers[i].serverId,
+                            serverName: servers[i].name,
+                            backend: servers[i].backend,
+                            initialLibraryGlobalKey: lib.globalKey,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -360,65 +371,77 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
   }
 
   Widget _buildEmptyState(BuildContext context, ThemeData theme, MonoTokens tTokens) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: tTokens.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: tTokens.outline),
-              ),
-              child: Center(child: AppIcon(Symbols.dns_rounded, size: 36, color: tTokens.text)),
+    return Stack(
+      children: [
+        const Positioned.fill(child: V3AmbientGlow(alignment: Alignment(0, -0.3), radius: 0.85, opacity: 0.14)),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    color: tTokens.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: tTokens.accentBorder),
+                    boxShadow: [
+                      BoxShadow(color: tTokens.accent.withValues(alpha: 0.18), blurRadius: 22),
+                    ],
+                  ),
+                  child: Center(child: AppIcon(Symbols.dns_rounded, size: 36, color: tTokens.accent)),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  '暂未添加媒体服务器',
+                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '支持连接 Emby / Jellyfin 等媒体服务器',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: tTokens.textMuted),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: () => unawaited(_openAddServer()),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const AppIcon(Symbols.add_rounded, size: 20),
+                  label: const Text('添加媒体服务器'),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(
-              '暂未添加媒体服务器',
-              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '支持连接 Emby / Jellyfin 等媒体服务器',
-              style: theme.textTheme.bodyMedium?.copyWith(color: tTokens.textMuted),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () => unawaited(_openAddServer()),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
-                shape: const StadiumBorder(),
-              ),
-              icon: const AppIcon(Symbols.add_rounded, size: 20),
-              label: const Text('添加媒体服务器'),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
 
 class _ServerCard extends StatelessWidget {
-  const _ServerCard({required this.entry, required this.onTap});
+  const _ServerCard({required this.entry, required this.onTap, required this.onOpenLibrary});
 
   final _ServerEntry entry;
   final VoidCallback onTap;
+  final ValueChanged<MediaLibrary> onOpenLibrary;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tTokens = maybeTokens(context);
     final colors = storageThemeColors(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: colors.textMuted);
     final productLabel = backendProductLabel(entry.backend);
-    final libSummary = entry.libraries.isEmpty ? null : entry.libraries.take(4).map((l) => l.title).join(' · ');
+    final statusColor = entry.isOnline
+        ? (tTokens?.good ?? const Color(0xFF4CD495))
+        : (tTokens?.danger ?? theme.colorScheme.error);
+    final quickLibs = entry.libraries.take(4).toList(growable: false);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -431,53 +454,75 @@ class _ServerCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              BackendIconBadge(backend: entry.backend, size: 44),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              Row(
+                children: [
+                  BackendIconBadge(backend: entry.backend, size: 44),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            entry.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: entry.isOnline ? scheme.primaryContainer : scheme.errorContainer,
-                              borderRadius: const BorderRadius.all(Radius.circular(999)),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        Row(
+                          children: [
+                            Expanded(
                               child: Text(
-                                entry.isOnline ? '已连接' : '离线',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: entry.isOnline ? scheme.onPrimaryContainer : scheme.onErrorContainer,
-                                ),
+                                entry.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: V3StatusPill(label: entry.isOnline ? '已连接' : '离线', color: statusColor),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(productLabel, style: muted),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AppIcon(Symbols.chevron_right_rounded, size: 22, color: colors.textMuted),
+                ],
+              ),
+              if (quickLibs.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final lib in quickLibs)
+                      Material(
+                        color: tTokens?.surfaceElevated ?? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: BorderSide(color: colors.outline, width: 0.8),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => onOpenLibrary(lib),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            child: Text(
+                              lib.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: tTokens?.text ?? theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(productLabel, style: muted),
-                    if (libSummary != null)
-                      Text(libSummary, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+                      ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              AppIcon(Symbols.chevron_right_rounded, size: 22, color: colors.textMuted),
+              ],
             ],
           ),
         ),

@@ -21,11 +21,13 @@ import '../providers/libraries_provider.dart';
 import '../providers/multi_server_provider.dart';
 import '../services/data_aggregation_service.dart';
 import '../services/settings_service.dart';
+import '../theme/mono_tokens.dart';
 import '../utils/app_logger.dart';
 import '../utils/platform_detector.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/media_server_http_client.dart';
 import '../utils/search_relevance.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/desktop_app_bar.dart';
 import '../widgets/loading_indicator_box.dart';
 import '../widgets/search_input_field.dart';
@@ -572,11 +574,60 @@ class _SearchScreenState extends State<SearchScreen>
               LoadingIndicatorBox.sliver
             else if (!hasSearched)
               SliverFillRemaining(
-                child: StateMessageWidget(
-                  message: t.search.searchYourMedia,
-                  subtitle: t.search.enterTitleActorOrKeyword,
-                  icon: Symbols.search_rounded,
-                  iconSize: 80,
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Builder(
+                      builder: (context) {
+                        final th = maybeTokens(context);
+                        final scheme = Theme.of(context).colorScheme;
+                        return ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+                            decoration: BoxDecoration(
+                              color: th?.surface ?? scheme.surface,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: th?.outline ?? scheme.outline),
+                            ),
+                            child: Column(
+                              mainAxisSize: .min,
+                              children: [
+                                Container(
+                                  width: 68,
+                                  height: 68,
+                                  decoration: BoxDecoration(
+                                    color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: AppIcon(
+                                    Symbols.search_rounded,
+                                    size: 34,
+                                    color: th?.accent ?? scheme.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                Text(
+                                  t.search.searchYourMedia,
+                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: .w700),
+                                  textAlign: .center,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  t.search.enterTitleActorOrKeyword,
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                  ),
+                                  textAlign: .center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
               )
             else if (lastSearchFailed)

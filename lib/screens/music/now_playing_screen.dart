@@ -883,20 +883,30 @@ class _Artwork extends StatelessWidget {
             : math.min(constraints.maxWidth * 0.85, constraints.maxHeight);
         if (side <= 0 || !side.isFinite) return const SizedBox.shrink();
         return Center(
-          child: AnimatedContainer(
-            duration: MonoMotion.shape(context),
-            curve: MonoMotion.emphasized,
-            width: side,
-            height: side,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(isPlaying ? tk.radiusLg : 28)),
-            child: OptimizedMediaImage(
-              client: client,
-              imagePath: track.thumbPath,
-              imageType: ImageType.square,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(isPlaying ? tk.radiusLg : 28),
+              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 32, offset: Offset(0, 14))],
+            ),
+            child: AnimatedContainer(
+              duration: MonoMotion.shape(context),
+              curve: MonoMotion.emphasized,
               width: side,
               height: side,
-              fallbackIcon: Symbols.music_note_rounded,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(isPlaying ? tk.radiusLg : 28)),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(isPlaying ? tk.radiusLg : 28),
+                border: Border.all(color: tk.outline),
+              ),
+              child: OptimizedMediaImage(
+                client: client,
+                imagePath: track.thumbPath,
+                imageType: ImageType.square,
+                width: side,
+                height: side,
+                fallbackIcon: Symbols.music_note_rounded,
+              ),
             ),
           ),
         );
@@ -975,8 +985,11 @@ class _PlayPauseButton extends StatelessWidget {
         height: 72,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: colorScheme.inverseSurface,
+          color: colorScheme.primary,
           borderRadius: BorderRadius.circular(isPlaying ? tk.radiusLg + 4 : 36),
+          boxShadow: [
+            BoxShadow(color: colorScheme.primary.withValues(alpha: 0.36), blurRadius: 20, offset: const Offset(0, 6)),
+          ],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -988,13 +1001,13 @@ class _PlayPauseButton extends StatelessWidget {
                   ? SizedBox(
                       width: 26,
                       height: 26,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: colorScheme.onInverseSurface),
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: colorScheme.onPrimary),
                     )
                   : AppIcon(
                       isPlaying ? Symbols.pause_rounded : Symbols.play_arrow_rounded,
                       fill: 1,
                       size: 36,
-                      color: colorScheme.onInverseSurface,
+                      color: colorScheme.onPrimary,
                     ),
             ),
           ),
@@ -1154,10 +1167,10 @@ class _NowPlayingSeekBarState extends State<_NowPlayingSeekBar> {
           children: [
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                activeTrackColor: tk.text,
+                trackHeight: 4.5,
+                activeTrackColor: Theme.of(context).colorScheme.primary,
                 inactiveTrackColor: tk.outline,
-                thumbColor: tk.text,
+                thumbColor: Theme.of(context).colorScheme.primary,
                 trackGap: dragging ? 4 : 0,
                 thumbSize: const WidgetStatePropertyAll(Size(4, 18)),
                 thumbShape: dragging ? null : SliderComponentShape.noThumb,

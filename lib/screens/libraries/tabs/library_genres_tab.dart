@@ -14,6 +14,7 @@ import '../../../theme/mono_tokens.dart';
 import '../../../utils/media_image_helper.dart';
 import '../../../utils/platform_detector.dart';
 import '../../../utils/provider_extensions.dart';
+import '../../../widgets/app_icon.dart';
 import '../../../widgets/nested_tab_scrollbar.dart';
 import '../../../widgets/optimized_media_image.dart';
 import '../../main_screen.dart';
@@ -241,13 +242,11 @@ class _GenreTile extends StatelessWidget {
   final VoidCallback? onBack;
   final ValueChanged<bool> onFocusChange;
 
-  /// How much of the art shows through the tint.
-  static const double _tintAlpha = 0.78;
-
   @override
   Widget build(BuildContext context) {
-    final radius = tokens(context).radiusSm;
+    final radius = tokens(context).radiusMd;
     final accent = Color(0xFF000000 | ((genre.accentRgb ?? _fallbackAccent(genre.title)) & 0xFFFFFF));
+    final highlight = Color.lerp(accent, Colors.white, 0.14)!;
     final textTheme = Theme.of(context).textTheme;
     final titleStyle = (compact ? textTheme.titleMedium : textTheme.titleLarge)?.copyWith(
       color: Colors.white,
@@ -276,7 +275,15 @@ class _GenreTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(color: accent),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [highlight, accent],
+                  ),
+                ),
+              ),
               if (artPath != null)
                 OptimizedMediaImage(
                   client: client,
@@ -285,17 +292,31 @@ class _GenreTile extends StatelessWidget {
                   placeholder: _emptyArt,
                   errorWidget: _emptyArtError,
                 ),
-              ColoredBox(color: accent.withValues(alpha: _tintAlpha)),
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    genre.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [highlight.withValues(alpha: 0.72), accent.withValues(alpha: 0.90)],
                   ),
+                  border: Border.all(color: const Color(0x28FFFFFF), width: 0.9),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+              ),
+              Positioned(
+                top: 10,
+                right: 12,
+                child: AppIcon(Symbols.theater_comedy_rounded, color: Colors.white.withValues(alpha: 0.24), size: 28),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 12,
+                child: Text(
+                  genre.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle,
                 ),
               ),
             ],

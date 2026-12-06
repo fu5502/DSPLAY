@@ -161,12 +161,15 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
                 decoration: BoxDecoration(
                   color: maybeTokens(context)?.surface ?? Theme.of(context).colorScheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(maybeTokens(context)?.radiusMd ?? 12),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(maybeTokens(context)?.radiusMd ?? 12),
                   border: Border.all(
                     color: maybeTokens(context)?.outline ?? Theme.of(context).colorScheme.outlineVariant,
                     width: 0.8,
                   ),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                 child: Row(
                   crossAxisAlignment: .start,
                   children: [

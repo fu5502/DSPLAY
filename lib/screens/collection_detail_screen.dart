@@ -281,16 +281,30 @@ class _CollectionDetailScreenState extends BaseMediaListDetailScreen<CollectionD
 
   Widget _buildArtwork(double height) {
     final square = _isMusic;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: OptimizedMediaImage(
-        client: widget.isOffline ? null : mediaClient,
-        imagePath: widget.collection.thumbPath,
-        localFilePath: _offlineArtworkPath(widget.collection.thumbPath),
-        imageType: square ? ImageType.square : ImageType.poster,
-        width: square ? height : height * 2 / 3,
-        height: height,
-        fallbackIcon: Symbols.collections_bookmark_rounded,
+    final tk = maybeTokens(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [BoxShadow(color: Color(0x52000000), blurRadius: 24, offset: Offset(0, 10))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: tk?.outline ?? Colors.white12),
+          ),
+          child: OptimizedMediaImage(
+            client: widget.isOffline ? null : mediaClient,
+            imagePath: widget.collection.thumbPath,
+            localFilePath: _offlineArtworkPath(widget.collection.thumbPath),
+            imageType: square ? ImageType.square : ImageType.poster,
+            width: square ? height : height * 2 / 3,
+            height: height,
+            fallbackIcon: Symbols.collections_bookmark_rounded,
+          ),
+        ),
       ),
     );
   }

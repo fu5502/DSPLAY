@@ -28,7 +28,9 @@ import '../../services/settings_service.dart';
 import '../../session/app_session_controller.dart';
 import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
+import '../../theme/mono_motion.dart';
 import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../ttplay/ttplay_server_client.dart';
 import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/dialogs.dart';
@@ -643,55 +645,91 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
   Widget _buildNoMountsEmptyState(BuildContext context) {
     final theme = Theme.of(context);
     final tTokens = tokens(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Image.asset(
-                'assets/ttplay_icon.png',
-                width: 72,
-                height: 72,
-                errorBuilder: (_, _, _) => Container(
-                  width: 72,
-                  height: 72,
+    return Stack(
+      children: [
+        const Positioned.fill(child: V3AmbientGlow(alignment: Alignment(0, -0.35), radius: 0.9, opacity: 0.14)),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: tTokens.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: tTokens.outline),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: tTokens.accentBorder),
+                    boxShadow: [
+                      BoxShadow(color: tTokens.accent.withValues(alpha: 0.22), blurRadius: 24, spreadRadius: 1),
+                    ],
                   ),
-                  child: const Center(child: AppIcon(Symbols.play_arrow_rounded, size: 40, fill: 1)),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset(
+                      'assets/ttplay_icon.png',
+                      width: 72,
+                      height: 72,
+                      errorBuilder: (_, _, _) => Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: tTokens.surfaceElevated,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Center(child: AppIcon(Symbols.play_arrow_rounded, size: 40, fill: 1, color: tTokens.accent)),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 20),
+                Text(
+                  '欢迎使用 TTPlay',
+                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '暂未挂载任何文件源，添加后即可自动生成海报墙',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: tTokens.textMuted),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final label in const ['本地/SMB', 'WebDAV', '网盘挂载'])
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: tTokens.surface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: tTokens.outline),
+                        ),
+                        child: Text(
+                          label,
+                          style: theme.textTheme.labelSmall?.copyWith(color: tTokens.textMuted),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: () => unawaited(_openAddMediaSource()),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const AppIcon(Symbols.add_rounded, size: 20),
+                  label: const Text('添加媒体源'),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(
-              '欢迎使用 TTPlay',
-              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '暂未挂载任何文件源，添加后即可自动生成海报墙',
-              style: theme.textTheme.bodyMedium?.copyWith(color: tTokens.textMuted),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () => unawaited(_openAddMediaSource()),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
-                shape: const StadiumBorder(),
-              ),
-              icon: const AppIcon(Symbols.add_rounded, size: 20),
-              label: const Text('添加媒体源'),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -701,19 +739,26 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
     final scheme = theme.colorScheme;
 
     Widget chip({required String label, required bool selected, required VoidCallback onTap}) {
-      return Material(
-        color: selected ? scheme.primary : tTokens.surface,
-        shape: StadiumBorder(side: BorderSide(color: selected ? scheme.primary : tTokens.outline, width: 0.8)),
+      return AnimatedContainer(
+        duration: MonoMotion.fill(context),
+        curve: MonoMotion.standard,
+        decoration: ShapeDecoration(
+          color: selected ? scheme.primary : tTokens.surface,
+          shape: StadiumBorder(side: BorderSide(color: selected ? scheme.primary : tTokens.outline, width: 0.9)),
+        ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: selected ? scheme.onPrimary : tTokens.text,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: selected ? scheme.onPrimary : tTokens.text,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
             ),
           ),
@@ -947,7 +992,11 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
             left: 14,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(999)),
+              decoration: BoxDecoration(
+                color: const Color(0x9E0E1015),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0x2EFFFFFF), width: 0.8),
+              ),
               child: Text(
                 t.discover.continueWatching,
                 style: theme.textTheme.labelSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
@@ -987,16 +1036,29 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
           Positioned(
             right: 14,
             bottom: 18,
-            child: Material(
-              color: Colors.white.withValues(alpha: 0.92),
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => unawaited(navigateToVideoPlayer(context, metadata: item)),
-                child: const SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: Center(child: AppIcon(Symbols.play_arrow_rounded, fill: 1, size: 24, color: Colors.black)),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: theme.colorScheme.primary.withValues(alpha: 0.42), blurRadius: 16)],
+              ),
+              child: Material(
+                color: theme.colorScheme.primary,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => unawaited(navigateToVideoPlayer(context, metadata: item)),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: AppIcon(
+                        Symbols.play_arrow_rounded,
+                        fill: 1,
+                        size: 25,
+                        color: theme.colorScheme.onPrimary,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1008,7 +1070,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
               bottom: 0,
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: 3,
+                minHeight: 3.5,
                 backgroundColor: Colors.white24,
                 valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
               ),

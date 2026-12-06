@@ -223,14 +223,42 @@ extension _MediaDetailPlaybackTracksStatus on _MediaDetailScreenState {
       height: 1.2,
     );
 
+    final trackLine = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: isTv
+          ? FittedMetadataLine(textStyle: textStyle, parts: parts, ratingIconSize: textStyle.fontSize! * 1.15)
+          : Builder(
+              builder: (context) {
+                final tTokens = maybeTokens(context);
+                final pillColor =
+                    tTokens?.surface.withValues(alpha: 0.78) ??
+                    Theme.of(context).colorScheme.surface.withValues(alpha: 0.78);
+                final borderColor =
+                    tTokens?.outline ?? Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45);
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: pillColor,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: borderColor, width: 0.8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    child: FittedMetadataLine(
+                      textStyle: textStyle,
+                      parts: parts,
+                      ratingIconSize: textStyle.fontSize! * 1.15,
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+
     return Semantics(
       key: const ValueKey('detail_playback_tracks'),
       label: semanticsLabel,
       excludeSemantics: true,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: FittedMetadataLine(textStyle: textStyle, parts: parts, ratingIconSize: textStyle.fontSize! * 1.15),
-      ),
+      child: trackLine,
     );
   }
 }

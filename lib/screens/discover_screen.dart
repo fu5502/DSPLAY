@@ -1509,7 +1509,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final heroHeight = isTv
         ? viewportHeight * 0.82
         : useSideNav
-        ? viewportHeight * 0.75
+        ? (viewportHeight * 0.58).clamp(360.0, 520.0)
         : isLandscape
         ? math.min(500 + statusBarHeight, viewportHeight)
         : math.min(500 + statusBarHeight, viewportHeight * 0.65);
@@ -1933,8 +1933,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           builder: (context, _) {
             final showFocus = isTv && _heroFocusNode.hasFocus && InputModeTracker.isKeyboardMode(context);
             final colorScheme = Theme.of(context).colorScheme;
-            final backgroundColor = showFocus ? colorScheme.primary : Colors.white;
-            final foregroundColor = showFocus ? colorScheme.onPrimary : Colors.black;
+            final backgroundColor = !isTv || showFocus ? colorScheme.primary : Colors.white;
+            final foregroundColor = !isTv || showFocus ? colorScheme.onPrimary : Colors.black;
             return InkWell(
               onTap: () => _playHomeItem(heroItem),
               borderRadius: BorderRadius.all(Radius.circular(isTv ? 32 : 24)),
@@ -1945,8 +1945,14 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                 decoration: BoxDecoration(
                   color: backgroundColor,
                   borderRadius: BorderRadius.all(Radius.circular(isTv ? 32 : 24)),
-                  boxShadow: showFocus
-                      ? [BoxShadow(color: colorScheme.primary.withValues(alpha: 0.35), blurRadius: 28, spreadRadius: 4)]
+                  boxShadow: showFocus || !isTv
+                      ? [
+                          BoxShadow(
+                            color: colorScheme.primary.withValues(alpha: showFocus ? 0.42 : 0.28),
+                            blurRadius: showFocus ? 28 : 18,
+                            spreadRadius: showFocus ? 4 : 0,
+                          ),
+                        ]
                       : null,
                 ),
                 child: Row(
