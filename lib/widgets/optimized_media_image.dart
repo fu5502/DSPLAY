@@ -767,7 +767,7 @@ class ClearLogoImage extends StatelessWidget {
                 // Clear logos render on heroes where a mark's color is part of
                 // its identity: mixed-tone marks stay untouched.
                 logoToneRemapMixed: false,
-                placeholder: (context, _) => const SizedBox.shrink(),
+                placeholder: (context, _) => SizedBox(width: width, height: height, child: fallbackBuilder(context)),
                 // Replaces the image under Align's loose constraints, so it can
                 // take the whole title slot rather than the logo's.
                 errorWidget: (context, _, error) {

@@ -196,4 +196,53 @@ void main() {
       }
     });
   });
+
+  group('dark logo on dark surface pipeline', () {
+    Future<ByteData> darkWordmark() => rasterize((c) {
+      for (var i = 0; i < 4; i++) {
+        c.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(30.5 + i * 65, 40.5, 45, 70), const Radius.circular(12)),
+          Paint()..color = const Color(0xFF141414),
+        );
+      }
+    });
+
+    Future<ByteData> darkAccentedMark() => rasterize((c) {
+      for (var i = 0; i < 3; i++) {
+        c.drawRect(Rect.fromLTWH(30.0 + i * 60, 45, 42, 60), Paint()..color = const Color(0xFF161616));
+      }
+      c.drawRect(const Rect.fromLTWH(30, 114, 170, 8), Paint()..color = const Color(0xFF909090));
+      c.drawCircle(const Offset(245, 75), 16, Paint()..color = Colors.orange);
+    });
+
+    const lightTarget = 0xFFF2F4F8;
+    int lumaAt(Uint8List px, int i) => (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+
+    test('classifies dark monochrome wordmark and remaps dark ink light', () async {
+      final data = await darkWordmark();
+      expect(analyzeLogoTone(data, w, h), LogoTone.darkMonochrome);
+
+      final out = remapDarkNeutral(data, targetArgb: lightTarget);
+      final idx = ((75 * w) + 50) * 4;
+      expect(out[idx + 3], 255);
+      expect(lumaAt(out, idx), greaterThan(220));
+    });
+
+    test('classifies dark accented mark and preserves saturated orange accent', () async {
+      final data = await darkAccentedMark();
+      expect(analyzeLogoTone(data, w, h), LogoTone.darkAccented);
+
+      final out = remapDarkNeutral(data, targetArgb: lightTarget);
+      final letterIdx = ((75 * w) + 50) * 4;
+      expect(lumaAt(out, letterIdx), greaterThan(220));
+
+      final accentIdx = ((75 * w) + 245) * 4;
+      expect(out[accentIdx], greaterThan(200));
+      expect(out[accentIdx + 2], lessThan(40));
+    });
+
+    test('keeps enclosed dark self-backed badge classified as backed', () async {
+      expect(analyzeLogoTone(await selfBackedDisc(), w, h), LogoTone.backed);
+    });
+  });
 }

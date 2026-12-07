@@ -114,7 +114,7 @@ class MediaCardSliverLayout extends StatelessWidget {
         padding: padding,
         sliver: SliverCrossAxisLayoutBuilder(
           builder: (context, crossAxisExtent) {
-            if (crossAxisExtent < 820) {
+            if (crossAxisExtent < 640) {
               return SliverList.builder(
                 addAutomaticKeepAlives: false,
                 addSemanticIndexes: false,
@@ -137,9 +137,9 @@ class MediaCardSliverLayout extends StatelessWidget {
               addSemanticIndexes: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                mainAxisExtent: 128,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                mainAxisExtent: 122,
               ),
               itemCount: itemCount,
               findChildIndexCallback: findChildIndexCallback,

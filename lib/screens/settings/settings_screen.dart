@@ -47,6 +47,7 @@ import '../../utils/snackbar_helper.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/update_dialog.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/library_management_sheet.dart';
@@ -60,6 +61,7 @@ import 'account_preferences_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'general_settings_screen.dart';
 import 'keyboard_shortcuts_screen.dart';
+import '../storage/desktop_sources_hub_screen.dart';
 import '../../connection/connection_registry.dart';
 import '../../connection/connection.dart';
 import '../auth/device_login_screen.dart';
@@ -338,6 +340,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   Widget _buildDualPaneContent(BuildContext sheetContext, {required bool hasLibraries}) {
     final tTokens = maybeTokens(sheetContext);
     final scheme = Theme.of(sheetContext).colorScheme;
+    final hasDesktopTopBar = PlatformDetector.isDesktopNonTv(sheetContext) && DesktopTopBarScope.of(sheetContext);
 
     final categories = <({String key, String label, IconData icon, Widget Function() builder})>[
       (
@@ -347,6 +350,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         builder: () => _buildPaneList([
           const SizedBox(height: 8),
           _buildAccountCard(sheetContext),
+          _buildDesktopOverviewCard(sheetContext, hasLibraries: hasLibraries),
           SettingsGroup(
             children: [
               if (supporterBuildMode == SupporterMode.iap)
@@ -443,13 +447,16 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 22, 16, 12),
-                      child: Text(
-                        t.settings.title,
-                        style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ),
+                    if (!hasDesktopTopBar)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 22, 16, 12),
+                        child: Text(
+                          t.settings.title,
+                          style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 12),
                     Expanded(
                       child: ListView.separated(
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
@@ -910,6 +917,106 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
             onTap: () => PhoneAccountQrScreen.open(context),
           ),
       ],
+    );
+  }
+
+  Widget _buildDesktopOverviewCard(BuildContext context, {required bool hasLibraries}) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final controller = maybeWatchAppSession(context);
+    final session = controller?.selfHostedSession;
+    final binder = maybeWatchTtplayBinder(context);
+    final syncStatus = binder?.syncStatus.trim();
+    int libCount = 0;
+    try {
+      libCount = context.select<LibrariesProvider, int>((p) => p.libraries.length);
+    } on ProviderNotFoundException {
+      libCount = 0;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: th?.surface ?? scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('工作区概览', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(width: 8),
+                V3StatusPill(
+                  label: '$libCount 个媒体库',
+                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                  backgroundColor: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                  borderColor: th?.outline ?? scheme.outlineVariant,
+                  showDot: false,
+                ),
+                if (syncStatus != null && syncStatus.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      syncStatus,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (session != null)
+                  FilledButton.tonalIcon(
+                    onPressed: controller == null || controller.isBusy
+                        ? null
+                        : () => unawaited(binder?.syncCloudProjection(refreshConfig: true)),
+                    icon: const AppIcon(Symbols.sync_rounded, size: 16),
+                    label: const Text('立即同步'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopSourcesHubScreen()));
+                  },
+                  icon: const AppIcon(Symbols.dns_rounded, size: 16),
+                  label: const Text('片源与服务器'),
+                ),
+                if (hasLibraries)
+                  OutlinedButton.icon(
+                    onPressed: () => showLibraryManagementSheet(context),
+                    icon: const AppIcon(Symbols.video_library_rounded, size: 16),
+                    label: Text(t.libraries.manageLibraries),
+                  ),
+                if (session != null && controller != null)
+                  OutlinedButton.icon(
+                    onPressed: controller.isBusy
+                        ? null
+                        : () async {
+                            await controller.selectOfflineMode();
+                            await binder?.syncFromSession();
+                          },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: th?.danger ?? scheme.error,
+                      side: BorderSide(color: (th?.danger ?? scheme.error).withValues(alpha: 0.45)),
+                    ),
+                    icon: const AppIcon(Symbols.logout_rounded, size: 16),
+                    label: const Text('退出当前云账号'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 

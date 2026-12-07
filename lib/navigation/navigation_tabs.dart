@@ -46,8 +46,9 @@ class NavigationTab {
     bool hasLiveTv = false,
     bool hasExplore = false,
     bool hasIptv = false,
+    bool includeServers = false,
   }) {
-    return allNavigationTabs.where((tab) {
+    final base = allNavigationTabs.where((tab) {
       if (isOffline && tab.onlineOnly) return false;
       if (tab.id == NavigationTabId.liveTv && !hasLiveTv) return false;
       if (tab.id == NavigationTabId.explore && !hasExplore) return false;
@@ -55,6 +56,21 @@ class NavigationTab {
       if (tab.id == NavigationTabId.downloads && PlatformDetector.isAppleTV()) return false;
       return true;
     }).toList();
+    if (includeServers && !isOffline) {
+      final libIdx = base.indexWhere((t) => t.id == NavigationTabId.libraries);
+      const sourcesTab = NavigationTab(
+        id: NavigationTabId.servers,
+        onlineOnly: true,
+        icon: Symbols.dns_rounded,
+        getLabel: _getDesktopSourcesLabel,
+      );
+      if (libIdx >= 0) {
+        base.insert(libIdx + 1, sourcesTab);
+      } else {
+        base.add(sourcesTab);
+      }
+    }
+    return base;
   }
 
   /// Get phone-specific tabs: fixed 5 online tabs (`媒体库 / 服务器 / TV / 搜索 / 设置`),
@@ -135,6 +151,7 @@ const startupSectionTabs = [
 // Label getters (must be top-level for const constructor)
 String _getHomeLabel() => t.common.home;
 String _getServersLabel() => LocaleSettings.currentLocale.languageCode == 'zh' ? '服务器' : 'Servers';
+String _getDesktopSourcesLabel() => LocaleSettings.currentLocale.languageCode == 'zh' ? '片源与服务器' : 'Sources';
 String _getExploreLabel() => t.navigation.explore;
 String _getLibrariesLabel() => t.navigation.libraries;
 String _getLiveTvLabel() => t.navigation.liveTv;

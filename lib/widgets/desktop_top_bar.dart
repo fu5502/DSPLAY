@@ -38,20 +38,26 @@ class DesktopTopBar extends StatelessWidget {
     required this.title,
     this.showBack = false,
     this.onBack,
+    this.showSearchPill = true,
     required this.onOpenSearch,
     required this.onRefresh,
-    required this.onOpenSources,
+    this.onOpenSources,
     this.onOpenMusic,
+    this.onToggleFullscreen,
+    this.isFullscreen = false,
     required this.onOpenAccount,
   });
 
   final String title;
   final bool showBack;
   final VoidCallback? onBack;
+  final bool showSearchPill;
   final VoidCallback onOpenSearch;
   final VoidCallback onRefresh;
-  final VoidCallback onOpenSources;
+  final VoidCallback? onOpenSources;
   final VoidCallback? onOpenMusic;
+  final VoidCallback? onToggleFullscreen;
+  final bool isFullscreen;
   final VoidCallback onOpenAccount;
 
   @override
@@ -77,7 +83,7 @@ class DesktopTopBar extends StatelessWidget {
         : (session != null ? (tTokens?.good ?? Colors.green) : (tTokens?.textMuted ?? scheme.onSurfaceVariant));
 
     final bar = Container(
-      height: 48,
+      height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
         color: tTokens?.glass ?? scheme.surface.withValues(alpha: 0.86),
@@ -90,12 +96,13 @@ class DesktopTopBar extends StatelessWidget {
               _BarIconButton(icon: Symbols.arrow_back_rounded, tooltip: '返回', onPressed: onBack!),
               const SizedBox(width: 10),
             ],
-            Flexible(
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
               child: Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(fontSize: 14.5, fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
               ),
             ),
             const SizedBox(width: 10),
@@ -105,35 +112,45 @@ class DesktopTopBar extends StatelessWidget {
               child: V3StatusPill(label: statusLabel, color: statusColor),
             ),
             const SizedBox(width: 10),
-            const Flexible(child: LibraryStatusIndicator()),
+            const Expanded(
+              child: Align(alignment: AlignmentDirectional.centerStart, child: LibraryStatusIndicator()),
+            ),
             const SizedBox(width: 8),
-            _SearchPillButton(onTap: onOpenSearch),
-            const SizedBox(width: 8),
+            if (showSearchPill) ...[
+              _SearchPillButton(onTap: onOpenSearch),
+              const SizedBox(width: 8),
+            ],
             _BarIconButton(icon: Symbols.refresh_rounded, tooltip: t.common.refresh, onPressed: onRefresh),
-            const SizedBox(width: 6),
-            _BarIconButton(icon: Symbols.dns_rounded, tooltip: '片源与服务器', onPressed: onOpenSources),
             if (hasMusic) ...[
               const SizedBox(width: 6),
               _BarIconButton(icon: Symbols.music_note_rounded, tooltip: '音频正在播放', onPressed: onOpenMusic!),
+            ],
+            if (onToggleFullscreen != null) ...[
+              const SizedBox(width: 6),
+              _BarIconButton(
+                icon: isFullscreen ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
+                tooltip: isFullscreen ? t.common.exitFullscreen : '${t.common.fullscreen} (F11)',
+                onPressed: onToggleFullscreen!,
+              ),
             ],
             const SizedBox(width: 6),
             Tooltip(
               message: session != null ? '账号与同步设置' : '扫码或账号登录',
               child: InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(999),
                 onTap: onOpenAccount,
                 child: session != null
-                    ? Padding(padding: const EdgeInsets.all(2), child: AccountAvatar(session: session, radius: 13))
+                    ? Padding(padding: const EdgeInsets.all(1), child: AccountAvatar(session: session, radius: 13))
                     : Container(
-                        width: 30,
-                        height: 30,
+                        width: 28,
+                        height: 28,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: tTokens?.surfaceElevated ?? scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
+                          shape: BoxShape.circle,
                           border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
                         ),
-                        child: const AppIcon(Symbols.qr_code_scanner_rounded, size: 16),
+                        child: const AppIcon(Symbols.person_rounded, size: 16),
                       ),
               ),
             ),

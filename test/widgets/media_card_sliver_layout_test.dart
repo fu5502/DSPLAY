@@ -254,4 +254,37 @@ void main() {
       }
     }
   });
+
+  group('desktop two-column list threshold', () {
+    Widget twoColumnListHost() => MaterialApp(
+      home: CustomScrollView(
+        slivers: [
+          MediaCardSliverLayout(
+            viewMode: ViewMode.list,
+            desktopTwoColumnList: true,
+            itemCount: 4,
+            density: 100,
+            padding: EdgeInsets.zero,
+            itemBuilder: (context, position) => Text('${position.index}:${position.columnCount}'),
+          ),
+        ],
+      ),
+    );
+
+    testWidgets('uses 2-column grid at 680px and single-column list at 560px', (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      tester.view.physicalSize = const Size(680, 720);
+      await tester.pumpWidget(twoColumnListHost());
+      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.text('0:2'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(560, 720);
+      await tester.pumpWidget(twoColumnListHost());
+      expect(find.byType(SliverList), findsOneWidget);
+      expect(find.byType(SliverGrid), findsNothing);
+      expect(find.text('0:1'), findsOneWidget);
+    });
+  });
 }

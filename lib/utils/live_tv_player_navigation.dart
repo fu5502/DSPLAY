@@ -8,6 +8,7 @@ import '../i18n/strings.g.dart';
 import '../media/media_item.dart';
 import '../media/media_kind.dart';
 import '../models/livetv_channel.dart';
+import '../navigation/profile_navigation_scope.dart';
 import '../providers/multi_server_provider.dart';
 import '../screens/video_player/live_tv_session_args.dart';
 import '../screens/video_player_screen.dart';
@@ -49,7 +50,7 @@ Future<void> navigateToLiveTv(
     return;
   }
 
-  final navigator = Navigator.of(context);
+  final navigator = ProfileNavigationScope.maybeOf(context)?.navigatorKey.currentState ?? Navigator.of(context);
   appLogger.d('Navigating to live channel: ${channel.displayName} (${channel.key})');
 
   // The placeholder carries the actual backend through so any in-player

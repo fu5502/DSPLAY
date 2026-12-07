@@ -976,6 +976,9 @@ class _LibrariesScreenState extends State<LibrariesScreen>
       return provider.getClientForServer(serverId)?.capabilities.folderGrouping ?? false;
     });
 
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final hasDesktopTopBar = isDesktopNonTv && DesktopTopBarScope.of(context);
+
     List<FocusableAction> appBarActions() {
       if (isPendingLibrary) return const [];
       return [
@@ -1023,14 +1026,13 @@ class _LibrariesScreenState extends State<LibrariesScreen>
             tooltip: t.libraries.shuffleLibrary,
             onPressed: () => unawaited(MediaListPlaybackLauncher.shuffleLibrary(context, selectedLibrary)),
           ),
-        FocusableAction(icon: Symbols.refresh_rounded, tooltip: t.common.refresh, onPressed: manualRefresh),
+        if (!hasDesktopTopBar)
+          FocusableAction(icon: Symbols.refresh_rounded, tooltip: t.common.refresh, onPressed: manualRefresh),
       ];
     }
 
     final actions = appBarActions();
 
-    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
-    final hasDesktopTopBar = isDesktopNonTv && DesktopTopBarScope.of(context);
     Widget appBar({required bool floating}) => DesktopSliverAppBar(
       title: _buildAppBarTitle(visibleLibraries, selectedLibrary, groupByServer: groupByServerSetting),
       // When showing the tab content, let the app bar float away with the
@@ -1039,6 +1041,7 @@ class _LibrariesScreenState extends State<LibrariesScreen>
       pinned: !floating,
       floating: floating,
       snap: floating,
+      toolbarHeight: isDesktopNonTv ? 48 : null,
       backgroundColor: useTvRecommendedBackdrop ? Colors.transparent : Theme.of(context).scaffoldBackgroundColor,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,

@@ -27,6 +27,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/app_menu.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focusable_tab_chip.dart';
@@ -367,9 +368,12 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     }
     final isRefreshing = _isRefreshing || (activeSource != null && provider.isLoading(activeSource.id));
     final refreshTooltip = isSelfHosted ? '同步并刷新频道列表' : '刷新频道列表';
+    final hasDesktopTopBar = PlatformDetector.isDesktopNonTv(context) && DesktopTopBarScope.of(context);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: hasDesktopTopBar
+          ? null
+          : AppBar(
         centerTitle: false,
         titleSpacing: isPhone ? 16 : null,
         title: isPhone
@@ -841,11 +845,11 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
 
               final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
               final categoryWidth = isDesktopNonTv
-                  ? (constraints.maxWidth >= 960 ? 224.0 : 196.0)
+                  ? (constraints.maxWidth >= 960 ? 204.0 : 184.0)
                   : (constraints.maxWidth >= 720 ? 196.0 : 136.0);
               final rightWidth = (constraints.maxWidth - categoryWidth - 1).clamp(1.0, double.infinity);
               final gridUsableWidth = (rightWidth - 32).clamp(1.0, double.infinity);
-              final crossAxisCount = ((gridUsableWidth + 12) / (260 + 12)).floor().clamp(1, 4);
+              final crossAxisCount = ((gridUsableWidth + 10) / (215 + 10)).floor().clamp(2, 4);
 
               Widget buildDesktopSourceStatusCard() {
                 final accent = tTokens?.accent ?? scheme.primary;
@@ -1001,16 +1005,31 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                           ),
                         ),
                       ],
-                      const Spacer(),
-                      OutlinedButton.icon(
-                        onPressed: _isRefreshing ? null : manualRefresh,
-                        icon: const AppIcon(Symbols.refresh_rounded, size: 16),
-                        label: Text(_isRefreshing ? '刷新中…' : '刷新频道'),
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      if (provider.sources.length > 1) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final src in provider.sources)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ChoiceChip(
+                                      label: Text(src.name),
+                                      selected: src.id == activeSource.id,
+                                      visualDensity: VisualDensity.compact,
+                                      onSelected: src.id == activeSource.id
+                                          ? null
+                                          : (_) => provider.selectSource(src.id),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                      ] else
+                        const Spacer(),
                     ],
                   ),
                 );
@@ -1066,8 +1085,8 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                           Expanded(
                             child: buildChannelGrid(
                               crossAxisCount: crossAxisCount,
-                              mainAxisExtent: 158,
-                              spacing: 12,
+                              mainAxisExtent: 146,
+                              spacing: 10,
                               padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                               phoneLayout: false,
                             ),
@@ -1149,7 +1168,7 @@ class _GroupNavTile extends StatelessWidget {
           canRequestFocus: false,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(
               children: [
                 if (icon != null) ...[
@@ -1328,6 +1347,31 @@ class _IptvChannelCard extends StatelessWidget {
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  Builder(
+                                    builder: (_) {
+                                      final upper = channel.name.toUpperCase();
+                                      final quality = (upper.contains('4K') || upper.contains('2160'))
+                                          ? '4K'
+                                          : (upper.contains('1080') || upper.contains('FHD'))
+                                              ? '1080P'
+                                              : (upper.contains('HD') || upper.contains('720'))
+                                                  ? 'HD'
+                                                  : null;
+                                      if (quality == null) return const SizedBox.shrink();
+                                      return Padding(
+                                        padding: const EdgeInsets.only(right: 4),
+                                        child: V3StatusPill(
+                                          label: quality,
+                                          color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                          backgroundColor: tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.85),
+                                          borderColor: tTokens?.outline ?? scheme.outlineVariant,
+                                          showDot: false,
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                          fontSize: 9,
+                                        ),
+                                      );
+                                    },
+                                  ),
                                   V3StatusPill(
                                     label: '直播中',
                                     color: tTokens?.liveRed ?? const Color(0xFFFF4D4F),
@@ -1367,7 +1411,7 @@ class _IptvChannelCard extends StatelessWidget {
                                         border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
                                       ),
                                       child: Text(
-                                        '${channel.variants.length} 线路',
+                                        '${channel.variants.length} 线路 ▾',
                                         style: theme.textTheme.labelSmall?.copyWith(
                                           fontSize: 10,
                                           color: scheme.onSurface,
@@ -1477,20 +1521,30 @@ class _ChannelLogo extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: tTokens?.surface ?? scheme.surfaceContainerHighest,
+          color: tTokens?.surface ?? const Color(0xFF1E222B),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
         ),
         child: SizedBox.square(
           dimension: 44,
-          child: (url != null && (url.startsWith('http://') || url.startsWith('https://')))
-              ? CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.contain,
-                  placeholder: (_, _) => Center(child: AppIcon(Symbols.tv_rounded, size: 22, color: accentTint)),
-                  errorBuilder: (_, _, _) => Center(child: AppIcon(Symbols.tv_rounded, size: 22, color: accentTint)),
-                )
-              : Center(child: AppIcon(Symbols.tv_rounded, size: 22, color: accentTint)),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(7),
+              child: Container(
+                color: const Color(0xFF1E222B),
+                alignment: Alignment.center,
+                child: (url != null && (url.startsWith('http://') || url.startsWith('https://')))
+                    ? CachedNetworkImage(
+                        imageUrl: url,
+                        fit: BoxFit.contain,
+                        placeholder: (_, _) => AppIcon(Symbols.tv_rounded, size: 22, color: accentTint),
+                        errorBuilder: (_, _, _) => AppIcon(Symbols.tv_rounded, size: 22, color: accentTint),
+                      )
+                    : AppIcon(Symbols.tv_rounded, size: 22, color: accentTint),
+              ),
+            ),
+          ),
         ),
       ),
     );

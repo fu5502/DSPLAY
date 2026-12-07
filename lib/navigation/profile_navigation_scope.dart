@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 class ProfileNavigationRegistry {
   GlobalKey<NavigatorState>? _navigatorKey;
   GlobalKey<ScaffoldMessengerState>? _mainScaffoldMessengerKey;
+  Future<bool> Function()? _nestedBackHandler;
 
   NavigatorState? get navigator => _navigatorKey?.currentState;
   ScaffoldMessengerState? get mainScaffoldMessenger => _mainScaffoldMessengerKey?.currentState;
@@ -21,6 +22,16 @@ class ProfileNavigationRegistry {
   void detachNavigator(GlobalKey<NavigatorState> key) {
     if (identical(_navigatorKey, key)) {
       _navigatorKey = null;
+    }
+  }
+
+  void attachNestedBackHandler(Future<bool> Function() handler) {
+    _nestedBackHandler = handler;
+  }
+
+  void detachNestedBackHandler(Future<bool> Function() handler) {
+    if (identical(_nestedBackHandler, handler)) {
+      _nestedBackHandler = null;
     }
   }
 
@@ -37,6 +48,13 @@ class ProfileNavigationRegistry {
   Future<bool> maybePopProfileRoute() async {
     final state = navigator;
     if (state == null) return false;
+    if (state.canPop()) {
+      return state.maybePop();
+    }
+    final nested = _nestedBackHandler;
+    if (nested != null && await nested()) {
+      return true;
+    }
     return state.maybePop();
   }
 }

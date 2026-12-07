@@ -210,9 +210,20 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
       EdgeInsetsGeometry? padding,
       bool showFocus = false,
       OutlinedBorder? shape,
+      bool tonal = false,
     }) {
       if (!isKeyboardMode && !isTv) {
         if (padding != null) {
+          if (tonal) {
+            final th = maybeTokens(context);
+            return FilledButton.styleFrom(
+              padding: padding,
+              shape: shape,
+              backgroundColor: th?.surfaceElevated ?? tonalBg,
+              foregroundColor: th?.text ?? tonalFg,
+              side: BorderSide(color: th?.outline ?? colorScheme.outlineVariant),
+            );
+          }
           return FilledButton.styleFrom(padding: padding, shape: shape);
         }
         return IconButton.styleFrom(
@@ -340,6 +351,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
                     style: actionButtonStyle(
                       showFocus: state.showFocus,
                       padding: .symmetric(horizontal: isTv ? 15 * tvScale : 14),
+                      tonal: true,
                     ),
                     child: Row(
                       mainAxisSize: .min,

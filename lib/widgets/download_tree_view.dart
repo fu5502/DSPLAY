@@ -11,6 +11,7 @@ import '../models/download_models.dart';
 import '../utils/dialogs.dart';
 import '../utils/global_key_utils.dart';
 import '../mixins/unsuppress_focus_mixin.dart';
+import '../theme/mono_tokens.dart';
 import 'download_status_icon.dart';
 
 class DownloadTreeNode {
@@ -96,7 +97,53 @@ class _DownloadTreeViewState extends State<DownloadTreeView> with UnsuppressFocu
     final flattenedNodes = _flattenTree(tree);
 
     if (flattenedNodes.isEmpty) {
-      return Center(child: Text(t.downloads.noDownloadsTree));
+      final tTokens = maybeTokens(context);
+      final scheme = Theme.of(context).colorScheme;
+      final accent = tTokens?.accent ?? scheme.primary;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 30),
+              decoration: BoxDecoration(
+                color: tTokens?.surface ?? scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: tTokens?.accentSoft ?? accent.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: AppIcon(Symbols.download_for_offline_rounded, size: 32, color: accent),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    t.downloads.noDownloadsTree,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '可在电影或剧集详情页点击下载按钮缓存到本地离线观看',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     return ListView.builder(

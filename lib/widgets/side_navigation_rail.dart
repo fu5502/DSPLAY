@@ -456,6 +456,9 @@ class SideNavigationRail extends StatefulWidget {
   /// Called when the Desktop sidebar footer account card is tapped.
   final VoidCallback? onAccountTap;
 
+  /// Whether to include the top-level Desktop "片源与服务器" destination.
+  final bool showSourcesNav;
+
   const SideNavigationRail({
     super.key,
     required this.selectedTab,
@@ -470,6 +473,7 @@ class SideNavigationRail extends StatefulWidget {
     this.onFloatingPanelChanged,
     this.onReconnect,
     this.onAccountTap,
+    this.showSourcesNav = false,
   });
 
   @override
@@ -516,6 +520,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   }
 
   static const _kHome = 'home';
+  static const _kSources = 'servers';
   static const _kExplore = 'explore';
   static const _kIptv = 'iptv';
   static const _kNowPlaying = 'nowPlaying';
@@ -593,8 +598,8 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
   bool get _showDownloads => !PlatformDetector.isAppleTV();
 
-  /// macOS has the system green button; mobile/TV have no OS fullscreen toggle.
-  bool get _showFullscreenToggle => Platform.isWindows || Platform.isLinux;
+  /// Fullscreen button moves to DesktopTopBar on Desktop non-TV; keep for Linux/Windows TV mode if any.
+  bool get _showFullscreenToggle => (Platform.isWindows || Platform.isLinux) && PlatformDetector.isTV();
 
   @override
   void initState() {
@@ -720,7 +725,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       case NavigationTabId.discover:
         return _kHome;
       case NavigationTabId.servers:
-        return null;
+        return widget.showSourcesNav && !widget.isOfflineMode ? _kSources : null;
       case NavigationTabId.explore:
         return _kExplore;
       case NavigationTabId.libraries:
@@ -788,6 +793,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       _kHome,
       if (hasNowPlaying) _kNowPlaying,
       _kLibraries,
+      if (widget.showSourcesNav && !widget.isOfflineMode) _kSources,
       if (hasExplore) _kExplore,
       _kSearch,
       for (final src in iptvSources) _iptvSourceFocusKey(src.id),
@@ -872,6 +878,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           ],
         ],
         ..._focusKeysForLibraryRows(remoteRows),
+        if (widget.showSourcesNav) _kSources,
         if (hasLiveTv) 'liveTv',
         if (hasExplore) _kExplore,
         for (final src in iptvSources) _iptvSourceFocusKey(src.id),
@@ -942,7 +949,8 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
   /// Calculate top padding for macOS traffic lights
   double _getTopPadding(BuildContext context) {
-    double basePadding = MediaQuery.paddingOf(context).top + 16;
+    final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    double basePadding = MediaQuery.paddingOf(context).top + (isDesktopNonTv ? 12 : 16);
 
     // On macOS, add extra padding for traffic lights (when not fullscreen)
     if (Platform.isMacOS) {
@@ -955,6 +963,10 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
     return basePadding;
   }
+
+  double _navGap(BuildContext context) => PlatformDetector.isDesktopNonTv(context) ? 2.0 : _itemGap;
+
+  double _navItemHeight(BuildContext context) => PlatformDetector.isDesktopNonTv(context) ? 38.0 : 48.0;
 
   List<Widget> _buildIptvNavItems({
     required bool isCollapsed,
@@ -1249,11 +1261,11 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                         focusNode: _focusTracker.get(_kHome),
                                         isCollapsed: isCollapsed,
                                       ),
-                                      const SizedBox(height: _itemGap),
+                                      SizedBox(height: _navGap(context)),
                                       // Now Playing — only while a music session is live.
                                       if (nowPlayingTrack != null && musicService != null) ...[
                                         _buildNowPlayingItem(nowPlayingTrack, musicService, isCollapsed: isCollapsed),
-                                        const SizedBox(height: _itemGap),
+                                        SizedBox(height: _navGap(context)),
                                       ],
                                       _buildLibrariesSection(
                                         visibleRows,
@@ -1262,7 +1274,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                         t,
                                         isCollapsed: isCollapsed,
                                       ),
-                                      const SizedBox(height: _itemGap),
+                                      SizedBox(height: _navGap(context)),
                                       // Keep all library focus nodes mounted, including
                                       // selections below the viewport, as in the local section.
                                       Column(
@@ -1282,6 +1294,20 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                               _buildLibraryItem(row.section, row.library, t),
                                         ],
                                       ),
+                                      if (widget.showSourcesNav) ...[
+                                        _buildNavItem(
+                                          icon: Symbols.dns_rounded,
+                                          selectedIcon: Symbols.dns_rounded,
+                                          label: LocaleSettings.currentLocale.languageCode == 'zh'
+                                              ? '片源与服务器'
+                                              : 'Sources',
+                                          isSelected: widget.selectedTab == NavigationTabId.servers,
+                                          onTap: () => widget.onDestinationSelected(NavigationTabId.servers),
+                                          focusNode: _focusTracker.get(_kSources),
+                                          isCollapsed: isCollapsed,
+                                        ),
+                                        SizedBox(height: _navGap(context)),
+                                      ],
                                       if (context.watch<MultiServerProvider>().hasLiveTv) ...[
                                         _buildNavItem(
                                           icon: Symbols.live_tv_rounded,
@@ -1292,7 +1318,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                           focusNode: _focusTracker.get('liveTv'),
                                           isCollapsed: isCollapsed,
                                         ),
-                                        const SizedBox(height: _itemGap),
+                                        SizedBox(height: _navGap(context)),
                                       ],
                                       if (hasExplore) ...[
                                         _buildNavItem(
@@ -1304,7 +1330,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                           focusNode: _focusTracker.get(_kExplore),
                                           isCollapsed: isCollapsed,
                                         ),
-                                        const SizedBox(height: _itemGap),
+                                        SizedBox(height: _navGap(context)),
                                       ],
                                       if (iptvSources.isNotEmpty)
                                         ..._buildIptvNavItems(
@@ -1322,7 +1348,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                         focusNode: _focusTracker.get(_kSearch),
                                         isCollapsed: isCollapsed,
                                       ),
-                                      const SizedBox(height: _itemGap),
+                                      SizedBox(height: _navGap(context)),
                                     ],
                                     if (widget.isOfflineMode && iptvSources.isNotEmpty)
                                       ..._buildIptvNavItems(
@@ -1343,7 +1369,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                         focusNode: _focusTracker.get(_kDownloads),
                                         isCollapsed: isCollapsed,
                                       ),
-                                      const SizedBox(height: _itemGap),
+                                      SizedBox(height: _navGap(context)),
                                     ],
                                     _buildNavItem(
                                       icon: Symbols.settings_rounded,
@@ -1404,7 +1430,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   }) {
     return ExcludeFocus(
       child: AnimatedPadding(
-        padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 10),
+        padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        0,
+        horizontalPadding,
+        PlatformDetector.isDesktopNonTv(context) ? 6 : 10,
+      ),
         duration: expandDuration,
         curve: expandCurve,
         child: isCollapsed
@@ -1574,6 +1605,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       ),
       labelColor: isSelected ? t.text : t.textMuted,
       collapsedLabel: label,
+      expandedHeight: _navItemHeight(context),
       isSelected: isSelected,
       isCollapsed: isCollapsed,
       onTap: onTap,
@@ -1777,6 +1809,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           ),
           labelColor: headerLabelColor,
           collapsedLabel: Translations.of(context).navigation.libraries,
+          expandedHeight: _navItemHeight(context),
           trailing: buildChevron(1),
           trailingBuilder: buildChevron,
           isSelected: isLibrariesTabSelected,
@@ -2087,7 +2120,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       focusNode: focusNode,
       iconSize: 18,
       leadingPadding: section == _LibraryNavSection.hidden ? _nestedSubItemLeadingPadding : _subItemLeadingPadding,
-      expandedHeight: 40,
+      expandedHeight: PlatformDetector.isDesktopNonTv(context) ? 32 : 40,
       suppressSelectedBackground: widget.isSidebarFocused,
       onNavigateRight: widget.onNavigateToContent,
     );

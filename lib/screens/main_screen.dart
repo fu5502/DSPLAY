@@ -420,6 +420,56 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
+class _DesktopContentNavObserver extends NavigatorObserver {
+  _DesktopContentNavObserver({required this.onRouteStackChanged});
+
+  final void Function(int depth, String? topTitle) onRouteStackChanged;
+  final List<PageRoute<dynamic>> _subRoutes = [];
+
+  void _scheduleNotify() {
+    final depth = _subRoutes.length;
+    final topTitle = _subRoutes.isEmpty ? null : _subRoutes.last.settings.name;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onRouteStackChanged(depth, topTitle);
+    });
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute<dynamic> && !route.isFirst) {
+      _subRoutes.add(route);
+      _scheduleNotify();
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute<dynamic> && _subRoutes.remove(route)) {
+      _scheduleNotify();
+    }
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute<dynamic> && _subRoutes.remove(route)) {
+      _scheduleNotify();
+    }
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    var changed = false;
+    if (oldRoute is PageRoute<dynamic>) {
+      changed = _subRoutes.remove(oldRoute) || changed;
+    }
+    if (newRoute is PageRoute<dynamic> && !newRoute.isFirst) {
+      _subRoutes.add(newRoute);
+      changed = true;
+    }
+    if (changed) _scheduleNotify();
+  }
+}
+
 class _MainScreenState extends State<MainScreen>
     with RouteAware, WindowListener, WidgetsBindingObserver, MountedSetStateMixin {
   NavigationTabId _currentTab = NavigationTabId.discover;
@@ -459,6 +509,7 @@ class _MainScreenState extends State<MainScreen>
   bool _lastHasExplore = false;
   bool _lastHasIptv = false;
   bool _usePhoneLayout = false;
+  bool _includeDesktopServersTab = PlatformDetector.isDesktopOS() && !PlatformDetector.isTV();
 
   /// Whether a reconnection attempt is in progress
   bool _isReconnecting = false;
@@ -493,6 +544,19 @@ class _MainScreenState extends State<MainScreen>
   /// capability mixin (Refreshable, FocusableTab, …) instead.
   final Map<NavigationTabId, GlobalKey> _screenKeys = {for (final id in NavigationTabId.values) id: GlobalKey()};
   final GlobalKey<SideNavigationRailState> _sideNavKey = GlobalKey();
+  final GlobalKey<NavigatorState> _desktopContentNavigatorKey = GlobalKey(debugLabel: 'DesktopContentNav');
+  late final _DesktopContentNavObserver _desktopContentNavObserver = _DesktopContentNavObserver(
+    onRouteStackChanged: (depth, title) {
+      if (!mounted) return;
+      if (_desktopSubRouteDepth == depth && _desktopSubRouteTitle == title) return;
+      setState(() {
+        _desktopSubRouteDepth = depth;
+        _desktopSubRouteTitle = title;
+      });
+    },
+  );
+  int _desktopSubRouteDepth = 0;
+  String? _desktopSubRouteTitle;
 
   /// Measures the mobile navigation area (bottom bar or landscape rail) for
   /// the music mini-player.
@@ -574,6 +638,7 @@ class _MainScreenState extends State<MainScreen>
       windowManager.addListener(this);
       windowManager.setPreventClose(true);
     }
+    profileNavigationRegistry.attachNestedBackHandler(_handleNestedBack);
 
     // Synchronize _lastHasLiveTv with provider before building screens
     // so _buildScreens and _hasLiveTv getter agree from the start.
@@ -988,8 +1053,10 @@ class _MainScreenState extends State<MainScreen>
     super.didChangeDependencies();
 
     final nextPhone = PlatformDetector.isPhone(context);
-    if (nextPhone != _usePhoneLayout) {
+    final nextIncludeDesktopServers = !nextPhone && PlatformDetector.isDesktopNonTv(context);
+    if (nextPhone != _usePhoneLayout || nextIncludeDesktopServers != _includeDesktopServersTab) {
       _usePhoneLayout = nextPhone;
+      _includeDesktopServersTab = nextIncludeDesktopServers;
       _currentTab = _normalizeTabForMode(_currentTab, _isOffline);
       _mountedTabs.add(_currentTab);
       _screens = _buildScreens(_isOffline);
@@ -1166,6 +1233,7 @@ class _MainScreenState extends State<MainScreen>
   void dispose() {
     _libraryUpdateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    profileNavigationRegistry.detachNestedBackHandler(_handleNestedBack);
     _profileRouteObserver?.unsubscribe(this);
     if (PlatformDetector.isDesktopOS()) {
       windowManager.removeListener(this);
@@ -1389,7 +1457,7 @@ class _MainScreenState extends State<MainScreen>
 
     return switch (tab) {
       NavigationTabId.discover => DiscoverScreen(key: _screenKeys[tab]),
-      NavigationTabId.servers => const SizedBox.shrink(),
+      NavigationTabId.servers => DesktopSourcesHubScreen(key: _screenKeys[tab], embedded: true),
       NavigationTabId.explore => ExploreScreen(key: _screenKeys[tab]),
       NavigationTabId.libraries => LibrariesScreen(
         key: _screenKeys[tab],
@@ -1781,6 +1849,14 @@ class _MainScreenState extends State<MainScreen>
       return KeyEventResult.handled;
     }
 
+    if (_desktopSubRouteDepth > 0 || (_desktopContentNavigatorKey.currentState?.canPop() ?? false)) {
+      if (event is KeyUpEvent && event.logicalKey.isBackKey) {
+        unawaited(_desktopContentNavigatorKey.currentState?.maybePop());
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey.isBackKey) return KeyEventResult.handled;
+    }
+
     if (!_isSidebarFocused) {
       // Content focused → move to sidebar
       return handleBackKeyAction(event, _focusSidebar);
@@ -1810,14 +1886,15 @@ class _MainScreenState extends State<MainScreen>
   /// every route.
   KeyEventResult _handleDesktopRootEscape(KeyEvent event) {
     final tabs = _getVisibleTabs(_isOffline);
-    final shouldHandle = shouldHandleDesktopRootEscape(
-      isDesktop: PlatformDetector.isDesktopOS(),
-      isTV: PlatformDetector.isTV(),
-      isPhysicalKeyboardEvent: event.isPhysicalKeyboardEvent,
-      logicalKey: event.logicalKey,
-      isCurrentRoute: ModalRoute.of(context)?.isCurrent == true,
-      isHomeTab: tabs.isNotEmpty && _currentTab == tabs.first.id,
-    );
+    final shouldHandle = _desktopSubRouteDepth == 0 &&
+        shouldHandleDesktopRootEscape(
+          isDesktop: PlatformDetector.isDesktopOS(),
+          isTV: PlatformDetector.isTV(),
+          isPhysicalKeyboardEvent: event.isPhysicalKeyboardEvent,
+          logicalKey: event.logicalKey,
+          isCurrentRoute: ModalRoute.of(context)?.isCurrent == true,
+          isHomeTab: tabs.isNotEmpty && _currentTab == tabs.first.id,
+        );
     if (!shouldHandle) return KeyEventResult.ignored;
 
     if (event is KeyUpEvent) {
@@ -1872,7 +1949,27 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
+  Future<bool> _handleNestedBack() async {
+    final nav = _desktopContentNavigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      return nav.maybePop();
+    }
+    return false;
+  }
+
+  void _popDesktopSubRoutesIfAny() {
+    final nav = _desktopContentNavigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    }
+  }
+
   void _openDesktopSources(BuildContext context) {
+    _popDesktopSubRoutesIfAny();
+    if (_getVisibleTabs(_isOffline).any((tab) => tab.id == NavigationTabId.servers)) {
+      _selectTab(NavigationTabId.servers);
+      return;
+    }
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopSourcesHubScreen()));
   }
 
@@ -1886,9 +1983,10 @@ class _MainScreenState extends State<MainScreen>
   }
 
   String _desktopPageTitle(BuildContext context) {
+    final isZh = LocaleSettings.currentLocale.languageCode == 'zh';
     switch (_currentTab) {
       case NavigationTabId.discover:
-        return t.discover.title;
+        return isZh ? '发现首页' : t.discover.title;
       case NavigationTabId.libraries:
         if (_selectedLibraryGlobalKey != null) {
           try {
@@ -1904,25 +2002,19 @@ class _MainScreenState extends State<MainScreen>
         }
         return t.navigation.libraries;
       case NavigationTabId.iptv:
-        try {
-          final active = context.read<IptvProvider?>()?.activeSource;
-          if (active != null && active.name.isNotEmpty) return active.name;
-        } on ProviderNotFoundException {
-          // Fall through.
-        }
-        return t.liveTv.live;
+        return isZh ? 'IPTV 直播' : t.liveTv.live;
       case NavigationTabId.liveTv:
         return t.navigation.liveTv;
       case NavigationTabId.explore:
         return t.navigation.explore;
       case NavigationTabId.search:
-        return t.common.search;
+        return isZh ? '全局搜索' : t.common.search;
       case NavigationTabId.downloads:
-        return t.navigation.downloads;
+        return isZh ? '离线下载' : t.navigation.downloads;
       case NavigationTabId.settings:
-        return t.settings.title;
+        return isZh ? '系统设置' : t.settings.title;
       case NavigationTabId.servers:
-        return t.storage.mediaSources;
+        return isZh ? '片源与服务器' : t.storage.mediaSources;
     }
   }
 
@@ -2027,6 +2119,7 @@ class _MainScreenState extends State<MainScreen>
   }
 
   void _selectTab(NavigationTabId tab, {bool focusSearchInput = true}) {
+    _popDesktopSubRoutesIfAny();
     // Guard: ignore if tab isn't available in current mode
     if (!_getVisibleTabs(_isOffline).any((t) => t.id == tab)) return;
 
@@ -2219,6 +2312,7 @@ class _MainScreenState extends State<MainScreen>
       hasLiveTv: _hasLiveTv,
       hasExplore: _lastHasExplore,
       hasIptv: _lastHasIptv,
+      includeServers: _includeDesktopServersTab,
     );
   }
 
@@ -2431,19 +2525,49 @@ class _MainScreenState extends State<MainScreen>
                                         hasTopBar: true,
                                         child: Column(
                                           children: [
-                                            DesktopTopBar(
-                                              title: _desktopPageTitle(context),
-                                              showBack: _currentTab != _defaultTabForMode(_isOffline),
-                                              onBack: () => _selectTab(_defaultTabForMode(_isOffline)),
-                                              onOpenSearch: _openSearchTabFromShell,
-                                              onRefresh: _refreshCurrentDesktopTab,
-                                              onOpenSources: () => _openDesktopSources(context),
-                                              onOpenMusic: () => Navigator.of(
-                                                context,
-                                              ).push(MaterialPageRoute<void>(builder: (_) => const NowPlayingScreen())),
-                                              onOpenAccount: () => _openDesktopAccount(context),
+                                            ListenableBuilder(
+                                              listenable: FullscreenStateManager(),
+                                              builder: (context, _) {
+                                                final hasSubRoute = _desktopSubRouteDepth > 0;
+                                                final topTitle = hasSubRoute && (_desktopSubRouteTitle?.isNotEmpty == true)
+                                                    ? _desktopSubRouteTitle!
+                                                    : _desktopPageTitle(context);
+                                                return DesktopTopBar(
+                                                  title: topTitle,
+                                                  showBack: hasSubRoute,
+                                                  onBack: () =>
+                                                      unawaited(_desktopContentNavigatorKey.currentState?.maybePop()),
+                                                  showSearchPill: hasSubRoute || _currentTab != NavigationTabId.search,
+                                                  onOpenSearch: _openSearchTabFromShell,
+                                                  onRefresh: _refreshCurrentDesktopTab,
+                                                  onOpenSources: () => _openDesktopSources(context),
+                                                  onOpenMusic: () => (_desktopContentNavigatorKey.currentState ?? Navigator.of(context)).push(
+                                                    MaterialPageRoute<void>(
+                                                      settings: const RouteSettings(name: '音频正在播放'),
+                                                      builder: (_) => const NowPlayingScreen(),
+                                                    ),
+                                                  ),
+                                                  onToggleFullscreen: () =>
+                                                      unawaited(FullscreenStateManager().toggleFullscreen()),
+                                                  isFullscreen: FullscreenStateManager().isFullscreen,
+                                                  onOpenAccount: () => _openDesktopAccount(context),
+                                                );
+                                              },
                                             ),
-                                            Expanded(child: _buildTickerAwareStack()),
+                                            Expanded(
+                                              child: Navigator(
+                                                key: _desktopContentNavigatorKey,
+                                                observers: [
+                                                  ?ProfileNavigationScope.maybeOf(context)?.routeObserver,
+                                                  _desktopContentNavObserver,
+                                                ],
+                                                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                                                  pageBuilder: (_, _, _) => _buildTickerAwareStack(),
+                                                  transitionDuration: Duration.zero,
+                                                  reverseTransitionDuration: Duration.zero,
+                                                ),
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       )
@@ -2487,6 +2611,7 @@ class _MainScreenState extends State<MainScreen>
                                 isSidebarFocused: _isSidebarFocused,
                                 alwaysExpanded: alwaysExpanded,
                                 isReconnecting: _isReconnecting,
+                                showSourcesNav: PlatformDetector.isDesktopNonTv(context),
                                 onDestinationSelected: (tab) {
                                   final restorePreviousFocus = tab == _currentTab;
                                   _selectTab(tab);

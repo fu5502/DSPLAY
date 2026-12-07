@@ -283,6 +283,9 @@ Future<MediaNavigationResult> navigateToMediaItemDetails(
   }
 
   final target = mediaDetailNavigationTargetFor(mi, metadataOverride: metadataOverride);
+  final routeTitle = target.metadata.isMovie
+      ? '电影详情页'
+      : (target.metadata.isShow || target.metadata.isSeason ? '剧集详情页' : target.metadata.displayTitle);
   final result = await Navigator.push<bool>(
     context,
     mediaDetailRoute(
@@ -291,6 +294,7 @@ Future<MediaNavigationResult> navigateToMediaItemDetails(
       initialSeasonIndex: target.initialSeasonIndex,
       initialSeasonId: target.initialSeasonId,
       initialEpisodeId: target.initialEpisodeId,
+      settings: RouteSettings(name: routeTitle),
     ),
   );
   if (result == true && context.mounted) {

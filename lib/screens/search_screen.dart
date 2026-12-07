@@ -546,7 +546,7 @@ class _SearchScreenState extends State<SearchScreen>
         padding: showChips ? const EdgeInsets.fromLTRB(24, 8, 24, 24) : const EdgeInsets.all(24),
         sliver: SliverCrossAxisLayoutBuilder(
           builder: (context, crossAxisExtent) {
-            if (crossAxisExtent < 820) {
+            if (crossAxisExtent < 640) {
               return SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => buildHitTile(index),
@@ -559,9 +559,9 @@ class _SearchScreenState extends State<SearchScreen>
             return SliverGrid(
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                mainAxisExtent: 128,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                mainAxisExtent: 122,
               ),
               delegate: SliverChildBuilderDelegate(
                 (context, index) => buildHitTile(index),
@@ -651,72 +651,92 @@ class _SearchScreenState extends State<SearchScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final lib in visibleLibs)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => MainScreenFocusScope.of(context, listen: false)?.selectLibrary?.call(lib.globalKey),
-                          child: Container(
-                            width: 214,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: th?.surface ?? scheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: th?.outline ?? scheme.outlineVariant),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: AppIcon(
-                                    ContentTypeHelper.getLibraryIcon(lib.kind.id),
-                                    size: 19,
-                                    fill: 1,
-                                    color: accent,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        lib.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                                      ),
-                                      if (lib.serverName != null)
-                                        Text(
-                                          lib.serverName!,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.labelSmall?.copyWith(
-                                            color: th?.textMuted ?? scheme.onSurfaceVariant,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const gap = 10.0;
+                      final cols = constraints.maxWidth >= 860 ? 4 : (constraints.maxWidth >= 560 ? 3 : 2);
+                      final cardWidth = ((constraints.maxWidth - gap * (cols - 1)) / cols).clamp(150.0, 260.0);
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final lib in visibleLibs)
+                            Builder(
+                              builder: (context) {
+                                final serverLabel = lib.serverName?.trim();
+                                final showSub = serverLabel != null &&
+                                    serverLabel.isNotEmpty &&
+                                    serverLabel != '媒体库' &&
+                                    serverLabel != '本地媒体库';
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () =>
+                                      MainScreenFocusScope.of(context, listen: false)?.selectLibrary?.call(lib.globalKey),
+                                  child: Container(
+                                    width: cardWidth,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: th?.surface ?? scheme.surfaceContainerLow,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: AppIcon(
+                                            ContentTypeHelper.getLibraryIcon(lib.kind.id),
+                                            size: 18,
+                                            fill: 1,
+                                            color: accent,
                                           ),
                                         ),
-                                    ],
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                lib.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.textTheme.titleSmall?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                              if (showSub)
+                                                Text(
+                                                  serverLabel,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: theme.textTheme.labelSmall?.copyWith(
+                                                    color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        AppIcon(
+                                          Symbols.chevron_right_rounded,
+                                          size: 17,
+                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                AppIcon(
-                                  Symbols.chevron_right_rounded,
-                                  size: 18,
-                                  color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                ),
-                              ],
+                                );
+                              },
                             ),
-                          ),
-                        ),
-                    ],
+                        ],
+                      );
+                    },
                   ),
                 ],
               ],

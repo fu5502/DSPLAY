@@ -312,22 +312,23 @@ class DownloadsScreenState extends State<DownloadsScreen>
                                   final tTokens = maybeTokens(context);
                                   final scheme = Theme.of(context).colorScheme;
                                   if (isDesktopNonTv) {
+                                    final progressRatio = summary.total > 0
+                                        ? (summary.completed / summary.total).clamp(0.0, 1.0)
+                                        : 0.0;
                                     return Padding(
                                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                         decoration: BoxDecoration(
                                           color: tTokens?.surface ?? scheme.surfaceContainerLow,
                                           borderRadius: BorderRadius.circular(14),
                                           border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
                                         ),
-                                        child: Wrap(
-                                          spacing: 10,
-                                          runSpacing: 8,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
                                           children: [
                                             Row(
-                                              mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 AppIcon(
                                                   Symbols.hard_drive_rounded,
@@ -336,36 +337,71 @@ class DownloadsScreenState extends State<DownloadsScreen>
                                                 ),
                                                 const SizedBox(width: 6),
                                                 Text(
-                                                  '已缓存 ${ByteFormatter.formatBytes(summary.downloadedBytes)}',
+                                                  '本机离线缓存空间 · 已缓存 ${ByteFormatter.formatBytes(summary.downloadedBytes)}',
                                                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                                                     fontWeight: FontWeight.w700,
                                                   ),
                                                 ),
+                                                const SizedBox(width: 10),
+                                                if (summary.speed > 0) ...[
+                                                  V3StatusPill(
+                                                    label: '速度 ${ByteFormatter.formatSpeed(summary.speed)}',
+                                                    color: tTokens?.accent ?? scheme.primary,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                ],
+                                                if (summary.active > 0) ...[
+                                                  V3StatusPill(label: '下载中 ${summary.active}', color: scheme.primary),
+                                                  const SizedBox(width: 6),
+                                                ],
+                                                if (summary.completed > 0) ...[
+                                                  V3StatusPill(
+                                                    label: '已完成 ${summary.completed}',
+                                                    color: tTokens?.good ?? Colors.green,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                ],
+                                                if (summary.failed > 0) ...[
+                                                  V3StatusPill(
+                                                    label: '失败 ${summary.failed}',
+                                                    color: tTokens?.danger ?? scheme.error,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                ],
+                                                if (summary.total == 0)
+                                                  V3StatusPill(
+                                                    label: '暂无下载任务',
+                                                    color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                                    showDot: false,
+                                                  ),
+                                                const Spacer(),
+                                                TextButton.icon(
+                                                  onPressed: () {
+                                                    Navigator.push(
+                                                      context,
+                                                      MaterialPageRoute(builder: (_) => const SyncRulesScreen()),
+                                                    );
+                                                  },
+                                                  icon: const AppIcon(Symbols.sync_rounded, size: 16),
+                                                  label: const Text('同步规则'),
+                                                  style: TextButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                  ),
+                                                ),
                                               ],
                                             ),
-                                            if (summary.speed > 0)
-                                              V3StatusPill(
-                                                label: '速度 ${ByteFormatter.formatSpeed(summary.speed)}',
-                                                color: tTokens?.accent ?? scheme.primary,
+                                            const SizedBox(height: 8),
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(3),
+                                              child: LinearProgressIndicator(
+                                                value: progressRatio,
+                                                minHeight: 4,
+                                                backgroundColor: tTokens?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                                                valueColor: AlwaysStoppedAnimation(tTokens?.accent ?? scheme.primary),
                                               ),
-                                            if (summary.active > 0)
-                                              V3StatusPill(label: '下载中 ${summary.active}', color: scheme.primary),
-                                            if (summary.completed > 0)
-                                              V3StatusPill(
-                                                label: '已完成 ${summary.completed}',
-                                                color: tTokens?.good ?? Colors.green,
-                                              ),
-                                            if (summary.failed > 0)
-                                              V3StatusPill(
-                                                label: '失败 ${summary.failed}',
-                                                color: tTokens?.danger ?? scheme.error,
-                                              ),
-                                            if (summary.total == 0)
-                                              V3StatusPill(
-                                                label: '暂无下载任务',
-                                                color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-                                                showDot: false,
-                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
                                             FutureBuilder<String>(
                                               future: DownloadStorageService.instance.getCurrentDownloadPathDisplay(),
                                               builder: (context, snapshot) {

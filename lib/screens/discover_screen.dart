@@ -41,7 +41,9 @@ import '../widgets/clickable_cursor.dart';
 import '../widgets/loading_indicator_box.dart';
 import 'auth/device_login_screen.dart';
 import 'storage/lan_devices_screen.dart';
+import 'storage/library_preview_screen.dart';
 import 'storage/mount_edit_screen.dart';
+import '../library/library_scan_service.dart';
 import '../services/companion_remote/lan_pairing_service.dart';
 import '../session/app_session_controller.dart';
 import '../library_cloud/cloud_projection_engine.dart' show CloudSyncResult;
@@ -1308,6 +1310,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                           ),
                   ),
 
+                if (isDesktopNonTv) _buildDesktopUnmatchedBannerSliver(context),
+
                 // Recommendation Hubs (Trending, Top in Genre, etc.)
                 for (int i = 0; i < _hubs.length; i++)
                   SliverToBoxAdapter(
@@ -1659,13 +1663,13 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final theme = Theme.of(context);
     final tTokens = maybeTokens(context);
     final viewportHeight = MediaQuery.sizeOf(context).height;
-    final heroHeight = (viewportHeight * 0.46).clamp(320.0, 410.0);
+    final heroHeight = (viewportHeight * 0.40).clamp(290.0, 356.0);
     return SliverToBoxAdapter(
       child: Focus(
         focusNode: _heroFocusNode,
         onKeyEvent: _handleHeroKeyEvent,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
@@ -1759,6 +1763,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   logoToneTarget: logoToneTargetFor(
                     surface: theme.scaffoldBackgroundColor,
                     foreground: colorScheme.onSurface,
+                    adaptDarkOnDark: true,
                   ),
                   fallbackBuilder: (context) => FittingTitleText(
                     showName,
@@ -1807,9 +1812,11 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                       borderColor: pillBorder,
                       showDot: false,
                     ),
-                  if (heroItem.serverName?.isNotEmpty == true)
+                  if (heroItem.serverName?.trim().isNotEmpty == true &&
+                      heroItem.serverName!.trim() != '媒体库' &&
+                      heroItem.serverName!.trim() != '本地媒体库')
                     V3StatusPill(
-                      label: heroItem.serverName!,
+                      label: heroItem.serverName!.trim(),
                       color: colorScheme.onSurfaceVariant,
                       backgroundColor: pillBg,
                       borderColor: pillBorder,
@@ -1848,7 +1855,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   _buildSmartPlayButton(heroItem),
                   OutlinedButton.icon(
                     onPressed: () =>
-                        unawaited(navigateToMediaItem(context, heroItem, onRefresh: _discover.updateItem)),
+                        unawaited(navigateToMediaItemDetails(context, heroItem, onRefresh: _discover.updateItem)),
                     icon: const AppIcon(Symbols.info_rounded, size: 18),
                     label: const Text('查看详情'),
                     style: OutlinedButton.styleFrom(
@@ -1864,6 +1871,71 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopUnmatchedBannerSliver(BuildContext context) {
+    LibraryScanService? scans;
+    try {
+      scans = context.watch<LibraryScanService>();
+    } on ProviderNotFoundException {
+      scans = null;
+    }
+    if (scans == null) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    return SliverToBoxAdapter(
+      child: FutureBuilder<({int queued, int unmatched})>(
+        future: scans.repository.pendingCounts(),
+        builder: (context, snapshot) {
+          final unmatched = snapshot.data?.unmatched ?? 0;
+          if (unmatched <= 0) return const SizedBox.shrink();
+          final th = maybeTokens(context);
+          final scheme = Theme.of(context).colorScheme;
+          final warnColor = th?.warn ?? Colors.amber;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: warnColor.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: warnColor.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  AppIcon(Symbols.warning_amber_rounded, size: 18, color: warnColor),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '有 $unmatched 个文件未自动匹配，点击前往手动修正',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => LibraryPreviewScreen(initialTab: LibraryPreviewScreen.unmatchedTab),
+                        ),
+                      );
+                    },
+                    icon: const AppIcon(Symbols.rule_folder_rounded, size: 16),
+                    label: const Text('去处理'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: warnColor,
+                      side: BorderSide(color: warnColor.withValues(alpha: 0.5)),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1963,7 +2035,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 1060 ? 4 : (constraints.maxWidth >= 760 ? 3 : 2);
+              final cols = constraints.maxWidth >= 760 ? 4 : (constraints.maxWidth >= 520 ? 3 : 2);
               const gap = 14.0;
               final cardWidth = (constraints.maxWidth - gap * (cols - 1)) / cols;
               final cardHeight = cardWidth / (16 / 9.4);
@@ -1983,7 +2055,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                         height: cardHeight,
                         onPlay: () => _playHomeItem(item),
                         onOpenDetails: () =>
-                            unawaited(navigateToMediaItem(context, item, onRefresh: _discover.updateItem)),
+                            unawaited(navigateToMediaItemDetails(context, item, onRefresh: _discover.updateItem)),
                       ),
                     ),
                 ],
@@ -2183,6 +2255,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                           logoToneTarget: logoToneTargetFor(
                             surface: theme.scaffoldBackgroundColor,
                             foreground: colorScheme.onSurface,
+                            adaptDarkOnDark: true,
                           ),
                           fallbackBuilder: (context) => FittingTitleText(
                             showName,
@@ -2477,7 +2550,10 @@ class _DesktopContinueWatchingCardState extends State<_DesktopContinueWatchingCa
                       ),
                     ),
                   ),
-                if (widget.showSource && item.serverName?.isNotEmpty == true)
+                if (widget.showSource &&
+                    item.serverName?.trim().isNotEmpty == true &&
+                    item.serverName!.trim() != '媒体库' &&
+                    item.serverName!.trim() != '本地媒体库')
                   Positioned(
                     top: 8,
                     right: 8,
@@ -2488,7 +2564,7 @@ class _DesktopContinueWatchingCardState extends State<_DesktopContinueWatchingCa
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        item.serverName!,
+                        item.serverName!.trim(),
                         style: TextStyle(color: scheme.onPrimary, fontSize: 10.5, fontWeight: FontWeight.w700),
                       ),
                     ),

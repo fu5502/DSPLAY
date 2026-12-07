@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
+import 'dart:ui' as ui show TextDirection;
 import '../media/ids.dart';
 
 import 'package:flutter/material.dart';
@@ -646,13 +647,88 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       knownWidth: knownWidth,
       knownHeight: knownHeight,
       artworkDim: widget.artworkDim,
+      showFallbackTitle: !fullBleed,
     );
+    final desktopHoverable = PlatformDetector.isDesktopOS() && !PlatformDetector.isTV();
+    final tTokens = desktopHoverable ? maybeTokens(context) : null;
+    final desktopMedia = (desktopHoverable && !fullBleed && item is MediaItem && !_isArtist(item)) ? item : null;
+    final desktopRating = desktopMedia?.rating != null && desktopMedia!.rating! > 0
+        ? desktopMedia.rating!.toStringAsFixed(1)
+        : null;
+    final desktopQuality = desktopMedia != null ? buildMediaQualityLabels(desktopMedia).firstOrNull : null;
+    final desktopSourceParts = desktopMedia == null
+        ? const <String>[]
+        : [
+            if (desktopMedia.serverName != null &&
+                desktopMedia.serverName!.trim().isNotEmpty &&
+                desktopMedia.serverName!.trim() != '媒体库' &&
+                desktopMedia.serverName!.trim() != '本地媒体库')
+              desktopMedia.serverName!.trim(),
+            if (widget.libraryName != null &&
+                widget.libraryName!.trim().isNotEmpty &&
+                widget.libraryName!.trim() != '媒体库' &&
+                widget.libraryName!.trim() != '本地媒体库')
+              widget.libraryName!.trim(),
+          ];
+    final topLeftTag = desktopRating != null ? '★ $desktopRating' : desktopQuality;
+    final bottomLeftTag = desktopSourceParts.isNotEmpty
+        ? desktopSourceParts.first
+        : (desktopRating != null ? desktopQuality : null);
     final overlays = <Widget>[
+      if (topLeftTag != null)
+        Positioned(
+          top: 7,
+          left: 7,
+          child: IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xBD0D1017),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0x28FFFFFF), width: 0.7),
+              ),
+              child: Text(
+                topLeftTag,
+                style: TextStyle(
+                  color: desktopRating != null ? const Color(0xFFF6C453) : Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ),
+      if (bottomLeftTag != null)
+        Positioned(
+          left: 7,
+          bottom: 7,
+          child: IgnorePointer(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 112),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xBD0D1017),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0x24FFFFFF), width: 0.7),
+              ),
+              child: Text(
+                bottomLeftTag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFE6EAF2),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ),
       if (item is MediaItem && _showsWatchedIndicator(item)) WatchedIndicator(item: item),
       if (badgeLabels.isNotEmpty) _CatalogBadges(labels: badgeLabels),
     ];
-    final desktopHoverable = PlatformDetector.isDesktopOS() && !PlatformDetector.isTV();
-    final tTokens = desktopHoverable ? maybeTokens(context) : null;
     final scaledImage = desktopHoverable
         ? AnimatedScale(
             scale: _isHovered ? 1.04 : 1.0,
@@ -1019,8 +1095,8 @@ class _MediaCardList extends StatelessWidget {
                           episodePosterModeOverride: episodePosterModeOverride,
                           cardShapeOverride: cardShapeOverride,
                           catalogItem: catalogItem,
-                          knownWidth: catalogItem == null ? null : thumbWidth,
-                          knownHeight: catalogItem == null ? null : thumbHeight,
+                          knownWidth: thumbWidth,
+                          knownHeight: thumbHeight,
                         ),
                       ),
                       if (item is MediaItem && _showsWatchedIndicator(item as MediaItem))
@@ -1138,43 +1214,56 @@ class _MediaCardList extends StatelessWidget {
                       ),
                     ],
                     if (_showsSource) ...[
-                      const SizedBox(height: 4),
-                      ExcludeSemantics(
-                        child: Row(
-                          children: [
-                            // The row centers the badge on the text's line
-                            // box (~0.38em above baseline), but server and
-                            // library names are lowercase-heavy, so their
-                            // optical mass is the x-height band centered
-                            // ~0.26em above baseline — the badge reads as
-                            // floating high. Paint it that ~0.11em lower;
-                            // Transform leaves layout (and the episode
-                            // summary-line trade) untouched.
-                            Transform.translate(
-                              offset: Offset(0, _metadataFontSize * 0.115),
-                              child: BackendBadge(
-                                backend: (item as MediaItem).backend,
-                                size: _metadataFontSize + 2,
-                                color: tokens(context).textMuted.withValues(alpha: 0.6),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                [?(item as MediaItem).serverName, ?libraryName].join(' • '),
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: tokens(context).textMuted.withValues(alpha: 0.6),
-                                  fontSize: _metadataFontSize,
-                                  // Matches the summary line it replaces on
-                                  // wide rows, keeping the trade height-neutral.
-                                  height: 1.3,
+                      Builder(
+                        builder: (context) {
+                          final mi = item as MediaItem;
+                          final parts = [
+                            if (mi.serverName != null &&
+                                mi.serverName!.trim().isNotEmpty &&
+                                mi.serverName!.trim() != '媒体库' &&
+                                mi.serverName!.trim() != '本地媒体库')
+                              mi.serverName!.trim(),
+                            if (libraryName != null &&
+                                libraryName!.trim().isNotEmpty &&
+                                libraryName!.trim() != '媒体库' &&
+                                libraryName!.trim() != '本地媒体库')
+                              libraryName!.trim(),
+                          ];
+                          if (parts.isEmpty) return const SizedBox.shrink();
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!(_cardShape() == CardShape.wide && _summary() != null)) const SizedBox(height: 4),
+                              ExcludeSemantics(
+                                child: Row(
+                                  children: [
+                                    Transform.translate(
+                                      offset: Offset(0, _metadataFontSize * 0.115),
+                                      child: BackendBadge(
+                                        backend: mi.backend,
+                                        size: _metadataFontSize + 2,
+                                        color: tokens(context).textMuted.withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        parts.join(' • '),
+                                        maxLines: 1,
+                                        overflow: .ellipsis,
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          color: tokens(context).textMuted.withValues(alpha: 0.6),
+                                          fontSize: _metadataFontSize,
+                                          height: 1.3,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ],
@@ -1256,6 +1345,7 @@ Widget _buildPosterImage(
   double? knownWidth,
   double? knownHeight,
   Animation<double>? artworkDim,
+  bool showFallbackTitle = true,
 }) {
   if (item is MediaPlaylist) {
     return OptimizedMediaImage(
@@ -1326,16 +1416,71 @@ Widget _buildPosterImage(
       artworkDim: artworkDim,
     );
 
+    Widget buildTextPosterFallback() {
+      return Container(
+        width: knownWidth ?? double.infinity,
+        height: knownHeight ?? double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF1F2430), Color(0xFF12151D)],
+          ),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxH = constraints.maxHeight;
+            final maxW = constraints.maxWidth;
+            final veryCompact = !showFallbackTitle || maxH < 78 || maxW < 78;
+            final compact = maxH < 104 || maxW < 104;
+            final contentWidth = maxW.isFinite ? maxW : 120.0;
+            return Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: contentWidth,
+                  child: Padding(
+                    padding: EdgeInsets.all(compact ? 6 : 10),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(fallbackIcon, size: compact ? 22 : 28, fill: 1, color: Colors.white54),
+                        if (!veryCompact) ...[
+                          SizedBox(height: compact ? 4 : 8),
+                          SizedBox(
+                            width: double.infinity,
+                            height: compact ? 18 : 46,
+                            child: CustomPaint(
+                              painter: _PosterFallbackTitlePainter(
+                                title: item.displayTitle,
+                                maxLines: compact ? 1 : 3,
+                                fontSize: compact ? 10.5 : 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     // Remember the dead primary URL so later builds go straight to the fallback.
     Widget Function(BuildContext, String, dynamic)? retryWithFallback() {
-      if (posterFallbackUrl == null || useRememberedFallback) return null;
+      if (posterFallbackUrl == null || useRememberedFallback) return (_, _, _) => buildTextPosterFallback();
       return (_, _, error) {
         // Only an attempted-and-failed load proves the primary artwork is dead.
         // An unresolvable URL just means there is no client right now (offline,
         // profile switch, reconnect); memoizing it would pin this item to
         // fallback artwork for the process lifetime.
         if (error is! UnresolvedImageUrl) _rememberFailedPosterUrl(primaryPosterUrl);
-        return buildImage(posterFallbackUrl);
+        return buildImage(posterFallbackUrl, errorWidget: (_, _, _) => buildTextPosterFallback());
       };
     }
 
@@ -1344,7 +1489,7 @@ Widget _buildPosterImage(
     final image = buildImage(
       posterUrl,
       localFilePath: localPosterPath,
-      errorWidget: imageType == ImageType.thumb ? null : retryWithFallback(),
+      errorWidget: imageType == ImageType.thumb ? (_, _, _) => buildTextPosterFallback() : retryWithFallback(),
     );
 
     if (shouldBlur) {
@@ -1845,4 +1990,42 @@ class _CardTapRegion extends StatelessWidget {
       child: child,
     );
   }
+}
+
+class _PosterFallbackTitlePainter extends CustomPainter {
+  const _PosterFallbackTitlePainter({
+    required this.title,
+    required this.maxLines,
+    required this.fontSize,
+  });
+
+  final String title;
+  final int maxLines;
+  final double fontSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0 || title.trim().isEmpty) return;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: TextStyle(
+          color: Colors.white70,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: ui.TextDirection.ltr,
+      maxLines: maxLines,
+      ellipsis: '…',
+    )..layout(maxWidth: size.width);
+    final dx = ((size.width - tp.width) / 2).clamp(0.0, size.width);
+    tp.paint(canvas, Offset(dx, 0));
+  }
+
+  @override
+  bool shouldRepaint(_PosterFallbackTitlePainter oldDelegate) =>
+      oldDelegate.title != title || oldDelegate.maxLines != maxLines || oldDelegate.fontSize != fontSize;
 }

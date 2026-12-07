@@ -160,5 +160,14 @@ void main() {
       logoToneTargetFor(surface: const Color(0xFFEDEDED), foreground: const Color(0xFF0E0F12)),
       const Color(0xFF0E0F12),
     );
+    // Opting into adaptDarkOnDark engages light foreground target on dark surfaces.
+    expect(
+      logoToneTargetFor(
+        surface: const Color(0xFF15171C),
+        foreground: const Color(0xFFF3F5FA),
+        adaptDarkOnDark: true,
+      ),
+      const Color(0xFFF3F5FA),
+    );
   });
 }

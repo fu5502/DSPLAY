@@ -24,6 +24,13 @@ enum LogoTone {
   /// guide's tiny channel cells still remap them.
   lightMixed,
 
+  /// Near-black, low-saturation mark designed for light backdrops (e.g. a
+  /// black clearLogo PNG). On dark themes this vanishes unless remapped light.
+  darkMonochrome,
+
+  /// Dark-dominant mark with only incidental color (≤15% saturated pixels).
+  darkAccented,
+
   /// Artwork that supplies its own contrast and must never be remapped: a
   /// dark or colored mark (abc's black disc, PBS KIDS' blue chip), and any
   /// mark where one neutral tone is *enclosed* by the other — dark ink on a
@@ -122,6 +129,30 @@ LogoTone analyzeLogoTone(ByteData rgba, int width, int height, {int stride = 1})
     // 0.15 splits them with margin on both sides.
     return colored * 100 <= opaque * 15 ? LogoTone.lightAccented : LogoTone.lightMixed;
   }
+
+  var dark = 0;
+  var darkLowSat = 0;
+  for (var y = 0; y < height; y += stride) {
+    var i = y * width * 4;
+    final rowEnd = i + width * 4;
+    for (; i < rowEnd; i += 4 * stride) {
+      if (bytes[i + 3] < 32) continue;
+      final r = bytes[i];
+      final g = bytes[i + 1];
+      final b = bytes[i + 2];
+      final luma = (r * 77 + g * 150 + b * 29) >> 8;
+      if (luma > 80) continue;
+      final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      final minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      final saturated = maxC > 0 && 255 * (maxC - minC) ~/ maxC >= 89;
+      if (saturated) continue;
+      dark++;
+      if (maxC - minC <= 48) darkLowSat++;
+    }
+  }
+  final darkFrac = dark / opaque;
+  if (darkFrac >= 0.85 && darkLowSat / opaque >= 0.80) return LogoTone.darkMonochrome;
+  if (darkFrac >= 0.50 && colored * 100 <= opaque * 15) return LogoTone.darkAccented;
   return LogoTone.backed;
 }
 
@@ -231,6 +262,43 @@ Uint8List remapLightNeutral(ByteData rgba, {required int targetArgb}) {
       b += (tb - b) * w ~/ 255;
     }
     // Premultiply for PixelFormat.rgba8888 consumption.
+    out[i] = r * a ~/ 255;
+    out[i + 1] = g * a ~/ 255;
+    out[i + 2] = b * a ~/ 255;
+  }
+  return out;
+}
+
+/// Bakes a dark-surface-adapted copy of a dark-toned logo frame (e.g. a black
+/// clearLogo wordmark PNG that would vanish on dark UIs). Symmetric counterpart
+/// to [remapLightNeutral], preserving alpha and saturated accents.
+Uint8List remapDarkNeutral(ByteData rgba, {required int targetArgb}) {
+  final src = rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes);
+  final out = Uint8List.fromList(src);
+  final tr = (targetArgb >> 16) & 0xFF, tg = (targetArgb >> 8) & 0xFF, tb = targetArgb & 0xFF;
+
+  for (var i = 0; i < out.length; i += 4) {
+    final a = out[i + 3];
+    if (a == 0) {
+      out[i] = 0;
+      out[i + 1] = 0;
+      out[i + 2] = 0;
+      continue;
+    }
+    var r = out[i], g = out[i + 1], b = out[i + 2];
+    final luma = (r * 77 + g * 150 + b * 29) >> 8;
+    final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    final minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    final sat = maxC == 0 ? 0 : 255 * (maxC - minC) ~/ maxC;
+    // Luma ramp 102..38 (0.40..0.15), saturation ramp 89..38 (0.35..0.15).
+    final lw = ((102 - luma) * 4).clamp(0, 255);
+    final sw = ((89 - sat) * 5).clamp(0, 255);
+    final w = lw * sw ~/ 255;
+    if (w != 0) {
+      r += (tr - r) * w ~/ 255;
+      g += (tg - g) * w ~/ 255;
+      b += (tb - b) * w ~/ 255;
+    }
     out[i] = r * a ~/ 255;
     out[i + 1] = g * a ~/ 255;
     out[i + 2] = b * a ~/ 255;

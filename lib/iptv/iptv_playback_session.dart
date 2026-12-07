@@ -7,6 +7,7 @@ import '../media/media_backend.dart';
 import '../media/media_source_info.dart';
 import '../models/livetv_capture_buffer.dart';
 import '../models/livetv_channel.dart';
+import '../navigation/profile_navigation_scope.dart';
 import '../screens/video_player/live_tv_session_args.dart';
 import '../screens/video_player_screen.dart';
 import '../utils/live_tv_player_navigation.dart';
@@ -111,5 +112,6 @@ Future<void> navigateToIptvChannel(
     ),
   );
 
-  unawaited(route.push(Navigator.of(context)));
+  final navigator = ProfileNavigationScope.maybeOf(context)?.navigatorKey.currentState ?? Navigator.of(context);
+  unawaited(route.push(navigator));
 }

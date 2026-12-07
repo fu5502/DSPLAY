@@ -19,6 +19,7 @@ class DesktopSliverAppBar extends StatelessWidget {
   final bool pinned;
   final bool snap;
   final double? expandedHeight;
+  final double? toolbarHeight;
   final Widget? flexibleSpace;
   final PreferredSizeWidget? bottom;
 
@@ -41,6 +42,7 @@ class DesktopSliverAppBar extends StatelessWidget {
     this.pinned = false,
     this.snap = false,
     this.expandedHeight,
+    this.toolbarHeight,
     this.flexibleSpace,
     this.bottom,
     this.onBackPressed,
@@ -67,6 +69,7 @@ class DesktopSliverAppBar extends StatelessWidget {
       surfaceTintColor: surfaceTintColor,
       shadowColor: shadowColor,
       scrolledUnderElevation: scrolledUnderElevation,
+      toolbarHeight: toolbarHeight ?? kToolbarHeight,
       floating: floating,
       pinned: pinned,
       snap: snap,

@@ -18,6 +18,7 @@ import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
 import '../../theme/mono_tokens.dart';
+import '../../theme/v3_surfaces.dart';
 import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
@@ -374,34 +375,41 @@ class _MountCard extends StatelessWidget {
                     _ScanLine(mountId: mount.id, status: status),
                     if (showDesktopActions) ...[
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      Row(
                         children: [
-                          ActionChip(
-                            avatar: const AppIcon(Symbols.folder_open_rounded, size: 15),
-                            label: const Text('浏览', style: TextStyle(fontSize: 12)),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: onBrowse,
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: onBrowse,
+                              icon: const AppIcon(Symbols.folder_open_rounded, size: 16),
+                              label: const Text('浏览文件'),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              ),
+                            ),
                           ),
                           if (!readOnly) ...[
-                            ActionChip(
-                              avatar: AppIcon(
-                                participating || status.isRunning ? Symbols.stop_circle_rounded : Symbols.sync_rounded,
-                                size: 15,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: (update == null || update.isBackground || participating) ? onScan : null,
+                                icon: AppIcon(
+                                  participating || status.isRunning ? Symbols.stop_circle_rounded : Symbols.sync_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(participating || status.isRunning ? '停止扫描' : '增量扫描'),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                ),
                               ),
-                              label: Text(
-                                participating || status.isRunning ? '停止' : '扫描',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              visualDensity: VisualDensity.compact,
-                              onPressed: (update == null || update.isBackground || participating) ? onScan : null,
                             ),
-                            ActionChip(
-                              avatar: const AppIcon(Symbols.edit_rounded, size: 15),
-                              label: const Text('编辑', style: TextStyle(fontSize: 12)),
-                              visualDensity: VisualDensity.compact,
+                            const SizedBox(width: 6),
+                            IconButton.outlined(
+                              tooltip: '编辑',
                               onPressed: onEdit,
+                              visualDensity: VisualDensity.compact,
+                              icon: const AppIcon(Symbols.edit_rounded, size: 17),
                             ),
                           ],
                         ],
@@ -596,6 +604,7 @@ class _MountReachabilityBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final manager = context.read<MountManager>();
     final scheme = Theme.of(context).colorScheme;
+    final tTokens = maybeTokens(context);
     return ValueListenableBuilder<Map<String, MountOnlineStatus>>(
       valueListenable: manager.onlineStatuses,
       builder: (context, statuses, _) {
@@ -606,40 +615,18 @@ class _MountReachabilityBadge extends StatelessWidget {
                 status == MountOnlineStatus.onlineFallback)) {
           status = MountOnlineStatus.authExpired;
         }
-        final (String? label, Color? bg, Color? fg) = switch (status) {
-          MountOnlineStatus.onlinePrimary => (
-            t.storage.statusOnline,
-            scheme.primaryContainer,
-            scheme.onPrimaryContainer,
-          ),
-          MountOnlineStatus.onlineFallback => (
-            t.storage.statusFallback,
-            scheme.secondaryContainer,
-            scheme.onSecondaryContainer,
-          ),
-          MountOnlineStatus.offline => (t.storage.statusOffline, scheme.errorContainer, scheme.onErrorContainer),
-          MountOnlineStatus.probeFailed => (
-            t.storage.statusProbeFailed,
-            scheme.errorContainer,
-            scheme.onErrorContainer,
-          ),
-          MountOnlineStatus.authExpired => (
-            t.storage.statusAuthExpired,
-            scheme.errorContainer,
-            scheme.onErrorContainer,
-          ),
-          MountOnlineStatus.unknown || MountOnlineStatus.probing => (null, null, null),
+        final (String? label, Color? pillColor) = switch (status) {
+          MountOnlineStatus.onlinePrimary => (t.storage.statusOnline, tTokens?.good ?? scheme.primary),
+          MountOnlineStatus.onlineFallback => (t.storage.statusFallback, tTokens?.info ?? scheme.secondary),
+          MountOnlineStatus.offline => (t.storage.statusOffline, tTokens?.danger ?? scheme.error),
+          MountOnlineStatus.probeFailed => (t.storage.statusProbeFailed, tTokens?.danger ?? scheme.error),
+          MountOnlineStatus.authExpired => (t.storage.statusAuthExpired, tTokens?.danger ?? scheme.error),
+          MountOnlineStatus.unknown || MountOnlineStatus.probing => (null, null),
         };
-        if (label == null || bg == null || fg == null) return const SizedBox.shrink();
+        if (label == null || pillColor == null) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(left: 8),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: bg, borderRadius: const BorderRadius.all(Radius.circular(999))),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              child: Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
-            ),
-          ),
+          child: V3StatusPill(label: label, color: pillColor),
         );
       },
     );

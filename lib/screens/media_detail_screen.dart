@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 import '../media/ids.dart';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/app_icon.dart';
 import 'package:ttplay/widgets/background_download_warning_banner.dart';
+import '../widgets/desktop_top_bar.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import '../widgets/collapsible_text.dart';
@@ -324,6 +326,7 @@ PageRoute<bool> mediaDetailRoute({
   int? initialSeasonIndex,
   String? initialSeasonId,
   String? initialEpisodeId,
+  RouteSettings? settings,
 }) {
   final page = MediaDetailScreen(
     metadata: metadata,
@@ -332,9 +335,10 @@ PageRoute<bool> mediaDetailRoute({
     initialSeasonId: initialSeasonId,
     initialEpisodeId: initialEpisodeId,
   );
-  if (!PlatformDetector.isTV()) return MaterialPageRoute<bool>(builder: (_) => page);
+  if (!PlatformDetector.isTV()) return MaterialPageRoute<bool>(settings: settings, builder: (_) => page);
 
   return PageRouteBuilder<bool>(
+    settings: settings,
     // Opaque so the covered route stops painting/building once the fade
     // completes (the framework only offstages routes below after the
     // transition settles, so push/pop fades still composite over live
@@ -3670,8 +3674,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                       () => unawaited(_fetchSeasonEpisodes(_selectedSeasonIndex)),
                                     )
                                   else if (_episodes.isNotEmpty)
-                                    (_desktopEpGridMode && PlatformDetector.isDesktopNonTv(context)
-                                        ? _buildDesktopEpisodesGrid()
+                                    (PlatformDetector.isDesktopNonTv(context)
+                                        ? (_desktopEpGridMode
+                                            ? _buildDesktopEpisodesGrid()
+                                            : _buildDesktopEpisodeStillGrid())
                                         : _buildEpisodesList())
                                   else
                                     _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
@@ -3686,8 +3692,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                 else if (_allEpisodesPageError && _episodes.isEmpty)
                                   _sectionError(t.messages.episodesLoadFailed, () => unawaited(_fetchAllEpisodes()))
                                 else if (_episodes.isNotEmpty)
-                                  (_desktopEpGridMode && PlatformDetector.isDesktopNonTv(context)
-                                      ? _buildDesktopEpisodesGrid()
+                                  (PlatformDetector.isDesktopNonTv(context)
+                                      ? (_desktopEpGridMode
+                                          ? _buildDesktopEpisodesGrid()
+                                          : _buildDesktopEpisodeStillGrid())
                                       : _buildEpisodesList())
                                 else
                                   _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
@@ -3762,51 +3770,53 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     SliverPadding(padding: .only(bottom: MediaQuery.paddingOf(context).bottom)),
                   ],
                 ),
-                // Sticky top bar with fading background
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _scrollOffset,
-                    builder: (context, offset, child) => IgnorePointer(
-                      ignoring: offset < 50,
-                      child: AnimatedOpacity(
-                        opacity: (offset / 100).clamp(0.0, 1.0),
-                        duration: const Duration(milliseconds: 150),
-                        child: child!,
+                if (!(PlatformDetector.isDesktopNonTv(context) && DesktopTopBarScope.of(context))) ...[
+                  // Sticky top bar with fading background
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _scrollOffset,
+                      builder: (context, offset, child) => IgnorePointer(
+                        ignoring: offset < 50,
+                        child: AnimatedOpacity(
+                          opacity: (offset / 100).clamp(0.0, 1.0),
+                          duration: const Duration(milliseconds: 150),
+                          child: child!,
+                        ),
                       ),
-                    ),
-                    child: SizedBox(
-                      height: MediaQuery.paddingOf(context).top + 58,
-                      child: RasterizedGradient(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            theme.scaffoldBackgroundColor.withValues(alpha: 0.8),
-                            theme.scaffoldBackgroundColor.withValues(alpha: 0.5),
-                            theme.scaffoldBackgroundColor.withValues(alpha: 0),
-                          ],
-                          stops: const [0.0, 0.3, 1.0],
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).top + 58,
+                        child: RasterizedGradient(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              theme.scaffoldBackgroundColor.withValues(alpha: 0.8),
+                              theme.scaffoldBackgroundColor.withValues(alpha: 0.5),
+                              theme.scaffoldBackgroundColor.withValues(alpha: 0),
+                            ],
+                            stops: const [0.0, 0.3, 1.0],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                // Back button (always visible)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  child: DesktopAppBarHelper.buildAdjustedLeading(
-                    AppBarBackButton(
-                      style: BackButtonStyle.circular,
-                      onPressed: _popMediaDetail,
-                      focusNode: _backButtonFocusNode,
-                    ),
-                    context: context,
-                  )!,
-                ),
+                  // Back button (always visible)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: DesktopAppBarHelper.buildAdjustedLeading(
+                      AppBarBackButton(
+                        style: BackButtonStyle.circular,
+                        onPressed: _popMediaDetail,
+                        focusNode: _backButtonFocusNode,
+                      ),
+                      context: context,
+                    )!,
+                  ),
+                ],
               ],
             ),
           ),
@@ -4282,6 +4292,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final logoToneTarget = logoToneTargetFor(
       surface: theme.scaffoldBackgroundColor,
       foreground: theme.colorScheme.onSurface,
+      adaptDarkOnDark: true,
     );
 
     if (metadata.clearLogoPath == null) {
@@ -4786,7 +4797,29 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   builder: (context) {
                     final containerAspect = size.width / artHeight;
                     final heroArtPaths = metadata.heroArtCandidates(containerAspectRatio: containerAspect);
-                    if (heroArtPaths.isEmpty) return const PlaceholderContainer();
+                    if (heroArtPaths.isEmpty) {
+                      final posterPath = metadata.thumbPath ?? metadata.parentThumbPath;
+                      if (posterPath == null || posterPath.isEmpty) {
+                        return const PlaceholderContainer();
+                      }
+                      return ClipRect(
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                          child: Opacity(
+                            opacity: 0.44,
+                            child: OptimizedMediaImage.poster(
+                              client: _getArtworkMediaClient(context),
+                              imagePath: posterPath,
+                              fit: BoxFit.cover,
+                              width: size.width,
+                              height: artHeight,
+                              placeholder: (_, _) => const PlaceholderContainer(),
+                              errorWidget: (_, _, _) => const PlaceholderContainer(),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
 
                     return blurArtwork(
                       CyclingMediaBackdrop(
@@ -4854,13 +4887,14 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     // Left/right stay enabled for the landscape notch. The top inset covers
     // the status bar plus the back-button strip so the logo can never grow
     // up underneath the button on a short hero.
+    final inDesktopShell = PlatformDetector.isDesktopNonTv(context) && DesktopTopBarScope.of(context);
     return SafeArea(
       top: false,
       bottom: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           _heroSideInset,
-          MediaQuery.paddingOf(context).top + _heroChromeHeight,
+          MediaQuery.paddingOf(context).top + (inDesktopShell ? 14 : _heroChromeHeight),
           _heroSideInset,
           _heroBottomInset,
         ),
@@ -5122,56 +5156,104 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (versions.length > 1) ...[
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    for (var i = 0; i < versions.length; i++)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => unawaited(
-                          saveMediaVersionPreferenceFor(metadata, index: i, versions: versions),
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: i == activeIdx
-                                ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
-                                : (th?.surface ?? scheme.surfaceContainerLow),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: i == activeIdx
-                                  ? (th?.accentBorder ?? accent)
-                                  : (th?.outline ?? scheme.outlineVariant),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < versions.length; i++)
+                    Builder(
+                      builder: (context) {
+                        final isSelected = i == activeIdx;
+                        final versionMeta = <String>[
+                          ...buildMediaVideoLabels(metadata, versionIndex: i),
+                          ?buildMediaSizeLabel(metadata, versionIndex: i),
+                        ];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: versions.length > 1
+                              ? () => unawaited(
+                                  saveMediaVersionPreferenceFor(metadata, index: i, versions: versions),
+                                )
+                              : null,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                                  : (th?.surface ?? scheme.surfaceContainerLow),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isSelected
+                                    ? (th?.accentBorder ?? accent)
+                                    : (th?.outline ?? scheme.outlineVariant),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppIcon(
+                                  isSelected ? Symbols.check_circle_rounded : Symbols.video_file_rounded,
+                                  size: 16,
+                                  fill: 1,
+                                  color: isSelected ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                                ),
+                                const SizedBox(width: 8),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          versions[i].displayLabel,
+                                          style: theme.textTheme.labelMedium?.copyWith(
+                                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                            color: isSelected ? accent : scheme.onSurface,
+                                          ),
+                                        ),
+                                        if (isSelected) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: accent.withValues(alpha: 0.18),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              '当前版本',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: accent,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    if (versionMeta.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        versionMeta.join(' · '),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIcon(
-                                i == activeIdx ? Symbols.check_circle_rounded : Symbols.video_file_rounded,
-                                size: 16,
-                                fill: 1,
-                                color: i == activeIdx ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                versions[i].displayLabel,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: i == activeIdx ? FontWeight.w700 : FontWeight.w600,
-                                  color: i == activeIdx ? accent : scheme.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+              if (activePart?.file != null || sizeLabel != null || videoLabels.isNotEmpty) ...[
                 const SizedBox(height: 8),
-              ],
-              if (activePart?.file != null || sizeLabel != null || videoLabels.isNotEmpty)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -5203,7 +5285,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       if (activePart?.file != null)
                         Expanded(
                           child: Text(
-                            activePart!.file!,
+                            '当前路径: ${activePart!.file!}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -5216,6 +5298,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     ],
                   ),
                 ),
+              ],
             ],
           );
         },
@@ -5330,6 +5413,271 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildDesktopEpisodeStillGrid() {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final client = _getMediaClientForMetadata(context);
+
+    return SettingValueBuilder<bool>(
+      pref: SettingsService.hideSpoilers,
+      builder: (context, hideSpoilers, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 10.0;
+              final cols = ((constraints.maxWidth + spacing) / (248 + spacing)).floor().clamp(2, 4);
+              final thumbWidth = ((constraints.maxWidth - (cols - 1) * spacing) / cols).clamp(120.0, 480.0);
+              final thumbHeight = thumbWidth * 9 / 16;
+              final cardHeight = thumbHeight + 76;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                  mainAxisExtent: cardHeight,
+                ),
+                itemCount: _episodes.length,
+                itemBuilder: (context, index) {
+                  final ep = _fresh(_episodes[index]);
+                  final isWatched = ep.isWatched;
+                  final hasProgress = ep.hasActiveProgress && (ep.durationMs ?? 0) > 0;
+                  final progress = hasProgress ? (ep.viewOffsetMs! / ep.durationMs!).clamp(0.0, 1.0) : 0.0;
+                  final epNum = ep.index ?? (index + 1);
+                  final shouldBlur = hideSpoilers && ep.shouldHideSpoiler;
+                  final summaryText = shouldBlur ? null : ep.summary;
+                  final durationLabel = ep.durationMs != null && ep.durationMs! > 0
+                      ? formatDurationTimestamp(Duration(milliseconds: ep.durationMs!))
+                      : null;
+
+                  String? localPosterPath;
+                  if (widget.isOffline && ep.serverId != null) {
+                    final artworkRef = context.read<DownloadProvider>().getArtworkPaths(ep.globalKey);
+                    localPosterPath = artworkRef?.getLocalPath(DownloadStorageService.instance, ServerId(ep.serverId!));
+                  }
+
+                  Widget stillImage;
+                  if (widget.isOffline && localPosterPath != null) {
+                    stillImage = OptimizedMediaImage.thumb(
+                      client: null,
+                      imagePath: null,
+                      localFilePath: localPosterPath,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => const PlaceholderContainer(
+                        child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28),
+                      ),
+                    );
+                  } else if (ep.thumbPath != null) {
+                    stillImage = OptimizedMediaImage.thumb(
+                      client: client,
+                      imagePath: ep.thumbPath,
+                      fit: BoxFit.cover,
+                      placeholder: (_, _) => const PlaceholderContainer(),
+                      errorWidget: (_, _, _) => const PlaceholderContainer(
+                        child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28),
+                      ),
+                    );
+                  } else {
+                    stillImage = const PlaceholderContainer(
+                      child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28),
+                    );
+                  }
+
+                  if (shouldBlur) {
+                    stillImage = ClipRect(
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                        child: stillImage,
+                      ),
+                    );
+                  }
+
+                  void openEpisode() => unawaited(
+                    navigateToVideoPlayerWithRefresh(
+                      context,
+                      metadata: ep,
+                      isOffline: widget.isOffline,
+                      onRefresh: () {
+                        unawaited(_refreshItemInPlace(ep));
+                        if (_metadata.isShow) unawaited(_refreshWatchState());
+                      },
+                      isLaunchCurrent: () => _canUseDetail,
+                    ),
+                  );
+
+                  return MediaContextMenu(
+                    item: ep,
+                    onRefresh: widget.isOffline ? null : _refreshItemInPlace,
+                    onListRefresh: widget.isOffline ? null : _refreshCurrentEpisodes,
+                    child: InkWell(
+                      key: Key('still_ep_${ep.id}'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: openEpisode,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: hasProgress
+                              ? (th?.accentSoft ?? accent.withValues(alpha: 0.12))
+                              : (th?.surface ?? scheme.surfaceContainerLow),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: hasProgress
+                                ? (th?.accentBorder ?? accent)
+                                : (th?.outline ?? scheme.outlineVariant),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              height: thumbHeight,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  stillImage,
+                                  Positioned.fill(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.56)],
+                                          stops: const [0.45, 1.0],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 8,
+                                    bottom: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: hasProgress ? accent : const Color(0xB80E1016),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: const Color(0x28FFFFFF)),
+                                      ),
+                                      child: Text(
+                                        'E$epNum',
+                                        style: TextStyle(
+                                          color: hasProgress ? Colors.black : Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: 8,
+                                    top: 8,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (isWatched)
+                                          Container(
+                                            padding: const EdgeInsets.all(3),
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xB80E1016),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: AppIcon(
+                                              Symbols.check_circle_rounded,
+                                              fill: 1,
+                                              size: 14,
+                                              color: th?.good ?? Colors.green,
+                                            ),
+                                          ),
+                                        if (durationLabel != null) ...[
+                                          if (isWatched) const SizedBox(width: 4),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xB80E1016),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              durationLabel,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (hasProgress)
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: LinearProgressIndicator(
+                                        value: progress,
+                                        minHeight: 3,
+                                        backgroundColor: Colors.white24,
+                                        valueColor: AlwaysStoppedAnimation(accent),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ep.displayTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                        color: hasProgress ? accent : scheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Expanded(
+                                      child: Text(
+                                        summaryText != null && summaryText.trim().isNotEmpty
+                                            ? summaryText.trim()
+                                            : (shouldBlur ? '已启用防剧透保护，点击播放查看' : '第 $epNum 集'),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          height: 1.32,
+                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+          if (_episodeListHasMore || _episodeListLoadingMore || _episodeListPageError) _buildEpisodeListTail(),
+        ],
+      ),
     );
   }
 
@@ -5565,6 +5913,14 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         final seasonNum = defaultPlaybackSeason(_seasons)?.index ?? 1;
         return t.discover.playEpisode(season: seasonNum.toString(), episode: '1');
       }
+    }
+
+    if (PlatformDetector.isDesktopNonTv(context) && metadata.isMovie) {
+      final offsetMs = metadata.viewOffsetMs ?? 0;
+      if (offsetMs > 0) {
+        return '继续播放 · ${formatDurationTimestamp(Duration(milliseconds: offsetMs))}';
+      }
+      return '播放';
     }
 
     // For movies or episodes - NO TEXT, just icon

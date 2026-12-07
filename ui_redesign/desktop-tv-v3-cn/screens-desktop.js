@@ -54,6 +54,11 @@
       { id: 'd-settings', icon: 'settings', label: '系统设置' }
     ];
     const activeNav = meta.navId || meta.id;
+    const isSubPage = !!(meta.navId && meta.navId !== meta.id);
+    const navMeta = navItems.find(function (n) { return n.id === activeNav; });
+    const titleHtml = isSubPage && navMeta
+      ? '<span class="d-win-crumb">' + esc(navMeta.label) + '</span><span class="d-win-sep">/</span><span class="d-win-title">' + esc(meta.shortTitle) + '</span>'
+      : '<span class="d-win-title">' + esc(navMeta ? navMeta.label : meta.shortTitle) + '</span>';
 
     return (
       '<div class="d-shell' + (collapsed ? ' collapsed' : '') + '">' +
@@ -93,19 +98,24 @@
         '<div class="d-main-wrap">' +
           '<header class="d-win-bar">' +
             '<div class="d-win-left">' +
-              (meta.id !== 'd-home' ? '<button class="d-icon-btn sm" title="返回" data-action="back">' + ico('back', 15) + '</button>' : '') +
-              '<span class="d-win-title">' + esc(meta.shortTitle) + '</span>' +
+              (isSubPage ? '<button class="d-icon-btn sm" title="返回" data-action="back">' + ico('back', 15) + '</button>' : '') +
+              titleHtml +
               '<span class="sync-pill' + (state.syncing ? ' syncing' : '') + '" data-action="openModal" data-modal="syncInfo">' +
                 ico(state.syncing ? 'refresh' : 'cloud', 11) +
                 '<span>' + (state.syncing ? '同步中…' : (state.loggedIn ? '云端已对齐' : '本地库模式')) + '</span>' +
               '</span>' +
             '</div>' +
+            '<div class="d-win-spacer"></div>' +
             '<div class="d-win-right">' +
-              '<button class="d-win-search" data-action="goto" data-page="d-search">' + ico('search', 13) + '<span>搜索片名、演员或网盘片源…</span><kbd>Ctrl K</kbd></button>' +
-              '<button class="d-icon-btn sm" title="刷新库" data-action="triggerSync">' + ico('refresh', 15) + '</button>' +
+              (meta.id !== 'd-search'
+                ? '<button class="d-win-search" data-action="goto" data-page="d-search">' + ico('search', 13) + '<span>搜索片名、演员或片源…</span><kbd>Ctrl K</kbd></button>'
+                : '') +
+              '<button class="d-icon-btn sm" title="刷新当前页" data-action="triggerSync">' + ico('refresh', 15) + '</button>' +
               '<button class="d-icon-btn sm" title="音频正在播放" data-action="goto" data-page="d-music">' + ico('music', 15) + '</button>' +
-              '<button class="d-icon-btn sm" title="账号与扫码" data-action="goto" data-page="d-auth">' + ico('scan', 15) + '</button>' +
-              '<div class="d-win-traffic"><i></i><i></i><i></i></div>' +
+              '<button class="d-icon-btn sm" title="切换全屏 (F11)" data-action="toast" data-msg="按 F11 可切换系统全屏">' + ico('fullscreen', 15) + '</button>' +
+              '<button class="d-win-avatar" title="' + (state.loggedIn ? '账号与同步设置' : '扫码或账号登录') + '" data-action="openModal" data-modal="syncInfo">' +
+                (state.loggedIn ? '<span>林</span>' : ico('user', 14)) +
+              '</button>' +
             '</div>' +
           '</header>' +
           '<div class="d-scroll-body" id="stage-scroll-body">' + bodyHtml + '</div>' +

@@ -10,6 +10,7 @@ import '../library/local_library_client.dart';
 import '../media/media_item.dart';
 import '../media/media_version.dart';
 import '../media/media_version_preference.dart';
+import '../navigation/profile_navigation_scope.dart';
 import '../mpv/mpv.dart';
 import '../models/transcode_quality_preset.dart';
 import '../providers/download_provider.dart';
@@ -318,7 +319,7 @@ Future<bool?> navigateToVideoPlayer(
   if (resolveWatchState) {
     metadata = context.readFreshWatchState(metadata);
   }
-  final navigator = Navigator.of(context);
+  final navigator = ProfileNavigationScope.maybeOf(context)?.navigatorKey.currentState ?? Navigator.of(context);
   final sourceRoute = ModalRoute.of(context);
   final downloadProvider = context.read<DownloadProvider>();
   final launchMusic = launchObserver == null ? null : context.read<MusicPlaybackService>();
