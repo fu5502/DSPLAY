@@ -14,9 +14,10 @@ class CloudSyncedSettingsBridge {
   SyncConfigStore? _store;
   StreamSubscription<SyncConfigChange>? _sub;
 
-  /// Strict allowlist of non-hardware playback, subtitle styling, and browsing
-  /// preferences. Hardware decoders, shaders, box-fit, zoom, audio sync,
-  /// download paths, hotkeys, and quality caps stay strictly device-local.
+  /// Strict allowlist of device-independent playback, subtitle language, and
+  /// browsing preferences. Theme/color mode, subtitle visual styling/layout,
+  /// hardware decoders, shaders, box-fit, zoom, audio sync, download paths,
+  /// hotkeys, and quality caps stay strictly device-local.
   static final List<Pref<Object?>> syncedPrefs = List.unmodifiable([
     // Playback behavior
     SettingsService.autoPlayNextEpisode,
@@ -29,27 +30,14 @@ class CloudSyncedSettingsBridge {
     SettingsService.showChapterMarkersOnTimeline,
     SettingsService.continueWatchingAction,
     SettingsService.episodeAction,
-    // Subtitle styling
+    // Subtitle language preference (visual styling & sizing stay device-local)
     SettingsService.preferredSubtitleLanguage,
-    SettingsService.subtitleFontSize,
-    SettingsService.subtitleTextColor,
-    SettingsService.subtitleBorderSize,
-    SettingsService.subtitleBorderColor,
-    SettingsService.subtitleBackgroundColor,
-    SettingsService.subtitleBackgroundOpacity,
-    SettingsService.subtitlePosition,
-    SettingsService.subtitleBold,
-    SettingsService.subtitleItalic,
-    SettingsService.subAssOverride,
-    SettingsService.subtitleUseMargins,
-    SettingsService.subtitleAnchorToScreen,
-    // Browsing & appearance
+    // Browsing & spoiler semantics
     SettingsService.hideSpoilers,
     SettingsService.showUnwatchedCount,
     SettingsService.showWatchedIndicators,
     SettingsService.showEpisodeNumberOnCards,
     SettingsService.specialsOrdering,
-    SettingsService.themeMode,
   ]);
 
   static final Map<String, Pref<Object?>> _prefsByKey = {for (final pref in syncedPrefs) pref.key: pref};

@@ -631,7 +631,11 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
             border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(999))),
             enabledBorder: OutlineInputBorder(
               borderRadius: const BorderRadius.all(Radius.circular(999)),
-              borderSide: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant),
+              borderSide: BorderSide(
+                color: (tTokens?.isDark ?? scheme.brightness == Brightness.dark)
+                    ? (tTokens?.outline ?? scheme.outlineVariant)
+                    : (tTokens?.outlineStrong ?? scheme.onSurface.withValues(alpha: 0.16)),
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: const BorderRadius.all(Radius.circular(999)),
@@ -1022,7 +1026,11 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                             border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(999))),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: const BorderRadius.all(Radius.circular(999)),
-                              borderSide: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant),
+                              borderSide: BorderSide(
+                                color: (tTokens?.isDark ?? scheme.brightness == Brightness.dark)
+                                    ? (tTokens?.outline ?? scheme.outlineVariant)
+                                    : (tTokens?.outlineStrong ?? scheme.onSurface.withValues(alpha: 0.16)),
+                              ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: const BorderRadius.all(Radius.circular(999)),

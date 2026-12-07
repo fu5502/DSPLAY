@@ -7,6 +7,7 @@ import 'package:ttplay/providers/theme_provider.dart';
 import 'package:ttplay/services/settings_service.dart' as settings;
 import 'package:ttplay/theme/mono_theme.dart';
 import 'package:ttplay/theme/mono_tokens.dart';
+import 'package:ttplay/widgets/pill_input_decoration.dart';
 
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();
@@ -188,6 +189,65 @@ void main() {
 
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(monoTheme(MonoPalette.dark).textTheme.bodyMedium!.fontFamilyFallback, isNull);
+    });
+  });
+
+  group('input decoration theme and pillInputDecoration', () {
+    test('inputDecorationTheme uses crisp surface fill in light palettes and lifted fill on focus in dark palettes', () {
+      for (final palette in [MonoPalette.light, MonoPalette.paper]) {
+        final theme = monoTheme(palette);
+        final fill = theme.inputDecorationTheme.fillColor! as WidgetStateColor;
+        final unfocused = fill.resolve(const {});
+        final focused = fill.resolve(const {WidgetState.focused});
+        expect(unfocused, palette.surface);
+        expect(focused, palette.surface);
+        expect(focused.computeLuminance(), greaterThan(0.9));
+        expect(_contrast(palette.text, focused), greaterThanOrEqualTo(7.0));
+      }
+
+      for (final palette in [MonoPalette.dark, MonoPalette.oled]) {
+        final theme = monoTheme(palette);
+        final fill = theme.inputDecorationTheme.fillColor! as WidgetStateColor;
+        final unfocused = fill.resolve(const {});
+        final focused = fill.resolve(const {WidgetState.focused});
+        expect(focused.a, greaterThan(unfocused.a));
+      }
+    });
+
+    testWidgets('pillInputDecoration matches light surface fill without muddy gray focus and lifts dark focus', (
+      tester,
+    ) async {
+      late InputDecoration lightDecoration;
+      await tester.pumpWidget(
+        Theme(
+          data: monoTheme(MonoPalette.light),
+          child: Builder(
+            builder: (ctx) {
+              lightDecoration = pillInputDecoration(ctx, hintText: '搜索');
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      final lightFill = lightDecoration.fillColor! as WidgetStateColor;
+      expect(lightFill.resolve(const {}), MonoPalette.light.surface);
+      expect(lightFill.resolve(const {WidgetState.focused}), MonoPalette.light.surface);
+      expect((lightDecoration.enabledBorder! as OutlineInputBorder).borderSide.color.a, greaterThanOrEqualTo(0.14));
+
+      late InputDecoration darkDecoration;
+      await tester.pumpWidget(
+        Theme(
+          data: monoTheme(MonoPalette.dark),
+          child: Builder(
+            builder: (ctx) {
+              darkDecoration = pillInputDecoration(ctx, hintText: '搜索');
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      final darkFill = darkDecoration.fillColor! as WidgetStateColor;
+      expect(darkFill.resolve(const {WidgetState.focused}).a, greaterThan(darkFill.resolve(const {}).a));
     });
   });
 }

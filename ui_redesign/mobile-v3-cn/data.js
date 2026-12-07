@@ -5,6 +5,7 @@
   window.TTMobileProto = window.TTMobileProto || {};
 
   const ICO = {
+    home: '<path d="m3 10.5 9-7 9 7"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
     library: '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"/><path d="m10 9 5 3-5 3V9Z"/>',
     server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7" cy="7.5" r="1"/><circle cx="7" cy="16.5" r="1"/>',
     tv: '<rect x="2" y="6" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 19v2"/><path d="m10 10 5 2.5-5 2.5v-5Z"/>',
@@ -56,7 +57,11 @@
     rotLock: '<rect x="7" y="4" width="10" height="16" rx="2" transform="rotate(-12 12 12)"/><path d="M16 4v4h4"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>',
     speed: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
-    zoom: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/>'
+    zoom: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/>',
+    hardDrive: '<rect x="3" y="13" width="18" height="8" rx="2"/><path d="M5.45 5.11 2 13v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-7.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/><circle cx="7.5" cy="17" r="1" fill="currentColor"/><circle cx="11.5" cy="17" r="1" fill="currentColor"/>',
+    sidebarToggle: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>',
+    fullscreen: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    devices: '<rect x="2" y="4" width="14" height="10" rx="2"/><path d="M6 18h6M9 14v4"/><rect x="15" y="9" width="7" height="12" rx="1.8"/>'
   };
 
   function ico(name, size) {
@@ -82,6 +87,7 @@
 
   const BRAND = {
     ttplay: '../../assets/ttplay_icon.png',
+    defaultAvatar: '../../assets/default_user_avatar.png',
     emby: '../../assets/emby_icon.svg',
     jellyfin: '../../assets/jellyfin_icon.svg',
     plex: '../../assets/plex_chevron.svg',
@@ -417,10 +423,85 @@
   ];
 
   const MOUNTS = [
-    { id: 'mt1', name: '主力夸克网盘', kindLabel: '夸克网盘', icon: BRAND.quark, status: '已授权 · 剩余 28 天', path: '/影视收藏 (328 部)', speed: '4K 直链正常', synced: true },
-    { id: 'mt2', name: '阿里云盘资源库', kindLabel: '阿里云盘', icon: BRAND.aliyun, status: '已授权 · 令牌正常', path: '/阿里云盘/剧集与电影 (142 部)', speed: '令牌有效', synced: true },
-    { id: 'mt3', name: '家庭 NAS 影音', kindLabel: 'SMB 局域网', icon: null, icoName: 'server', status: '内网直连 · 192.168.1.20', path: '//nas/Media/4K_Collection (216 部)', speed: '千兆局域网', synced: true },
-    { id: 'mt4', name: '115 典藏纪录片', kindLabel: '115 网盘', icon: BRAND.pan115, status: '令牌即将过期（建议刷新）', path: '/纪录片与动画 (64 部)', speed: '需续期', warn: true, synced: false }
+    {
+      id: 'mt1',
+      name: '主力夸克网盘',
+      kindLabel: '夸克网盘 · 会员',
+      icon: BRAND.quark,
+      status: '在线 · 令牌剩余 28 天',
+      path: '/影视收藏',
+      usedLabel: '已用 4.70 TB / 总容量 6.00 TB',
+      quotaPct: 78,
+      videoCount: 328,
+      speed: '4K 直链正常',
+      supportsIncremental: true,
+      synced: true,
+      files: [
+        { name: '4K 杜比视界原盘', isDir: true, meta: '文件夹 · 18 项', date: '今天 16:08' },
+        { name: '山野来信 (2025).2160p.DV.mkv', isDir: false, meta: '8.20 GB · HEVC · 4K', date: '今天 14:22', page: 'p-movie', mediaId: 'm1' },
+        { name: '春日列车 · 第一季', isDir: true, meta: '文件夹 · 16 集', date: '昨天 22:10', page: 'p-series', mediaId: 's1' },
+        { name: '雨夜回声.4K.HDR.mkv', isDir: false, meta: '12.60 GB · HEVC · 4K', date: '12-05', page: 'p-movie', mediaId: 'm3' },
+        { name: '海岸灯塔.2026.Remux.mkv', isDir: false, meta: '16.40 GB · 杜比全景声', date: '12-03', page: 'p-movie', mediaId: 'm6' }
+      ]
+    },
+    {
+      id: 'mt2',
+      name: '阿里云盘资源库',
+      kindLabel: '阿里云盘 · 授权',
+      icon: BRAND.aliyun,
+      status: '在线 · 令牌正常',
+      path: '/阿里云盘/剧集与电影',
+      usedLabel: '已用 517.15 GB / 总容量 3.79 TB',
+      quotaPct: 14,
+      videoCount: 142,
+      speed: '不支持增量扫描',
+      supportsIncremental: false,
+      synced: true,
+      files: [
+        { name: '粉墨人间 (2024).2160p.mkv', isDir: false, meta: '9.80 GB · HEVC · 4K', date: '昨天 19:30', page: 'p-movie', mediaId: 'm4' },
+        { name: '夜渡归舟 · 完整全集', isDir: true, meta: '文件夹 · 18 集', date: '12-04', page: 'p-series', mediaId: 's3' },
+        { name: '国语经典老电影收藏', isDir: true, meta: '文件夹 · 42 项', date: '11-28' }
+      ]
+    },
+    {
+      id: 'mt3',
+      name: '家庭 NAS 影音',
+      kindLabel: 'SMB 局域网',
+      icon: null,
+      icoName: 'server',
+      status: '内网直连 · 192.168.1.20',
+      path: '//nas/Media/4K_Collection',
+      usedLabel: '共享空间 11.2 TB / 16.0 TB',
+      quotaPct: 70,
+      videoCount: 216,
+      speed: '千兆局域网直连',
+      supportsIncremental: false,
+      synced: true,
+      files: [
+        { name: '落日渡口.1080p.BluRay.mkv', isDir: false, meta: '6.10 GB · H.264 · 1080P', date: '今天 09:40', page: 'p-movie', mediaId: 'm2' },
+        { name: '江南铁路纪录片合集', isDir: true, meta: '文件夹 · 10 集', date: '12-01', page: 'p-series', mediaId: 's4' },
+        { name: '原盘无损音轨演示包', isDir: true, meta: '文件夹 · 24 项', date: '11-19' }
+      ]
+    },
+    {
+      id: 'mt4',
+      name: '115 典藏纪录片',
+      kindLabel: '115 网盘',
+      icon: BRAND.pan115,
+      status: '令牌即将过期（建议刷新）',
+      path: '/纪录片与动画',
+      usedLabel: '已用 2.15 TB / 总容量 8.00 TB',
+      quotaPct: 27,
+      videoCount: 64,
+      speed: '需续期 · 仅全盘扫描',
+      supportsIncremental: false,
+      warn: true,
+      synced: false,
+      files: [
+        { name: '风过沙丘.4K.60fps.mkv', isDir: false, meta: '14.20 GB · 60fps', date: '12-02', page: 'p-movie', mediaId: 'm5' },
+        { name: '秋日私语 · 番剧收藏', isDir: true, meta: '文件夹 · 12 集', date: '11-26', page: 'p-series', mediaId: 's2' }
+      ]
+    }
   ];
 
   const DOWNLOADS = {
@@ -544,13 +625,13 @@
       ]
     },
 
-    // 模块二：首页与媒体库浏览
+    // 模块二：首页与影视库浏览
     {
       id: 'home',
       group: 'm2',
-      groupName: '二 · 首页与媒体库浏览',
-      shortTitle: '媒体库首页·全部',
-      title: '媒体库首页（Tab 1）',
+      groupName: '二 · 首页与影视库浏览',
+      shortTitle: '影视库首页·全部',
+      title: '影视库首页（Tab 1）',
       codeFile: 'lib/screens/phone/phone_library_screen.dart',
       beforeImg: '../atlas/captures/phone-home.webp',
       orientation: 'portrait',
@@ -576,7 +657,7 @@
     {
       id: 'category',
       group: 'm2',
-      groupName: '二 · 首页与媒体库浏览',
+      groupName: '二 · 首页与影视库浏览',
       shortTitle: '分类网格浏览',
       title: '电影 / 电视剧分类浏览页',
       codeFile: 'lib/screens/libraries/tabs/library_browse_tab.dart',
@@ -601,7 +682,7 @@
     {
       id: 'unmatched',
       group: 'm2',
-      groupName: '二 · 首页与媒体库浏览',
+      groupName: '二 · 首页与影视库浏览',
       shortTitle: '未匹配人工纠偏',
       title: '未匹配文件与手动匹配',
       codeFile: 'lib/screens/storage/manual_match_dialog.dart',
@@ -624,7 +705,7 @@
     {
       id: 'collection',
       group: 'm2',
-      groupName: '二 · 首页与媒体库浏览',
+      groupName: '二 · 首页与影视库浏览',
       shortTitle: '合集与片单详情',
       title: '合集 / 播放列表详情页',
       codeFile: 'lib/screens/collection_detail_screen.dart',
@@ -646,9 +727,9 @@
     {
       id: 'library-manage',
       group: 'm2',
-      groupName: '二 · 首页与媒体库浏览',
-      shortTitle: '媒体库显示管理',
-      title: '媒体库分类管理与排序',
+      groupName: '二 · 首页与影视库浏览',
+      shortTitle: '影视库显示管理',
+      title: '影视库分类管理与排序',
       codeFile: 'lib/widgets/library_management_sheet.dart',
       beforeImg: '../atlas/captures/phone-library-picker.webp',
       orientation: 'portrait',
@@ -1092,6 +1173,219 @@
     }
   ];
 
+  const PAD_PAGES = [
+    {
+      id: 'p-home',
+      group: 'p1',
+      groupName: '一 · 首页与影视库',
+      shortTitle: 'Pad 影视库首页',
+      title: 'Pad 发现首页（横屏可折叠侧栏 / 竖屏浮岛底栏）',
+      codeFile: 'lib/screens/main_screen.dart · discover_screen.dart',
+      orientation: 'both',
+      activeTab: 'discover',
+      logicNote: '沿用触摸版 Desktop 风格：横屏左侧可折叠 Rail（左下角集成几何红狐头像与同步状态）、顶栏居中搜索框+直达存储挂载。',
+      painPoints: [
+        '现版 Pad 仍按放大版手机渲染，大屏横向空间被单个 Hero 和 2 列海报浪费。',
+        '缺乏像 Desktop V3 一样的可折叠侧栏、居中搜索与快捷存储挂载入口。'
+      ],
+      improvements: [
+        '横屏（1180×820）采用可折叠精简 Rail + 居中搜索框 + 5 列高密度海报墙；竖屏（820×1180）自动切换 4 列海报墙 + 悬浮底栏。',
+        '左下角登录卡集成几何红狐头像与实时同步胶囊（云端已对齐 / 同步中… / 本地库模式），顶部栏保持轻量清爽。'
+      ],
+      interactions: [
+        '点击左上角折叠图标切换侧栏展开/收起态（收起时头像右下角显示同步圆点）。',
+        '点击顶栏居中搜索胶囊跳聚合搜索，点击硬盘图标一键直达存储挂载。'
+      ]
+    },
+    {
+      id: 'p-library',
+      group: 'p1',
+      groupName: '一 · 首页与影视库',
+      shortTitle: 'Pad 影视库分类浏览',
+      title: 'Pad 影视库分类与筛选浏览',
+      codeFile: 'lib/screens/libraries/tabs/library_browse_tab.dart',
+      orientation: 'both',
+      activeTab: 'discover',
+      logicNote: '保留分类胶囊、排序、状态/片源过滤与网格/列表视图切换，横屏展示 5 列、竖屏展示 4 列。',
+      painPoints: [
+        '现版平板分类页海报过少、筛选控件偏小，触控切换筛选和排序需要多次弹窗。'
+      ],
+      improvements: [
+        '分类胶囊与工具条同行平铺，直露总数与排序，点击右侧「复合筛选」可弹出 Pad 居中模态框。',
+        '支持在 5 列/4 列紧凑海报墙与图文详情列表间切换，触控点击热区增大到 40px+。'
+      ],
+      interactions: [
+        '切换「电影 / 电视剧 / 动漫 / 综艺」分类胶囊及右侧「网格 / 列表」视图。',
+        '点击「复合筛选」打开居中筛选弹窗。'
+      ]
+    },
+    {
+      id: 'p-movie',
+      group: 'p2',
+      groupName: '二 · 详情与触控播放',
+      shortTitle: 'Pad 电影详情页',
+      title: 'Pad 电影详情与多片源切换',
+      codeFile: 'lib/screens/media_detail_screen.dart',
+      orientation: 'both',
+      activeTab: 'discover',
+      logicNote: '横向宽幅 Hero + 4K/杜比版本横排切换卡 + 演职员与同系列推荐。',
+      painPoints: [
+        '现版平板把手机竖版布局直接居中拉宽，Hero 区域纵向占满一屏，多版本选择还要再弹窗。'
+      ],
+      improvements: [
+        '采用 Desktop 同款横向 Hero 布局（左海报右简介与大号触控播放/下载/收藏按钮）。',
+        '片源版本以横排触控卡片直出在 Hero 下方，点一下即可切换 4K 原盘 / NAS 1080P / Emby 版本。'
+      ],
+      interactions: [
+        '直接点击多版本横排卡切换当前待播片源；点击「立即播放」进入 Pad 全屏播放器。'
+      ]
+    },
+    {
+      id: 'p-series',
+      group: 'p2',
+      groupName: '二 · 详情与触控播放',
+      shortTitle: 'Pad 剧集详情与分集',
+      title: 'Pad 剧集详情与 4 列剧照卡 / 6 列集号方格',
+      codeFile: 'lib/screens/media_detail_screen.dart',
+      orientation: 'both',
+      activeTab: 'discover',
+      logicNote: '分季胶囊、防剧透模糊保护以及「剧照卡 / 集号方格」双视图触控切换。',
+      painPoints: [
+        '平板端 30 集大剧用手机单列或宽卡片一屏只看得到 2 集，选集非常费力。'
+      ],
+      improvements: [
+        '剧照卡采用横屏 4 列 / 竖屏 3 列紧凑排版；切到「集号方格」展示横屏 6 列 / 竖屏 4 列超高效率选集矩阵。',
+        '支持防剧透模糊开关与「第一季 / 番外特辑」大触控胶囊切换。'
+      ],
+      interactions: [
+        '切换「剧照卡 / 集号方格」与「防剧透模糊」，点击任意集卡片直接进入播放器。'
+      ]
+    },
+    {
+      id: 'p-player',
+      group: 'p2',
+      groupName: '二 · 详情与触控播放',
+      shortTitle: 'Pad 触控全屏播放器',
+      title: 'Pad 全屏播放与右侧不遮挡抽屉',
+      codeFile: 'lib/screens/video_player_screen.dart',
+      orientation: 'both',
+      activeTab: null,
+      logicNote: '大屏触控手势（左侧亮度/右侧音量、双指/长按倍速）+ 弹幕 + 右侧抽屉（选集/字幕/弹幕/换源）。',
+      painPoints: [
+        '平板端如果沿用手机底部遮盖式弹窗选集，会挡住大半画面且手指需要上下跨区操作。'
+      ],
+      improvements: [
+        '复用 Desktop 的右侧滑出式轻量抽屉（选集、音轨字幕、弹幕调节、倍速画质），不遮挡左侧主画面。',
+        '底部触控条放大拖动热区与跳过片头/下一集按钮，兼顾双手握持与支架桌面点击。'
+      ],
+      interactions: [
+        '点击右上或底部「选集 / 字幕 / 弹幕 / 音轨」切换右侧滑出抽屉内容；点选集数或关闭抽屉查看大屏画面。'
+      ]
+    },
+    {
+      id: 'p-iptv',
+      group: 'p3',
+      groupName: '三 · 直播、搜索与下载',
+      shortTitle: 'Pad 直播 TV（双栏）',
+      title: 'Pad 直播频道与即时预览（双栏主从）',
+      codeFile: 'lib/screens/iptv/iptv_screen.dart',
+      orientation: 'both',
+      activeTab: 'iptv',
+      logicNote: '横屏采用左频道表（分组+搜索+EPG 进度）+ 右高清实时预览与线路切换；竖屏自适应上下布局。',
+      painPoints: [
+        '现版平板直播全屏只有一条频道列表，换台前看不到画面和接下来播什么。'
+      ],
+      improvements: [
+        '借鉴 Desktop V3 双栏电视墙：左侧 360px 频道索引支持搜索与分组筛选，右侧即时显示直播预览画面、当前/下节 EPG 与主备线路切换。'
+      ],
+      interactions: [
+        '在左侧点击切换频道、分组或输入关键词搜索；在右侧切换「主线路 / 备用线路」或进入全屏播放。'
+      ]
+    },
+    {
+      id: 'p-search',
+      group: 'p3',
+      groupName: '三 · 直播、搜索与下载',
+      shortTitle: 'Pad 聚合搜索',
+      title: 'Pad 全库跨源聚合搜索',
+      codeFile: 'lib/screens/search_screen.dart',
+      orientation: 'both',
+      activeTab: 'search',
+      logicNote: '顶栏「Ctrl K / 搜索」直达，实时过滤本机挂载与外部 Emby/Jellyfin 影片及演职员。',
+      painPoints: [
+        '现版平板搜索页仅靠窄长输入框+单列卡片，大量结果展示效率低。'
+      ],
+      improvements: [
+        '顶部居中大搜索框配合类型胶囊（全部/电影/剧集/演职员），下方直接以 5 列（竖屏 4 列）海报墙展示命中片源。'
+      ],
+      interactions: [
+        '在搜索框输入关键词（如「山野」「列车」）或点击类型胶囊过滤结果，点击卡片进详情页。'
+      ]
+    },
+    {
+      id: 'p-downloads',
+      group: 'p3',
+      groupName: '三 · 直播、搜索与下载',
+      shortTitle: 'Pad 离线下载中心',
+      title: 'Pad 离线缓存队列与已缓存片库',
+      codeFile: 'lib/screens/downloads/downloads_screen.dart',
+      orientation: 'both',
+      activeTab: 'downloads',
+      logicNote: '保留存储占用统计、仅 Wi-Fi 下载开关、队列暂停/继续与分类型已缓存库。',
+      painPoints: [
+        '平板外出观影缓存量大，手机单列排队列表和已缓卡片在大屏上非常松散。'
+      ],
+      improvements: [
+        '顶部容量分布条与「仅 Wi-Fi 下载」开关并排；队列任务双列卡片排布，已缓存剧集/电影采用 4 列高密度海报墙。'
+      ],
+      interactions: [
+        '切换「下载队列 / 已缓存剧集 / 已缓存电影 / 音乐」，点击队列任务「暂停 / 继续」。'
+      ]
+    },
+    {
+      id: 'p-mounts',
+      group: 'p4',
+      groupName: '四 · 存储挂载与系统设置',
+      shortTitle: 'Pad 存储挂载（双栏）',
+      title: 'Pad 存储挂载管理与文件浏览器（双栏主从）',
+      codeFile: 'lib/screens/storage/mounts_screen.dart · storage_browser_screen.dart',
+      orientation: 'both',
+      activeTab: 'mounts',
+      logicNote: '严格区分扫描能力：仅夸克网盘提供「增量扫描 + 全盘扫描」，阿里云盘/115/SMB 仅显示「全盘扫描」；所有全盘扫描先弹确认框。',
+      painPoints: [
+        '现版平板查看文件必须离开挂载列表进入全屏目录页，切换网盘查看目录来回跳转繁琐。'
+      ],
+      improvements: [
+        '横屏左栏（380px）管理网盘授权与容量配额，右栏直接显示选中存储源的目录与原文件表格，点击视频文件即播。',
+        '同步最新扫描规范：阿里云盘/115/SMB 隐藏不支持的增量扫描按钮；点击「全盘扫描」先弹居中确认模态框。'
+      ],
+      interactions: [
+        '在左侧点击切换「主力夸克网盘 / 阿里云盘 / 家庭 NAS / 115 网盘」查看右侧文件树，并体验夸克独有的「增量扫描」与各源「全盘扫描」确认弹窗。'
+      ]
+    },
+    {
+      id: 'p-settings',
+      group: 'p4',
+      groupName: '四 · 存储挂载与系统设置',
+      shortTitle: 'Pad 系统设置（双栏）',
+      title: 'Pad 扁平分组设置与账号安全（左目录右详情）',
+      codeFile: 'lib/screens/settings/desktop_flat_settings_view.dart · settings_screen.dart',
+      orientation: 'both',
+      activeTab: 'settings',
+      logicNote: '采用 Desktop 同款 7 大目录锚点 + 几何红狐云账号卡 + 退出云账号二次确认弹窗 + 片源与服务器独立大区。',
+      painPoints: [
+        '现版平板设置仍使用手机的多级跳转页，在 11 寸屏幕上点来点去效率低；退出账号过去也缺少确认。'
+      ],
+      improvements: [
+        '横屏左侧轻量 TOC 目录（账号、片源与服务器、播放、外观、刮削、下载、控制）快速定位，右侧扁平设置卡片支持点击直接开关与切换三套实时主题。',
+        '「退出当前云账号」统一触发居中二次确认弹窗，提示待同步记录数并防止误触。'
+      ],
+      interactions: [
+        '点击左侧目录锚点切换/定位，点击右侧「退出当前云账号」体验确认弹窗，点击主题卡片实时切换影院深色/OLED/浅色。'
+      ]
+    }
+  ];
+
   window.TTMobileProto.ICO = ICO;
   window.TTMobileProto.ico = ico;
   window.TTMobileProto.ART = ART;
@@ -1104,4 +1398,5 @@
   window.TTMobileProto.MOUNTS = MOUNTS;
   window.TTMobileProto.DOWNLOADS = DOWNLOADS;
   window.TTMobileProto.PAGES = PAGES;
+  window.TTMobileProto.PAD_PAGES = PAD_PAGES;
 })();

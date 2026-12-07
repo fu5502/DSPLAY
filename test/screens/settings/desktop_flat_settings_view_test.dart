@@ -129,6 +129,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('docks left TOC flush left and centers content pane on ultrawide screens', (tester) async {
+    final harness = await _pumpDesktopSettings(tester, size: const Size(1920, 1080));
+    addTearDown(() => harness.dispose(tester));
+
+    final viewRect = tester.getRect(find.byType(DesktopFlatSettingsView));
+    final tocRect = tester.getRect(find.byKey(const Key('desktop_settings_left_toc')));
+    final contentPaneFinder = find
+        .ancestor(
+          of: find.text('账号与工作区概览'),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ConstrainedBox && widget.constraints.maxWidth == 920,
+          ),
+        )
+        .first;
+    final contentRect = tester.getRect(contentPaneFinder);
+
+    expect(tocRect.left, viewRect.left);
+    expect(contentRect.left, greaterThan(tocRect.right));
+    expect(contentRect.width, lessThanOrEqualTo(920.0));
+    final rightPaneCenter = (tocRect.right + viewRect.right) / 2;
+    expect((contentRect.center.dx - rightPaneCenter).abs(), lessThan(1.0));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('filtering shows live match count and clearing restores sections', (tester) async {
     final harness = await _pumpDesktopSettings(tester);
     addTearDown(() => harness.dispose(tester));

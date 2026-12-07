@@ -7,7 +7,14 @@
   const esc = P.helpers.esc;
 
   const state = {
-    pageId: 'home',
+    platform: 'pad',     // pad | phone
+    padOrient: 'landscape', // landscape | portrait
+    padRailCollapsed: false,
+    selectedMountId: 'mt1',
+    pendingFullScanMountId: '',
+    padPlayerDrawer: 'episodes',
+    padSettingsSec: 'account',
+    pageId: 'p-home',
     history: [],
     theme: 'dark',       // dark | oled | light
     viewMode: 'single',  // single | compare | gallery
@@ -99,13 +106,21 @@
     }, 2200);
   }
 
+  function getActivePages() {
+    return state.platform === 'pad' ? (P.PAD_PAGES || []) : (P.PAGES || []);
+  }
+
   function getPageMeta(id) {
-    return P.PAGES.find(function (p) { return p.id === id; }) || P.PAGES[0];
+    const pages = getActivePages();
+    return pages.find(function (p) { return p.id === id; }) || pages[0];
   }
 
   function navigateTo(pageId, opts) {
     opts = opts || {};
-    if (!P.screens[pageId]) return;
+    const valid = state.platform === 'pad'
+      ? Boolean(P.padScreens && P.padScreens[pageId])
+      : Boolean(P.screens && P.screens[pageId]);
+    if (!valid) return;
     if (state.pageId !== pageId && !opts.noHistory) {
       state.history.push(state.pageId);
     }
@@ -132,7 +147,7 @@
     if (state.history.length > 0) {
       state.pageId = state.history.pop();
     } else {
-      state.pageId = 'home';
+      state.pageId = state.platform === 'pad' ? 'p-home' : 'home';
     }
     renderAll();
   }
@@ -140,7 +155,7 @@
   function renderDock(activeTab) {
     if (!activeTab) return '';
     const tabs = [
-      { id: 'discover', page: 'home', icon: 'library', label: '媒体库' },
+      { id: 'discover', page: 'home', icon: 'library', label: '影视库' },
       { id: 'servers', page: 'servers', icon: 'server', label: '服务器' },
       { id: 'iptv', page: 'iptv', icon: 'tv', label: '直播' },
       { id: 'search', page: 'search', icon: 'search', label: '搜索' },
@@ -209,12 +224,50 @@
     );
   }
 
+  function renderPadModal(st) {
+    if (!st.sheet) return '';
+    const builders = Object.assign({}, P.coreSheets, P.secondarySheets);
+    const fn = builders[st.sheet];
+    if (!fn) return '';
+    const res = fn(st);
+    return (
+      '<div class="pad-modal-backdrop" data-action="backdropClose">' +
+        '<div class="pad-modal" data-stop="1">' +
+          '<div class="sheet-hdr">' +
+            '<strong style="font-size:15px;">' + esc(res.title) + '</strong>' +
+            '<button class="icon-btn" style="width:30px;height:30px;" data-action="closeSheet">' + ico('close', 15) + '</button>' +
+          '</div>' +
+          '<div class="sheet-body">' + res.html + '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function buildPadMarkup(pageId, interactive, orientOverride) {
+    const meta = getPageMeta(pageId);
+    const orient = orientOverride || state.padOrient || 'landscape';
+    const isPort = orient === 'portrait';
+    const bodyHtml = P.padScreens && P.padScreens[pageId] ? P.padScreens[pageId](state, orient) : '';
+    const shellHtml = P.renderPadShell ? P.renderPadShell(state, meta, bodyHtml, orient) : bodyHtml;
+
+    return (
+      '<div class="pad-frame' + (isPort ? ' portrait' : '') + '" data-theme="' + state.theme + '">' +
+        '<div class="pad-screen">' +
+          shellHtml +
+          (interactive ? renderPadModal(state) : '') +
+          (interactive && state.toastMsg ? '<div class="phone-toast" id="phone-toast-el">' + esc(state.toastMsg) + '</div>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function renderSidebar() {
     const groups = [];
     const groupMap = {};
     const q = state.navFilter.trim().toLowerCase();
+    const pages = getActivePages();
 
-    P.PAGES.forEach(function (p, idx) {
+    pages.forEach(function (p, idx) {
       if (q && !(p.shortTitle + p.title + p.groupName + p.codeFile).toLowerCase().includes(q)) return;
       if (!groupMap[p.group]) {
         groupMap[p.group] = { name: p.groupName, items: [] };
@@ -246,24 +299,26 @@
   }
 
   function renderInspector() {
-    const idx = P.PAGES.findIndex(function (p) { return p.id === state.pageId; });
+    const pages = getActivePages();
+    const idx = pages.findIndex(function (p) { return p.id === state.pageId; });
     const meta = getPageMeta(state.pageId);
+    const isPad = state.platform === 'pad';
     const body = document.getElementById('wb-insp-body');
     body.innerHTML =
       '<div class="wb-insp-badges">' +
-        '<span class="wb-badge accent">第 ' + (idx + 1) + ' / ' + P.PAGES.length + ' 页</span>' +
-        '<span class="wb-badge good">' + ico('check', 12) + ' 逻辑完全不变</span>' +
+        '<span class="wb-badge accent">第 ' + (idx + 1) + ' / ' + pages.length + ' 页</span>' +
+        '<span class="wb-badge good">' + ico('check', 12) + (isPad ? ' Pad 方案 A · 触摸桌面态' : ' 逻辑完全不变') + '</span>' +
         (meta.orientation === 'landscape' ? '<span class="wb-badge">横屏播放态</span>' : '') +
       '</div>' +
       '<h2 class="wb-insp-title">' + esc(meta.title) + '</h2>' +
       '<div class="wb-insp-file">' + esc(meta.codeFile) + '</div>' +
       '<div style="font-size:12px;color:#aeb6c4;margin-bottom:14px;line-height:1.5;"><strong>保留逻辑：</strong>' + esc(meta.logicNote) + '</div>' +
       '<div class="wb-insp-sec">' +
-        '<h4>现版手机端痛点</h4>' +
+        '<h4>' + (isPad ? '现有平板痛点' : '现版手机端痛点') + '</h4>' +
         '<ul class="wb-insp-list pain">' + meta.painPoints.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
       '</div>' +
       '<div class="wb-insp-sec">' +
-        '<h4>中式易用性优化方案</h4>' +
+        '<h4>' + (isPad ? 'Pad V3 优化方案' : '中式易用性优化方案') + '</h4>' +
         '<ul class="wb-insp-list improve">' + meta.improvements.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
       '</div>' +
       '<div class="wb-insp-sec">' +
@@ -272,25 +327,38 @@
       '</div>';
 
     document.getElementById('wb-prev-btn').disabled = idx <= 0;
-    document.getElementById('wb-next-btn').disabled = idx >= P.PAGES.length - 1;
+    document.getElementById('wb-next-btn').disabled = idx >= pages.length - 1;
     document.getElementById('wb-crumb').innerHTML =
       '<span class="muted">' + esc(meta.groupName) + '</span>' +
       '<span class="muted">/</span>' +
       '<span class="cur">' + esc(meta.shortTitle) + '</span>';
   }
 
-  function applyPhoneScale() {
+  function applyDeviceScale() {
     const canvas = document.getElementById('wb-canvas');
     if (!canvas) return;
-    const scalers = canvas.querySelectorAll('.phone-scaler');
-    scalers.forEach(function (scaler) {
+    const isCompare = state.viewMode === 'compare';
+    canvas.querySelectorAll('.phone-scaler').forEach(function (scaler) {
       const frame = scaler.querySelector('.phone-frame');
       if (!frame) return;
       const isLand = frame.classList.contains('landscape');
       const natW = isLand ? 852 : 393;
       const natH = isLand ? 393 : 852;
-      const availW = Math.max(320, canvas.clientWidth - (state.viewMode === 'compare' && !isLand ? 440 : 48));
+      const availW = Math.max(320, canvas.clientWidth - (isCompare && !isLand ? 440 : 48));
       const availH = Math.max(320, canvas.clientHeight - 64);
+      const scale = Math.min(1, availW / natW, availH / natH);
+      scaler.style.transform = 'scale(' + scale.toFixed(3) + ')';
+      scaler.style.width = Math.round(natW * scale) + 'px';
+      scaler.style.height = Math.round(natH * scale) + 'px';
+    });
+    canvas.querySelectorAll('.pad-scaler').forEach(function (scaler) {
+      const frame = scaler.querySelector('.pad-frame');
+      if (!frame) return;
+      const isPort = frame.classList.contains('portrait');
+      const natW = isPort ? 820 : 1180;
+      const natH = isPort ? 1180 : 820;
+      const availW = isCompare ? Math.max(240, Math.floor((canvas.clientWidth - 72) / 2)) : Math.max(320, canvas.clientWidth - 40);
+      const availH = Math.max(280, canvas.clientHeight - 56);
       const scale = Math.min(1, availW / natW, availH / natH);
       scaler.style.transform = 'scale(' + scale.toFixed(3) + ')';
       scaler.style.width = Math.round(natW * scale) + 'px';
@@ -300,13 +368,71 @@
 
   function renderStage() {
     const canvas = document.getElementById('wb-canvas');
+    const pages = getActivePages();
     const meta = getPageMeta(state.pageId);
-    const isLand = meta.orientation === 'landscape';
+    const isPad = state.platform === 'pad';
     canvas.className = 'wb-canvas';
 
+    if (isPad) {
+      if (state.viewMode === 'single') {
+        canvas.innerHTML = '<div class="pad-scaler">' + buildPadMarkup(state.pageId, true) + '</div>';
+        applyDeviceScale();
+      } else if (state.viewMode === 'compare') {
+        canvas.classList.add('compare-mode', 'pad-compare-mode');
+        canvas.innerHTML =
+          '<div class="compare-col">' +
+            '<span class="compare-label new">Pad 横屏 (1180×820 · 触控侧栏)</span>' +
+            '<div class="pad-scaler">' + buildPadMarkup(state.pageId, true, 'landscape') + '</div>' +
+          '</div>' +
+          '<div class="compare-col">' +
+            '<span class="compare-label">Pad 竖屏 (820×1180 · 浮岛底栏)</span>' +
+            '<div class="pad-scaler">' + buildPadMarkup(state.pageId, false, 'portrait') + '</div>' +
+          '</div>';
+        applyDeviceScale();
+      } else {
+        canvas.classList.add('gallery-mode');
+        const groups = [];
+        const map = {};
+        pages.forEach(function (p, idx) {
+          if (!map[p.group]) {
+            map[p.group] = { name: p.groupName, items: [] };
+            groups.push(map[p.group]);
+          }
+          map[p.group].items.push({ page: p, num: idx + 1 });
+        });
+        canvas.innerHTML = '<div class="gallery-wrap">' +
+          groups.map(function (g) {
+            return (
+              '<div class="gallery-section">' +
+                '<h3 class="gallery-section-title">' + esc(g.name) + '</h3>' +
+                '<div class="gallery-grid pad-gallery-grid">' +
+                  g.items.map(function (entry) {
+                    const p = entry.page;
+                    return (
+                      '<div role="button" tabindex="0" class="gallery-card' + (p.id === state.pageId ? ' active' : '') + '" data-action="navPage" data-page="' + p.id + '" data-exit-gallery="1">' +
+                        '<div class="gallery-thumb-stage pad">' +
+                          '<div class="gallery-scale-box pad">' + buildPadMarkup(p.id, false, 'landscape') + '</div>' +
+                        '</div>' +
+                        '<div>' +
+                          '<div class="gallery-card-meta"><span class="gallery-card-title">' + entry.num + '. ' + esc(p.shortTitle) + '</span></div>' +
+                          '<div class="gallery-card-sub">' + esc(p.improvements[0]) + '</div>' +
+                        '</div>' +
+                      '</div>'
+                    );
+                  }).join('') +
+                '</div>' +
+              '</div>'
+            );
+          }).join('') +
+        '</div>';
+      }
+      return;
+    }
+
+    const isLand = meta.orientation === 'landscape';
     if (state.viewMode === 'single') {
       canvas.innerHTML = '<div class="phone-scaler">' + buildPhoneMarkup(state.pageId, true) + '</div>';
-      applyPhoneScale();
+      applyDeviceScale();
     } else if (state.viewMode === 'compare') {
       canvas.classList.add('compare-mode');
       if (isLand) canvas.classList.add('landscape-compare');
@@ -321,12 +447,12 @@
           '<span class="compare-label new">新版中式优化（可交互）</span>' +
           '<div class="phone-scaler">' + buildPhoneMarkup(state.pageId, true) + '</div>' +
         '</div>';
-      applyPhoneScale();
+      applyDeviceScale();
     } else {
       canvas.classList.add('gallery-mode');
       const groups = [];
       const map = {};
-      P.PAGES.forEach(function (p, idx) {
+      pages.forEach(function (p, idx) {
         if (!map[p.group]) {
           map[p.group] = { name: p.groupName, items: [] };
           groups.push(map[p.group]);
@@ -368,12 +494,30 @@
       renderStage();
       return;
     }
+    if (state.platform === 'pad') {
+      if (state.viewMode === 'compare') {
+        renderStage();
+        return;
+      }
+      const scaler = document.querySelector('#wb-canvas .pad-scaler');
+      if (scaler) {
+        const vp = document.getElementById('pad-scroll-body');
+        const prevTop = vp ? vp.scrollTop : 0;
+        scaler.innerHTML = buildPadMarkup(state.pageId, true);
+        applyDeviceScale();
+        const newVp = document.getElementById('pad-scroll-body');
+        if (newVp && prevTop) newVp.scrollTop = prevTop;
+      } else {
+        renderStage();
+      }
+      return;
+    }
     const scaler = document.querySelector('#wb-canvas .phone-scaler');
     if (scaler) {
       const vp = document.getElementById('main-app-viewport');
       const prevTop = vp ? vp.scrollTop : 0;
       scaler.innerHTML = buildPhoneMarkup(state.pageId, true);
-      applyPhoneScale();
+      applyDeviceScale();
       const newVp = document.getElementById('main-app-viewport');
       if (newVp && prevTop) newVp.scrollTop = prevTop;
     } else {
@@ -382,12 +526,27 @@
   }
 
   function syncToolbarSegs() {
+    const isPad = state.platform === 'pad';
+    document.querySelectorAll('[data-platform-btn]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-platform-btn') === state.platform);
+    });
+    document.querySelectorAll('[data-orient-btn]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-orient-btn') === state.padOrient);
+    });
     document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-theme-btn') === state.theme);
     });
     document.querySelectorAll('[data-view-btn]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-view-btn') === state.viewMode);
     });
+    const orientCtrl = document.getElementById('wb-pad-orient-ctrl');
+    if (orientCtrl) orientCtrl.style.display = isPad ? '' : 'none';
+    const cmpSeg = document.getElementById('wb-compare-seg-btn');
+    if (cmpSeg) cmpSeg.textContent = isPad ? '横竖对比' : '新旧对比';
+    const cmpPill = document.getElementById('wb-compare-pill');
+    if (cmpPill) cmpPill.textContent = isPad ? '横竖屏对比' : '对比现版实机图';
+    const homePill = document.getElementById('wb-home-pill');
+    if (homePill) homePill.setAttribute('data-page', isPad ? 'p-home' : 'home');
   }
 
   function renderAll() {
@@ -482,6 +641,58 @@
     }
     if (act === 'toast') {
       showToast(el.getAttribute('data-msg') || '操作成功');
+      return;
+    }
+    if (act === 'toastStop') {
+      e.stopPropagation();
+      showToast(el.getAttribute('data-msg') || '操作成功');
+      return;
+    }
+    if (act === 'requestSignOut') {
+      state.sheet = 'signOutConfirm';
+      renderPhoneOnly();
+      return;
+    }
+    if (act === 'confirmSignOut') {
+      state.loggedIn = false;
+      state.sheet = null;
+      renderPhoneOnly();
+      showToast('已退出云账号，当前为本地免登录模式');
+      return;
+    }
+    if (act === 'requestFullScan') {
+      e.stopPropagation();
+      state.pendingFullScanMountId = el.getAttribute('data-mount-id') || 'mt1';
+      state.sheet = 'fullScanConfirm';
+      renderPhoneOnly();
+      return;
+    }
+    if (act === 'confirmFullScan') {
+      const mt = P.MOUNTS.find(function (m) { return m.id === state.pendingFullScanMountId; }) || P.MOUNTS[0];
+      state.sheet = null;
+      renderPhoneOnly();
+      showToast('已开始对「' + mt.name + '」执行全盘扫描');
+      return;
+    }
+    if (act === 'selectPadMount') {
+      state.selectedMountId = el.getAttribute('data-mount-id') || 'mt1';
+      renderPhoneOnly();
+      return;
+    }
+    if (act === 'togglePadRail') {
+      state.padRailCollapsed = !state.padRailCollapsed;
+      renderPhoneOnly();
+      return;
+    }
+    if (act === 'openPadCategory') {
+      state.categoryName = el.getAttribute('data-cat') || '电影';
+      navigateTo('p-library');
+      return;
+    }
+    if (act === 'setPadPlayerDrawer') {
+      const d = el.getAttribute('data-drawer') || '';
+      state.padPlayerDrawer = state.padPlayerDrawer === d ? '' : d;
+      renderPhoneOnly();
       return;
     }
     if (act === 'toggle') {
@@ -723,6 +934,25 @@
 
   // Workbench Controls
   document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-platform-btn]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const nextPlatform = btn.getAttribute('data-platform-btn');
+        if (nextPlatform === state.platform) return;
+        state.platform = nextPlatform;
+        state.history = [];
+        state.sheet = null;
+        state.pageId = nextPlatform === 'pad' ? 'p-home' : 'home';
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('[data-orient-btn]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.padOrient = btn.getAttribute('data-orient-btn') || 'landscape';
+        renderAll();
+      });
+    });
+
     document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.theme = btn.getAttribute('data-theme-btn');
@@ -743,23 +973,26 @@
     });
 
     document.getElementById('wb-prev-btn').addEventListener('click', function () {
-      const idx = P.PAGES.findIndex(function (p) { return p.id === state.pageId; });
-      if (idx > 0) navigateTo(P.PAGES[idx - 1].id, { noHistory: true });
+      const pages = getActivePages();
+      const idx = pages.findIndex(function (p) { return p.id === state.pageId; });
+      if (idx > 0) navigateTo(pages[idx - 1].id, { noHistory: true });
     });
 
     document.getElementById('wb-next-btn').addEventListener('click', function () {
-      const idx = P.PAGES.findIndex(function (p) { return p.id === state.pageId; });
-      if (idx < P.PAGES.length - 1) navigateTo(P.PAGES[idx + 1].id, { noHistory: true });
+      const pages = getActivePages();
+      const idx = pages.findIndex(function (p) { return p.id === state.pageId; });
+      if (idx < pages.length - 1) navigateTo(pages[idx + 1].id, { noHistory: true });
     });
 
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      const idx = P.PAGES.findIndex(function (p) { return p.id === state.pageId; });
-      if (e.key === 'ArrowLeft' && idx > 0) navigateTo(P.PAGES[idx - 1].id, { noHistory: true });
-      if (e.key === 'ArrowRight' && idx < P.PAGES.length - 1) navigateTo(P.PAGES[idx + 1].id, { noHistory: true });
+      const pages = getActivePages();
+      const idx = pages.findIndex(function (p) { return p.id === state.pageId; });
+      if (e.key === 'ArrowLeft' && idx > 0) navigateTo(pages[idx - 1].id, { noHistory: true });
+      if (e.key === 'ArrowRight' && idx < pages.length - 1) navigateTo(pages[idx + 1].id, { noHistory: true });
     });
 
-    window.addEventListener('resize', applyPhoneScale);
+    window.addEventListener('resize', applyDeviceScale);
     renderAll();
   });
 })();

@@ -39,6 +39,7 @@ import '../../utils/snackbar_helper.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/settings_builder.dart';
+import '../auth/account_qr_screen.dart';
 import '../auth/device_login_screen.dart';
 import '../downloads/downloads_screen.dart';
 import '../iptv/iptv_sources_screen.dart';
@@ -778,15 +779,16 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
               subtitle: t.settings.alwaysKeepSidebarOpenDescription,
             ),
           ),
-          _FlatItemSpec(
-            keywords: '全屏 启动 窗口 fullscreen',
-            builder: (_) => _DesktopSwitchRow(
-              pref: settings.SettingsService.startInFullscreen,
-              icon: Symbols.fullscreen_rounded,
-              title: t.settings.startInFullscreen,
-              subtitle: t.settings.startInFullscreenDescription,
+          if (PlatformDetector.isDesktopOS())
+            _FlatItemSpec(
+              keywords: '全屏 启动 窗口 fullscreen',
+              builder: (_) => _DesktopSwitchRow(
+                pref: settings.SettingsService.startInFullscreen,
+                icon: Symbols.fullscreen_rounded,
+                title: t.settings.startInFullscreen,
+                subtitle: t.settings.startInFullscreenDescription,
+              ),
             ),
-          ),
           _FlatItemSpec(
             keywords: '启动 默认页 语言 简体中文 常规 更多外观 startup locale',
             builder: (ctx) => SettingValueBuilder<NavigationTabId>(
@@ -1243,6 +1245,12 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                           if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
                         },
                       ),
+                    if (PlatformDetector.isMobile(context) && PhoneAccountQrScreen.canAuthorize(session))
+                      _DesktopPillButton(
+                        icon: Symbols.qr_code_scanner_rounded,
+                        label: '扫一扫授权大屏',
+                        onPressed: () => unawaited(PhoneAccountQrScreen.open(context)),
+                      ),
                     _DesktopPillButton(
                       icon: Symbols.dns_rounded,
                       label: '片源与服务器',
@@ -1329,71 +1337,62 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 880) {
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1164),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      key: const Key('desktop_settings_left_toc'),
-                      width: 212,
-                      decoration: BoxDecoration(
-                        border: Border(right: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(0, 18, 16, 24),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildFilterField(context, query: q, pillShape: false),
-                            if (q.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: _buildMatchCountPill(context, totalMatchedItems),
-                              ),
-                            ],
-                            const SizedBox(height: 10),
-                            for (final sec in allSections) ...[
-                              _SidebarAnchorItem(
-                                key: Key('desktop_settings_toc_${sec.id}'),
-                                icon: sec.icon,
-                                label: sec.anchorLabel,
-                                count: q.isEmpty ? sec.items.length : (visibleById[sec.id]?.items.length ?? 0),
-                                active: _activeAnchorId == sec.id && (q.isEmpty || matchedSectionIds.contains(sec.id)),
-                                dimmed: q.isNotEmpty && !matchedSectionIds.contains(sec.id),
-                                onTap: q.isNotEmpty && !matchedSectionIds.contains(sec.id)
-                                    ? null
-                                    : () => unawaited(_scrollToSection(sec.id)),
-                              ),
-                              const SizedBox(height: 4),
-                            ],
-                          ],
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                key: const Key('desktop_settings_left_toc'),
+                width: 228,
+                decoration: BoxDecoration(
+                  border: Border(right: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildFilterField(context, query: q, pillShape: false),
+                      if (q.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _buildMatchCountPill(context, totalMatchedItems),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        key: _scrollViewportKey,
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 40),
-                        child: Align(
-                          alignment: Alignment.topLeft,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 880),
-                            child: _buildSettingsStream(context, visibleSections),
-                          ),
+                      ],
+                      const SizedBox(height: 10),
+                      for (final sec in allSections) ...[
+                        _SidebarAnchorItem(
+                          key: Key('desktop_settings_toc_${sec.id}'),
+                          icon: sec.icon,
+                          label: sec.anchorLabel,
+                          count: q.isEmpty ? sec.items.length : (visibleById[sec.id]?.items.length ?? 0),
+                          active: _activeAnchorId == sec.id && (q.isEmpty || matchedSectionIds.contains(sec.id)),
+                          dimmed: q.isNotEmpty && !matchedSectionIds.contains(sec.id),
+                          onTap: q.isNotEmpty && !matchedSectionIds.contains(sec.id)
+                              ? null
+                              : () => unawaited(_scrollToSection(sec.id)),
                         ),
-                      ),
-                    ),
-                  ],
+                        const SizedBox(height: 4),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: _scrollViewportKey,
+                  controller: _scrollController,
+                  padding: const EdgeInsets.fromLTRB(28, 18, 28, 40),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 920),
+                      child: _buildSettingsStream(context, visibleSections),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           );
         }
 

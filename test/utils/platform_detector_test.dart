@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 
@@ -228,6 +228,111 @@ void main() {
       expect(PlatformDetector.isAppleTV(), isTrue);
       expect(PlatformDetector.supportsDownloads(), isFalse);
       expect(PlatformDetector.supportsRemoteControllerUI(), isFalse);
+    });
+  });
+
+  group('isPadWideLayout and wide-screen routing', () {
+    Future<({bool isPadWide, bool sideNav, bool desktopNonTv, bool isPhone, bool isMobile})> probeLayout(
+      WidgetTester tester, {
+      required TargetPlatform platform,
+      required Size size,
+    }) async {
+      late ({bool isPadWide, bool sideNav, bool desktopNonTv, bool isPhone, bool isMobile}) result;
+      await tester.pumpWidget(
+        Theme(
+          data: ThemeData(platform: platform),
+          child: MediaQuery(
+            data: MediaQueryData(size: size),
+            child: Builder(
+              builder: (ctx) {
+                result = (
+                  isPadWide: PlatformDetector.isPadWideLayout(ctx),
+                  sideNav: PlatformDetector.shouldUseSideNavigation(ctx),
+                  desktopNonTv: PlatformDetector.isDesktopNonTv(ctx),
+                  isPhone: PlatformDetector.isPhone(ctx),
+                  isMobile: PlatformDetector.isMobile(ctx),
+                );
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      return result;
+    }
+
+    tearDown(() {
+      PlatformDetector.debugSetIsDesktopOSOverride(null);
+      TvDetectionService.debugReset();
+    });
+
+    testWidgets('enables Touch-Desktop V3 shell on MuMu and iPad landscape presets', (tester) async {
+      PlatformDetector.debugSetIsDesktopOSOverride(false);
+      await TvDetectionService.getInstance(forceTv: false);
+
+      // MuMu 1600x900 @ 240dpi -> 1067x600dp
+      final mumu900 = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(1067, 600));
+      expect(mumu900.isPadWide, isTrue);
+      expect(mumu900.sideNav, isTrue);
+      expect(mumu900.desktopNonTv, isTrue);
+      expect(mumu900.isPhone, isFalse);
+      expect(mumu900.isMobile, isTrue);
+
+      // MuMu 1920x1080 @ 240dpi -> 1280x720dp
+      final mumu1080 = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(1280, 720));
+      expect(mumu1080.isPadWide, isTrue);
+      expect(mumu1080.sideNav, isTrue);
+      expect(mumu1080.desktopNonTv, isTrue);
+      expect(mumu1080.isPhone, isFalse);
+
+      // MuMu 1920x1080 @ 320dpi -> 960x540dp
+      final mumu540 = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(960, 540));
+      expect(mumu540.isPadWide, isTrue);
+      expect(mumu540.sideNav, isTrue);
+      expect(mumu540.desktopNonTv, isTrue);
+      expect(mumu540.isPhone, isFalse);
+
+      // iPad landscape 1180x820dp
+      final ipadLandscape = await probeLayout(tester, platform: TargetPlatform.iOS, size: const Size(1180, 820));
+      expect(ipadLandscape.isPadWide, isTrue);
+      expect(ipadLandscape.sideNav, isTrue);
+      expect(ipadLandscape.desktopNonTv, isTrue);
+      expect(ipadLandscape.isPhone, isFalse);
+    });
+
+    testWidgets('keeps portrait Pad, landscape phones, default viewport, and Automotive out of Pad wide shell', (
+      tester,
+    ) async {
+      PlatformDetector.debugSetIsDesktopOSOverride(false);
+      await TvDetectionService.getInstance(forceTv: false);
+
+      // iPad portrait falls back to portrait bottom-bar shell
+      final ipadPortrait = await probeLayout(tester, platform: TargetPlatform.iOS, size: const Size(820, 1180));
+      expect(ipadPortrait.isPadWide, isFalse);
+      expect(ipadPortrait.sideNav, isFalse);
+      expect(ipadPortrait.desktopNonTv, isFalse);
+
+      // Landscape phones keep mobile shell
+      final phone852 = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(852, 393));
+      expect(phone852.isPadWide, isFalse);
+      expect(phone852.sideNav, isFalse);
+      expect(phone852.isPhone, isTrue);
+
+      final phone932 = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(932, 430));
+      expect(phone932.isPadWide, isFalse);
+      expect(phone932.sideNav, isFalse);
+      expect(phone932.isPhone, isTrue);
+
+      // Default 800x600 flutter_test viewport stays non-Pad
+      final testDefault = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(800, 600));
+      expect(testDefault.isPadWide, isFalse);
+      expect(testDefault.sideNav, isFalse);
+
+      // Android Automotive head unit never takes Pad wide shell
+      TvDetectionService.debugSetAutomotiveOverride(true);
+      final car = await probeLayout(tester, platform: TargetPlatform.android, size: const Size(1280, 720));
+      expect(car.isPadWide, isFalse);
+      expect(car.sideNav, isFalse);
     });
   });
 }

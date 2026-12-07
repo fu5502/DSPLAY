@@ -75,6 +75,7 @@ import '../widgets/tv_remote_hint_bar.dart';
 import '../focus/covered_route_focus_boundary.dart';
 import '../focus/dpad_navigator.dart';
 import '../focus/key_event_utils.dart';
+import 'auth/account_qr_screen.dart';
 import 'auth/device_login_screen.dart';
 import 'discover_screen.dart';
 import 'explore_screen.dart';
@@ -1956,6 +1957,20 @@ class _MainScreenState extends State<MainScreen>
     return false;
   }
 
+  void _handlePadSystemBack() {
+    if (BackKeyCoordinator.consumeIfHandled()) return;
+    if (_isSidebarFloatingPanel) {
+      _sideNavKey.currentState?.collapse();
+      return;
+    }
+    final nav = _desktopContentNavigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      unawaited(nav.maybePop());
+      return;
+    }
+    _handleMainBack();
+  }
+
   void _popDesktopSubRoutesIfAny() {
     final nav = _desktopContentNavigatorKey.currentState;
     if (nav != null && nav.canPop()) {
@@ -1963,10 +1978,14 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
-  void _openDesktopAccount(BuildContext context) {
+  Future<void> _openDesktopAccount(BuildContext context) async {
     final session = maybeReadAppSession(context);
     if (session != null && session.selfHostedSession == null) {
-      unawaited(openAccountLogin(context));
+      final binder = maybeReadTtplayBinder(context);
+      final signedIn = await openAccountLogin(context);
+      if (signedIn == true || session.selfHostedSession != null) {
+        await binder?.syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
+      }
     } else {
       _openSettings();
     }
@@ -2464,11 +2483,11 @@ class _MainScreenState extends State<MainScreen>
           return OverlaySheetHost(
             onOpenChanged: _handleOverlaySheetOpenChanged,
             // canPop:false blocks the system route-pop (matching the old inert
-            // PopScope). The dpad/key back chain (content → top tabs → sidebar →
-            // home) is owned entirely by the key path below; there is NO
-            // onSystemBack because a pure popRoute must not short-circuit that
-            // chain to home. The host still closes an open sheet on system back.
+            // PopScope). On TV/Desktop OS the dpad/key back chain is owned by
+            // the key path below; on touch Pad (Android/iOS) system back pops
+            // sub-routes, collapses a floating sidebar, or returns home/exits.
             canPop: false,
+            onSystemBack: PlatformDetector.isMobile(context) ? _handlePadSystemBack : null,
             child: Focus(
               onKeyEvent: (node, event) {
                 final rootEscapeResult = _handleDesktopRootEscape(event);
@@ -2536,6 +2555,10 @@ class _MainScreenState extends State<MainScreen>
                                                 final topTitle = hasSubRoute && (_desktopSubRouteTitle?.isNotEmpty == true)
                                                     ? _desktopSubRouteTitle!
                                                     : _desktopPageTitle(context);
+                                                final appSession = maybeWatchAppSession(context);
+                                                final canQrScan =
+                                                    PlatformDetector.isMobile(context) &&
+                                                    PhoneAccountQrScreen.canAuthorize(appSession?.selfHostedSession);
                                                 return DesktopTopBar(
                                                   title: topTitle,
                                                   parentTitle: parentTitle,
@@ -2546,29 +2569,37 @@ class _MainScreenState extends State<MainScreen>
                                                   onOpenSearch: _openSearchTabFromShell,
                                                   onRefresh: _refreshCurrentDesktopTab,
                                                   onOpenMounts: () => _openDesktopMounts(context),
+                                                  onOpenQrScanner: canQrScan
+                                                      ? () => unawaited(PhoneAccountQrScreen.open(context))
+                                                      : null,
                                                   onOpenMusic: () => (_desktopContentNavigatorKey.currentState ?? Navigator.of(context)).push(
                                                     MaterialPageRoute<void>(
                                                       settings: const RouteSettings(name: '音频正在播放'),
                                                       builder: (_) => const NowPlayingScreen(),
                                                     ),
                                                   ),
-                                                  onToggleFullscreen: () =>
-                                                      unawaited(FullscreenStateManager().toggleFullscreen()),
+                                                  onToggleFullscreen: PlatformDetector.isDesktopOS()
+                                                      ? () => unawaited(FullscreenStateManager().toggleFullscreen())
+                                                      : null,
                                                   isFullscreen: FullscreenStateManager().isFullscreen,
                                                 );
                                               },
                                             ),
                                             Expanded(
-                                              child: Navigator(
-                                                key: _desktopContentNavigatorKey,
-                                                observers: [
-                                                  ?ProfileNavigationScope.maybeOf(context)?.routeObserver,
-                                                  _desktopContentNavObserver,
-                                                ],
-                                                onGenerateRoute: (_) => PageRouteBuilder<void>(
-                                                  pageBuilder: (_, _, _) => _buildTickerAwareStack(),
-                                                  transitionDuration: Duration.zero,
-                                                  reverseTransitionDuration: Duration.zero,
+                                              child: MediaQuery.removePadding(
+                                                context: context,
+                                                removeTop: !PlatformDetector.isDesktopOS(),
+                                                child: Navigator(
+                                                  key: _desktopContentNavigatorKey,
+                                                  observers: [
+                                                    ?ProfileNavigationScope.maybeOf(context)?.routeObserver,
+                                                    _desktopContentNavObserver,
+                                                  ],
+                                                  onGenerateRoute: (_) => PageRouteBuilder<void>(
+                                                    pageBuilder: (_, _, _) => _buildTickerAwareStack(),
+                                                    transitionDuration: Duration.zero,
+                                                    reverseTransitionDuration: Duration.zero,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -2643,7 +2674,7 @@ class _MainScreenState extends State<MainScreen>
                                   setState(() => _isSidebarFloatingPanel = floating);
                                 },
                                 onReconnect: _triggerReconnect,
-                                onAccountTap: () => _openDesktopAccount(context),
+                                onAccountTap: () => unawaited(_openDesktopAccount(context)),
                               ),
                             ),
                           ),

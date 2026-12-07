@@ -111,6 +111,9 @@ class TtplaySessionBinder extends ChangeNotifier {
   bool get needsLibraryKey =>
       sessionController.selfHostedSession?.accountId != null &&
       sessionController.selfHostedSession?.masterKeyB64 == null;
+  bool get hasCompletedSync => _lastCompletedSync != null;
+  bool get hasSyncError => _syncError != null;
+  bool get hasAwaitingSync => _awaitingSync > 0;
   String? get lastMatchConflict => _memberLibrary?.lastMatchConflict;
 
   void dismissMatchConflict(String notice) {

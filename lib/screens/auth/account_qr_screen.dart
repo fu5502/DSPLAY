@@ -22,6 +22,7 @@ class PhoneAccountQrScreen extends StatefulWidget {
     if (!canAuthorize(context.read<AppSessionController>().selfHostedSession)) return;
     final approved = await Navigator.of(
       context,
+      rootNavigator: true,
     ).push<bool>(MaterialPageRoute(builder: (_) => const PhoneAccountQrScreen()));
     if (approved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已授权设备登录')));

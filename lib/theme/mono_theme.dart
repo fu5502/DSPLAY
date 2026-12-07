@@ -350,7 +350,7 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
         side: BorderSide(color: c.outline),
       ),
     ),
-    inputDecorationTheme: _inputDecorationTheme(c.text, c.textMuted, c.outline, c.accent),
+    inputDecorationTheme: _inputDecorationTheme(c),
     elevatedButtonTheme: ElevatedButtonThemeData(style: buttonStyle),
     filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
     textButtonTheme: TextButtonThemeData(style: ButtonStyle(mouseCursor: clickableCursor)),
@@ -449,28 +449,32 @@ ThemeData _buildMonoTheme(MonoPalette c, {required TargetPlatform platform}) {
   );
 }
 
-/// Brighter fill on focus so input focus is visible inside TV overscan.
-InputDecorationTheme _inputDecorationTheme(Color text, Color textMuted, Color outline, Color accent) {
-  final unfocusedFill = text.withValues(alpha: 0.08);
-  final focusedFill = text.withValues(alpha: 0.18);
+/// Brighter fill on focus in dark themes (visible inside TV overscan), and
+/// crisp [MonoPalette.surface] fill in light themes so inputs never turn muddy gray.
+InputDecorationTheme _inputDecorationTheme(MonoPalette c) {
+  final isDark = c.brightness == Brightness.dark;
+  final unfocusedFill = isDark ? c.text.withValues(alpha: 0.08) : c.surface;
+  final focusedFill = isDark ? c.text.withValues(alpha: 0.18) : c.surface;
+  final unfocusedBorderColor = isDark ? c.outline : c.text.withValues(alpha: 0.16);
   final enabledBorder = OutlineInputBorder(
     borderRadius: const BorderRadius.all(Radius.circular(12)),
-    borderSide: BorderSide(color: outline),
+    borderSide: BorderSide(color: unfocusedBorderColor),
   );
   final focusedBorder = OutlineInputBorder(
     borderRadius: const BorderRadius.all(Radius.circular(12)),
-    borderSide: BorderSide(color: accent, width: 1.5),
+    borderSide: BorderSide(color: c.accent, width: 1.5),
   );
   return InputDecorationTheme(
     filled: true,
     fillColor: WidgetStateColor.resolveWith(
       (states) => states.contains(WidgetState.focused) ? focusedFill : unfocusedFill,
     ),
+    hoverColor: c.text.withValues(alpha: isDark ? 0.04 : 0.025),
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     border: enabledBorder,
     enabledBorder: enabledBorder,
     focusedBorder: focusedBorder,
-    hintStyle: TextStyle(color: textMuted),
+    hintStyle: TextStyle(color: c.textMuted),
   );
 }

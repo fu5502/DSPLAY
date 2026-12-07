@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../i18n/strings.g.dart';
 import '../providers/companion_remote_provider.dart';
+import '../screens/auth/account_qr_screen.dart';
 import '../screens/ttplay_admin/ttplay_admin_guard.dart';
 import '../services/device_performance.dart';
 import '../services/music/music_playback_service.dart';
@@ -48,6 +49,7 @@ class DesktopTopBar extends StatelessWidget {
     required this.onOpenSearch,
     required this.onRefresh,
     this.onOpenMounts,
+    this.onOpenQrScanner,
     this.onOpenMusic,
     this.onToggleFullscreen,
     this.isFullscreen = false,
@@ -61,6 +63,7 @@ class DesktopTopBar extends StatelessWidget {
   final VoidCallback onOpenSearch;
   final VoidCallback onRefresh;
   final VoidCallback? onOpenMounts;
+  final VoidCallback? onOpenQrScanner;
   final VoidCallback? onOpenMusic;
   final VoidCallback? onToggleFullscreen;
   final bool isFullscreen;
@@ -72,6 +75,11 @@ class DesktopTopBar extends StatelessWidget {
     final scheme = theme.colorScheme;
     final binder = maybeWatchTtplayBinder(context);
     final syncing = binder?.isCloudProjectionSyncing == true;
+    final isTouchChrome = !PlatformDetector.isDesktopOS() && PlatformDetector.isMobile(context);
+    final topInset = PlatformDetector.isDesktopOS() ? 0.0 : MediaQuery.paddingOf(context).top;
+    final barContentHeight = isTouchChrome ? 48.0 : 44.0;
+    final buttonExtent = isTouchChrome ? 34.0 : 30.0;
+    final iconSize = isTouchChrome ? 18.0 : 16.0;
 
     MusicPlaybackService? musicService;
     try {
@@ -137,7 +145,13 @@ class DesktopTopBar extends StatelessWidget {
     final leftSlot = Row(
       children: [
         if (showBack && onBack != null) ...[
-          _BarIconButton(icon: Symbols.arrow_back_rounded, tooltip: '返回', onPressed: onBack!),
+          _BarIconButton(
+            icon: Symbols.arrow_back_rounded,
+            tooltip: '返回',
+            extent: buttonExtent,
+            iconSize: iconSize,
+            onPressed: onBack!,
+          ),
           const SizedBox(width: 10),
         ],
         Flexible(child: titleWidget),
@@ -158,6 +172,8 @@ class DesktopTopBar extends StatelessWidget {
           tooltip: syncing ? '同步中…' : t.common.refresh,
           enabled: !syncing,
           spinning: syncing,
+          extent: buttonExtent,
+          iconSize: iconSize,
           onPressed: onRefresh,
         ),
         if (showRemoteButton) ...[
@@ -170,6 +186,8 @@ class DesktopTopBar extends StatelessWidget {
               iconColor: hasActiveRemoteLink ? (tTokens?.accent ?? scheme.primary) : null,
               showBadgeDot: hasActiveRemoteLink,
               badgeKey: const Key('desktop_top_bar_remote_badge'),
+              extent: buttonExtent,
+              iconSize: iconSize,
               onPressed: () => unawaited(showRemoteDevicesStatusMenu(remoteBtnContext)),
             ),
           ),
@@ -179,18 +197,38 @@ class DesktopTopBar extends StatelessWidget {
           _BarIconButton(
             icon: Symbols.hard_drive_rounded,
             tooltip: t.storage.title,
+            extent: buttonExtent,
+            iconSize: iconSize,
             onPressed: onOpenMounts!,
+          ),
+        ],
+        if (onOpenQrScanner != null) ...[
+          const SizedBox(width: 6),
+          _BarIconButton(
+            icon: Symbols.qr_code_scanner_rounded,
+            tooltip: PhoneAccountQrScreen.menuLabel,
+            extent: buttonExtent,
+            iconSize: iconSize,
+            onPressed: onOpenQrScanner!,
           ),
         ],
         if (hasMusic) ...[
           const SizedBox(width: 6),
-          _BarIconButton(icon: Symbols.music_note_rounded, tooltip: '音频正在播放', onPressed: onOpenMusic!),
+          _BarIconButton(
+            icon: Symbols.music_note_rounded,
+            tooltip: '音频正在播放',
+            extent: buttonExtent,
+            iconSize: iconSize,
+            onPressed: onOpenMusic!,
+          ),
         ],
         if (onToggleFullscreen != null) ...[
           const SizedBox(width: 6),
           _BarIconButton(
             icon: isFullscreen ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
             tooltip: isFullscreen ? t.common.exitFullscreen : '${t.common.fullscreen} (F11)',
+            extent: buttonExtent,
+            iconSize: iconSize,
             onPressed: onToggleFullscreen!,
           ),
         ],
@@ -198,8 +236,8 @@ class DesktopTopBar extends StatelessWidget {
     );
 
     final bar = Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      height: barContentHeight + topInset,
+      padding: EdgeInsets.only(top: topInset),
       decoration: BoxDecoration(
         color: tTokens?.glass ?? scheme.surface.withValues(alpha: 0.86),
         border: Border(bottom: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant)),
@@ -207,28 +245,39 @@ class DesktopTopBar extends StatelessWidget {
       child: ExcludeFocus(
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final compact = constraints.maxWidth < 680;
+            final horizontalPad = compact ? 14.0 : 20.0;
+            final innerWidth = (constraints.maxWidth - horizontalPad * 2).clamp(0.0, double.infinity);
             if (!showSearchPill) {
-              return Row(
+              return Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                child: Row(
+                  children: [
+                    Expanded(child: leftSlot),
+                    const SizedBox(width: 12),
+                    rightSlot,
+                  ],
+                ),
+              );
+            }
+            final searchWidth = (innerWidth - 420).clamp(compact ? 160.0 : 180.0, 320.0);
+            return Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+              child: Row(
                 children: [
                   Expanded(child: leftSlot),
                   const SizedBox(width: 12),
-                  rightSlot,
+                  _SearchPillButton(
+                    key: const Key('desktop_top_bar_search'),
+                    onTap: onOpenSearch,
+                    width: searchWidth,
+                    height: isTouchChrome ? 34.0 : 31.0,
+                    showShortcutBadge: PlatformDetector.isDesktopOS(),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: rightSlot),
                 ],
-              );
-            }
-            final searchWidth = (constraints.maxWidth - 420).clamp(180.0, 320.0);
-            return Row(
-              children: [
-                Expanded(child: leftSlot),
-                const SizedBox(width: 12),
-                _SearchPillButton(
-                  key: const Key('desktop_top_bar_search'),
-                  onTap: onOpenSearch,
-                  width: searchWidth,
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: rightSlot),
-              ],
+              ),
             );
           },
         ),
@@ -243,10 +292,18 @@ class DesktopTopBar extends StatelessWidget {
 }
 
 class _SearchPillButton extends StatefulWidget {
-  const _SearchPillButton({super.key, required this.onTap, this.width = 280});
+  const _SearchPillButton({
+    super.key,
+    required this.onTap,
+    this.width = 280,
+    this.height = 31,
+    this.showShortcutBadge = true,
+  });
 
   final VoidCallback onTap;
   final double width;
+  final double height;
+  final bool showShortcutBadge;
 
   @override
   State<_SearchPillButton> createState() => _SearchPillButtonState();
@@ -274,7 +331,7 @@ class _SearchPillButtonState extends State<_SearchPillButton> {
           onTap: widget.onTap,
           child: Container(
             width: widget.width,
-            height: 31,
+            height: widget.height,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
@@ -291,21 +348,22 @@ class _SearchPillButtonState extends State<_SearchPillButton> {
                     ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: (tTokens?.text ?? scheme.onSurface).withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    shortcutLabel,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                if (widget.showShortcutBadge)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: (tTokens?.text ?? scheme.onSurface).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      shortcutLabel,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -326,6 +384,8 @@ class _BarIconButton extends StatefulWidget {
     this.iconFill = 0,
     this.showBadgeDot = false,
     this.badgeKey,
+    this.extent = 30,
+    this.iconSize = 16,
   });
 
   final IconData icon;
@@ -337,6 +397,8 @@ class _BarIconButton extends StatefulWidget {
   final double iconFill;
   final bool showBadgeDot;
   final Key? badgeKey;
+  final double extent;
+  final double iconSize;
 
   @override
   State<_BarIconButton> createState() => _BarIconButtonState();
@@ -371,8 +433,8 @@ class _BarIconButtonState extends State<_BarIconButton> {
           child: InkWell(
             onTap: widget.enabled ? widget.onPressed : null,
             child: SizedBox(
-              width: 30,
-              height: 30,
+              width: widget.extent,
+              height: widget.extent,
               child: Stack(
                 children: [
                   Center(
@@ -385,7 +447,12 @@ class _BarIconButtonState extends State<_BarIconButton> {
                               color: tTokens?.accent ?? scheme.primary,
                             ),
                           )
-                        : AppIcon(widget.icon, size: 16, fill: widget.iconFill, color: widget.iconColor),
+                        : AppIcon(
+                            widget.icon,
+                            size: widget.iconSize,
+                            fill: widget.iconFill,
+                            color: widget.iconColor,
+                          ),
                   ),
                   if (widget.showBadgeDot)
                     Positioned(

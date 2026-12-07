@@ -22,6 +22,11 @@ import 'package:ttplay/services/multi_server_manager.dart';
 import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/session/app_session_controller.dart';
 import 'package:ttplay/session/app_session_models.dart';
+import 'package:ttplay/library/library_repository.dart';
+import 'package:ttplay/library/local_library_client.dart';
+import 'package:ttplay/storage/mount_manager.dart';
+import 'package:ttplay/storage/mount_registry.dart';
+import 'package:ttplay/ttplay/ttplay_session_binder.dart';
 import 'package:ttplay/theme/mono_tokens.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/app_icon.dart';
@@ -1294,6 +1299,56 @@ void main() {
     expect(find.byKey(const Key('desktop_sidebar_sync_status')), findsOneWidget);
     expect(find.text('云端已对齐'), findsOneWidget);
     expect(find.text('小林'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop rail footer shows 待同步 instead of 云端已对齐 before first sync completes', (tester) async {
+    await TvDetectionService.getInstance();
+    TvDetectionService.setForceTVSync(false);
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final sessionController = AppSessionController(
+      db: db,
+      initialMode: AppLoginMode.selfHosted,
+      initialSelfHostedSession: SelfHostedSession(
+        serverUrl: 'https://play.example.com',
+        username: 'test',
+        nickname: 'test',
+        accessToken: 'tok-1',
+      ),
+    );
+    final mounts = MountManager(MountRegistry(db));
+    final repo = LibraryRepository(db);
+    final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
+    final serverManager = MultiServerManager();
+    final ttplayBinder = TtplaySessionBinder(
+      sessionController: sessionController,
+      serverManager: serverManager,
+      localLibraryClient: localClient,
+      isTv: () => false,
+    );
+    addTearDown(() async {
+      ttplayBinder.dispose();
+      serverManager.dispose();
+      await mounts.dispose();
+      sessionController.dispose();
+      await db.close();
+    });
+
+    await _pumpBasicRail(
+      tester,
+      alwaysExpanded: true,
+      platform: TargetPlatform.windows,
+      sourceProviders: [
+        ChangeNotifierProvider<AppSessionController>.value(value: sessionController),
+        ChangeNotifierProvider<TtplaySessionBinder>.value(value: ttplayBinder),
+      ],
+    );
+
+    expect(find.byKey(const Key('desktop_sidebar_sync_status')), findsOneWidget);
+    expect(find.text('待同步'), findsOneWidget);
+    expect(find.text('等待同步'), findsOneWidget);
+    expect(find.text('云端已对齐'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

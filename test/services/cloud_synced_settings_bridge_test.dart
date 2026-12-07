@@ -75,23 +75,23 @@ void main() {
     await syncStore.writeRaw(
       scope: SyncConfigScope.account,
       namespace: SyncConfigNamespaces.appPrefs,
-      itemKey: SettingsService.subtitleFontSize.key,
-      value: {'v': 48},
+      itemKey: SettingsService.playNextCountdown.key,
+      value: {'v': 12},
       syncToCloud: false,
     );
 
     settingsBridge.attach(syncStore);
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(settings.read(SettingsService.subtitleFontSize), 48);
+    expect(settings.read(SettingsService.playNextCountdown), 12);
     expect(cloudBridge.puts, isEmpty);
 
     // Local mutation of allowlisted prefs pushes to member / app.prefs.
     await settings.write(SettingsService.autoPlayNextEpisode, false);
-    await settings.write(SettingsService.themeMode, ThemeMode.oled);
+    await settings.write(SettingsService.hideSpoilers, true);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(
       cloudBridge.puts.map((p) => p.key),
-      containsAll([SettingsService.autoPlayNextEpisode.key, SettingsService.themeMode.key]),
+      containsAll([SettingsService.autoPlayNextEpisode.key, SettingsService.hideSpoilers.key]),
     );
 
     // Local reset pushes deleteCloudKv.
@@ -99,24 +99,48 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(cloudBridge.deletes.single.key, SettingsService.autoPlayNextEpisode.key);
 
-    // Excluded device-local prefs never sync.
+    // Excluded device-local prefs (including theme mode & subtitle visual/layout) never sync.
     final putsBeforeExcluded = cloudBridge.puts.length;
     await settings.write(SettingsService.audioSyncOffset, 250);
     await settings.write(SettingsService.enableHardwareDecoding, false);
     await settings.write(SettingsService.enableDebugLogging, true);
     await settings.write(SettingsService.danmakuEnabled, false);
+    await settings.write(SettingsService.themeMode, ThemeMode.oled);
+    await settings.write(SettingsService.subtitleFontSize, 62);
+    await settings.write(SettingsService.subtitlePosition, 85);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(cloudBridge.puts.length, putsBeforeExcluded);
 
-    // Remote app.prefs entries for danmaku_enabled are ignored.
+    // Remote app.prefs entries for excluded device-local prefs are ignored.
     await syncStore.applyRemoteEntry({
       'scope': 'account',
       'namespace': 'app.prefs',
       'item_key': SettingsService.danmakuEnabled.key,
       'value': {'v': true},
     });
+    await syncStore.applyRemoteEntry({
+      'scope': 'account',
+      'namespace': 'app.prefs',
+      'item_key': SettingsService.themeMode.key,
+      'value': {'v': 'light'},
+    });
+    await syncStore.applyRemoteEntry({
+      'scope': 'account',
+      'namespace': 'app.prefs',
+      'item_key': SettingsService.subtitleFontSize.key,
+      'value': {'v': 30},
+    });
+    await syncStore.applyRemoteEntry({
+      'scope': 'account',
+      'namespace': 'app.prefs',
+      'item_key': SettingsService.subtitlePosition.key,
+      'value': {'v': 40},
+    });
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(settings.read(SettingsService.danmakuEnabled), isFalse);
+    expect(settings.read(SettingsService.themeMode), ThemeMode.oled);
+    expect(settings.read(SettingsService.subtitleFontSize), 62);
+    expect(settings.read(SettingsService.subtitlePosition), 85);
 
     // Remote apply updates SettingsService without echoing back upstream (zero loop).
     final putsBeforeRemote = cloudBridge.puts.length;
@@ -124,32 +148,32 @@ void main() {
     await syncStore.applyRemoteEntry({
       'scope': 'account',
       'namespace': 'app.prefs',
-      'item_key': SettingsService.subtitleFontSize.key,
-      'value': {'v': 60},
+      'item_key': SettingsService.playNextCountdown.key,
+      'value': {'v': 20},
     });
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(settings.read(SettingsService.subtitleFontSize), 60);
+    expect(settings.read(SettingsService.playNextCountdown), 20);
     expect(cloudBridge.puts.length, putsBeforeRemote);
 
     // Remote delete resets pref to default without echoing back.
     await syncStore.applyRemoteDelete(
       scope: SyncConfigScope.account,
       namespace: SyncConfigNamespaces.appPrefs,
-      itemKey: SettingsService.subtitleFontSize.key,
+      itemKey: SettingsService.playNextCountdown.key,
     );
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(settings.read(SettingsService.subtitleFontSize), SettingsService.subtitleFontSize.defaultValue);
+    expect(settings.read(SettingsService.playNextCountdown), SettingsService.playNextCountdown.defaultValue);
     expect(cloudBridge.deletes.length, deletesBeforeRemote);
 
-    // Invalid remote values (e.g. out-of-range font size) are ignored cleanly.
+    // Invalid remote values (e.g. out-of-range countdown) are ignored cleanly.
     await syncStore.applyRemoteEntry({
       'scope': 'account',
       'namespace': 'app.prefs',
-      'item_key': SettingsService.subtitleFontSize.key,
+      'item_key': SettingsService.playNextCountdown.key,
       'value': {'v': 999999},
     });
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(settings.read(SettingsService.subtitleFontSize), SettingsService.subtitleFontSize.defaultValue);
+    expect(settings.read(SettingsService.playNextCountdown), SettingsService.playNextCountdown.defaultValue);
     expect(Platform.operatingSystem, isNotEmpty);
   });
 }

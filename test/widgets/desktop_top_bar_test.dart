@@ -104,6 +104,7 @@ void main() {
   });
 
   tearDown(() {
+    PlatformDetector.debugSetIsDesktopOSOverride(null);
     TvDetectionService.debugSetAppleTVOverride(null);
     TvDetectionService.debugReset();
   });
@@ -372,4 +373,58 @@ void main() {
     expect(find.byType(StorageBrowserScreen), findsOneWidget);
     expect(find.text('Movies'), findsOneWidget);
   });
+
+  testWidgets(
+    'DesktopTopBar adapts for Android Pad touch chrome (status-bar inset, hides Ctrl K & fullscreen, renders QR scanner, no overflow at narrow tablet width)',
+    (tester) async {
+      PlatformDetector.debugSetIsDesktopOSOverride(false);
+      await TvDetectionService.getInstance(forceTv: false);
+
+      tester.view.physicalSize = const Size(620, 540);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final remote = _FakeCompanionRemoteProvider(true);
+      addTearDown(remote.dispose);
+      var qrTaps = 0;
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<CompanionRemoteProvider>.value(
+          value: remote,
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.oled).copyWith(platform: TargetPlatform.android),
+            home: MediaQuery(
+              data: const MediaQueryData(size: Size(620, 540), padding: EdgeInsets.only(top: 28)),
+              child: Scaffold(
+                body: DesktopTopBar(
+                  title: '发现首页',
+                  onOpenSearch: () {},
+                  onRefresh: () {},
+                  onOpenMounts: () {},
+                  onOpenQrScanner: () => qrTaps++,
+                  onToggleFullscreen: null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(DesktopTopBar)).height, 48.0 + 28.0);
+      expect(find.text('Ctrl K'), findsNothing);
+      expect(find.text('⌘ K'), findsNothing);
+      expect(find.byIcon(Symbols.fullscreen_rounded), findsNothing);
+
+      final qrBtn = find.byIcon(Symbols.qr_code_scanner_rounded);
+      expect(qrBtn, findsOneWidget);
+      await tester.tap(qrBtn);
+      await tester.pump();
+      expect(qrTaps, 1);
+    },
+  );
 }

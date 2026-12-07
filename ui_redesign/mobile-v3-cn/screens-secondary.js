@@ -415,7 +415,7 @@
       '</div>' +
       '<div style="padding:4px 0 18px;">' +
         '<div class="card-box" style="cursor:pointer;display:flex;align-items:center;gap:13px;" data-action="openSheet" data-sheet="syncInfo">' +
-          '<div class="avatar-btn" style="width:48px;height:48px;font-size:18px;flex-shrink:0;">' + (state.loggedIn ? '林' : ico('user', 20)) + '</div>' +
+          '<div class="avatar-btn" style="width:48px;height:48px;flex-shrink:0;"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></div>' +
           '<div style="flex:1;min-width:0;">' +
             '<div style="font-size:15.5px;font-weight:800;">' + (state.loggedIn ? '小林 (lin)' : '未登录 TTPlay 云账号') + '</div>' +
             '<div style="font-size:11.5px;color:' + (state.loggedIn ? 'var(--good)' : 'var(--text-muted)') + ';margin-top:3px;">' + (state.loggedIn ? '已连接家庭影院 · 同步 328 部影片与 4 个源' : '点击登录，跨手机与电视同步片库和进度') + '</div>' +
@@ -436,7 +436,7 @@
         '</div>' +
         '<div class="m3-group-title">片库与外部设备</div>' +
         '<div class="m3-group">' +
-          '<button class="m3-tile" data-action="goto" data-page="library-manage"><div class="m3-tile-ico">' + ico('library', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">管理媒体库</div><div class="m3-tile-sub">隐藏/显示分类与排序</div></div>' + ico('chevron', 16) + '</button>' +
+          '<button class="m3-tile" data-action="goto" data-page="library-manage"><div class="m3-tile-ico">' + ico('library', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">管理影视库</div><div class="m3-tile-sub">隐藏/显示分类与排序</div></div>' + ico('chevron', 16) + '</button>' +
           '<button class="m3-tile" data-action="goto" data-page="servers"><div class="m3-tile-ico">' + ico('server', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">外部服务器与 IPTV 源</div><div class="m3-tile-sub">Emby / Jellyfin / M3U 订阅管理</div></div>' + ico('chevron', 16) + '</button>' +
           '<div class="m3-tile"><div class="m3-tile-ico">' + ico('download', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">仅在 Wi-Fi 下离线下载</div></div>' + h.renderSwitch(state.wifiOnlyDl, 'toggle', 'wifiOnlyDl') + '</div>' +
         '</div>' +
@@ -493,14 +493,17 @@
                     '<strong style="font-size:14.5px;">' + esc(mt.name) + '</strong>' +
                     '<span class="spec-tag' + (mt.warn ? '' : ' accent') + '" style="' + (mt.warn ? 'background:var(--warn-soft);color:var(--warn);border-color:rgba(255,182,72,0.4);' : '') + '">' + esc(mt.kindLabel) + '</span>' +
                   '</div>' +
-                  '<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">' + esc(mt.path) + '</div>' +
+                  '<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">' + esc(mt.path) + ' · ' + mt.videoCount + ' 个视频</div>' +
                   '<div style="font-size:11px;color:' + (mt.warn ? 'var(--warn)' : 'var(--good)') + ';margin-top:2px;">' + esc(mt.status) + '</div>' +
                 '</div>' +
               '</div>' +
               '<div class="card-actions-bar">' +
-                '<button class="mini-action-btn" data-action="setState" data-key="mountView" data-val="browser">' + ico('folder', 13) + '<span>浏览文件</span></button>' +
-                '<button class="mini-action-btn" data-action="toast" data-msg="正在增量扫描 ' + esc(mt.name) + '">' + ico('refresh', 13) + '<span>扫描</span></button>' +
-                '<button class="mini-action-btn' + (mt.warn ? ' primary' : '') + '" data-action="toast" data-msg="' + (mt.warn ? '已跳转 115 令牌续期授权' : '打开源编辑页') + '">' + ico(mt.warn ? 'warn' : 'tune', 13) + '<span>' + (mt.warn ? '去续期' : '设置') + '</span></button>' +
+                '<button class="mini-action-btn" data-action="setState" data-key="mountView" data-val="browser">' + ico('folder', 12) + '<span>浏览</span></button>' +
+                (mt.supportsIncremental
+                  ? '<button class="mini-action-btn" data-action="toast" data-msg="正在增量扫描 ' + esc(mt.name) + '">' + ico('refresh', 12) + '<span>增量扫描</span></button>'
+                  : '') +
+                '<button class="mini-action-btn" data-action="requestFullScan" data-mount-id="' + esc(mt.id) + '">' + ico('scan', 12) + '<span>全盘扫描</span></button>' +
+                '<button class="mini-action-btn' + (mt.warn ? ' primary' : '') + '" data-action="toast" data-msg="' + (mt.warn ? '已跳转 115 令牌续期授权' : '打开源编辑页') + '">' + ico(mt.warn ? 'warn' : 'tune', 12) + '<span>' + (mt.warn ? '去续期' : '设置') + '</span></button>' +
               '</div>' +
             '</div>'
           );
@@ -741,10 +744,12 @@
           '<div class="m3-group" style="margin:0 0 12px;">' +
             '<button class="m3-tile" data-action="goto" data-page="auth-qr"><div class="m3-tile-ico">' + ico('scan', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">扫一扫授权电视/电脑登录</div></div></button>' +
             '<button class="m3-tile" data-action="goto" data-page="mounts"><div class="m3-tile-ico">' + ico('cloud', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">媒体源管理 (4 个挂载)</div></div></button>' +
-            '<button class="m3-tile" data-action="goto" data-page="library-manage"><div class="m3-tile-ico">' + ico('library', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">管理媒体库分类</div></div></button>' +
+            '<button class="m3-tile" data-action="goto" data-page="library-manage"><div class="m3-tile-ico">' + ico('library', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">管理影视库分类</div></div></button>' +
             '<button class="m3-tile" data-action="goto" data-page="remote"><div class="m3-tile-ico">' + ico('remote', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">遥控器与局域网设备</div></div></button>' +
           '</div>' +
-          '<button class="btn-secondary" data-action="toggleLogin">' + (state.loggedIn ? '退出登录（切换为本机离线态）' : '立即登录 TTPlay 云账号') + '</button>'
+          (state.loggedIn
+            ? '<button class="btn-secondary" style="color:var(--danger);border-color:rgba(255,98,98,0.4);" data-action="requestSignOut">退出当前云账号</button>'
+            : '<button class="btn-primary" data-action="goto" data-page="auth-login">立即登录 TTPlay 云账号</button>')
       };
     },
     syncInfo: function (state) {
@@ -752,13 +757,47 @@
         title: '账号与云端同步状态',
         html:
           '<div class="card-box" style="margin:0 0 12px;">' +
-            '<div style="font-size:14px;font-weight:800;">' + (state.loggedIn ? '小林 · 家庭影院节点' : '未登录云端账号') + '</div>' +
-            '<div style="font-size:12px;color:var(--text-secondary);margin-top:5px;">待同步个人观看记录：0 条 · 待同步媒体源：0 个</div>' +
-            '<div style="font-size:11.5px;color:var(--good);margin-top:4px;">上次增量同步：刚刚（已对齐 328 部影片）</div>' +
+            '<div style="display:flex;align-items:center;gap:12px;">' +
+              '<div class="avatar-btn" style="width:42px;height:42px;flex-shrink:0;"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></div>' +
+              '<div>' +
+                '<div style="font-size:14px;font-weight:800;">' + (state.loggedIn ? '小林 (lin) · 家庭影院节点' : '当前为本地免登录模式') + '</div>' +
+                '<div style="font-size:11.5px;color:' + (state.loggedIn ? 'var(--good)' : 'var(--text-muted)') + ';margin-top:3px;">' + (state.loggedIn ? '云端已对齐 · 上次同步 16:17（328 部影片）' : '本地库模式 · 未登录云同步') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="font-size:11.5px;color:var(--text-secondary);margin-top:8px;">待同步个人观看记录：0 条 · 待同步媒体源：0 个</div>' +
           '</div>' +
           (state.loggedIn
-            ? '<button class="btn-primary" style="margin-bottom:8px;" data-action="triggerSync">立即与云端对齐一次</button><button class="btn-secondary" data-action="toggleLogin">退出云账号</button>'
+            ? '<button class="btn-primary" style="margin-bottom:8px;" data-action="triggerSync">立即与云端对齐一次</button><button class="btn-secondary" style="color:var(--danger);border-color:rgba(255,98,98,0.4);" data-action="requestSignOut">退出当前云账号</button>'
             : '<button class="btn-primary" data-action="goto" data-page="auth-login">登录并恢复云端片库</button>')
+      };
+    },
+    signOutConfirm: function () {
+      return {
+        title: '退出当前云账号',
+        html:
+          '<div class="card-box" style="margin:0 0 14px;border-color:rgba(255,98,98,0.35);background:var(--danger-soft);">' +
+            '<div style="font-size:13.5px;font-weight:700;color:var(--text);">确定要退出当前云账号「小林」吗？</div>' +
+            '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px;line-height:1.5;">退出后将切换为本地模式，云端同步会暂停；本地挂载与下载缓存保留。</div>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+            '<button class="btn-secondary" data-action="closeSheet">取消</button>' +
+            '<button class="btn-primary" style="background:var(--danger);color:#fff;" data-action="confirmSignOut">确认退出</button>' +
+          '</div>'
+      };
+    },
+    fullScanConfirm: function (state) {
+      const mt = P.MOUNTS.find(function (m) { return m.id === state.pendingFullScanMountId; }) || P.MOUNTS[0];
+      return {
+        title: '确认全盘扫描',
+        html:
+          '<div class="card-box" style="margin:0 0 14px;">' +
+            '<div style="font-size:13.5px;font-weight:700;">将对「' + esc(mt.name) + '」执行全盘扫描</div>' +
+            '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;line-height:1.5;">将遍历挂载目录「' + esc(mt.path) + '」并重新校验媒体文件与元数据匹配，网盘目录较大时耗时较长。</div>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+            '<button class="btn-secondary" data-action="closeSheet">取消</button>' +
+            '<button class="btn-primary" data-action="confirmFullScan">开始全盘扫描</button>' +
+          '</div>'
       };
     },
     serverLibPicker: function (state) {

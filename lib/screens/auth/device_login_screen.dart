@@ -16,7 +16,10 @@ import 'self_hosted_login_screen.dart';
 Future<bool?> openAccountLogin(BuildContext context) {
   final tv = PlatformDetector.isTV();
   if (!tv && !PlatformDetector.isDesktop(context)) {
-    return Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()));
+    return Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const SelfHostedLoginScreen()));
   }
   Widget build(BuildContext ctx) =>
       DeviceLoginScreen(tv: tv, onSignedIn: () => Navigator.pop(ctx, true), onSkip: () => Navigator.pop(ctx, false));

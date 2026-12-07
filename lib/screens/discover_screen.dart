@@ -696,13 +696,22 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       binder = null;
     }
 
-    final isCloudV1 = binder != null && binder.isMediaLibraryV1Active;
+    var isCloudV1 = binder != null && binder.isMediaLibraryV1Active;
     CloudSyncResult? cloudRes;
     var cloudSyncFailed = false;
     DiscoverRefreshOutcome? outcome;
 
     try {
-      if (isCloudV1) {
+      if (binder != null && !isCloudV1 && binder.sessionController.isSelfHosted) {
+        try {
+          await binder.syncFromSession(refreshExternalServers: false, awaitCloudSync: false);
+        } catch (e) {
+          appLogger.w('Discover pre-refresh binder syncFromSession failed: $e');
+        }
+        if (!mounted) return;
+        isCloudV1 = binder.isMediaLibraryV1Active;
+      }
+      if (binder != null && isCloudV1) {
         final cloudSw = Stopwatch()..start();
         try {
           cloudRes = await binder.syncCloudProjection(full: false);

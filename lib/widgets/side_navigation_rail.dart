@@ -953,7 +953,10 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
   double _navGap(BuildContext context) => PlatformDetector.isDesktopNonTv(context) ? 2.0 : _itemGap;
 
-  double _navItemHeight(BuildContext context) => PlatformDetector.isDesktopNonTv(context) ? 38.0 : 48.0;
+  double _navItemHeight(BuildContext context) {
+    if (PlatformDetector.isPadWideLayout(context)) return 42.0;
+    return PlatformDetector.isDesktopNonTv(context) ? 38.0 : 48.0;
+  }
 
   List<Widget> _buildIptvNavItems({
     required bool isCollapsed,
@@ -1475,13 +1478,32 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         ? '云端同步中…'
         : (session != null ? (binder?.syncStatus ?? '云同步在线') : '未登录 · 点击登录');
     final syncing = binder?.isCloudProjectionSyncing == true;
-    final needsAttention = binder?.needsReauthentication == true || binder?.needsLibraryKey == true;
+    final needsReauth = binder?.needsReauthentication == true;
+    final needsKey = binder?.needsLibraryKey == true;
+    final hasSyncError = binder?.hasSyncError == true;
+    final hasAwaitingSync = binder?.hasAwaitingSync == true;
+    final awaitingInitialSync = binder != null && !binder.hasCompletedSync;
     final statusLabel = syncing
         ? '同步中…'
-        : (session == null ? '本地库模式' : (needsAttention ? '需处理' : '云端已对齐'));
+        : (session == null
+              ? '本地库模式'
+              : (needsReauth
+                    ? '需重登'
+                    : (needsKey
+                          ? '待解锁'
+                          : (hasSyncError
+                                ? '待重试'
+                                : (hasAwaitingSync ? '有待传' : (awaitingInitialSync ? '待同步' : '云端已对齐'))))));
     final statusColor = syncing
         ? t.info
-        : (session == null ? t.textMuted : (needsAttention ? t.warn : t.good));
+        : (session == null
+              ? t.textMuted
+              : (needsReauth || needsKey || hasSyncError || hasAwaitingSync
+                    ? t.warn
+                    : (awaitingInitialSync ? t.info : t.good)));
+    final pillTextColor = (t.isDark || statusColor == t.textMuted)
+        ? statusColor
+        : Color.lerp(statusColor, t.text, 0.22)!;
 
     void handleTap() {
       if (widget.onAccountTap != null) {
@@ -1489,7 +1511,13 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         return;
       }
       if (session == null && appSession != null) {
-        unawaited(openAccountLogin(context));
+        final binderRead = maybeReadTtplayBinder(context);
+        unawaited(() async {
+          final signedIn = await openAccountLogin(context);
+          if (signedIn == true || appSession.selfHostedSession != null) {
+            await binderRead?.syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
+          }
+        }());
       } else {
         widget.onDestinationSelected(NavigationTabId.settings);
       }
@@ -1499,9 +1527,9 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       key: const Key('desktop_sidebar_sync_status'),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
       decoration: BoxDecoration(
-        color: statusColor.withValues(alpha: 0.14),
+        color: statusColor.withValues(alpha: t.isDark ? 0.14 : 0.09),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+        border: Border.all(color: statusColor.withValues(alpha: t.isDark ? 0.35 : 0.24)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1509,12 +1537,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           Container(
             width: 5,
             height: 5,
-            decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: pillTextColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 3),
           Text(
             statusLabel,
-            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1, color: statusColor),
+            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1, color: pillTextColor),
           ),
         ],
       ),
@@ -1549,13 +1577,15 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       ),
     );
 
+    final bottomInset = PlatformDetector.isDesktopOS() ? 0.0 : MediaQuery.paddingOf(context).bottom;
+
     return ExcludeFocus(
       child: AnimatedPadding(
         padding: EdgeInsets.fromLTRB(
           horizontalPadding,
           8,
           horizontalPadding,
-          12,
+          12 + bottomInset,
         ),
         duration: expandDuration,
         curve: expandCurve,

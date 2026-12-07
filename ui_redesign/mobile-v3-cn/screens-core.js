@@ -59,7 +59,7 @@
           (opts.showFilter ? '<button class="icon-btn" title="筛选与排序" data-action="openSheet" data-sheet="browseFilter">' + ico('tune', 17) + (state.filterActive ? '<i class="dot"></i>' : '') + '</button>' : '') +
           '<button class="icon-btn" title="扫一扫授权登录" data-action="goto" data-page="auth-qr">' + ico('scan', 17) + '</button>' +
           '<button class="icon-btn" title="离线下载" data-action="goto" data-page="downloads">' + ico('download', 17) + '<i class="dot"></i></button>' +
-          '<button class="avatar-btn" title="账号菜单" data-action="openSheet" data-sheet="accountMenu">' + (state.loggedIn ? '林' : ico('user', 16)) + '</button>' +
+          '<button class="avatar-btn" title="账号菜单" data-action="openSheet" data-sheet="accountMenu"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></button>' +
         '</div>' +
       '</div>'
     );
@@ -203,7 +203,7 @@
       '<div style="padding:26px 18px 24px;text-align:center;">' +
         '<img src="' + BRAND.ttplay + '" alt="TTPlay" style="width:68px;height:68px;border-radius:18px;margin:10px auto 14px;display:block;box-shadow:var(--shadow-card);">' +
         '<div style="font-size:21px;font-weight:800;">欢迎来到 TTPlay</div>' +
-        '<div style="font-size:13px;color:var(--text-muted);margin-top:6px;line-height:1.55;">媒体库暂为空，添加网盘/NAS 文件源或连接 Emby/Jellyfin，即可自动生成私人海报墙</div>' +
+        '<div style="font-size:13px;color:var(--text-muted);margin-top:6px;line-height:1.55;">影视库暂为空，添加网盘/NAS 文件源或连接 Emby/Jellyfin，即可自动生成私人海报墙</div>' +
         '<div style="display:flex;justify-content:center;gap:8px;margin:18px 0 22px;">' +
           '<span class="drive-badge" style="width:36px;height:36px;"><img src="' + BRAND.quark + '" alt="夸克"></span>' +
           '<span class="drive-badge" style="width:36px;height:36px;"><img src="' + BRAND.aliyun + '" alt="阿里"></span>' +
@@ -365,7 +365,7 @@
     return (
       renderSubHeader('未匹配纠偏 (' + items.length + ')', '<button class="tool-pill" data-action="goto" data-page="scraper">' + ico('settings', 13) + '<span>刮削设置</span></button>') +
       '<div style="padding:12px 14px 4px;">' +
-        '<div style="font-size:12px;color:var(--text-muted);line-height:1.5;margin-bottom:12px;">以下视频因文件名包含压制组信息或缺少季集标识未能自动识别，手动绑定后将立刻移入对应媒体库。</div>' +
+        '<div style="font-size:12px;color:var(--text-muted);line-height:1.5;margin-bottom:12px;">以下视频因文件名包含压制组信息或缺少季集标识未能自动识别，手动绑定后将立刻移入对应影视库。</div>' +
         (items.length === 0
           ? '<div class="card-box" style="margin:24px 0;text-align:center;padding:28px 16px;">' +
               '<div style="color:var(--good);margin-bottom:8px;">' + ico('check', 34) + '</div>' +
@@ -444,7 +444,7 @@
       { key: 'lib_emby', name: '家庭影音 · 4K 原盘', sub: '来自 Emby 服务器', group: 'ext' }
     ];
     return (
-      renderSubHeader('媒体库显示与排序', '<button class="tool-pill active" data-action="back">完成</button>') +
+      renderSubHeader('影视库显示与排序', '<button class="tool-pill active" data-action="back">完成</button>') +
       '<div style="padding:12px 0 24px;">' +
         '<div class="m3-group-title">本机与网盘自动分类库</div>' +
         '<div class="m3-group">' +

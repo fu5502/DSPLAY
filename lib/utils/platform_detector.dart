@@ -235,10 +235,24 @@ class PlatformDetector {
     return TvDetectionService.isAutomotiveSync();
   }
 
-  /// Detects if the app should use side navigation (Desktop or TV).
+  /// True on touch tablets (Android Pad / iPad / MuMu tablet resolutions) when
+  /// in landscape with enough width to render the Desktop V3 wide-screen shell.
+  ///
+  /// Excludes TV ([isMobile] is false on TV), Android Automotive head units,
+  /// portrait tablets (which fall back to the bottom navigation shell), and
+  /// landscape phones (shortestSide <= 440dp, diagonal < 7").
+  static bool isPadWideLayout(BuildContext context) {
+    if (!isMobile(context) || isAutomotive()) return false;
+    final size = MediaQuery.sizeOf(context);
+    if (size.width <= size.height) return false;
+    return (isTablet(context) && size.width >= 840) ||
+        (size.shortestSide >= 540 && size.width >= 900);
+  }
+
+  /// Detects if the app should use side navigation (Desktop, TV, or landscape Pad).
   /// TV is covered because [isMobile] excludes it, so [isDesktop] is true there.
   static bool shouldUseSideNavigation(BuildContext context) {
-    return isDesktop(context);
+    return isDesktop(context) || isPadWideLayout(context);
   }
 
   /// Mobile shell in landscape: the bottom navigation bar becomes a leading
@@ -377,6 +391,6 @@ class PlatformDetector {
   }
 
   static bool isPhone(BuildContext context) {
-    return isMobile(context) && !isTablet(context);
+    return isMobile(context) && !isTablet(context) && !isPadWideLayout(context);
   }
 }
