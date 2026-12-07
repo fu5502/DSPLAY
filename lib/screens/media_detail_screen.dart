@@ -3699,7 +3699,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                         ? (_desktopEpGridMode
                                             ? _buildDesktopEpisodesGrid()
                                             : _buildDesktopEpisodeStillGrid())
-                                        : _buildEpisodesList())
+                                        : (!PlatformDetector.isTV() && _desktopEpGridMode
+                                            ? _buildDesktopEpisodesGrid()
+                                            : _buildEpisodesList()))
                                   else
                                     _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
                                 ],
@@ -3717,7 +3719,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                       ? (_desktopEpGridMode
                                           ? _buildDesktopEpisodesGrid()
                                           : _buildDesktopEpisodeStillGrid())
-                                      : _buildEpisodesList())
+                                      : (!PlatformDetector.isTV() && _desktopEpGridMode
+                                          ? _buildDesktopEpisodesGrid()
+                                          : _buildEpisodesList()))
                                 else
                                   _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
                                 SizedBox(height: isTv ? 24 : 12),
@@ -5358,9 +5362,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   Widget _buildDesktopEpisodesHeader(BuildContext context, TextStyle? sectionTitleStyle) {
-    if (!PlatformDetector.isDesktopNonTv(context)) {
+    if (PlatformDetector.isTV()) {
       return Text(key: _seasonsSectionKey, t.libraries.groupings.episodes, style: sectionTitleStyle);
     }
+    final isDesktop = PlatformDetector.isDesktopNonTv(context);
     final th = maybeTokens(context);
     final scheme = Theme.of(context).colorScheme;
     final accent = th?.accent ?? scheme.primary;
@@ -5371,7 +5376,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         borderRadius: BorderRadius.circular(8),
         onTap: active ? null : () => setState(() => _desktopEpGridMode = gridMode),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          padding: EdgeInsets.symmetric(horizontal: isDesktop ? 9 : 8, vertical: 5),
           decoration: BoxDecoration(
             color: active ? (th?.accentSoft ?? accent.withValues(alpha: 0.16)) : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
@@ -5397,7 +5402,15 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
 
     return Row(
       children: [
-        Text(key: _seasonsSectionKey, t.libraries.groupings.episodes, style: sectionTitleStyle),
+        Flexible(
+          child: Text(
+            key: _seasonsSectionKey,
+            t.libraries.groupings.episodes,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sectionTitleStyle,
+          ),
+        ),
         if (_episodes.isNotEmpty) ...[
           const SizedBox(width: 8),
           V3StatusPill(
@@ -5411,43 +5424,48 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         const Spacer(),
         SettingValueBuilder<bool>(
           pref: SettingsService.hideSpoilers,
-          builder: (context, hideSpoilers, _) => InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => unawaited(SettingsService.instance.write(SettingsService.hideSpoilers, !hideSpoilers)),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: hideSpoilers
-                    ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
-                    : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: hideSpoilers ? (th?.accentBorder ?? accent) : (th?.outline ?? scheme.outlineVariant),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(
-                    hideSpoilers ? Symbols.visibility_off_rounded : Symbols.visibility_rounded,
-                    size: 15,
-                    color: hideSpoilers ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+          builder: (context, hideSpoilers, _) => Tooltip(
+            message: hideSpoilers ? '已开启防剧透模糊' : '防剧透模糊',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => unawaited(SettingsService.instance.write(SettingsService.hideSpoilers, !hideSpoilers)),
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: isDesktop ? 10 : 7, vertical: isDesktop ? 5 : 6),
+                decoration: BoxDecoration(
+                  color: hideSpoilers
+                      ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                      : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: hideSpoilers ? (th?.accentBorder ?? accent) : (th?.outline ?? scheme.outlineVariant),
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    hideSpoilers ? '已开启防剧透模糊' : '防剧透模糊',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIcon(
+                      hideSpoilers ? Symbols.visibility_off_rounded : Symbols.visibility_rounded,
+                      size: 15,
                       color: hideSpoilers ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
                     ),
-                  ),
-                ],
+                    if (isDesktop) ...[
+                      const SizedBox(width: 5),
+                      Text(
+                        hideSpoilers ? '已开启防剧透模糊' : '防剧透模糊',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: hideSpoilers ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: isDesktop ? 8 : 6),
         Container(
           padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
@@ -5458,8 +5476,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              viewChip(false, Symbols.view_agenda_rounded, '剧照卡'),
-              viewChip(true, Symbols.grid_view_rounded, '集号方格'),
+              viewChip(false, Symbols.view_agenda_rounded, isDesktop ? '剧照卡' : '列表'),
+              viewChip(true, Symbols.grid_view_rounded, isDesktop ? '集号方格' : '集号'),
             ],
           ),
         ),
@@ -5804,6 +5822,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         LayoutBuilder(
           builder: (context, constraints) {
             final cols = desktopEpisodeNumberGridColumns(constraints.maxWidth);
+            final tileWidth = (constraints.maxWidth - (cols - 1) * 8) / cols;
+            final showDuration = tileWidth >= 136;
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -5864,7 +5884,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       child: Stack(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+                            padding: EdgeInsets.fromLTRB(showDuration ? 10 : 8, 9, showDuration ? 10 : 8, 10),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -5878,36 +5898,54 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w800,
-                                          fontSize: 13,
+                                          fontSize: showDuration ? 13 : 12,
                                           color: hasProgress ? accent : scheme.onSurface,
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 5),
+                                    const SizedBox(width: 4),
                                     if (hasProgress)
-                                      V3StatusPill(label: '在看', color: accent, showDot: false)
+                                      V3StatusPill(
+                                        label: '在看',
+                                        color: accent,
+                                        showDot: false,
+                                        fontSize: showDuration ? 10 : 9,
+                                        padding: showDuration
+                                            ? const EdgeInsets.symmetric(horizontal: 7, vertical: 3)
+                                            : const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                      )
                                     else if (isWatched)
                                       V3StatusPill(
                                         label: '已看',
                                         color: th?.good ?? Colors.green,
                                         showDot: false,
+                                        fontSize: showDuration ? 10 : 9,
+                                        padding: showDuration
+                                            ? const EdgeInsets.symmetric(horizontal: 7, vertical: 3)
+                                            : const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                       )
                                     else if (isLatest)
                                       V3StatusPill(
                                         label: '最新',
                                         color: th?.good ?? Colors.green,
                                         showDot: false,
+                                        fontSize: showDuration ? 10 : 9,
+                                        padding: showDuration
+                                            ? const EdgeInsets.symmetric(horizontal: 7, vertical: 3)
+                                            : const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                       ),
-                                    const Spacer(),
-                                    if (durationLabel != null)
-                                      Text(
-                                        durationLabel,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontFamily: 'Consolas',
-                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                    if (showDuration) ...[
+                                      const Spacer(),
+                                      if (durationLabel != null)
+                                        Text(
+                                          durationLabel,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontFamily: 'Consolas',
+                                            color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
+                                    ],
                                   ],
                                 ),
                                 Text(

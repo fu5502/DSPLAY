@@ -929,6 +929,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
               delegate: SliverChildListDelegate([
                 const SizedBox(height: 8),
                 _buildAccountCard(sheetContext),
+                _buildPhoneQuickThemeCard(sheetContext),
                 SettingsGroup(
                   title: '常规与外观',
                   children: [
@@ -1163,12 +1164,163 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     }
   }
 
+  Widget _buildPhoneQuickThemeCard(BuildContext context) {
+    ThemeProvider? themeProvider;
+    try {
+      themeProvider = context.watch<ThemeProvider>();
+    } on ProviderNotFoundException {
+      themeProvider = null;
+    }
+    if (themeProvider == null) return const SizedBox.shrink();
+
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final current = themeProvider.themeMode;
+
+    const choices = <({settings.ThemeMode mode, String label, Color? swatch})>[
+      (mode: settings.ThemeMode.oled, label: '纯黑', swatch: Color(0xFF000000)),
+      (mode: settings.ThemeMode.dark, label: '深色', swatch: Color(0xFF0E1015)),
+      (mode: settings.ThemeMode.light, label: '浅色', swatch: Color(0xFFF7F7F8)),
+      (mode: settings.ThemeMode.system, label: '系统', swatch: null),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Container(
+        key: const Key('phone_settings_quick_theme_card'),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: th?.surface ?? scheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                AppIcon(Symbols.palette_rounded, size: 16, color: accent),
+                const SizedBox(width: 6),
+                Text(
+                  '界面主题配色',
+                  style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const Spacer(),
+                Text(
+                  '仅本机生效',
+                  style: theme.textTheme.labelSmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (int i = 0; i < choices.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: Material(
+                      color: current == choices[i].mode
+                          ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                          : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                          color: current == choices[i].mode
+                              ? (th?.accentBorder ?? accent)
+                              : (th?.outline ?? scheme.outlineVariant),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => unawaited(
+                          const SettingsMutationService().write(
+                            context,
+                            settings.SettingsService.themeMode,
+                            choices[i].mode,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (choices[i].swatch != null) ...[
+                                Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    color: choices[i].swatch,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: th?.outlineStrong ?? scheme.outline),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ] else ...[
+                                AppIcon(
+                                  Symbols.brightness_auto_rounded,
+                                  size: 13,
+                                  color: current == choices[i].mode ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  choices[i].label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: current == choices[i].mode ? FontWeight.w700 : FontWeight.w600,
+                                    color: current == choices[i].mode ? accent : scheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildAccountCard(BuildContext context) {
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
     final binder = maybeWatchTtplayBinder(context);
     final conflict = binder?.lastMatchConflict;
     final name = session?.nickname?.trim();
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final syncing = binder?.isCloudProjectionSyncing == true;
+    final needsReauth = binder?.needsReauthentication == true;
+    final needsKey = binder?.needsLibraryKey == true;
+    final hasSyncError = binder?.hasSyncError == true;
+    final hasAwaitingSync = binder?.hasAwaitingSync == true;
+    final awaitingInitialSync = binder != null && !binder.hasCompletedSync;
+    final statusLabel = syncing
+        ? '同步中…'
+        : (needsReauth
+              ? '需重登'
+              : (needsKey
+                    ? '待解锁'
+                    : (conflict != null
+                          ? '待处理'
+                          : (hasSyncError
+                                ? '待重试'
+                                : (hasAwaitingSync ? '有待传' : (awaitingInitialSync ? '待同步' : '云端已对齐'))))));
+    final statusColor = syncing
+        ? (th?.info ?? scheme.primary)
+        : (needsReauth || needsKey || conflict != null || hasSyncError || hasAwaitingSync
+              ? (th?.warn ?? Colors.amber)
+              : (awaitingInitialSync ? (th?.info ?? scheme.primary) : (th?.good ?? Colors.green)));
     return SettingsGroup(
       children: [
         FocusableListTile(
@@ -1186,12 +1338,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
               if (session != null)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: V3StatusPill(
-                    label: conflict != null ? '待处理' : '已同步',
-                    color: conflict != null
-                        ? (maybeTokens(context)?.warn ?? Colors.amber)
-                        : (maybeTokens(context)?.good ?? Colors.green),
-                  ),
+                  child: V3StatusPill(label: statusLabel, color: statusColor),
                 ),
               const AppIcon(Symbols.chevron_right_rounded),
             ],

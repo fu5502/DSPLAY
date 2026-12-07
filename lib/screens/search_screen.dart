@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../exceptions/media_server_exceptions.dart';
 import '../focus/focus_memory_tracker.dart';
@@ -85,6 +86,9 @@ class _SearchScreenState extends State<SearchScreen>
   late final FocusNode _tvRightFirstFocusNode = FocusNode(debugLabel: 'tv_search_right_first');
 
   static const _tvHotWords = ['4K', '杜比视界', '科幻', '悬疑', '纪录片'];
+  static const _recentSearchesKey = 'ttplay_recent_search_queries';
+  static const _maxRecentSearches = 8;
+  List<String> _recentSearches = const [];
   static const _tvKeyboardKeys = [
     'A', 'B', 'C', 'D', 'E', 'F',
     'G', 'H', 'I', 'J', 'K', 'L',
@@ -102,6 +106,129 @@ class _SearchScreenState extends State<SearchScreen>
     super.initState();
     FocusUtils.requestFocusAfterBuild(this, searchFocusNode);
     unawaited(_bindHiddenLibraries());
+    unawaited(_loadRecentSearches());
+  }
+
+  Future<void> _loadRecentSearches() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_recentSearchesKey) ?? const <String>[];
+      if (!mounted) return;
+      setState(() => _recentSearches = saved.where((e) => e.trim().isNotEmpty).take(_maxRecentSearches).toList());
+    } catch (_) {
+      /* Safe no-op in minimal test environments without SharedPreferences */
+    }
+  }
+
+  void _recordRecentSearch(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return;
+    final next = [trimmed, ..._recentSearches.where((e) => e != trimmed)].take(_maxRecentSearches).toList();
+    setState(() => _recentSearches = next);
+    unawaited(_persistRecentSearches(next));
+  }
+
+  void _clearRecentSearches() {
+    if (_recentSearches.isEmpty) return;
+    setState(() => _recentSearches = const []);
+    unawaited(_persistRecentSearches(const []));
+  }
+
+  Future<void> _persistRecentSearches(List<String> items) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_recentSearchesKey, items);
+    } catch (_) {
+      /* Ignore storage failure */
+    }
+  }
+
+  void _applyRecentSearch(String query) {
+    _recordRecentSearch(query);
+    searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    unawaited(runSearch(query));
+  }
+
+  Widget _buildRecentSearchesBlock(BuildContext context, {double maxWidth = 420}) {
+    if (_recentSearches.isEmpty) return const SizedBox.shrink();
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    return ConstrainedBox(
+      key: const Key('search_recent_queries'),
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AppIcon(Symbols.history_rounded, size: 15, color: th?.textMuted ?? scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(
+                '最近搜索',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: _clearRecentSearches,
+                child: Text(
+                  '清空',
+                  style: theme.textTheme.labelSmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final q in _recentSearches)
+                Material(
+                  color: th?.surface ?? scheme.surface,
+                  shape: StadiumBorder(side: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _applyRecentSearch(q),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppIcon(Symbols.search_rounded, size: 13, color: accent),
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Text(
+                              q,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1545,6 +1672,13 @@ class _SearchScreenState extends State<SearchScreen>
                       style: theme.textTheme.bodyMedium?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),
+                    if (_recentSearches.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _buildRecentSearchesBlock(context, maxWidth: 920),
+                      ),
+                    ],
                     if (visibleLibs.isNotEmpty) ...[
                       const SizedBox(height: 22),
                       Align(
@@ -1615,7 +1749,15 @@ class _SearchScreenState extends State<SearchScreen>
                 : (PlatformDetector.isTV() && !hasSearched
                       ? () => _tvIdleFocusTracker.get('hot_0').requestFocus()
                       : null)),
-      onEditingComplete: PlatformDetector.isTV() ? handleSearchSubmit : null,
+      onEditingComplete: () {
+        _recordRecentSearch(searchController.text);
+        if (PlatformDetector.isTV()) {
+          handleSearchSubmit();
+        } else {
+          final q = searchController.text.trim();
+          if (q.isNotEmpty) unawaited(runSearch(q));
+        }
+      },
       onBack: () {
         if (searchController.text.isNotEmpty) {
           searchController.clear();
@@ -1673,48 +1815,80 @@ class _SearchScreenState extends State<SearchScreen>
                             builder: (context) {
                               final th = maybeTokens(context);
                               final scheme = Theme.of(context).colorScheme;
-                              return ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 420),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-                                  decoration: BoxDecoration(
-                                    color: th?.surface ?? scheme.surface,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: th?.outline ?? scheme.outline),
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_recentSearches.isNotEmpty) ...[
+                                    _buildRecentSearchesBlock(context, maxWidth: 420),
+                                    const SizedBox(height: 18),
+                                  ],
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 420),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 28),
+                                      decoration: BoxDecoration(
+                                        color: th?.surface ?? scheme.surface,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: th?.outline ?? scheme.outline),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: .min,
+                                        children: [
+                                          Container(
+                                            width: 64,
+                                            height: 64,
+                                            decoration: BoxDecoration(
+                                              color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: AppIcon(
+                                              Symbols.search_rounded,
+                                              size: 32,
+                                              color: th?.accent ?? scheme.primary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Text(
+                                            t.search.searchYourMedia,
+                                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: .w700),
+                                            textAlign: .center,
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            t.search.enterTitleActorOrKeyword,
+                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                              color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                            ),
+                                            textAlign: .center,
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            alignment: WrapAlignment.center,
+                                            children: [
+                                              for (final tag in const ['电影', '剧集', '演职员', '跨源聚合'])
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                                  decoration: BoxDecoration(
+                                                    color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                                                    borderRadius: BorderRadius.circular(999),
+                                                    border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                                                  ),
+                                                  child: Text(
+                                                    tag,
+                                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                      color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  child: Column(
-                                    mainAxisSize: .min,
-                                    children: [
-                                      Container(
-                                        width: 68,
-                                        height: 68,
-                                        decoration: BoxDecoration(
-                                          color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: AppIcon(
-                                          Symbols.search_rounded,
-                                          size: 34,
-                                          color: th?.accent ?? scheme.primary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 18),
-                                      Text(
-                                        t.search.searchYourMedia,
-                                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: .w700),
-                                        textAlign: .center,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        t.search.enterTitleActorOrKeyword,
-                                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                        ),
-                                        textAlign: .center,
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                ],
                               );
                             },
                           ),

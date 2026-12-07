@@ -33,7 +33,6 @@ import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
 import '../../ttplay/ttplay_server_client.dart';
 import '../../ttplay/ttplay_session_binder.dart';
-import '../../utils/dialogs.dart';
 import '../../utils/formatters.dart';
 import '../../utils/hub_icons.dart';
 import '../../utils/media_image_helper.dart';
@@ -58,6 +57,7 @@ import '../libraries/content_state_builder.dart';
 import '../libraries/tabs/library_browse_tab.dart';
 import '../main_screen.dart';
 import '../media_detail_screen.dart';
+import '../settings/settings_utils.dart';
 import '../storage/lan_devices_screen.dart';
 import '../storage/mount_edit_screen.dart';
 import '../storage/mounts_screen.dart';
@@ -267,19 +267,23 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
   }
 
   Future<void> _handleLogout() async {
-    final confirm = await showConfirmDialog(
+    final session = context.read<AppSessionController?>();
+    final binder = context.read<TtplaySessionBinder?>();
+    final selfHosted = session?.selfHostedSession;
+    if (selfHosted == null) return;
+    final summary = await binder?.pendingSummary();
+    if (!mounted || session?.selfHostedSession?.accessToken != selfHosted.accessToken) return;
+    final nick = selfHosted.nickname?.trim();
+    final accountLabel = nick?.isNotEmpty == true ? nick! : selfHosted.username;
+    final confirmed = await confirmCloudAccountSignOut(
       context,
-      title: t.common.logout,
-      message: t.messages.logoutConfirm,
-      confirmText: t.common.logout,
-      isDestructive: true,
+      accountLabel: accountLabel,
+      pendingRecords: summary?.records ?? 0,
+      pendingMounts: summary?.mounts ?? 0,
     );
-    if (confirm && mounted) {
-      final session = context.read<AppSessionController?>();
-      final binder = context.read<TtplaySessionBinder?>();
-      await session?.selectOfflineMode();
-      await binder?.syncFromSession();
-    }
+    if (!confirmed || !mounted || session?.selfHostedSession?.accessToken != selfHosted.accessToken) return;
+    await session?.selectOfflineMode();
+    await binder?.syncFromSession();
   }
 
   Future<void> _handleUpdateAction(UpdateProvider updateProvider) async {

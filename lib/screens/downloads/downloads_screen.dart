@@ -22,6 +22,7 @@ import '../../widgets/background_download_warning_banner.dart';
 import '../../widgets/focusable_tab_chip.dart';
 import '../../widgets/music/mini_player.dart';
 import '../../widgets/music/track_row.dart';
+import '../../services/settings_mutation_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/settings_builder.dart';
 import '../../utils/global_key_utils.dart';
@@ -329,13 +330,13 @@ class DownloadsScreenState extends State<DownloadsScreen>
                                 },
                                 builder: (context, summary, _) {
                                   final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
-                                  if (summary.total == 0 && !isDesktopNonTv) return const SizedBox.shrink();
                                   final tTokens = maybeTokens(context);
                                   final scheme = Theme.of(context).colorScheme;
+                                  final accent = tTokens?.accent ?? scheme.primary;
+                                  final progressRatio = summary.total > 0
+                                      ? (summary.completed / summary.total).clamp(0.0, 1.0)
+                                      : 0.0;
                                   if (isDesktopNonTv) {
-                                    final progressRatio = summary.total > 0
-                                        ? (summary.completed / summary.total).clamp(0.0, 1.0)
-                                        : 0.0;
                                     return Padding(
                                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                                       child: Container(
@@ -444,25 +445,107 @@ class DownloadsScreenState extends State<DownloadsScreen>
                                     );
                                   }
                                   return Padding(
-                                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Wrap(
-                                        spacing: 8,
-                                        runSpacing: 6,
+                                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                                    child: Container(
+                                      key: const Key('phone_downloads_summary_card'),
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: tTokens?.surface ?? scheme.surfaceContainerLow,
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
-                                          if (summary.active > 0)
-                                            V3StatusPill(label: '下载中 ${summary.active}', color: scheme.primary),
-                                          if (summary.completed > 0)
-                                            V3StatusPill(
-                                              label: '已完成 ${summary.completed}',
-                                              color: tTokens?.good ?? Colors.green,
+                                          Row(
+                                            children: [
+                                              AppIcon(Symbols.hard_drive_rounded, size: 16, color: accent),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  '已缓存 ${ByteFormatter.formatBytes(summary.downloadedBytes)}',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              SettingValueBuilder<bool>(
+                                                pref: SettingsService.downloadOnWifiOnly,
+                                                builder: (ctx, wifiOnly, _) => Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      '仅 Wi-Fi',
+                                                      style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                                        color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                                        fontWeight: FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 2),
+                                                    Transform.scale(
+                                                      scale: 0.82,
+                                                      child: Switch.adaptive(
+                                                        value: wifiOnly,
+                                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                        onChanged: (v) => unawaited(
+                                                          const SettingsMutationService().write(
+                                                            ctx,
+                                                            SettingsService.downloadOnWifiOnly,
+                                                            v,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (summary.total > 0) ...[
+                                            const SizedBox(height: 8),
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(3),
+                                              child: LinearProgressIndicator(
+                                                value: progressRatio,
+                                                minHeight: 4,
+                                                backgroundColor: tTokens?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                                                valueColor: AlwaysStoppedAnimation(accent),
+                                              ),
                                             ),
-                                          if (summary.failed > 0)
-                                            V3StatusPill(
-                                              label: '失败 ${summary.failed}',
-                                              color: tTokens?.danger ?? scheme.error,
+                                          ],
+                                          if (summary.speed > 0 ||
+                                              summary.active > 0 ||
+                                              summary.completed > 0 ||
+                                              summary.failed > 0) ...[
+                                            const SizedBox(height: 8),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 6,
+                                              children: [
+                                                if (summary.speed > 0)
+                                                  V3StatusPill(
+                                                    label: '速度 ${ByteFormatter.formatSpeed(summary.speed)}',
+                                                    color: accent,
+                                                  ),
+                                                if (summary.active > 0)
+                                                  V3StatusPill(label: '下载中 ${summary.active}', color: scheme.primary),
+                                                if (summary.completed > 0)
+                                                  V3StatusPill(
+                                                    label: '已完成 ${summary.completed}',
+                                                    color: tTokens?.good ?? Colors.green,
+                                                  ),
+                                                if (summary.failed > 0)
+                                                  V3StatusPill(
+                                                    label: '失败 ${summary.failed}',
+                                                    color: tTokens?.danger ?? scheme.error,
+                                                  ),
+                                              ],
                                             ),
+                                          ],
                                         ],
                                       ),
                                     ),

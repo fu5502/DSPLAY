@@ -249,6 +249,32 @@ void main() {
     expect(sessionController.selfHostedSession, isNull);
   });
 
+  testWidgets('phone settings renders quick theme card with 4 pills and updates ThemeProvider', (tester) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
+    final harness = await _pumpDesktopSettings(
+      tester,
+      size: const Size(390, 844),
+      platform: TargetPlatform.android,
+    );
+    addTearDown(() => harness.dispose(tester));
+
+    expect(find.byType(DesktopFlatSettingsView), findsNothing);
+    expect(find.byKey(const Key('phone_settings_quick_theme_card')), findsOneWidget);
+    expect(find.text('纯黑'), findsOneWidget);
+    expect(find.text('深色'), findsOneWidget);
+    expect(find.text('浅色'), findsOneWidget);
+    expect(find.text('系统'), findsOneWidget);
+
+    await tester.tap(find.text('浅色'));
+    await tester.pumpAndSettle();
+    expect(harness.theme.themeMode, app_settings.ThemeMode.light);
+
+    await tester.tap(find.text('纯黑'));
+    await tester.pumpAndSettle();
+    expect(harness.theme.themeMode, app_settings.ThemeMode.oled);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('confirmCloudAccountSignOut shows pending warning and sync-before-signout labels', (tester) async {
     bool? firstResult;
     bool? secondResult;
@@ -313,6 +339,7 @@ void main() {
 Future<_DesktopSettingsHarness> _pumpDesktopSettings(
   WidgetTester tester, {
   Size size = const Size(1280, 900),
+  TargetPlatform platform = TargetPlatform.windows,
   AppSessionController? appSession,
 }) async {
   tester.view.physicalSize = size;
@@ -384,7 +411,7 @@ Future<_DesktopSettingsHarness> _pumpDesktopSettings(
           ChangeNotifierProvider<AccountPreferencesController>.value(value: accountPreferences),
         ],
         child: MaterialApp(
-          theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+          theme: monoTheme(MonoPalette.dark).copyWith(platform: platform),
           home: const SettingsScreen(),
         ),
       ),
