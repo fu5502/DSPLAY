@@ -1420,8 +1420,8 @@ class Translations$libraries$zh extends Translations$libraries$en {
 	final TranslationsZh _root; // ignore: unused_field
 
 	// Translations
-	@override String get title => '媒体库';
-	@override String get fallbackTitle => '媒体库';
+	@override String get title => '影视库';
+	@override String get fallbackTitle => '影视库';
 	@override String get scanLibraryFiles => '扫描媒体库文件';
 	@override String get scanLibrary => '扫描媒体库';
 	@override String get analyze => '分析';
@@ -1581,7 +1581,7 @@ class Translations$navigation$zh extends Translations$navigation$en {
 	final TranslationsZh _root; // ignore: unused_field
 
 	// Translations
-	@override String get libraries => '媒体库';
+	@override String get libraries => '影视库';
 	@override String get downloads => '下载';
 	@override String get liveTv => '直播电视';
 	@override String get explore => '探索';
@@ -5320,8 +5320,8 @@ extension on TranslationsZh {
 			'errors.reasonServerError' => '服务器报告了一个错误',
 			'errors.reasonCancelled' => '请求已取消',
 			'errors.reasonUnexpected' => '发生了意外错误',
-			'libraries.title' => '媒体库',
-			'libraries.fallbackTitle' => '媒体库',
+			'libraries.title' => '影视库',
+			'libraries.fallbackTitle' => '影视库',
 			'libraries.scanLibraryFiles' => '扫描媒体库文件',
 			'libraries.scanLibrary' => '扫描媒体库',
 			'libraries.analyze' => '分析',
@@ -5485,7 +5485,7 @@ extension on TranslationsZh {
 			'licenses.license' => '许可证',
 			'licenses.licenseNumber' => ({required Object number}) => '许可证 ${number}',
 			'licenses.licensesCount' => ({required Object count}) => '${count} 个许可证',
-			'navigation.libraries' => '媒体库',
+			'navigation.libraries' => '影视库',
 			'navigation.downloads' => '下载',
 			'navigation.liveTv' => '直播电视',
 			'navigation.explore' => '探索',

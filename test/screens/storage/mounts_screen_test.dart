@@ -589,7 +589,7 @@ void main() {
 
     await tester.tap(find.byTooltip(t.common.options));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(t.storage.fullUpdate));
+    await tester.tap(find.text(t.storage.fullUpdate).last);
     await tester.pumpAndSettle();
     expect(find.text(t.storage.fullUpdateMessage), findsOneWidget);
 
@@ -1264,6 +1264,117 @@ void main() {
 
     final scanText = tester.widget<Text>(find.text(t.storage.scanNever).first);
     expect(scanText.style?.color, MonoPalette.dark.textMuted);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Desktop mount cards show incremental scan only on Quark PC and confirm before full scan', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+
+    await registry.upsert(
+      const StorageMount(
+        id: 'm-quark-pc',
+        kind: StorageKind.quark,
+        displayName: '夸克 PC',
+        config: {MountKeys.quarkMode: 'pc'},
+        secrets: {MountKeys.secretCookie: 'k=v'},
+      ),
+    );
+    await registry.upsert(
+      StorageMount(
+        id: 'm-aliyun',
+        kind: StorageKind.oauthDrive,
+        displayName: '阿里云盘',
+        config: const {MountKeys.driveProvider: 'aliyun', MountKeys.driveAccount: 'u1'},
+        secrets: {
+          MountKeys.secretOAuthGrant: OAuthDriveGrant(
+            provider: 'aliyun',
+            subject: 'u1',
+            label: 'Ali',
+            accessToken: 'acc',
+            refreshToken: 'ref',
+            issuedAt: nowUnix,
+            expiresAt: nowUnix + 86400,
+            space: 'drv',
+          ).toJsonString(),
+        },
+      ),
+    );
+    await registry.upsert(
+      const StorageMount(
+        id: 'm-local',
+        kind: StorageKind.local,
+        displayName: '本地盘',
+        config: {MountKeys.rootPath: '/movies'},
+      ),
+    );
+
+    final mounts = MountManager(registry, driverFactory: (mount, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: const Scaffold(body: MountsScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Only Quark PC shows 增量扫描; all 3 mounts show 全盘扫描.
+    expect(find.text('增量扫描'), findsOneWidget);
+    expect(find.text(t.storage.fullUpdate), findsNWidgets(3));
+
+    // Clicking 增量扫描 without baseline shows incrementalNeedsFull snackbar.
+    await tester.tap(find.text('增量扫描'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text(t.storage.incrementalNeedsFull), findsOneWidget);
+
+    // Clicking 全盘扫描 on Aliyun mount opens confirmation dialog first.
+    final aliyunCard = find.ancestor(of: find.text('阿里云盘'), matching: find.byType(Card)).first;
+    final aliyunFullScanBtn = find.descendant(of: aliyunCard, matching: find.text(t.storage.fullUpdate));
+    await tester.tap(aliyunFullScanBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.storage.fullUpdateMessage), findsOneWidget);
+    expect(find.text(t.storage.fullUpdateWarning), findsOneWidget);
+
+    // Cancel aborts full scan.
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    expect(scans.update, isNull);
+
+    // Confirm starts full scan.
+    await tester.tap(aliyunFullScanBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, t.storage.fullUpdate));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

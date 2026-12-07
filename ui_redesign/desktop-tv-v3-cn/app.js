@@ -439,7 +439,7 @@
         if (currentPageId() !== 'd-settings') return;
         const secs = Array.from(document.querySelectorAll('#wb-canvas .d-set-sec'));
         if (!secs.length) return;
-        const scTop = scroller.getBoundingClientRect().top + 76;
+        const scTop = scroller.getBoundingClientRect().top + 28;
         let currentId = secs[0].id;
         const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 6;
         if (atBottom) {

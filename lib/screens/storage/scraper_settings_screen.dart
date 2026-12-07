@@ -16,6 +16,7 @@ import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/focusable_list_tile.dart';
 import 'mounts_screen.dart';
 
@@ -145,7 +146,7 @@ class _ScraperSettingsScreenState extends State<ScraperSettingsScreen> {
     final colorScheme = theme.colorScheme;
     final tTokens = maybeTokens(context);
     return Scaffold(
-      appBar: AppBar(title: Text(t.storage.scraperSettings)),
+      appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(t.storage.scraperSettings)),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : Align(

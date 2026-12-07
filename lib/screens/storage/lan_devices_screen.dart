@@ -9,6 +9,7 @@ import '../../services/companion_remote/lan_identity_store.dart';
 import '../../services/companion_remote/lan_pairing_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/setting_tile.dart';
 import 'mounts_screen.dart';
 
@@ -20,7 +21,7 @@ class LanDevicesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(t.sync.lanDevicesTitle)),
+      appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(t.sync.lanDevicesTitle)),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(

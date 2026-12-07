@@ -22,6 +22,7 @@ import '../../utils/app_logger.dart';
 import '../../utils/formatters.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/system_bottom_inset.dart';
 
 const previousStartupFailureKey = Key('logs-previous-startup-failure');
@@ -402,43 +403,54 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
                 delegate: _recordSelection,
                 // Horizontal-only SafeArea: log rows clear a landscape notch
                 // or iPhone Duo's portrait sensor column.
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: CustomScrollView(
-                    primary: true,
-                    slivers: [
-                      CustomAppBar(
-                        // Chrome is not log content; keep it out of drag-selection.
-                        title: SelectionContainer.disabled(child: Text(t.screens.logs)),
-                        pinned: true,
+                child: Builder(
+                  builder: (context) {
+                    final actionBar = SelectionContainer.disabled(
+                      child: FocusableActionBar(
                         actions: [
-                          FocusableActionBar(
-                            actions: [
-                              FocusableAction(
-                                icon: Symbols.refresh_rounded,
-                                tooltip: t.common.refresh,
-                                onPressed: _loadLogs,
-                              ),
-                              FocusableAction(
-                                icon: Symbols.upload_rounded,
-                                tooltip: t.logs.uploadLogs,
-                                onPressed: _hasDiagnostics ? _uploadLogs : null,
-                              ),
-                              FocusableAction(
-                                icon: Symbols.content_copy_rounded,
-                                tooltip: t.logs.copyLogs,
-                                onPressed: _hasDiagnostics ? _copyAllLogs : null,
-                              ),
-                              FocusableAction(
-                                icon: Symbols.delete_outline_rounded,
-                                tooltip: t.logs.clearLogs,
-                                onPressed: _hasDiagnostics ? _clearLogs : null,
-                              ),
-                            ],
+                          FocusableAction(
+                            icon: Symbols.refresh_rounded,
+                            tooltip: t.common.refresh,
+                            onPressed: _loadLogs,
+                          ),
+                          FocusableAction(
+                            icon: Symbols.upload_rounded,
+                            tooltip: t.logs.uploadLogs,
+                            onPressed: _hasDiagnostics ? _uploadLogs : null,
+                          ),
+                          FocusableAction(
+                            icon: Symbols.content_copy_rounded,
+                            tooltip: t.logs.copyLogs,
+                            onPressed: _hasDiagnostics ? _copyAllLogs : null,
+                          ),
+                          FocusableAction(
+                            icon: Symbols.delete_outline_rounded,
+                            tooltip: t.logs.clearLogs,
+                            onPressed: _hasDiagnostics ? _clearLogs : null,
                           ),
                         ],
                       ),
+                    );
+                    return SafeArea(
+                      top: false,
+                      bottom: false,
+                      child: CustomScrollView(
+                        primary: true,
+                        slivers: [
+                          if (DesktopTopBarScope.isActive(context))
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [actionBar]),
+                              ),
+                            )
+                          else
+                            CustomAppBar(
+                              // Chrome is not log content; keep it out of drag-selection.
+                              title: SelectionContainer.disabled(child: Text(t.screens.logs)),
+                              pinned: true,
+                              actions: [actionBar],
+                            ),
                       // A launch that failed the startup gate leaves nothing in the
                       // in-memory buffer — that process is gone. Show its record
                       // here, where the user can actually act on it (#1732).
@@ -478,6 +490,8 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
                       ],
                     ],
                   ),
+                );
+                  },
                 ),
               ),
             ),

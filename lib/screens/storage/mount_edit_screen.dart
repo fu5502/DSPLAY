@@ -25,6 +25,7 @@ import '../../storage/storage_path.dart';
 import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/settings_section.dart';
 import 'drive_mount_settings_page.dart';
@@ -1184,7 +1185,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
       final provider = OAuthDriveProvider.fromId(widget.mount?.configString('driveProvider'));
       if (provider == null) {
         return Scaffold(
-          appBar: AppBar(title: Text(t.storage.editMount)),
+          appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(t.storage.editMount)),
           body: const Center(child: Text('此网盘类型暂不支持编辑')),
         );
       }
@@ -1207,16 +1208,18 @@ class _MountEditScreenState extends State<MountEditScreen> {
         if (!didPop && !effectiveSaving && showTypePickerOnBack) _changeType();
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(_editing ? t.storage.editMount : (kind == null ? t.storage.chooseType : t.storage.addMount)),
-          leading: showTypePickerOnBack
-              ? IconButton(
-                  tooltip: t.common.back,
-                  icon: const AppIcon(Symbols.arrow_back_rounded),
-                  onPressed: effectiveSaving ? null : _changeType,
-                )
-              : null,
-        ),
+        appBar: DesktopTopBarScope.isActive(context)
+            ? null
+            : AppBar(
+                title: Text(_editing ? t.storage.editMount : (kind == null ? t.storage.chooseType : t.storage.addMount)),
+                leading: showTypePickerOnBack
+                    ? IconButton(
+                        tooltip: t.common.back,
+                        icon: const AppIcon(Symbols.arrow_back_rounded),
+                        onPressed: effectiveSaving ? null : _changeType,
+                      )
+                    : null,
+              ),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

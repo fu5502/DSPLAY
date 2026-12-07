@@ -69,18 +69,59 @@ void main() {
     }
   });
 
-  testWidgets('renders single-stream desktop settings with sticky filter and 6 section anchors', (tester) async {
+  testWidgets('renders wide desktop settings with left TOC sidebar and 7 vertical section anchors', (tester) async {
     final harness = await _pumpDesktopSettings(tester);
     addTearDown(() => harness.dispose(tester));
 
     expect(find.byType(DesktopFlatSettingsView), findsOneWidget);
+    expect(find.byKey(const Key('desktop_settings_left_toc')), findsOneWidget);
+    expect(find.byKey(const Key('desktop_settings_top_toolbar')), findsNothing);
     expect(find.widgetWithText(TextField, '过滤设置项…'), findsOneWidget);
-    for (final anchor in const ['账号与同步', '播放与解码', '外观与常规', '刮削与元数据', '下载与互联', '控制与关于']) {
-      expect(find.text(anchor), findsOneWidget, reason: 'missing anchor pill: $anchor');
+
+    final tocRect = tester.getRect(find.byKey(const Key('desktop_settings_left_toc')));
+    final contentRect = tester.getRect(find.text('账号与工作区概览'));
+    expect(tocRect.right, lessThanOrEqualTo(contentRect.left));
+
+    double prevDy = -1;
+    for (final id in const ['account', 'sources', 'playback', 'appearance', 'scraper', 'downloads', 'controls']) {
+      final anchorFinder = find.byKey(Key('desktop_settings_toc_$id'));
+      expect(anchorFinder, findsOneWidget, reason: 'missing TOC anchor: $id');
+      final dy = tester.getTopLeft(anchorFinder).dy;
+      expect(dy, greaterThan(prevDy));
+      prevDy = dy;
     }
-    expect(find.text('片源与服务器'), findsOneWidget);
-    await tester.ensureVisible(find.text('片源挂载、外部服务器与 IPTV 源'));
-    expect(find.text('片源挂载、外部服务器与 IPTV 源'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('desktop_settings_toc_sources')));
+    await tester.pumpAndSettle();
+    expect(find.text('存储挂载（网盘 / NAS / 本地目录）'), findsOneWidget);
+    expect(find.text('管理挂载'), findsOneWidget);
+    expect(find.text('管理服务器'), findsOneWidget);
+    expect(find.text('管理直播源'), findsOneWidget);
+    expect(find.text('打开总览'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('filtering matches independent sources and server entries', (tester) async {
+    final harness = await _pumpDesktopSettings(tester);
+    addTearDown(() => harness.dispose(tester));
+
+    final filterField = find.widgetWithText(TextField, '过滤设置项…');
+    await tester.enterText(filterField, 'Emby');
+    await tester.pumpAndSettle();
+
+    expect(find.text('外部媒体服务器（Emby / Jellyfin）'), findsOneWidget);
+    expect(find.text('管理服务器'), findsOneWidget);
+    expect(find.text('账号与工作区概览'), findsNothing);
+  });
+
+  testWidgets('falls back to top toolbar when width is narrow', (tester) async {
+    final harness = await _pumpDesktopSettings(tester, size: const Size(760, 800));
+    addTearDown(() => harness.dispose(tester));
+
+    expect(find.byKey(const Key('desktop_settings_left_toc')), findsNothing);
+    expect(find.byKey(const Key('desktop_settings_top_toolbar')), findsOneWidget);
+    expect(find.widgetWithText(TextField, '过滤设置项…'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('filtering shows live match count and clearing restores sections', (tester) async {
@@ -136,8 +177,11 @@ void main() {
   });
 }
 
-Future<_DesktopSettingsHarness> _pumpDesktopSettings(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(1280, 900);
+Future<_DesktopSettingsHarness> _pumpDesktopSettings(
+  WidgetTester tester, {
+  Size size = const Size(1280, 900),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);

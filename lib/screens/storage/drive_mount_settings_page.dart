@@ -5,6 +5,7 @@ import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_mount.dart';
 import '../../utils/platform_detector.dart';
+import '../../widgets/desktop_top_bar.dart';
 import 'mount_form_widgets.dart';
 import 'mounts_screen.dart' show storageContentMaxWidth, storageKindLabel;
 import 'oauth_drive_form.dart';
@@ -91,7 +92,7 @@ class _DriveMountSettingsScaffoldState extends State<_DriveMountSettingsScaffold
     return PopScope(
       canPop: !_snapshot.busy,
       child: Scaffold(
-        appBar: AppBar(title: Text(provider.label)),
+        appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(provider.label)),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

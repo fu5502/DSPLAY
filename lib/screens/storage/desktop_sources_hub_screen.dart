@@ -13,6 +13,7 @@ import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../settings/add_connection_screen.dart';
 import '../profile/profile_detail_screen.dart';
 import 'library_preview_screen.dart';
@@ -67,7 +68,12 @@ class _DesktopSourcesHubScreenState extends State<DesktopSourcesHubScreen> {
   }
 
   void _openAddMount(BuildContext context) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MountEditScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: t.storage.addMount),
+        builder: (_) => const MountEditScreen(),
+      ),
+    );
   }
 
   void _openAddServer(BuildContext context) {
@@ -80,6 +86,7 @@ class _DesktopSourcesHubScreenState extends State<DesktopSourcesHubScreen> {
     final profile = activeProfile?.active;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(name: t.connections.addConnection),
         builder: (_) => AddConnectionScreen(targetProfile: profile, mediaBrowserOnly: true),
       ),
     );
@@ -168,7 +175,7 @@ class _DesktopSourcesHubScreenState extends State<DesktopSourcesHubScreen> {
               ),
               child: Row(
                 children: [
-                  if (!widget.embedded) ...[
+                  if (!widget.embedded && !DesktopTopBarScope.isActive(context)) ...[
                     IconButton(
                       tooltip: t.common.back,
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -222,6 +229,7 @@ class _DesktopSourcesHubScreenState extends State<DesktopSourcesHubScreen> {
                         onPressed: () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
+                              settings: RouteSettings(name: t.storage.scanResults),
                               builder: (_) => LibraryPreviewScreen(initialTab: LibraryPreviewScreen.unmatchedTab),
                             ),
                           );

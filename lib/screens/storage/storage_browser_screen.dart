@@ -15,6 +15,7 @@ import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/tv_remote_hint_bar.dart';
 import 'storage_preview_screen.dart';
 import 'storage_visuals.dart';
@@ -443,10 +444,14 @@ class _StorageBrowserScreenState extends State<StorageBrowserScreen> {
       ),
     );
 
+    final showInnerBack = isTv || !DesktopTopBarScope.isActive(context);
+
     return Row(
       children: [
-        backButton,
-        const SizedBox(width: 12),
+        if (showInnerBack) ...[
+          backButton,
+          const SizedBox(width: 12),
+        ],
         StorageKindBadge(kind: widget.mount.kind, provider: provider, size: isTv ? 40 : 36),
         const SizedBox(width: 12),
         Expanded(

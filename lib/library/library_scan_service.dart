@@ -295,6 +295,32 @@ class LibraryScanService extends ChangeNotifier {
 
   Future<bool> updateMounts(List<StorageMount> mounts, LibraryUpdateMode mode) => _updateMounts(mounts, mode);
 
+  /// Triggers an incremental scan for a single supported mount (Quark PC).
+  Future<({bool started, bool unsupported, bool needsBaseline, bool busy})> triggerMountIncrementalScan(
+    StorageMount mount, {
+    required bool Function() canRun,
+  }) async {
+    if (!supportsIncremental(mount)) {
+      return (started: false, unsupported: true, needsBaseline: false, busy: false);
+    }
+    if (_incrementalBlocker(canRun) != null || _update != null || _running.isNotEmpty) {
+      return (started: false, unsupported: false, needsBaseline: false, busy: true);
+    }
+    if (!await hasIncrementalBaseline(mount)) {
+      return (started: false, unsupported: false, needsBaseline: true, busy: false);
+    }
+    unawaited(
+      QuarkScanLog.manual(() {
+        QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 手动触发单源增量扫描');
+        return checkIncrementalUpdates(canRun: canRun, force: true, allowedMountIds: {mount.id});
+      }).onError((Object e, StackTrace _) {
+        QuarkScanLog.warning('单源增量检查异常，类型=${e.runtimeType}');
+        return automaticInterval;
+      }),
+    );
+    return (started: true, unsupported: false, needsBaseline: false, busy: false);
+  }
+
   /// Triggers a manual incremental check from the toolbar refresh button with
   /// a shared cross-screen [cooldown].
   Future<({bool triggered, bool onCooldown, Duration? remaining})> triggerManualIncrementalRefresh({

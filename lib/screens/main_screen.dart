@@ -88,6 +88,7 @@ import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
 import 'storage/desktop_sources_hub_screen.dart';
+import 'storage/mounts_screen.dart';
 import 'ttplay_admin/ttplay_admin_guard.dart';
 import 'profile/profile_switch_screen.dart';
 import 'video_player_screen.dart';
@@ -1971,6 +1972,19 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
+  void _openDesktopMounts(BuildContext context) {
+    if (_desktopSubRouteDepth > 0 && _desktopSubRouteTitle == t.storage.title) return;
+    final navigator = _desktopContentNavigatorKey.currentState ?? Navigator.of(context);
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(name: t.storage.title),
+          builder: (_) => const MountsScreen(),
+        ),
+      ),
+    );
+  }
+
   String _desktopPageTitle(BuildContext context) {
     final isZh = LocaleSettings.currentLocale.languageCode == 'zh';
     switch (_currentTab) {
@@ -2531,6 +2545,7 @@ class _MainScreenState extends State<MainScreen>
                                                   showSearchPill: hasSubRoute || _currentTab != NavigationTabId.search,
                                                   onOpenSearch: _openSearchTabFromShell,
                                                   onRefresh: _refreshCurrentDesktopTab,
+                                                  onOpenMounts: () => _openDesktopMounts(context),
                                                   onOpenMusic: () => (_desktopContentNavigatorKey.currentState ?? Navigator.of(context)).push(
                                                     MaterialPageRoute<void>(
                                                       settings: const RouteSettings(name: '音频正在播放'),

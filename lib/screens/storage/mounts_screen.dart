@@ -80,7 +80,7 @@ String? mountLocationSummary(StorageMount mount) {
   }
 }
 
-enum _MountAction { browse, scan, refreshToken, remove }
+enum _MountAction { browse, incrementalScan, scan, refreshToken, remove }
 
 class MountsScreen extends StatefulWidget {
   const MountsScreen({super.key, this.embedded = false, this.desktopTwoColumn = false});
@@ -113,7 +113,12 @@ class _MountsScreenState extends State<MountsScreen> {
   }
 
   Future<void> _edit(BuildContext context, [StorageMount? mount]) {
-    return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MountEditScreen(mount: mount)));
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: mount == null ? t.storage.addMount : mount.displayName),
+        builder: (_) => MountEditScreen(mount: mount),
+      ),
+    );
   }
 
   Future<void> _refreshToken(BuildContext context, StorageMount mount) async {
@@ -221,9 +226,14 @@ class _MountsScreenState extends State<MountsScreen> {
       refreshingToken: _refreshingMountIds.contains(mount.id),
       onBrowse: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: RouteSettings(name: mount.displayName),
           builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
         ),
       ),
+      onIncrementalScan: () {
+        final scans = context.read<LibraryScanService>();
+        unawaited(triggerMountIncrementalScanWithFeedback(context, scans, mount));
+      },
       onScan: () {
         final scans = context.read<LibraryScanService>();
         final job = scans.update;
@@ -252,6 +262,7 @@ class _MountCard extends StatefulWidget {
     required this.readOnly,
     this.readOnlyHint,
     required this.onBrowse,
+    required this.onIncrementalScan,
     required this.onScan,
     required this.onRefreshToken,
     required this.onEdit,
@@ -265,6 +276,7 @@ class _MountCard extends StatefulWidget {
   final bool readOnly;
   final String? readOnlyHint;
   final VoidCallback onBrowse;
+  final VoidCallback onIncrementalScan;
   final VoidCallback onScan;
   final VoidCallback onRefreshToken;
   final VoidCallback onEdit;
@@ -286,6 +298,7 @@ class _MountCardState extends State<_MountCard> {
     final readOnly = widget.readOnly;
     final readOnlyHint = widget.readOnlyHint;
     final onBrowse = widget.onBrowse;
+    final onIncrementalScan = widget.onIncrementalScan;
     final onScan = widget.onScan;
     final onRefreshToken = widget.onRefreshToken;
     final onEdit = widget.onEdit;
@@ -327,6 +340,9 @@ class _MountCardState extends State<_MountCard> {
     final status = scans.statusOf(mount.id);
     final update = scans.update;
     final participating = update != null && !update.isBackground && update.mountIds.contains(mount.id);
+    final isScanning = participating || status.isRunning;
+    final canScan = update == null || update.isBackground || participating;
+    final supportsIncremental = LibraryScanService.supportsIncremental(mount);
     final tTokens = maybeTokens(context);
     final warnColor = tTokens?.warn ?? const Color(0xFFF59E0B);
     final needsAttention = unsupportedQuark || isTokenExpired || isTokenExpiringSoon;
@@ -442,36 +458,52 @@ class _MountCardState extends State<_MountCard> {
                     ],
                     if (showDesktopActions) ...[
                       const SizedBox(height: 10),
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: onBrowse,
-                              icon: const AppIcon(Symbols.folder_open_rounded, size: 16),
-                              label: const Text('浏览文件'),
-                              style: OutlinedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              ),
+                          OutlinedButton.icon(
+                            onPressed: onBrowse,
+                            icon: const AppIcon(Symbols.folder_open_rounded, size: 16),
+                            label: const Text('浏览文件'),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             ),
                           ),
                           if (!readOnly) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: (update == null || update.isBackground || participating) ? onScan : null,
-                                icon: AppIcon(
-                                  participating || status.isRunning ? Symbols.stop_circle_rounded : Symbols.sync_rounded,
-                                  size: 16,
+                            if (isScanning)
+                              OutlinedButton.icon(
+                                onPressed: canScan ? onScan : null,
+                                icon: const AppIcon(Symbols.stop_circle_rounded, size: 16),
+                                label: Text(t.storage.scanStop),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                 ),
-                                label: Text(participating || status.isRunning ? '停止扫描' : '增量扫描'),
+                              )
+                            else ...[
+                              if (supportsIncremental)
+                                OutlinedButton.icon(
+                                  onPressed: canScan ? onIncrementalScan : null,
+                                  icon: const AppIcon(Symbols.sync_rounded, size: 16),
+                                  label: const Text('增量扫描'),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  ),
+                                ),
+                              OutlinedButton.icon(
+                                onPressed: canScan ? onScan : null,
+                                icon: const AppIcon(Symbols.manage_search_rounded, size: 16),
+                                label: Text(t.storage.fullUpdate),
                                 style: OutlinedButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
+                            ],
                             IconButton.outlined(
                               tooltip: '编辑',
                               onPressed: onEdit,
@@ -493,6 +525,7 @@ class _MountCardState extends State<_MountCard> {
                   icon: const AppIcon(Symbols.more_vert_rounded),
                   onSelected: (action) => switch (action) {
                     _MountAction.browse => onBrowse(),
+                    _MountAction.incrementalScan => onIncrementalScan(),
                     _MountAction.scan => onScan(),
                     _MountAction.refreshToken => onRefreshToken(),
                     _MountAction.remove => onRemove(),
@@ -508,17 +541,29 @@ class _MountCardState extends State<_MountCard> {
                         ],
                       ),
                     ),
+                    if (supportsIncremental && !isScanning)
+                      PopupMenuItem(
+                        value: _MountAction.incrementalScan,
+                        enabled: canScan,
+                        child: const Row(
+                          children: [
+                            AppIcon(Symbols.sync_rounded, size: 18),
+                            SizedBox(width: 10),
+                            Text('增量扫描'),
+                          ],
+                        ),
+                      ),
                     PopupMenuItem(
                       value: _MountAction.scan,
-                      enabled: update == null || update.isBackground || participating,
+                      enabled: canScan,
                       child: Row(
                         children: [
                           AppIcon(
-                            participating || status.isRunning ? Symbols.stop_circle_rounded : Symbols.sync_rounded,
+                            isScanning ? Symbols.stop_circle_rounded : Symbols.manage_search_rounded,
                             size: 18,
                           ),
                           const SizedBox(width: 10),
-                          Text(participating || status.isRunning ? t.storage.scanStop : t.storage.fullUpdate),
+                          Text(isScanning ? t.storage.scanStop : t.storage.fullUpdate),
                         ],
                       ),
                     ),

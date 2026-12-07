@@ -87,3 +87,25 @@ Future<void> confirmFullLibraryScan(BuildContext context, LibraryScanService sca
     if (context.mounted) showErrorSnackBar(context, t.storage.scanFailed(message: '$error'));
   }
 }
+
+Future<void> triggerMountIncrementalScanWithFeedback(
+  BuildContext context,
+  LibraryScanService scans,
+  StorageMount mount,
+) async {
+  try {
+    final result = await scans.triggerMountIncrementalScan(mount, canRun: () => context.mounted);
+    if (!context.mounted) return;
+    if (result.unsupported) {
+      showAppSnackBar(context, t.storage.incrementalUnavailable);
+    } else if (result.needsBaseline) {
+      showAppSnackBar(context, t.storage.incrementalNeedsFull);
+    } else if (result.busy) {
+      showAppSnackBar(context, t.storage.updateBusy);
+    } else if (result.started) {
+      showAppSnackBar(context, '已开始「${mount.displayName}」增量检查');
+    }
+  } catch (error) {
+    if (context.mounted) showErrorSnackBar(context, t.storage.scanFailed(message: '$error'));
+  }
+}

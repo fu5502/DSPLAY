@@ -10,6 +10,7 @@ import '../../database/app_database.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/library_repository.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import 'manual_match_dialog.dart';
 import 'mounts_screen.dart';
 
@@ -34,38 +35,46 @@ class LibraryPreviewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = context.read<LibraryRepository>();
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final tabBar = TabBar(
+      isScrollable: true,
+      tabAlignment: TabAlignment.center,
+      tabs: [
+        for (final shelf in LibraryTypes.shelves) Tab(text: _shelfLabel(shelf)),
+        Tab(text: t.storage.unmatchedTitles),
+        Tab(text: t.storage.unidentified),
+      ],
+    );
+    final tabView = TabBarView(
+      children: [
+        for (final shelf in LibraryTypes.shelves)
+          _Loaded<List<LibraryItemView>>(
+            load: () async => (await repo.queryTitles(LibraryQuery(libraryType: shelf, limit: 500))).items,
+            builder: (titles) => _TitleList(titles: titles),
+          ),
+        // Titles no source recognised, or not looked up yet: on no shelf
+        // until the user matches them.
+        _Loaded<List<LibraryItemView>>(
+          load: repo.pendingTitles,
+          builder: (titles) => _TitleList(titles: titles),
+        ),
+        const _UnidentifiedList(),
+      ],
+    );
+
     return DefaultTabController(
       length: LibraryTypes.shelves.length + 2,
       initialIndex: initialTab,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(t.storage.scanResults),
-          bottom: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.center,
-            tabs: [
-              for (final shelf in LibraryTypes.shelves) Tab(text: _shelfLabel(shelf)),
-              Tab(text: t.storage.unmatchedTitles),
-              Tab(text: t.storage.unidentified),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            for (final shelf in LibraryTypes.shelves)
-              _Loaded<List<LibraryItemView>>(
-                load: () async => (await repo.queryTitles(LibraryQuery(libraryType: shelf, limit: 500))).items,
-                builder: (titles) => _TitleList(titles: titles),
-              ),
-            // Titles no source recognised, or not looked up yet: on no shelf
-            // until the user matches them.
-            _Loaded<List<LibraryItemView>>(
-              load: repo.pendingTitles,
-              builder: (titles) => _TitleList(titles: titles),
-            ),
-            const _UnidentifiedList(),
-          ],
-        ),
+        appBar: inDesktopTopBar ? null : AppBar(title: Text(t.storage.scanResults), bottom: tabBar),
+        body: inDesktopTopBar
+            ? Column(
+                children: [
+                  Material(color: Theme.of(context).colorScheme.surface, child: tabBar),
+                  Expanded(child: tabView),
+                ],
+              )
+            : tabView,
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../focus/input_mode_tracker.dart';
 import '../focus/key_event_utils.dart';
 import 'desktop_app_bar.dart';
+import 'desktop_top_bar.dart';
 import 'system_bottom_inset.dart';
 
 /// A scaffold widget that wraps Focus + Scaffold + CustomScrollView
@@ -96,6 +97,8 @@ class _FocusedScrollScaffoldState extends State<FocusedScrollScaffold> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _requestInitialFocus());
     }
 
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) {
@@ -117,7 +120,17 @@ class _FocusedScrollScaffoldState extends State<FocusedScrollScaffold> {
             bottom: false,
             child: CustomScrollView(
               slivers: [
-                if (!widget.focusableAppBarActions || !_appBarFocusEnabled)
+                if (inDesktopTopBar) ...[
+                  if (widget.actions != null && widget.actions!.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: widget.actions!),
+                      ),
+                    )
+                  else
+                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                ] else if (!widget.focusableAppBarActions || !_appBarFocusEnabled)
                   ExcludeFocus(
                     child: CustomAppBar(
                       title: widget.title,

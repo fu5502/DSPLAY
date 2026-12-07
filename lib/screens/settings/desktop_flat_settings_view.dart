@@ -8,13 +8,17 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../i18n/strings.g.dart';
+import '../../iptv/iptv_provider.dart';
 import '../../library/library_repository.dart';
 import '../../library/library_scan_service.dart';
 import '../../library/library_settings.dart';
+import '../../library_cloud/cloud_mount_mirror.dart';
 import '../../media/stream_quality.dart';
 import '../../navigation/navigation_tabs.dart';
+import '../../profiles/active_profile_provider.dart';
 import '../../providers/account_preferences_controller.dart';
 import '../../providers/libraries_provider.dart';
+import '../../providers/multi_server_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/background_work_diagnostics_service.dart';
 import '../../services/dlna/dlna_receiver_service.dart';
@@ -25,6 +29,8 @@ import '../../services/settings_mutation_service.dart';
 import '../../services/settings_service.dart' as settings;
 import '../../services/supporter/supporter_mode.dart';
 import '../../services/supporter/supporter_service.dart';
+import '../../storage/mount_manager.dart';
+import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
 import '../../utils/dialogs.dart';
@@ -41,11 +47,13 @@ import '../profile/profile_detail_screen.dart';
 import '../storage/desktop_sources_hub_screen.dart';
 import '../storage/lan_devices_screen.dart';
 import '../storage/library_preview_screen.dart';
+import '../storage/mount_edit_screen.dart';
 import '../storage/mounts_screen.dart';
 import '../storage/scraper_settings_screen.dart';
 import '../ttplay_admin/ttplay_admin_guard.dart';
 import 'about_screen.dart';
 import 'account_preferences_screen.dart';
+import 'add_connection_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'external_player_screen.dart';
 import 'keyboard_shortcuts_screen.dart';
@@ -129,9 +137,11 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
 
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _filterController = TextEditingController();
+  final GlobalKey _scrollViewportKey = GlobalKey();
 
   final Map<String, GlobalKey> _sectionKeys = {
     'account': GlobalKey(),
+    'sources': GlobalKey(),
     'playback': GlobalKey(),
     'appearance': GlobalKey(),
     'scraper': GlobalKey(),
@@ -213,9 +223,11 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
       }
     }
 
-    final listBox = context.findRenderObject() as RenderBox?;
-    if (listBox == null) return;
-    final viewportTop = listBox.localToGlobal(Offset.zero).dy + 84;
+    final viewportBox =
+        (_scrollViewportKey.currentContext?.findRenderObject() as RenderBox?) ??
+        (context.findRenderObject() as RenderBox?);
+    if (viewportBox == null || !viewportBox.attached) return;
+    final viewportTop = viewportBox.localToGlobal(Offset.zero).dy + 32;
 
     String? bestId;
     for (final id in _sectionKeys.keys) {
@@ -391,6 +403,117 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                 );
               },
             ),
+        ],
+      ),
+      _FlatSectionSpec(
+        id: 'sources',
+        anchorLabel: '片源与服务器',
+        title: '片源与服务器',
+        icon: Symbols.dns_rounded,
+        items: [
+          _FlatItemSpec(
+            keywords: '片源 存储 挂载 网盘 夸克 阿里 115 123 smb webdav nas 本地',
+            builder: (ctx) {
+              final mountManager = _maybeRead<MountManager>();
+              Widget buildRow(String subtitle) => _DesktopControlRow(
+                icon: Symbols.hard_drive_rounded,
+                title: '存储挂载（网盘 / NAS / 本地目录）',
+                subtitle: subtitle,
+                trailing: Wrap(
+                  spacing: 6,
+                  children: [
+                    _DesktopPillButton(
+                      label: '管理挂载',
+                      onPressed: () => _pushPage(ctx, title: t.storage.title, builder: (_) => const MountsScreen()),
+                    ),
+                    _DesktopPillButton(
+                      label: t.storage.addMount,
+                      active: true,
+                      onPressed: () => _pushPage(ctx, title: t.storage.addMount, builder: (_) => const MountEditScreen()),
+                    ),
+                  ],
+                ),
+              );
+              if (mountManager == null) return buildRow(t.storage.description);
+              return StreamBuilder<List<StorageMount>>(
+                stream: mountManager.registry.watch(),
+                builder: (context, snapshot) {
+                  final allMounts = snapshot.data ?? const <StorageMount>[];
+                  final originals = allMounts.where((m) => !m.id.startsWith('member:')).map((m) => m.id).toSet();
+                  final visibleCount = allMounts
+                      .where(
+                        (m) =>
+                            !(m.id.startsWith('member:') && m.kind == StorageKind.local) &&
+                            !CloudMountMirror.isCloudMountId(m.id) &&
+                            !originals.contains(m.configString('originalMountId')),
+                      )
+                      .length;
+                  final sub = !snapshot.hasData
+                      ? t.storage.description
+                      : visibleCount > 0
+                      ? '已挂载 $visibleCount 个存储源，支持网盘、SMB / WebDAV 与本地目录'
+                      : '尚未添加存储挂载，支持网盘、SMB / WebDAV 与本地目录';
+                  return buildRow(sub);
+                },
+              );
+            },
+          ),
+          _FlatItemSpec(
+            keywords: '外部服务器 emby jellyfin media server 连接 服务器',
+            builder: (ctx) {
+              final serverCount = _maybeWatch<MultiServerProvider>(ctx)?.totalServerCount ?? 0;
+              final sub = serverCount > 0 ? '已连接 $serverCount 台外部 Emby / Jellyfin 媒体服务器' : '添加与管理外部 Emby / Jellyfin 媒体服务器连接';
+              return _DesktopControlRow(
+                icon: Symbols.dns_rounded,
+                title: '外部媒体服务器（Emby / Jellyfin）',
+                subtitle: sub,
+                trailing: Wrap(
+                  spacing: 6,
+                  children: [
+                    _DesktopPillButton(
+                      label: '管理服务器',
+                      onPressed: () => _pushPage(ctx, title: '添加外部服务器', builder: (_) => const ServerConnectionsScreen()),
+                    ),
+                    _DesktopPillButton(
+                      label: t.connections.addConnection,
+                      onPressed: () {
+                        final profile = _maybeRead<ActiveProfileProvider>()?.active;
+                        _pushPage(
+                          ctx,
+                          title: t.connections.addConnection,
+                          builder: (_) => AddConnectionScreen(targetProfile: profile, mediaBrowserOnly: true),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          _FlatItemSpec(
+            keywords: 'iptv 直播源 m3u txt epg 电视直播 频道',
+            builder: (ctx) {
+              final iptvCount = _maybeWatch<IptvProvider>(ctx)?.sources.length ?? 0;
+              final sub = iptvCount > 0 ? '已配置 $iptvCount 个 IPTV 直播订阅源与节目单' : '管理本地或远程 M3U / TXT 直播源和 EPG 节目单';
+              return _DesktopActionRow(
+                icon: Symbols.live_tv_rounded,
+                title: 'IPTV 直播源与 EPG',
+                subtitle: sub,
+                actionLabel: '管理直播源',
+                onPressed: () => _pushPage(ctx, title: 'IPTV 直播源', builder: (_) => const IptvSourcesScreen()),
+              );
+            },
+          ),
+          _FlatItemSpec(
+            keywords: '片源 服务器 总览 工作台 hub',
+            builder: (ctx) => _DesktopActionRow(
+              icon: Symbols.hub_rounded,
+              title: '片源与服务器总览工作台',
+              subtitle: '在一个双标签总览页集中查看存储挂载、外部服务器与未匹配待纠偏数',
+              actionLabel: '打开总览',
+              onPressed: () => _pushPage(ctx, title: '片源与服务器', builder: (_) => const DesktopSourcesHubScreen()),
+            ),
+          ),
         ],
       ),
       _FlatSectionSpec(
@@ -727,7 +850,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
       _FlatSectionSpec(
         id: 'scraper',
         anchorLabel: '刮削与元数据',
-        title: '刮削、片源与直播源',
+        title: '刮削与元数据',
         icon: Symbols.travel_explore_rounded,
         items: [
           _FlatItemSpec(
@@ -762,31 +885,6 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                   _DesktopPillButton(
                     label: '刮削高级配置',
                     onPressed: () => _pushPage(ctx, title: t.storage.scraperSettings, builder: (_) => const ScraperSettingsScreen()),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _FlatItemSpec(
-            keywords: '挂载 网盘 nas 外部服务器 emby jellyfin iptv 直播源',
-            builder: (ctx) => _DesktopControlRow(
-              icon: Symbols.dns_rounded,
-              title: '片源挂载、外部服务器与 IPTV 源',
-              subtitle: '集中管理夸克 / 阿里云盘 / SMB、Emby / Jellyfin 及直播订阅源',
-              trailing: Wrap(
-                spacing: 6,
-                children: [
-                  _DesktopPillButton(
-                    label: t.storage.title,
-                    onPressed: () => _pushPage(ctx, title: t.storage.title, builder: (_) => const MountsScreen()),
-                  ),
-                  _DesktopPillButton(
-                    label: '外部服务器',
-                    onPressed: () => _pushPage(ctx, title: '添加外部服务器', builder: (_) => const ServerConnectionsScreen()),
-                  ),
-                  _DesktopPillButton(
-                    label: 'IPTV 源',
-                    onPressed: () => _pushPage(ctx, title: 'IPTV 直播源', builder: (_) => const IptvSourcesScreen()),
                   ),
                 ],
               ),
@@ -1206,6 +1304,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
     final q = _query.trim().toLowerCase();
 
     final visibleSections = <_FlatSectionSpec>[];
+    final visibleById = <String, _FlatSectionSpec>{};
     final matchedSectionIds = <String>{};
     var totalMatchedItems = 0;
 
@@ -1216,155 +1315,253 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
       if (matched.isNotEmpty) {
         matchedSectionIds.add(sec.id);
         totalMatchedItems += matched.length;
-        visibleSections.add(
-          _FlatSectionSpec(
-            id: sec.id,
-            anchorLabel: sec.anchorLabel,
-            title: sec.title,
-            icon: sec.icon,
-            items: matched,
-          ),
+        final spec = _FlatSectionSpec(
+          id: sec.id,
+          anchorLabel: sec.anchorLabel,
+          title: sec.title,
+          icon: sec.icon,
+          items: matched,
         );
+        visibleSections.add(spec);
+        visibleById[sec.id] = spec;
       }
     }
 
-    return Column(
-      children: [
-        // Sticky filter & anchor toolbar
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: th?.glassStrong ?? scheme.surface.withValues(alpha: 0.94),
-            border: Border(bottom: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-          child: Center(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 880) {
+          return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 880),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 228,
-                    height: 32,
-                    child: TextField(
-                      controller: _filterController,
-                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 12.5),
-                      decoration: InputDecoration(
-                        hintText: '过滤设置项…',
-                        hintStyle: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 12.5,
-                          color: th?.textMuted ?? scheme.onSurfaceVariant,
-                        ),
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.only(left: 10, right: 6),
-                          child: AppIcon(Symbols.search_rounded, size: 15),
-                        ),
-                        prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 32),
-                        suffixIcon: q.isNotEmpty
-                            ? IconButton(
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-                                icon: const AppIcon(Symbols.close_rounded, size: 14),
-                                onPressed: () => _filterController.clear(),
-                              )
-                            : null,
-                        filled: true,
-                        fillColor: th?.surface ?? scheme.surface,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: th?.outline ?? scheme.outlineVariant),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: th?.outline ?? scheme.outlineVariant),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: th?.accent ?? scheme.primary),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (q.isNotEmpty)
+              constraints: const BoxConstraints(maxWidth: 1164),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      key: const Key('desktop_settings_left_toc'),
+                      width: 212,
                       decoration: BoxDecoration(
-                        color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
+                        border: Border(right: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
                       ),
-                      child: Text(
-                        '找到 $totalMatchedItems 项',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: th?.accent ?? scheme.primary,
-                        ),
-                      ),
-                    ),
-                  for (final sec in allSections)
-                    _AnchorPill(
-                      label: sec.anchorLabel,
-                      active: _activeAnchorId == sec.id && (q.isEmpty || matchedSectionIds.contains(sec.id)),
-                      dimmed: q.isNotEmpty && !matchedSectionIds.contains(sec.id),
-                      onTap: q.isNotEmpty && !matchedSectionIds.contains(sec.id) ? null : () => unawaited(_scrollToSection(sec.id)),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        // Scrollable single-column stream
-        Expanded(
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 40),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 880),
-                child: visibleSections.isEmpty
-                    ? Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-                        decoration: BoxDecoration(
-                          color: th?.surface ?? scheme.surface,
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
-                        ),
+                      padding: const EdgeInsets.fromLTRB(0, 18, 16, 24),
+                      child: SingleChildScrollView(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text('未找到匹配的设置项', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 6),
-                            Text(
-                              '试试搜索“硬解”“字幕”“主题”或“刮削”',
-                              style: theme.textTheme.bodySmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
-                            ),
-                            const SizedBox(height: 14),
-                            _DesktopPillButton(
-                              label: '清空筛选条件',
-                              active: true,
-                              onPressed: () => _filterController.clear(),
-                            ),
+                            _buildFilterField(context, query: q, pillShape: false),
+                            if (q.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: _buildMatchCountPill(context, totalMatchedItems),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            for (final sec in allSections) ...[
+                              _SidebarAnchorItem(
+                                key: Key('desktop_settings_toc_${sec.id}'),
+                                icon: sec.icon,
+                                label: sec.anchorLabel,
+                                count: q.isEmpty ? sec.items.length : (visibleById[sec.id]?.items.length ?? 0),
+                                active: _activeAnchorId == sec.id && (q.isEmpty || matchedSectionIds.contains(sec.id)),
+                                dimmed: q.isNotEmpty && !matchedSectionIds.contains(sec.id),
+                                onTap: q.isNotEmpty && !matchedSectionIds.contains(sec.id)
+                                    ? null
+                                    : () => unawaited(_scrollToSection(sec.id)),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
                           ],
                         ),
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < visibleSections.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 22),
-                            _buildSectionBlock(context, visibleSections[i]),
-                          ],
-                        ],
                       ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        key: _scrollViewportKey,
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 40),
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 880),
+                            child: _buildSettingsStream(context, visibleSections),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          );
+        }
+
+        // Narrow window fallback: top filter & pill anchors.
+        return Column(
+          children: [
+            Container(
+              key: const Key('desktop_settings_top_toolbar'),
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: th?.glassStrong ?? scheme.surface.withValues(alpha: 0.94),
+                border: Border(bottom: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 880),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(width: 228, child: _buildFilterField(context, query: q, pillShape: true)),
+                      if (q.isNotEmpty) _buildMatchCountPill(context, totalMatchedItems),
+                      for (final sec in allSections)
+                        _AnchorPill(
+                          label: sec.anchorLabel,
+                          active: _activeAnchorId == sec.id && (q.isEmpty || matchedSectionIds.contains(sec.id)),
+                          dimmed: q.isNotEmpty && !matchedSectionIds.contains(sec.id),
+                          onTap: q.isNotEmpty && !matchedSectionIds.contains(sec.id)
+                              ? null
+                              : () => unawaited(_scrollToSection(sec.id)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                key: _scrollViewportKey,
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 40),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 880),
+                    child: _buildSettingsStream(context, visibleSections),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildFilterField(BuildContext context, {required String query, required bool pillShape}) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final radius = pillShape ? 999.0 : 10.0;
+
+    return SizedBox(
+      height: pillShape ? 32 : 34,
+      child: TextField(
+        controller: _filterController,
+        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12.5),
+        decoration: InputDecoration(
+          hintText: '过滤设置项…',
+          hintStyle: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 12.5,
+            color: th?.textMuted ?? scheme.onSurfaceVariant,
+          ),
+          prefixIcon: const Padding(
+            padding: EdgeInsets.only(left: 10, right: 6),
+            child: AppIcon(Symbols.search_rounded, size: 15),
+          ),
+          prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 32),
+          suffixIcon: query.isNotEmpty
+              ? IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+                  icon: const AppIcon(Symbols.close_rounded, size: 14),
+                  onPressed: () => _filterController.clear(),
+                )
+              : null,
+          filled: true,
+          fillColor: th?.surface ?? scheme.surface,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          isDense: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(radius),
+            borderSide: BorderSide(color: th?.outline ?? scheme.outlineVariant),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(radius),
+            borderSide: BorderSide(color: th?.outline ?? scheme.outlineVariant),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(radius),
+            borderSide: BorderSide(color: th?.accent ?? scheme.primary),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildMatchCountPill(BuildContext context, int totalMatchedItems) {
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '找到 $totalMatchedItems 项',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: th?.accent ?? scheme.primary,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSettingsStream(BuildContext context, List<_FlatSectionSpec> visibleSections) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (visibleSections.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+        decoration: BoxDecoration(
+          color: th?.surface ?? scheme.surface,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+        ),
+        child: Column(
+          children: [
+            Text('未找到匹配的设置项', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text(
+              '试试搜索“硬解”“字幕”“主题”或“刮削”',
+              style: theme.textTheme.bodySmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            _DesktopPillButton(
+              label: '清空筛选条件',
+              active: true,
+              onPressed: () => _filterController.clear(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < visibleSections.length; i++) ...[
+          if (i > 0) const SizedBox(height: 22),
+          _buildSectionBlock(context, visibleSections[i]),
+        ],
       ],
     );
   }
@@ -1504,6 +1701,97 @@ class _AnchorPillState extends State<_AnchorPill> {
                   fontWeight: widget.active ? FontWeight.w700 : FontWeight.w600,
                   color: fg,
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarAnchorItem extends StatefulWidget {
+  const _SidebarAnchorItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.count,
+    required this.active,
+    required this.dimmed,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final int count;
+  final bool active;
+  final bool dimmed;
+  final VoidCallback? onTap;
+
+  @override
+  State<_SidebarAnchorItem> createState() => _SidebarAnchorItemState();
+}
+
+class _SidebarAnchorItemState extends State<_SidebarAnchorItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final bg = widget.active
+        ? (th?.accentSoft ?? accent.withValues(alpha: 0.16))
+        : (_hovered && !widget.dimmed ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh) : Colors.transparent);
+    final fg = widget.active
+        ? accent
+        : (_hovered && !widget.dimmed ? (th?.text ?? scheme.onSurface) : (th?.textMuted ?? scheme.onSurfaceVariant));
+    final border = widget.active ? (th?.accentBorder ?? accent.withValues(alpha: 0.4)) : Colors.transparent;
+
+    return Opacity(
+      opacity: widget.dimmed ? 0.36 : 1.0,
+      child: MouseRegion(
+        cursor: widget.dimmed ? SystemMouseCursors.basic : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: bg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  AppIcon(widget.icon, size: 16, color: fg),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: widget.active ? FontWeight.w700 : FontWeight.w600,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${widget.count}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: widget.active ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

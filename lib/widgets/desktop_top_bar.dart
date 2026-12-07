@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter;
 
@@ -6,13 +7,15 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/strings.g.dart';
+import '../providers/companion_remote_provider.dart';
 import '../screens/ttplay_admin/ttplay_admin_guard.dart';
 import '../services/device_performance.dart';
 import '../services/music/music_playback_service.dart';
 import '../theme/mono_tokens.dart';
 import '../theme/v3_surfaces.dart';
-import 'account_avatar.dart';
+import '../utils/platform_detector.dart';
 import 'app_icon.dart';
+import 'companion_remote/remote_device_menu.dart';
 import 'library_status_indicator.dart';
 
 /// Marks subtrees hosted inside [MainScreen]'s Desktop unified top bar so child
@@ -26,6 +29,8 @@ class DesktopTopBarScope extends InheritedWidget {
   static bool of(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<DesktopTopBarScope>()?.hasTopBar ?? false;
   }
+
+  static bool isActive(BuildContext context) => PlatformDetector.isDesktopNonTv(context) && of(context);
 
   @override
   bool updateShouldNotify(DesktopTopBarScope oldWidget) => oldWidget.hasTopBar != hasTopBar;
@@ -43,6 +48,7 @@ class DesktopTopBar extends StatelessWidget {
     this.showSearchPill = true,
     required this.onOpenSearch,
     required this.onRefresh,
+    this.onOpenMounts,
     this.onOpenMusic,
     this.onToggleFullscreen,
     this.isFullscreen = false,
@@ -56,6 +62,7 @@ class DesktopTopBar extends StatelessWidget {
   final bool showSearchPill;
   final VoidCallback onOpenSearch;
   final VoidCallback onRefresh;
+  final VoidCallback? onOpenMounts;
   final VoidCallback? onOpenMusic;
   final VoidCallback? onToggleFullscreen;
   final bool isFullscreen;
@@ -77,6 +84,15 @@ class DesktopTopBar extends StatelessWidget {
       musicService = null;
     }
     final hasMusic = musicService?.currentTrack != null && onOpenMusic != null;
+
+    CompanionRemoteProvider? companionRemote;
+    try {
+      companionRemote = context.watch<CompanionRemoteProvider?>();
+    } on ProviderNotFoundException {
+      companionRemote = null;
+    }
+    final showRemoteButton = PlatformDetector.supportsRemoteControllerUI() && companionRemote != null;
+    final hasActiveRemoteLink = companionRemote?.hasActiveControlLink ?? false;
 
     final statusLabel = syncing ? '同步中…' : (session != null ? '云端已对齐' : '本地库模式');
     final statusColor = syncing
@@ -165,6 +181,28 @@ class DesktopTopBar extends StatelessWidget {
               spinning: syncing,
               onPressed: onRefresh,
             ),
+            if (showRemoteButton) ...[
+              const SizedBox(width: 6),
+              Builder(
+                builder: (remoteBtnContext) => _BarIconButton(
+                  icon: hasActiveRemoteLink ? Symbols.cast_connected_rounded : Symbols.devices_rounded,
+                  tooltip: t.companionRemote.remoteDevices,
+                  iconFill: hasActiveRemoteLink ? 1 : 0,
+                  iconColor: hasActiveRemoteLink ? (tTokens?.accent ?? scheme.primary) : null,
+                  showBadgeDot: hasActiveRemoteLink,
+                  badgeKey: const Key('desktop_top_bar_remote_badge'),
+                  onPressed: () => unawaited(showRemoteDevicesStatusMenu(remoteBtnContext)),
+                ),
+              ),
+            ],
+            if (onOpenMounts != null) ...[
+              const SizedBox(width: 6),
+              _BarIconButton(
+                icon: Symbols.hard_drive_rounded,
+                tooltip: t.storage.title,
+                onPressed: onOpenMounts!,
+              ),
+            ],
             if (hasMusic) ...[
               const SizedBox(width: 6),
               _BarIconButton(icon: Symbols.music_note_rounded, tooltip: '音频正在播放', onPressed: onOpenMusic!),
@@ -177,27 +215,6 @@ class DesktopTopBar extends StatelessWidget {
                 onPressed: onToggleFullscreen!,
               ),
             ],
-            const SizedBox(width: 6),
-            Tooltip(
-              message: session != null ? '账号与同步设置' : '扫码或账号登录',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: onOpenAccount,
-                child: session != null
-                    ? Padding(padding: const EdgeInsets.all(1), child: AccountAvatar(session: session, radius: 13))
-                    : Container(
-                        width: 28,
-                        height: 28,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: tTokens?.surfaceElevated ?? scheme.surfaceContainerHighest,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant),
-                        ),
-                        child: const AppIcon(Symbols.person_rounded, size: 16),
-                      ),
-              ),
-            ),
           ],
         ),
       ),
@@ -289,6 +306,10 @@ class _BarIconButton extends StatefulWidget {
     required this.onPressed,
     this.enabled = true,
     this.spinning = false,
+    this.iconColor,
+    this.iconFill = 0,
+    this.showBadgeDot = false,
+    this.badgeKey,
   });
 
   final IconData icon;
@@ -296,6 +317,10 @@ class _BarIconButton extends StatefulWidget {
   final VoidCallback onPressed;
   final bool enabled;
   final bool spinning;
+  final Color? iconColor;
+  final double iconFill;
+  final bool showBadgeDot;
+  final Key? badgeKey;
 
   @override
   State<_BarIconButton> createState() => _BarIconButtonState();
@@ -332,17 +357,38 @@ class _BarIconButtonState extends State<_BarIconButton> {
             child: SizedBox(
               width: 30,
               height: 30,
-              child: Center(
-                child: widget.spinning
-                    ? SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.8,
-                          color: tTokens?.accent ?? scheme.primary,
+              child: Stack(
+                children: [
+                  Center(
+                    child: widget.spinning
+                        ? SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: tTokens?.accent ?? scheme.primary,
+                            ),
+                          )
+                        : AppIcon(widget.icon, size: 16, fill: widget.iconFill, color: widget.iconColor),
+                  ),
+                  if (widget.showBadgeDot)
+                    Positioned(
+                      key: widget.badgeKey,
+                      top: 4,
+                      right: 4,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: Colors.green,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: bgColor, width: 1),
+                          ),
                         ),
-                      )
-                    : AppIcon(widget.icon, size: 16),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

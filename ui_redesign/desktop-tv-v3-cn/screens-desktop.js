@@ -57,7 +57,7 @@
     const collapsed = !!state.dSidebarCollapsed;
     const navItems = [
       { id: 'd-home', icon: 'home', label: '发现首页' },
-      { id: 'd-library', icon: 'library', label: '媒体库' },
+      { id: 'd-library', icon: 'library', label: '影视库' },
       { id: 'd-mounts', icon: 'server', label: '片源与服务器' },
       { id: 'd-iptv', icon: 'tv', label: 'IPTV 直播' },
       { id: 'd-search', icon: 'search', label: '全局搜索' },
@@ -123,11 +123,10 @@
                 ? '<button class="d-win-search" data-action="goto" data-page="d-search">' + ico('search', 13) + '<span>搜索片名、演员或片源…</span><kbd>Ctrl K</kbd></button>'
                 : '') +
               '<button class="d-icon-btn sm' + (state.syncing ? ' is-syncing' : '') + '"' + (state.syncing ? ' disabled' : '') + ' title="' + (state.syncing ? '同步中…' : '刷新同步') + '" aria-label="' + (state.syncing ? '同步中' : '刷新同步') + '" data-action="triggerSync">' + ico('refresh', 15) + '</button>' +
+              '<button class="d-icon-btn sm" title="远端设备控制" aria-label="远端设备控制" data-action="toast" data-msg="已打开远端设备控制面板">' + ico('cast', 15) + '</button>' +
+              '<button class="d-icon-btn sm" title="存储挂载" aria-label="存储挂载" data-action="goto" data-page="d-mounts">' + ico('server', 15) + '</button>' +
               '<button class="d-icon-btn sm" title="音频正在播放" aria-label="音频正在播放" data-action="goto" data-page="d-music">' + ico('music', 15) + '</button>' +
               '<button class="d-icon-btn sm" title="切换全屏 (F11)" aria-label="切换全屏" data-action="toast" data-msg="按 F11 可切换系统全屏">' + ico('fullscreen', 15) + '</button>' +
-              '<button class="d-win-avatar" title="' + (state.loggedIn ? '账号与同步设置' : '扫码或账号登录') + '" aria-label="' + (state.loggedIn ? '账号与同步设置' : '扫码或账号登录') + '" data-action="openModal" data-modal="syncInfo">' +
-                (state.loggedIn ? '<span>林</span>' : ico('user', 14)) +
-              '</button>' +
             '</div>' +
           '</header>' +
           '<div class="d-scroll-body" id="stage-scroll-body">' + bodyHtml + '</div>' +
@@ -1036,7 +1035,10 @@
                     '</div>' +
                     '<div class="card-actions-bar">' +
                       '<button class="mini-action-btn" data-action="toast" data-msg="正在打开 ' + esc(mt.name) + ' 文件直览">' + ico('folder', 13) + '<span>浏览文件</span></button>' +
-                      '<button class="mini-action-btn ' + (mt.warn ? 'warn' : 'primary') + '" data-action="toast" data-msg="已开始增量扫描 ' + esc(mt.name) + '">' + ico('refresh', 13) + '<span>' + (mt.warn ? '重新扫码续期' : '增量扫描') + '</span></button>' +
+                      (String(mt.kindLabel || '').indexOf('夸克') !== -1 && String(mt.kindLabel || '').indexOf('飞牛') === -1
+                        ? '<button class="mini-action-btn ' + (mt.warn ? 'warn' : 'primary') + '" data-action="toast" data-msg="已开始增量扫描 ' + esc(mt.name) + '">' + ico('refresh', 13) + '<span>' + (mt.warn ? '重新扫码续期' : '增量扫描') + '</span></button>'
+                        : '') +
+                      '<button class="mini-action-btn" data-action="toast" data-msg="请先确认后对 ' + esc(mt.name) + ' 执行全盘扫描">' + ico('search', 13) + '<span>全盘扫描</span></button>' +
                     '</div>' +
                   '</div>'
                 );
@@ -1117,6 +1119,46 @@
                   '</button>' +
                 '</div>' +
               '</div>'
+          }
+        ]
+      },
+      {
+        id: 'set-sources',
+        anchorLabel: '片源与服务器',
+        title: '片源与服务器',
+        icon: 'server',
+        rows: [
+          {
+            title: '存储挂载（网盘 / NAS / 本地目录）',
+            sub: '管理夸克网盘、阿里云盘、115、SMB / WebDAV 与本机目录挂载',
+            keywords: '片源 挂载 存储 网盘 夸克 阿里 115 smb webdav nas 本地',
+            ctrl:
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="tool-pill" data-action="goto" data-page="d-mounts">管理挂载</button>' +
+                '<button class="tool-pill active" data-action="toast" data-msg="已打开添加存储挂载向导">添加挂载</button>' +
+              '</div>'
+          },
+          {
+            title: '外部媒体服务器（Emby / Jellyfin）',
+            sub: '添加、测速与切换外部 Emby / Jellyfin 媒体服务器连接',
+            keywords: '服务器 外部 emby jellyfin media server 连接',
+            ctrl:
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="tool-pill" data-action="goto" data-page="d-mounts">管理服务器</button>' +
+                '<button class="tool-pill" data-action="toast" data-msg="已打开添加外部服务器向导">添加服务器</button>' +
+              '</div>'
+          },
+          {
+            title: 'IPTV 直播源与 EPG',
+            sub: '配置 M3U / TXT 频道订阅源与 XMLTV 电子节目单',
+            keywords: 'iptv 直播源 m3u txt epg 频道',
+            ctrl: '<button class="tool-pill" data-action="goto" data-page="d-iptv">管理直播源</button>'
+          },
+          {
+            title: '片源与服务器总览工作台',
+            sub: '在一个工作台集中查看挂载状态、外部服务器与未匹配待纠偏数',
+            keywords: '片源 服务器 总览 工作台 hub',
+            ctrl: '<button class="tool-pill" data-action="goto" data-page="d-mounts">打开总览</button>'
           }
         ]
       },
@@ -1344,24 +1386,30 @@
       totalMatches += sec.rows.length;
     });
 
-    const toolbarHtml =
-      '<div class="d-set-toolbar">' +
-        '<div class="d-set-toolbar-inner">' +
-          '<div class="d-set-filter">' +
-            ico('search', 14) +
-            '<input type="text" aria-label="过滤设置项" placeholder="过滤设置项…" value="' + esc(state.dSettingsQuery || '') + '" data-action="settingsFilter">' +
-            (query ? '<button class="d-set-clear" title="清空" aria-label="清空过滤词" data-action="clearSettingsFilter">' + ico('close', 11) + '</button>' : '') +
-          '</div>' +
-          (query ? '<span class="d-set-filter-meta">找到 ' + totalMatches + ' 项</span>' : '') +
-          '<div class="d-set-anchors">' +
-            sections.map(function (sec) {
-              const isAct = activeAnchor === sec.id && (!query || matchedIds[sec.id]);
-              const isDim = query && !matchedIds[sec.id];
-              return '<button class="d-set-anchor' + (isAct ? ' active' : '') + (isDim ? ' dimmed' : '') + '"' + (isDim ? ' disabled' : '') + ' data-action="scrollSettingsAnchor" data-target="' + sec.id + '">' + esc(sec.anchorLabel) + '</button>';
-            }).join('') +
-          '</div>' +
+    const asideHtml =
+      '<aside class="d-set-aside">' +
+        '<div class="d-set-filter">' +
+          ico('search', 14) +
+          '<input type="text" aria-label="过滤设置项" placeholder="过滤设置项…" value="' + esc(state.dSettingsQuery || '') + '" data-action="settingsFilter">' +
+          (query ? '<button class="d-set-clear" title="清空" aria-label="清空过滤词" data-action="clearSettingsFilter">' + ico('close', 11) + '</button>' : '') +
         '</div>' +
-      '</div>';
+        (query ? '<span class="d-set-filter-meta">找到 ' + totalMatches + ' 项</span>' : '') +
+        '<nav class="d-set-anchors" aria-label="设置分组目录">' +
+          sections.map(function (sec) {
+            const visibleMatch = visibleSections.find(function (v) { return v.id === sec.id; });
+            const cnt = query ? (visibleMatch ? visibleMatch.rows.length : 0) : sec.rows.length;
+            const isAct = activeAnchor === sec.id && (!query || matchedIds[sec.id]);
+            const isDim = query && !matchedIds[sec.id];
+            return (
+              '<button class="d-set-anchor' + (isAct ? ' active' : '') + (isDim ? ' dimmed' : '') + '"' + (isDim ? ' disabled' : '') + ' data-action="scrollSettingsAnchor" data-target="' + sec.id + '">' +
+                ico(sec.icon, 15) +
+                '<span class="d-set-anchor-lbl">' + esc(sec.anchorLabel) + '</span>' +
+                '<span class="d-set-anchor-cnt">' + cnt + '</span>' +
+              '</button>'
+            );
+          }).join('') +
+        '</nav>' +
+      '</aside>';
 
     const streamHtml = visibleSections.length
       ? visibleSections.map(function (sec) {
@@ -1406,7 +1454,7 @@
 
     return (
       '<div class="d-settings-flat">' +
-        toolbarHtml +
+        asideHtml +
         '<div class="d-set-stream">' + streamHtml + '</div>' +
       '</div>'
     );

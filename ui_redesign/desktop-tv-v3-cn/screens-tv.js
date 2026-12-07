@@ -32,7 +32,7 @@
     const expanded = !!state.tvNavExpanded;
     const navItems = [
       { id: 't-home', icon: 'home', label: '首页' },
-      { id: 't-library', icon: 'library', label: '媒体库' },
+      { id: 't-library', icon: 'library', label: '影视库' },
       { id: 't-iptv', icon: 'tv', label: '直播' },
       { id: 't-search', icon: 'search', label: '搜索' },
       { id: 't-mounts', icon: 'cloud', label: '存储源' },

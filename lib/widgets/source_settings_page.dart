@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../focus/key_event_utils.dart';
 import 'app_icon.dart';
 import 'desktop_app_bar.dart';
+import 'desktop_top_bar.dart';
 import 'system_bottom_inset.dart';
 
 /// Shared layout for the three source management pages in Settings.
@@ -63,6 +64,7 @@ class SourceSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final inDesktopTopBar = !embedded && DesktopTopBarScope.isActive(context);
     final toolbar = CustomAppBar(
       pinned: true,
       title: Text(title),
@@ -73,6 +75,39 @@ class SourceSettingsPage extends StatelessWidget {
         if (Platform.isWindows && ((itemCount > 0 && onAdd != null) || actions.isNotEmpty)) const SizedBox(width: 12),
       ],
     );
+
+    Widget buildDesktopActionSliver(double crossAxisExtent) {
+      final useTwoColumns = desktopTwoColumn && crossAxisExtent >= 820;
+      final limit = useTwoColumns ? twoColumnMaxWidth : contentMaxWidth;
+      return _padToContent(
+        SliverToBoxAdapter(
+          child: Row(
+            children: [
+              if (itemCount > 0)
+                Text(
+                  '共 $itemCount 项',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              const Spacer(),
+              ...actions,
+              if (itemCount > 0 && onAdd != null) ...[
+                if (actions.isNotEmpty) const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: onAdd,
+                  icon: const AppIcon(Symbols.add_rounded, size: 17),
+                  label: Text(addLabel),
+                ),
+              ],
+            ],
+          ),
+        ),
+        vertical: 14,
+        maxWidth: limit,
+      );
+    }
 
     Widget buildListSliver(double crossAxisExtent) {
       final useTwoColumns = desktopTwoColumn && crossAxisExtent >= 820;
@@ -128,7 +163,10 @@ class SourceSettingsPage extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) => CustomScrollView(
           slivers: [
-            if (!embedded) toolbar,
+            if (!embedded && !inDesktopTopBar)
+              toolbar
+            else if (inDesktopTopBar && ((itemCount > 0 && onAdd != null) || actions.isNotEmpty))
+              buildDesktopActionSliver(constraints.maxWidth),
             if (itemCount > 0)
               buildListSliver(constraints.maxWidth)
             else
