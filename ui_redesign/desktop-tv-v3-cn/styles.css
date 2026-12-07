@@ -1474,6 +1474,87 @@ a { color: inherit; text-decoration: none; }
 .d-set-nav-btn { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
 .d-set-nav-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .d-set-body { padding: 20px 26px; display: flex; flex-direction: column; gap: 12px; }
+.d-settings-flat { display: flex; flex-direction: column; min-height: 100%; }
+.d-set-toolbar {
+  position: sticky; top: 0; z-index: 6;
+  background: var(--glass-strong); backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--outline);
+  padding: 10px 24px;
+}
+.d-set-toolbar-inner {
+  max-width: 880px; margin: 0 auto;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.d-set-filter {
+  display: flex; align-items: center; gap: 7px;
+  width: 226px; height: 32px; padding: 0 11px;
+  border-radius: 999px; background: var(--surface);
+  border: 1px solid var(--outline); color: var(--text-muted);
+  transition: border-color .16s ease;
+}
+.d-set-filter:focus-within { border-color: var(--accent); color: var(--text); }
+.d-set-filter input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  color: var(--text); font-size: 12.5px; font-family: inherit;
+}
+.d-set-filter input::placeholder { color: var(--text-muted); }
+.d-set-clear {
+  width: 18px; height: 18px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--surface-2); color: var(--text-muted);
+}
+.d-set-clear:hover { color: var(--text); background: var(--surface-hover); }
+.d-set-anchors { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.d-set-anchor {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 11px; border-radius: 999px;
+  font-size: 12px; font-weight: 600;
+  background: var(--chip-bg); color: var(--text-secondary);
+  border: 1px solid transparent; cursor: pointer;
+  transition: all .15s ease;
+}
+.d-set-anchor:hover { color: var(--text); background: var(--surface-hover); }
+.d-set-anchor.active {
+  background: var(--accent-soft); color: var(--accent);
+  border-color: rgba(255, 126, 87, 0.38); font-weight: 700;
+}
+.d-set-stream {
+  width: 100%; max-width: 880px; margin: 0 auto;
+  padding: 18px 24px 40px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+.d-set-sec { scroll-margin-top: 66px; display: flex; flex-direction: column; gap: 8px; }
+.d-set-sec-hdr { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.d-set-sec-ico {
+  width: 24px; height: 24px; border-radius: 7px;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.d-set-sec-title { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: 0.1px; }
+.d-set-sec-count {
+  margin-left: auto; font-size: 11px; font-weight: 600;
+  color: var(--text-muted); padding: 2px 8px; border-radius: 999px;
+  background: var(--chip-bg);
+}
+.d-set-quick-actions {
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--outline);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.d-set-seg {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--outline);
+}
+.d-set-seg-btn {
+  border: 0; border-radius: 8px; padding: 5px 10px;
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  background: transparent; color: var(--text-secondary);
+  transition: all .14s ease;
+}
+.d-set-seg-btn:hover { color: var(--text); }
+.d-set-seg-btn.active {
+  background: var(--accent-soft); color: var(--accent); font-weight: 700;
+}
 .d-set-card { padding: 14px 16px; border-radius: 15px; background: var(--surface); border: 1px solid var(--outline); }
 .d-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--outline); }
 .d-set-row:last-child { border-bottom: none; padding-bottom: 0; }

@@ -998,67 +998,316 @@
     );
   };
 
-  // 13. d-settings
+  // 13. d-settings (flattened single-page stream + filter & quick scroll anchors)
   D['d-settings'] = function (state) {
-    const cat = state.dSetCat || 'account';
-    const cats = [
-      { id: 'account', icon: 'user', label: '账号与云同步' },
-      { id: 'playback', icon: 'play', label: '视频播放与硬解' },
-      { id: 'scraper', icon: 'sparkle', label: '刮削与元数据' },
-      { id: 'remote', icon: 'remote', label: '局域网遥控被控' },
-      { id: 'general', icon: 'settings', label: '通用与快捷键' }
-    ];
+    const query = (state.dSettingsQuery || '').trim().toLowerCase();
+    const activeAnchor = state.dSettingsAnchor || 'set-account';
 
-    let panel = '';
-    if (cat === 'account') {
-      panel =
-        '<div class="d-set-card">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-            '<div style="display:flex;align-items:center;gap:12px;"><span class="d-avatar lg">' + (state.loggedIn ? '林' : ico('user', 18)) + '</span><div><strong style="font-size:16px;">' + (state.loggedIn ? '小林 (lin)' : '当前为本地模式') + '</strong><div style="font-size:12px;color:var(--text-muted);margin-top:2px;">同步节点：https://play.ttai.net · 已对齐 328 部影片</div></div></div>' +
-            '<button class="tool-pill active" data-action="triggerSync">立即同步</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="d-set-card">' +
-          '<div class="d-set-row"><div><strong>手机扫码授权其它设备</strong><small>生成或扫描二维码，跨设备同步网盘与播放记录</small></div><button class="tool-pill" data-action="goto" data-page="d-auth">打开扫码页</button></div>' +
-          '<div class="d-set-row"><div><strong>退出当前云账号</strong><small>切换回本地免登录媒体库，不清空本机缓存</small></div><button class="tool-pill" data-action="toggleLogin">' + (state.loggedIn ? '退出登录' : '立即登录') + '</button></div>' +
-        '</div>';
-    } else if (cat === 'playback') {
-      panel =
-        '<div class="d-set-card">' +
-          '<div class="d-set-row"><div><strong>MPV 硬件解码加速</strong><small>优先启用 D3D11 / VideoToolbox 硬解，降低 CPU 占用</small></div>' + renderSwitch(state.hwDecode, 'toggle', 'hwDecode') + '</div>' +
-          '<div class="d-set-row"><div><strong>HDR / 杜比视界色彩映射</strong><small>自动匹配显示器色彩空间</small></div>' + renderSwitch(state.hdrMatch, 'toggle', 'hdrMatch') + '</div>' +
-          '<div class="d-set-row"><div><strong>外观主题与实时字幕样式</strong><small>在电影画面上实时预览字号、描边与背景透明度</small></div><button class="tool-pill active" data-action="goto" data-page="d-subtitle">进入外观与字幕预览</button></div>' +
-        '</div>';
-    } else if (cat === 'scraper') {
-      panel =
-        '<div class="d-set-card">' +
-          '<div class="d-set-row"><div><strong>首选刮削语言</strong><small>优先拉取中文海报与豆瓣/TMDB 评分</small></div><button class="tool-pill" data-action="cycleScraperLang">' + esc(state.scraperLang) + '</button></div>' +
-          '<div class="d-set-row"><div><strong>官方代理刮削服务</strong><small>内置加密网关，无需用户自备梯子即可快速出海报</small></div><span class="sync-pill">连通正常 · 32ms</span></div>' +
-          '<div class="d-set-row"><div><strong>未自动匹配文件纠偏</strong><small>当前有 ' + P.UNMATCHED.length + ' 个文件等待指定片名</small></div><button class="tool-pill active" data-action="openModal" data-modal="unmatched">去处理</button></div>' +
-        '</div>';
-    } else if (cat === 'remote') {
-      panel =
-        '<div class="d-set-card">' +
-          '<div class="d-set-row"><div><strong>允许手机 TTPlay 局域网遥控本桌面端</strong><small>当前局域网端口 19820 就绪，手机可推片与控播</small></div>' + renderSwitch(state.remoteHostOn, 'toggle', 'remoteHostOn') + '</div>' +
-          '<div class="d-set-row"><div><strong>设备名称</strong><small>在手机端设备列表展示的名称</small></div><span style="font-size:13px;font-weight:700;">书房 Windows 主机</span></div>' +
-        '</div>';
-    } else {
-      panel =
-        '<div class="d-set-card">' +
-          '<div class="d-set-row"><div><strong>全局快捷键</strong><small>Space 暂停 · ←/→ 快进退 · F 全屏 · D 弹幕</small></div><span class="spec-tag">已启用</span></div>' +
-          '<div class="d-set-row"><div><strong>启动默认进入页</strong><small>每次打开 TTPlay 桌面端时的首屏</small></div><span style="font-size:13px;font-weight:700;">发现首页</span></div>' +
-          '<div class="d-set-row"><div><strong>检查更新</strong><small>当前版本 v2.26.46</small></div><button class="tool-pill" data-action="toast" data-msg="已是最新版本">检查更新</button></div>' +
-        '</div>';
+    function segGroup(options, currentVal, buildAttrs) {
+      return (
+        '<div class="d-set-seg">' +
+          options.map(function (opt) {
+            const isAct = opt.val === currentVal;
+            return '<button class="d-set-seg-btn' + (isAct ? ' active' : '') + '" ' + buildAttrs(opt) + '>' + esc(opt.label) + '</button>';
+          }).join('') +
+        '</div>'
+      );
     }
 
+    const sections = [
+      {
+        id: 'set-account',
+        anchorLabel: '账号与同步',
+        title: '账号与工作区概览',
+        icon: 'user',
+        rows: [
+          {
+            keywords: '账号 同步 登录 云端 工作区 扫码 片源 退出',
+            customCard:
+              '<div class="d-set-card">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
+                  '<div style="display:flex;align-items:center;gap:12px;">' +
+                    '<span class="d-avatar lg">' + (state.loggedIn ? '林' : ico('user', 18)) + '</span>' +
+                    '<div>' +
+                      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                        '<strong style="font-size:15.5px;">' + (state.loggedIn ? '小林 (lin)' : '当前为本地免登录模式') + '</strong>' +
+                        '<span class="sync-pill" style="font-size:11px;">' + (state.loggedIn ? '已同步 · 4 个媒体库' : '离线模式') + '</span>' +
+                      '</div>' +
+                      '<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">同步节点：https://play.ttai.net · 已对齐 328 部影片</div>' +
+                    '</div>' +
+                  '</div>' +
+                  '<button class="tool-pill active" data-action="triggerSync">' + ico('refresh', 14) + ' 立即同步</button>' +
+                '</div>' +
+                '<div class="d-set-quick-actions">' +
+                  '<button class="tool-pill" data-action="goto" data-page="d-auth">' + ico('scan', 14) + ' 手机扫码授权</button>' +
+                  '<button class="tool-pill" data-action="goto" data-page="d-mounts">' + ico('server', 14) + ' 片源与服务器</button>' +
+                  '<button class="tool-pill" style="color:var(--danger);border-color:rgba(255,98,98,0.35);" data-action="toggleLogin">' +
+                    (state.loggedIn ? '退出当前云账号' : '登录云账号') +
+                  '</button>' +
+                '</div>' +
+              '</div>'
+          }
+        ]
+      },
+      {
+        id: 'set-playback',
+        anchorLabel: '播放与解码',
+        title: '视频播放与解码',
+        icon: 'play',
+        rows: [
+          {
+            title: 'MPV 硬件解码加速',
+            sub: '优先启用 D3D11 / VideoToolbox 硬解，降低高码率 CPU 占用',
+            keywords: 'mpv hwdec d3d11 硬件解码 播放',
+            ctrl: renderSwitch(state.hwDecode, 'toggle', 'hwDecode')
+          },
+          {
+            title: 'HDR / 杜比视界色彩映射',
+            sub: '自动匹配显示器 SDR/HDR 色域并校准峰值亮度',
+            keywords: 'hdr dolby vision 色彩',
+            ctrl: renderSwitch(state.hdrMatch, 'toggle', 'hdrMatch')
+          },
+          {
+            title: '帧率自适应屏幕刷新率',
+            sub: '全屏播放时按片源 23.976 / 24 / 60fps 自动匹配',
+            keywords: 'fps 刷新率 匹配',
+            ctrl: renderSwitch(state.frameMatch, 'toggle', 'frameMatch')
+          },
+          {
+            title: '默认播放画质策略',
+            sub: '局域网与网盘片源的默认起播规格',
+            keywords: '画质 原画 4k 1080p 码率',
+            ctrl: segGroup(
+              [{ val: '原画直出', label: '原画直出' }, { val: '4K 高码', label: '4K 高码' }, { val: '1080P', label: '1080P' }],
+              state.dDefaultQuality || '原画直出',
+              function (o) { return 'data-action="setState" data-key="dDefaultQuality" data-val="' + esc(o.val) + '"'; }
+            )
+          },
+          {
+            title: '音频源码直通输出',
+            sub: '将 Dolby / DTS 音轨透传至功放或条形音箱',
+            keywords: '音频 源码 直通 dolby dts passthrough',
+            ctrl: renderSwitch(state.audioPassthrough, 'toggle', 'audioPassthrough')
+          },
+          {
+            title: '实时电影字幕样式预览',
+            sub: '在电影画面上直接调整字号、描边、位置与底色透明度（仅需进入一层）',
+            keywords: '字幕 样式 颜色 字号 预览',
+            ctrl: '<button class="tool-pill active" data-action="goto" data-page="d-subtitle">' + ico('subtitle', 14) + ' 字幕预览</button>'
+          },
+          {
+            title: 'MPV 参数配置与外置播放器',
+            sub: '高级 mpv.conf 自定义指令或指定第三方播放器打开',
+            keywords: 'mpv conf 外置播放器 potplayer iina',
+            ctrl:
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="tool-pill" data-action="toast" data-msg="已打开 MPV 配置编辑器">MPV 配置</button>' +
+                '<button class="tool-pill" data-action="toast" data-msg="当前使用内置 MPV 引擎">外置播放器</button>' +
+              '</div>'
+          }
+        ]
+      },
+      {
+        id: 'set-appearance',
+        anchorLabel: '外观与常规',
+        title: '外观、视图与常规',
+        icon: 'palette',
+        rows: [
+          {
+            title: '界面主题配色',
+            sub: '即点即换全局主题，无需离开设置页',
+            keywords: '主题 外观 深色 oled 浅色 theme',
+            ctrl: segGroup(
+              [{ val: 'dark', label: '影院深色' }, { val: 'oled', label: 'OLED 纯黑' }, { val: 'light', label: '清透浅色' }],
+              state.theme,
+              function (o) { return 'data-action="setTheme" data-theme="' + esc(o.val) + '"'; }
+            )
+          },
+          {
+            title: '媒体库默认展示方式',
+            sub: '控制「电影 / 剧集」浏览页默认采用海报墙还是双列详情列表',
+            keywords: '媒体库 视图 海报墙 详情列表 卡片',
+            ctrl: segGroup(
+              [{ val: 'grid', label: '海报墙' }, { val: 'list', label: '详情列表' }],
+              state.dLibView || 'grid',
+              function (o) { return 'data-action="setState" data-key="dLibView" data-val="' + esc(o.val) + '"'; }
+            )
+          },
+          {
+            title: '防剧透模糊（未看集剧照）',
+            sub: '隐藏未观看剧集的剧照细节与剧情摘要，防止剧透',
+            keywords: '防剧透 剧照 模糊 spoiler',
+            ctrl: renderSwitch(state.hideSpoilers, 'toggle', 'hideSpoilers')
+          },
+          {
+            title: '启动时自动全屏',
+            sub: '每次打开桌面客户端后自动最大化并进入全屏视口',
+            keywords: '全屏 启动 窗口',
+            ctrl: renderSwitch(state.startFullscreen, 'toggle', 'startFullscreen')
+          },
+          {
+            title: '启动默认页与界面语言',
+            sub: '默认首屏：发现首页 · 显示语言：简体中文',
+            keywords: '语言 简体中文 启动 页 常规',
+            ctrl:
+              '<div style="display:flex;gap:6px;align-items:center;">' +
+                '<span class="spec-tag">发现首页</span>' +
+                '<button class="tool-pill" data-action="toast" data-msg="当前语言：简体中文">简体中文</button>' +
+              '</div>'
+          }
+        ]
+      },
+      {
+        id: 'set-scraper',
+        anchorLabel: '刮削与元数据',
+        title: '刮削与元数据',
+        icon: 'sparkle',
+        rows: [
+          {
+            title: '首选刮削语言',
+            sub: '优先拉取中文片名、简介与豆瓣 / TMDB 评分',
+            keywords: '刮削 语言 tmdb 豆瓣 元数据',
+            ctrl: '<button class="tool-pill" data-action="cycleScraperLang">' + esc(state.scraperLang) + '</button>'
+          },
+          {
+            title: '官方代理刮削服务',
+            sub: '内置加密元数据网关，无需本地代理即可快速拉取海报',
+            keywords: '刮削 代理 网关 连接',
+            ctrl: '<span class="sync-pill">连通正常 · 32ms</span>'
+          },
+          {
+            title: '未自动匹配文件纠偏与 API 配置',
+            sub: '当前有 ' + P.UNMATCHED.length + ' 个文件待手动指定片名，或自定义 TMDB Key',
+            keywords: '未匹配 手动修正 tmdb key 刮削',
+            ctrl:
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="tool-pill active" data-action="openModal" data-modal="unmatched">去处理 (' + P.UNMATCHED.length + ')</button>' +
+                '<button class="tool-pill" data-action="toast" data-msg="已使用官方内置刮削配额">高级配置</button>' +
+              '</div>'
+          }
+        ]
+      },
+      {
+        id: 'set-downloads',
+        anchorLabel: '下载与互联',
+        title: '离线下载与局域网互联',
+        icon: 'download',
+        rows: [
+          {
+            title: '本机离线缓存目录',
+            sub: 'C:\\Users\\lin\\AppData\\Roaming\\TTPlay\\downloads',
+            keywords: '下载 目录 离线 缓存 路径',
+            ctrl: '<button class="tool-pill" data-action="toast" data-msg="目录选择对话框已在桌面端打开">更改目录</button>'
+          },
+          {
+            title: '允许手机 TTPlay 局域网遥控本桌面端',
+            sub: '端口 19820 就绪，手机可随时推片与控播（设备名：书房 Windows 主机）',
+            keywords: '局域网 遥控 手机 投屏 dlna 设备名称',
+            ctrl: renderSwitch(state.remoteHostOn, 'toggle', 'remoteHostOn')
+          }
+        ]
+      },
+      {
+        id: 'set-general',
+        anchorLabel: '控制与关于',
+        title: '控制、备份与关于',
+        icon: 'tune',
+        rows: [
+          {
+            title: '全局键盘快捷键',
+            sub: 'Space 暂停 · ←/→ 快进退 · F 全屏 · D 弹幕 · Ctrl K 全局搜索',
+            keywords: '快捷键 热键 键盘',
+            ctrl: '<button class="tool-pill" data-action="toast" data-msg="共配置 18 组播放快捷键">编辑快捷键</button>'
+          },
+          {
+            title: '配置导出与备份恢复',
+            sub: '将播放偏好、快捷键与媒体库视图设置保存为 JSON 备份',
+            keywords: '导出 导入 备份 恢复 配置',
+            ctrl:
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="tool-pill" data-action="toast" data-msg="设置已导出为 JSON">导出</button>' +
+                '<button class="tool-pill" data-action="toast" data-msg="请选择配置文件导入">导入</button>' +
+              '</div>'
+          },
+          {
+            title: '版本更新与运行日志',
+            sub: 'TTPlay 桌面端 v2.26.46 · Windows x64 Release',
+            keywords: '更新 检查 版本 日志 诊断 关于',
+            ctrl:
+              '<div style="display:flex;gap:6px;">' +
+                '<button class="tool-pill" data-action="toast" data-msg="当前已是最新版本 v2.26.46">检查更新</button>' +
+                '<button class="tool-pill" data-action="toast" data-msg="日志导出目录已就绪">日志</button>' +
+              '</div>'
+          }
+        ]
+      }
+    ];
+
+    const visibleSections = sections.map(function (sec) {
+      const matchedRows = sec.rows.filter(function (row) {
+        if (!query) return true;
+        const hay = ((row.title || '') + ' ' + (row.sub || '') + ' ' + (row.keywords || '') + ' ' + sec.title).toLowerCase();
+        return hay.indexOf(query) !== -1;
+      });
+      return { id: sec.id, anchorLabel: sec.anchorLabel, title: sec.title, icon: sec.icon, rows: matchedRows };
+    }).filter(function (sec) {
+      return sec.rows.length > 0;
+    });
+
+    const toolbarHtml =
+      '<div class="d-set-toolbar">' +
+        '<div class="d-set-toolbar-inner">' +
+          '<div class="d-set-filter">' +
+            ico('search', 14) +
+            '<input type="text" placeholder="过滤设置项…" value="' + esc(state.dSettingsQuery || '') + '" data-action="settingsFilter">' +
+            (query ? '<button class="d-set-clear" title="清空" data-action="clearSettingsFilter">' + ico('close', 11) + '</button>' : '') +
+          '</div>' +
+          '<div class="d-set-anchors">' +
+            sections.map(function (sec) {
+              const isAct = activeAnchor === sec.id;
+              return '<button class="d-set-anchor' + (isAct ? ' active' : '') + '" data-action="scrollSettingsAnchor" data-target="' + sec.id + '">' + esc(sec.anchorLabel) + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    const streamHtml = visibleSections.length
+      ? visibleSections.map(function (sec) {
+          const customCards = sec.rows.filter(function (r) { return r.customCard; }).map(function (r) { return r.customCard; }).join('');
+          const standardRows = sec.rows.filter(function (r) { return !r.customCard; });
+          return (
+            '<section class="d-set-sec" id="' + sec.id + '">' +
+              '<div class="d-set-sec-hdr">' +
+                '<span class="d-set-sec-ico">' + ico(sec.icon, 14) + '</span>' +
+                '<span class="d-set-sec-title">' + esc(sec.title) + '</span>' +
+                '<span class="d-set-sec-count">' + sec.rows.length + ' 项</span>' +
+              '</div>' +
+              customCards +
+              (standardRows.length
+                ? '<div class="d-set-card">' +
+                    standardRows.map(function (row) {
+                      return (
+                        '<div class="d-set-row">' +
+                          '<div style="min-width:0;"><strong>' + esc(row.title) + '</strong><small>' + esc(row.sub) + '</small></div>' +
+                          '<div style="flex-shrink:0;">' + row.ctrl + '</div>' +
+                        '</div>'
+                      );
+                    }).join('') +
+                  '</div>'
+                : '') +
+            '</section>'
+          );
+        }).join('')
+      : '<div class="d-set-card" style="text-align:center;padding:34px 20px;">' +
+          '<div style="font-size:15px;font-weight:700;">未找到匹配的设置项</div>' +
+          '<div style="font-size:12.5px;color:var(--text-muted);margin-top:6px;">试试搜索“硬解”“字幕”“主题”或“刮削”</div>' +
+          '<button class="tool-pill active" style="margin-top:14px;" data-action="clearSettingsFilter">清空筛选条件</button>' +
+        '</div>';
+
     return (
-      '<div class="d-settings-split">' +
-        '<aside class="d-set-nav">' +
-          cats.map(function (c) {
-            return '<button class="d-set-nav-btn' + (cat === c.id ? ' active' : '') + '" data-action="setState" data-key="dSetCat" data-val="' + c.id + '">' + ico(c.icon, 16) + '<span>' + c.label + '</span></button>';
-          }).join('') +
-        '</aside>' +
-        '<div class="d-set-body">' + panel + '</div>' +
+      '<div class="d-settings-flat">' +
+        toolbarHtml +
+        '<div class="d-set-stream">' + streamHtml + '</div>' +
       '</div>'
     );
   };

@@ -64,6 +64,10 @@
     dPlayerSheet: '',
     dMountTab: 'mounts',
     dSetCat: 'account',
+    dSettingsQuery: '',
+    dSettingsAnchor: 'set-account',
+    dDefaultQuality: '原画直出',
+    startFullscreen: false,
     hwDecode: true,
     hdrMatch: true,
     remoteHostOn: true,
@@ -727,6 +731,21 @@
       state.tvSearchQuery = (state.tvSearchQuery || '').slice(0, -1);
       renderDeviceOnly(false);
     }
+    if (act === 'clearSettingsFilter') {
+      state.dSettingsQuery = '';
+      renderDeviceOnly(false);
+      return;
+    }
+    if (act === 'scrollSettingsAnchor') {
+      const target = el.getAttribute('data-target');
+      if (!target) return;
+      state.dSettingsAnchor = target;
+      document.querySelectorAll('#wb-canvas .d-set-anchor').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-target') === target);
+      });
+      const sec = document.getElementById(target);
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   });
 
   // Input bindings inside device
@@ -743,6 +762,12 @@
       const pos = e.target.selectionStart;
       renderDeviceOnly(false);
       const inp = document.querySelector('#wb-canvas [data-action="iptvSearch"]');
+      if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+    } else if (act === 'settingsFilter') {
+      state.dSettingsQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      renderDeviceOnly(false);
+      const inp = document.querySelector('#wb-canvas [data-action="settingsFilter"]');
       if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
     }
   });
