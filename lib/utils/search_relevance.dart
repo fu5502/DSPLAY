@@ -7,6 +7,7 @@ import 'package:unorm_dart/unorm_dart.dart';
 import '../media/media_item.dart';
 import '../media/media_person.dart';
 import '../media/search_hit.dart';
+import 'chinese_pinyin.dart';
 
 const int defaultMediaSearchLimit = 100;
 
@@ -78,9 +79,53 @@ double _hitScore(SearchHit hit, _NormalizedSearchQuery query) => switch (hit) {
 double _mediaScore(MediaItem item, _NormalizedSearchQuery query) {
   var best = query.score(item.title, 1.0);
   best = math.max(best, query.score(item.titleSort, 0.98));
-  best = math.max(best, query.score(item.originalTitle, 0.96));
+  best = math.max(best, query.score(item.originalTitle, 0.96, shortQueryTokenPrefixOnly: true));
   best = math.max(best, query.score(item.grandparentTitle, 0.9));
   best = math.max(best, query.score(item.parentTitle, 0.8));
+  return best;
+}
+
+/// Scores a single text field for search relevance on the 0–1000 scale.
+double scoreTextForSearch(String query, String? candidate, {bool shortQueryTokenPrefixOnly = false}) {
+  final normalizedQuery = _NormalizedSearchQuery(query);
+  if (normalizedQuery.text.isEmpty) return 0;
+  return normalizedQuery.score(candidate, 1.0, shortQueryTokenPrefixOnly: shortQueryTokenPrefixOnly);
+}
+
+/// Scores a local catalog record (title, original title, newline-separated aliases).
+///
+/// Short ASCII queries (`<= 3` chars) only match foreign/non-Chinese aliases and
+/// original titles at token prefixes so substring coincidences like `Dete[kt]iv`
+/// or `Ma[kt]ens` do not pollute Chinese initial searches like `KT`.
+double scoreCatalogEntryForSearch(
+  String query, {
+  required String title,
+  String? originalTitle,
+  String? aliases,
+}) {
+  final normalizedQuery = _NormalizedSearchQuery(query);
+  if (normalizedQuery.text.isEmpty) return 0;
+
+  var best = normalizedQuery.score(title, 1.0, allowFuzzyOnly: false);
+  best = math.max(
+    best,
+    normalizedQuery.score(originalTitle, 0.96, shortQueryTokenPrefixOnly: true, allowFuzzyOnly: false),
+  );
+
+  if (aliases != null && aliases.isNotEmpty) {
+    for (final rawAlias in aliases.split('\n')) {
+      final alias = rawAlias.trim();
+      if (alias.isEmpty) continue;
+      final isChineseAlias = containsChinese(alias);
+      final weight = isChineseAlias
+          ? 0.90
+          : (normalizedQuery.compactText.length <= 3 ? 0.68 : 0.72);
+      best = math.max(
+        best,
+        normalizedQuery.score(alias, weight, shortQueryTokenPrefixOnly: !isChineseAlias, allowFuzzyOnly: false),
+      );
+    }
+  }
   return best;
 }
 
@@ -102,28 +147,75 @@ String normalizeSearchText(String? value) {
   return nfkc(value).toLowerCase().replaceAll(_searchSeparatorPattern, ' ').trim();
 }
 
-double _scoreNormalizedField(_NormalizedSearchQuery query, String candidate) {
-  if (candidate == query.text) return 1000;
+double _scoreNormalizedField(
+  _NormalizedSearchQuery query,
+  String candidate, {
+  required String rawCandidate,
+  bool shortQueryTokenPrefixOnly = false,
+  bool allowFuzzyOnly = true,
+}) {
+  final isChineseCandidate = containsChinese(rawCandidate);
+  if (shortQueryTokenPrefixOnly && query.isAsciiAlnum && !isChineseCandidate && query.compactText.length <= 3) {
+    if (candidate == query.text) return 1000;
+    if (candidate.startsWith(query.text)) {
+      return 900 + _lengthCloseness(query.text, candidate, 50);
+    }
+    final candidateTokens = _tokens(candidate);
+    for (final token in candidateTokens) {
+      if (token == query.text) return 780;
+      if (token.startsWith(query.text)) return 740 + _lengthCloseness(query.text, token, 30);
+    }
+    return 0;
+  }
 
-  if (candidate.startsWith(query.text)) return 900 + _lengthCloseness(query.text, candidate, 50);
+  var baseScore = 0.0;
+  if (candidate == query.text) {
+    baseScore = 1000;
+  } else if (candidate.startsWith(query.text)) {
+    baseScore = 900 + _lengthCloseness(query.text, candidate, 50);
+  } else if (candidate.contains(query.text)) {
+    baseScore = 800 + _lengthCloseness(query.text, candidate, 50);
+  } else {
+    final queryTokens = query.tokens;
+    final candidateTokens = _tokens(candidate);
+    if (queryTokens.isNotEmpty && candidateTokens.isNotEmpty) {
+      final candidateTokenSet = candidateTokens.toSet();
+      final matchingTokens = queryTokens.where(candidateTokenSet.contains).length;
+      final sortedCandidate = _sortedTokens(candidateTokens);
+      final tokenSimilarity = StringSimilarity.compareTwoStrings(query.sortedTokens, sortedCandidate);
+      final rawSimilarity = StringSimilarity.compareTwoStrings(query.text, candidate);
+      final fuzzyScore = math.max(rawSimilarity, tokenSimilarity) * 650;
 
-  if (candidate.contains(query.text)) return 800 + _lengthCloseness(query.text, candidate, 50);
+      if (matchingTokens == queryTokens.length) {
+        baseScore = math.max(700 + tokenSimilarity * 100, fuzzyScore);
+      } else if (matchingTokens > 0) {
+        baseScore = math.max(400 + (matchingTokens / queryTokens.length) * 100, fuzzyScore);
+      } else if (allowFuzzyOnly) {
+        baseScore = fuzzyScore;
+      }
+    }
+  }
 
-  final queryTokens = query.tokens;
-  final candidateTokens = _tokens(candidate);
-  if (queryTokens.isEmpty || candidateTokens.isEmpty) return 0;
+  if (query.isAsciiAlnum && isChineseCandidate) {
+    final pinyinMatch = matchPinyin(query.compactText, rawCandidate);
+    if (pinyinMatch != null) {
+      final pinyinScore = switch (pinyinMatch.kind) {
+        PinyinMatchKind.initialsExact => 880.0,
+        PinyinMatchKind.fullExact => 875.0,
+        PinyinMatchKind.initialsPrefix =>
+          820.0 + _lengthClosenessByLength(query.compactText.length, pinyinMatch.matchedKeyLength, 45),
+        PinyinMatchKind.fullPrefix =>
+          810.0 + _lengthClosenessByLength(query.compactText.length, pinyinMatch.matchedKeyLength, 35),
+        PinyinMatchKind.initialsContains =>
+          720.0 + _lengthClosenessByLength(query.compactText.length, pinyinMatch.matchedKeyLength, 40),
+        PinyinMatchKind.fullContains =>
+          700.0 + _lengthClosenessByLength(query.compactText.length, pinyinMatch.matchedKeyLength, 30),
+      };
+      if (pinyinScore > baseScore) return pinyinScore;
+    }
+  }
 
-  final candidateTokenSet = candidateTokens.toSet();
-  final matchingTokens = queryTokens.where(candidateTokenSet.contains).length;
-  final sortedCandidate = _sortedTokens(candidateTokens);
-  final tokenSimilarity = StringSimilarity.compareTwoStrings(query.sortedTokens, sortedCandidate);
-  final rawSimilarity = StringSimilarity.compareTwoStrings(query.text, candidate);
-  final fuzzyScore = math.max(rawSimilarity, tokenSimilarity) * 650;
-
-  if (matchingTokens == queryTokens.length) return math.max(700 + tokenSimilarity * 100, fuzzyScore);
-  if (matchingTokens > 0) return math.max(400 + (matchingTokens / queryTokens.length) * 100, fuzzyScore);
-
-  return fuzzyScore;
+  return baseScore;
 }
 
 List<String> _tokens(String value) => value.split(' ').where((token) => token.isNotEmpty).toList();
@@ -133,10 +225,13 @@ String _sortedTokens(List<String> tokens) {
   return sorted.join(' ');
 }
 
-double _lengthCloseness(String query, String candidate, double maxBonus) {
-  final longest = math.max(query.length, candidate.length);
+double _lengthCloseness(String query, String candidate, double maxBonus) =>
+    _lengthClosenessByLength(query.length, candidate.length, maxBonus);
+
+double _lengthClosenessByLength(int queryLength, int candidateLength, double maxBonus) {
+  final longest = math.max(queryLength, candidateLength);
   if (longest == 0) return 0;
-  final distance = (candidate.length - query.length).abs();
+  final distance = (candidateLength - queryLength).abs();
   final closeness = math.max(0.0, math.min(1.0, 1 - distance / longest));
   return maxBonus * closeness;
 }
@@ -159,12 +254,27 @@ class _NormalizedSearchQuery {
   final String text;
   late final List<String> tokens = _tokens(text);
   late final String sortedTokens = _sortedTokens(tokens);
+  late final bool isAsciiAlnum = isAsciiAlnumSearchQuery(text);
+  late final String compactText = text.replaceAll(' ', '');
 
   /// Relevance of [value] to this query on the 0–1000 scale, times [weight].
-  double score(String? value, double weight) {
+  double score(
+    String? value,
+    double weight, {
+    bool shortQueryTokenPrefixOnly = false,
+    bool allowFuzzyOnly = true,
+  }) {
+    if (value == null) return 0;
     final candidate = normalizeSearchText(value);
     if (candidate.isEmpty) return 0;
-    return _scoreNormalizedField(this, candidate) * weight;
+    return _scoreNormalizedField(
+          this,
+          candidate,
+          rawCandidate: value,
+          shortQueryTokenPrefixOnly: shortQueryTokenPrefixOnly,
+          allowFuzzyOnly: allowFuzzyOnly,
+        ) *
+        weight;
   }
 }
 

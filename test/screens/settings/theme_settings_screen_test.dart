@@ -182,7 +182,11 @@ void main() {
     expect(_isChecked(settings.ThemeMode.glacier), isTrue);
   });
 
-  testWidgets('a stored perk that is locked shows System checked, stays stored and says so', (tester) async {
+  testWidgets('on mobile a stored perk that is locked shows System checked, stays stored and says so', (
+    tester,
+  ) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
+    addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
     await SettingsService.instance.write(SettingsService.themeMode, settings.ThemeMode.forest);
     final harness = await _pumpPicker(tester, SupporterAvailability.purchasable);
 
@@ -234,17 +238,32 @@ void main() {
     expect(_focusedTile(), settings.ThemeMode.custom);
   });
 
-  testWidgets('with a D-pad and a locked saved perk the picker opens on System, which paints', (tester) async {
+  testWidgets('on mobile with a D-pad and a locked saved perk the picker opens on System, which paints', (
+    tester,
+  ) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
+    addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
     await SettingsService.instance.write(SettingsService.themeMode, settings.ThemeMode.glacier);
     await _pumpPicker(tester, SupporterAvailability.purchasable, viaKeyboard: true);
     expect(_focusedTile(), settings.ThemeMode.system);
   });
 
-  testWidgets('on TV a locked saved perk shows the TV default, OLED, selected and focused', (tester) async {
+  testWidgets('on Desktop and TV a locked saved perk shows OLED selected and focused', (tester) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(true);
+    addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
+    await SettingsService.instance.write(SettingsService.themeMode, settings.ThemeMode.glacier);
+    var harness = await _pumpPicker(tester, SupporterAvailability.purchasable, viaKeyboard: true);
+
+    expect(_isChecked(settings.ThemeMode.oled), isTrue);
+    expect(_isChecked(settings.ThemeMode.system), isFalse);
+    expect(_focusedTile(), settings.ThemeMode.oled);
+    expect(find.descendant(of: _tile(settings.ThemeMode.glacier), matching: _savedMarker), findsOneWidget);
+    expect(harness.stored, settings.ThemeMode.glacier);
+
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
     TvDetectionService.debugSetAppleTVOverride(true);
     addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
-    await SettingsService.instance.write(SettingsService.themeMode, settings.ThemeMode.glacier);
-    final harness = await _pumpPicker(tester, SupporterAvailability.purchasable, viaKeyboard: true);
+    harness = await _pumpPicker(tester, SupporterAvailability.purchasable, viaKeyboard: true);
 
     expect(_isChecked(settings.ThemeMode.oled), isTrue);
     expect(_isChecked(settings.ThemeMode.system), isFalse);

@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -36,12 +37,12 @@ class DesktopTopBar extends StatelessWidget {
   const DesktopTopBar({
     super.key,
     required this.title,
+    this.parentTitle,
     this.showBack = false,
     this.onBack,
     this.showSearchPill = true,
     required this.onOpenSearch,
     required this.onRefresh,
-    this.onOpenSources,
     this.onOpenMusic,
     this.onToggleFullscreen,
     this.isFullscreen = false,
@@ -49,12 +50,12 @@ class DesktopTopBar extends StatelessWidget {
   });
 
   final String title;
+  final String? parentTitle;
   final bool showBack;
   final VoidCallback? onBack;
   final bool showSearchPill;
   final VoidCallback onOpenSearch;
   final VoidCallback onRefresh;
-  final VoidCallback? onOpenSources;
   final VoidCallback? onOpenMusic;
   final VoidCallback? onToggleFullscreen;
   final bool isFullscreen;
@@ -97,13 +98,50 @@ class DesktopTopBar extends StatelessWidget {
               const SizedBox(width: 10),
             ],
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 320),
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
-              ),
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: showBack && parentTitle != null && parentTitle!.isNotEmpty && parentTitle != title
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            parentTitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            '/',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 12,
+                              color: (tTokens?.textMuted ?? scheme.onSurfaceVariant).withValues(alpha: 0.55),
+                            ),
+                          ),
+                        ),
+                        Flexible(
+                          flex: 2,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
             ),
             const SizedBox(width: 10),
             InkWell(
@@ -120,7 +158,13 @@ class DesktopTopBar extends StatelessWidget {
               _SearchPillButton(onTap: onOpenSearch),
               const SizedBox(width: 8),
             ],
-            _BarIconButton(icon: Symbols.refresh_rounded, tooltip: t.common.refresh, onPressed: onRefresh),
+            _BarIconButton(
+              icon: Symbols.refresh_rounded,
+              tooltip: syncing ? '同步中…' : t.common.refresh,
+              enabled: !syncing,
+              spinning: syncing,
+              onPressed: onRefresh,
+            ),
             if (hasMusic) ...[
               const SizedBox(width: 6),
               _BarIconButton(icon: Symbols.music_note_rounded, tooltip: '音频正在播放', onPressed: onOpenMusic!),
@@ -166,91 +210,142 @@ class DesktopTopBar extends StatelessWidget {
   }
 }
 
-class _SearchPillButton extends StatelessWidget {
+class _SearchPillButton extends StatefulWidget {
   const _SearchPillButton({required this.onTap});
 
   final VoidCallback onTap;
+
+  @override
+  State<_SearchPillButton> createState() => _SearchPillButtonState();
+}
+
+class _SearchPillButtonState extends State<_SearchPillButton> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final tTokens = maybeTokens(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Material(
-          color: tTokens?.surface ?? scheme.surface,
-          shape: StadiumBorder(side: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              width: 244,
-              height: 31,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  AppIcon(Symbols.search_rounded, size: 15, color: tTokens?.textMuted ?? scheme.onSurfaceVariant),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      '搜索片名、演员或片源…',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 12,
-                        color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-                      ),
+    final borderColor = _hovered ? (tTokens?.outlineStrong ?? scheme.outline) : (tTokens?.outline ?? scheme.outlineVariant);
+    final shortcutLabel = Platform.isMacOS ? '⌘ K' : 'Ctrl K';
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: tTokens?.surface ?? scheme.surface,
+        shape: StadiumBorder(side: BorderSide(color: borderColor)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Container(
+            width: 244,
+            height: 31,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                AppIcon(Symbols.search_rounded, size: 15, color: tTokens?.textMuted ?? scheme.onSurfaceVariant),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    '搜索片名、演员或片源…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12,
+                      color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: (tTokens?.text ?? scheme.onSurface).withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'Ctrl K',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-                      ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: (tTokens?.text ?? scheme.onSurface).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    shortcutLabel,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
 
-class _BarIconButton extends StatelessWidget {
-  const _BarIconButton({required this.icon, required this.tooltip, required this.onPressed});
+class _BarIconButton extends StatefulWidget {
+  const _BarIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.enabled = true,
+    this.spinning = false,
+  });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+  final bool enabled;
+  final bool spinning;
+
+  @override
+  State<_BarIconButton> createState() => _BarIconButtonState();
+}
+
+class _BarIconButtonState extends State<_BarIconButton> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final tTokens = maybeTokens(context);
     final scheme = Theme.of(context).colorScheme;
+    final bgColor = _hovered && widget.enabled
+        ? (tTokens?.surface ?? scheme.surfaceContainerHigh)
+        : (tTokens?.surfaceElevated ?? scheme.surfaceContainerHighest);
+    final borderColor = _hovered && widget.enabled
+        ? (tTokens?.outlineStrong ?? scheme.outline)
+        : (tTokens?.outline ?? scheme.outlineVariant);
     return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: tTokens?.surfaceElevated ?? scheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: SizedBox(width: 30, height: 30, child: Center(child: AppIcon(icon, size: 16))),
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.wait,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: bgColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: borderColor),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: widget.enabled ? widget.onPressed : null,
+            child: SizedBox(
+              width: 30,
+              height: 30,
+              child: Center(
+                child: widget.spinning
+                    ? SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: tTokens?.accent ?? scheme.primary,
+                        ),
+                      )
+                    : AppIcon(widget.icon, size: 16),
+              ),
+            ),
+          ),
         ),
       ),
     );

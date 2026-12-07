@@ -22,6 +22,7 @@ import 'package:ttplay/services/base_shared_preferences_service.dart';
 import 'package:ttplay/services/multi_server_manager.dart';
 import 'package:ttplay/services/settings_service.dart';
 import 'package:ttplay/services/sleep_timer_service.dart';
+import 'package:ttplay/theme/mono_theme.dart';
 import 'package:ttplay/widgets/overlay_sheet.dart';
 import 'package:ttplay/widgets/video_controls/models/track_controls_state.dart';
 import 'package:ttplay/widgets/video_controls/sheets/video_settings_sheet.dart';
@@ -607,6 +608,45 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text(t.logs.uploadLogs), findsOneWidget);
     });
+  });
+
+  testWidgets('video settings switches inherit switchTheme thumb contrast instead of overriding with primary', (
+    tester,
+  ) async {
+    final sheet = SizedBox(
+      width: 900,
+      height: 4000,
+      child: VideoSettingsSheet(
+        player: _FakeSettingsPlayer(),
+        supportsHdrControl: true,
+        trackControlsState: TrackControlsState(
+          canControl: true,
+          isAmbientLightingEnabled: true,
+          onToggleAmbientLighting: () {},
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: monoTheme(MonoPalette.dark),
+        home: Scaffold(body: sheet),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
+    expect(switches.length, greaterThanOrEqualTo(4));
+    for (final sw in switches) {
+      expect(sw.activeThumbColor, isNull);
+    }
+
+    final switchContext = tester.element(find.byType(Switch).first);
+    final switchTheme = Theme.of(switchContext).switchTheme;
+    final selectedThumb = switchTheme.thumbColor?.resolve({WidgetState.selected});
+    final selectedTrack = switchTheme.trackColor?.resolve({WidgetState.selected});
+    expect(selectedThumb, isNotNull);
+    expect(selectedTrack, isNotNull);
+    expect(selectedThumb, isNot(equals(selectedTrack)));
   });
 }
 

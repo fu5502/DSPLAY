@@ -285,7 +285,7 @@ class _SettingsToggleItemState extends State<_SettingsToggleItem> {
           subtitle: widget.subtitle == null
               ? null
               : Text(widget.subtitle!, style: TextStyle(color: tokens(context).textMuted, fontSize: 12)),
-          trailing: Switch(value: displayedValue, onChanged: isPending ? null : _write, activeThumbColor: primary),
+          trailing: Switch(value: displayedValue, onChanged: isPending ? null : _write),
           onTap: isPending ? null : () => _write(!displayedValue),
         );
       },
@@ -1053,7 +1053,6 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
                 _state.onToggleAmbientLighting?.call();
                 OverlaySheetController.of(context).close();
               },
-              activeThumbColor: Theme.of(context).colorScheme.primary,
             ),
             onTap: () {
               _state.onToggleAmbientLighting?.call();

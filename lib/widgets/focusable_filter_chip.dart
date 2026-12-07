@@ -3,6 +3,8 @@ import 'package:ttplay/widgets/app_icon.dart';
 
 import '../focus/focusable_chip_mixin.dart';
 import '../focus/input_mode_tracker.dart';
+import '../theme/mono_tokens.dart';
+import '../utils/platform_detector.dart';
 import 'focus_builders.dart';
 
 /// A focusable filter chip that shows a color change when focused.
@@ -13,6 +15,7 @@ class FocusableFilterChip extends StatefulWidget {
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
+  final bool isActive;
 
   /// Optional external focus node for programmatic focus control.
   final FocusNode? focusNode;
@@ -37,6 +40,7 @@ class FocusableFilterChip extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.isActive = false,
     this.focusNode,
     this.onNavigateDown,
     this.onNavigateUp,
@@ -50,6 +54,8 @@ class FocusableFilterChip extends StatefulWidget {
 }
 
 class _FocusableFilterChipState extends State<FocusableFilterChip> with FocusableChipStateMixin<FocusableFilterChip> {
+  bool _hovered = false;
+
   @override
   FocusNode? get widgetFocusNode => widget.focusNode;
 
@@ -73,15 +79,23 @@ class _FocusableFilterChipState extends State<FocusableFilterChip> with Focusabl
 
   @override
   Widget build(BuildContext context) {
+    final th = maybeTokens(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? colorScheme.primary;
     // Only show focus effects during keyboard/d-pad navigation
     final showFocus = isFocused && InputModeTracker.isKeyboardMode(context);
 
-    // Use primary color when focused, surface color when not
-    final backgroundColor = showFocus ? colorScheme.primary : colorScheme.surfaceContainerHighest;
-    final foregroundColor = showFocus ? colorScheme.onPrimary : colorScheme.onSurfaceVariant;
+    // Use primary color when focused, active accent tint when active, or surface color
+    final backgroundColor = showFocus
+        ? colorScheme.primary
+        : (widget.isActive
+              ? (th?.accentSoft ?? accent.withValues(alpha: 0.16))
+              : (_hovered ? (th?.surfaceElevated ?? colorScheme.surfaceContainerHigh) : colorScheme.surfaceContainerHighest));
+    final foregroundColor = showFocus
+        ? colorScheme.onPrimary
+        : (widget.isActive ? accent : (_hovered ? colorScheme.onSurface : colorScheme.onSurfaceVariant));
 
-    return FocusBuilders.buildFocusableChip(
+    final chip = FocusBuilders.buildFocusableChip(
       context: context,
       focusNode: focusNode,
       onKeyEvent: _handleKeyEvent,
@@ -96,6 +110,27 @@ class _FocusableFilterChipState extends State<FocusableFilterChip> with Focusabl
           const SizedBox(width: 6),
           Text(widget.label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: foregroundColor)),
         ],
+      ),
+    );
+
+    if (!PlatformDetector.isDesktopNonTv(context)) return chip;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: showFocus
+                ? colorScheme.primary
+                : (widget.isActive
+                      ? (th?.accentBorder ?? accent.withValues(alpha: 0.4))
+                      : (_hovered ? (th?.outlineStrong ?? colorScheme.outline) : Colors.transparent)),
+          ),
+        ),
+        child: chip,
       ),
     );
   }

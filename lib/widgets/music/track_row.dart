@@ -12,6 +12,7 @@ import '../../providers/download_provider.dart';
 import '../../services/music/music_playback_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/formatters.dart';
+import '../../utils/platform_detector.dart';
 import '../app_icon.dart';
 import '../download_status_icon.dart';
 import '../media_context_menu.dart';
@@ -306,9 +307,12 @@ class _TrackDownloadStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Graceful no-op when no DownloadProvider is in scope (tests, playback
-    // queue contexts) or the item can't have a download record.
-    if (item.serverId == null || context.read<DownloadProvider?>() == null) {
+    // Graceful no-op when downloads are hidden on TV, no DownloadProvider is
+    // in scope (tests, playback queue contexts), or the item can't have a
+    // download record.
+    if (!PlatformDetector.supportsDownloads() ||
+        item.serverId == null ||
+        context.read<DownloadProvider?>() == null) {
       return const SizedBox.shrink();
     }
 

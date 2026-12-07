@@ -51,15 +51,41 @@ void main() {
   group('ThemeProvider', () {
     test('exposes a non-null themeMode immediately and flips after init', () async {
       final p = _provider();
-      // The constructor synchronously sets _themeMode to system.
-      expect(p.themeMode, settings.ThemeMode.system);
+      // Before Settings finishes loading, _storedMode starts on the platform's
+      // resolved default (OLED on Desktop/TV, System on mobile).
+      expect(p.themeMode, settings.SettingsService.themeMode.resolvedDefault);
 
       // After init the value reflects what's persisted (default).
-      // First-run default is computed by the EnumPref; it is one of the four
-      // ThemeMode values regardless of whether we're on TV or not.
+      // First-run default is computed by the EnumPref; it is one of the
+      // ThemeMode values regardless of whether we're on Desktop/TV or mobile.
       // Wait a microtask for _initializeSettings() to finish.
       await Future.delayed(Duration.zero);
       expect(settings.ThemeMode.values, contains(p.themeMode));
+    });
+
+    test('defaultThemeModeFor resolves OLED on Desktop and TV, and System on mobile', () async {
+      expect(settings.SettingsService.defaultThemeModeFor(isDesktop: true, isTv: false), settings.ThemeMode.oled);
+      expect(settings.SettingsService.defaultThemeModeFor(isDesktop: false, isTv: true), settings.ThemeMode.oled);
+      expect(settings.SettingsService.defaultThemeModeFor(isDesktop: true, isTv: true), settings.ThemeMode.oled);
+      expect(settings.SettingsService.defaultThemeModeFor(isDesktop: false, isTv: false), settings.ThemeMode.system);
+
+      addTearDown(() {
+        PlatformDetector.debugSetIsDesktopOSOverride(null);
+        TvDetectionService.debugSetAppleTVOverride(null);
+      });
+
+      // Desktop (non-TV) fresh install -> OLED.
+      PlatformDetector.debugSetIsDesktopOSOverride(true);
+      TvDetectionService.debugSetAppleTVOverride(false);
+      var svc = await settings.SettingsService.getInstance();
+      expect(svc.read(settings.SettingsService.themeMode), settings.ThemeMode.oled);
+
+      // Mobile (non-Desktop, non-TV) fresh install -> System.
+      settings.SettingsService.resetForTesting();
+      PlatformDetector.debugSetIsDesktopOSOverride(false);
+      TvDetectionService.debugSetAppleTVOverride(false);
+      svc = await settings.SettingsService.getInstance();
+      expect(svc.read(settings.SettingsService.themeMode), settings.ThemeMode.system);
     });
 
     test('setThemeMode persists, notifies, and is a no-op for same value', () async {
@@ -287,6 +313,15 @@ void main() {
   });
 
   group('Supporter gating', () {
+    setUp(() {
+      PlatformDetector.debugSetIsDesktopOSOverride(false);
+      TvDetectionService.debugSetAppleTVOverride(false);
+    });
+    tearDown(() {
+      PlatformDetector.debugSetIsDesktopOSOverride(null);
+      TvDetectionService.debugSetAppleTVOverride(null);
+    });
+
     for (final (mode, palette) in [
       (settings.ThemeMode.ember, MonoPalette.ember),
       (settings.ThemeMode.paper, MonoPalette.paper),
@@ -448,11 +483,10 @@ void main() {
       expect(SupporterService.startupUnlocked(svc), live.isUnlocked);
     });
 
-    group('on TV, where a fresh install starts on OLED', () {
-      setUp(() => TvDetectionService.debugSetAppleTVOverride(true));
-      tearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
-
-      test('a locked perk paints OLED and keeps the stored choice', () async {
+    group('on Desktop and TV, where a fresh install starts on OLED', () {
+      test('on Desktop a locked perk paints OLED and keeps the stored choice', () async {
+        PlatformDetector.debugSetIsDesktopOSOverride(true);
+        TvDetectionService.debugSetAppleTVOverride(false);
         final svc = await _store(settings.ThemeMode.glacier);
         final p = _provider(_supporter(SupporterAvailability.purchasable));
         await Future.delayed(Duration.zero);
@@ -464,25 +498,42 @@ void main() {
         expect(svc.read(settings.SettingsService.themeMode), settings.ThemeMode.glacier);
       });
 
-      test('Custom with no saved palette paints OLED', () async {
-        await _store(settings.ThemeMode.custom);
-        final p = _provider();
-        await Future.delayed(Duration.zero);
+      group('on TV', () {
+        setUp(() => TvDetectionService.debugSetAppleTVOverride(true));
+        tearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
 
-        expect(p.themeMode, settings.ThemeMode.oled);
-        expect(p.lockedStoredThemeMode, isNull);
-      });
+        test('a locked perk paints OLED and keeps the stored choice', () async {
+          final svc = await _store(settings.ThemeMode.glacier);
+          final p = _provider(_supporter(SupporterAvailability.purchasable));
+          await Future.delayed(Duration.zero);
 
-      test('the startup resolution lands on the same OLED fallback', () async {
-        final svc = await _store(settings.ThemeMode.ember);
-        final p = _provider(_supporter(SupporterAvailability.purchasable));
-        await Future.delayed(Duration.zero);
+          expect(p.themeMode, settings.ThemeMode.oled);
+          expect(p.materialThemeMode, material.ThemeMode.dark);
+          expect(p.darkTheme.scaffoldBackgroundColor, MonoPalette.oled.bg);
+          expect(p.lockedStoredThemeMode, settings.ThemeMode.glacier);
+          expect(svc.read(settings.SettingsService.themeMode), settings.ThemeMode.glacier);
+        });
 
-        final startup = ThemeProvider.resolveStored(svc, unlocked: false);
-        expect(startup.mode, settings.ThemeMode.oled);
-        expect(startup.mode, p.themeMode);
-        expect(ThemeProvider.materialThemeModeFor(startup.palette), p.materialThemeMode);
-        expect(identical(ThemeProvider.darkThemeFor(startup.palette), p.darkTheme), isTrue);
+        test('Custom with no saved palette paints OLED', () async {
+          await _store(settings.ThemeMode.custom);
+          final p = _provider();
+          await Future.delayed(Duration.zero);
+
+          expect(p.themeMode, settings.ThemeMode.oled);
+          expect(p.lockedStoredThemeMode, isNull);
+        });
+
+        test('the startup resolution lands on the same OLED fallback', () async {
+          final svc = await _store(settings.ThemeMode.ember);
+          final p = _provider(_supporter(SupporterAvailability.purchasable));
+          await Future.delayed(Duration.zero);
+
+          final startup = ThemeProvider.resolveStored(svc, unlocked: false);
+          expect(startup.mode, settings.ThemeMode.oled);
+          expect(startup.mode, p.themeMode);
+          expect(ThemeProvider.materialThemeModeFor(startup.palette), p.materialThemeMode);
+          expect(identical(ThemeProvider.darkThemeFor(startup.palette), p.darkTheme), isTrue);
+        });
       });
     });
   });

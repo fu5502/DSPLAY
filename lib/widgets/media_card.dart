@@ -674,8 +674,10 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
     final bottomLeftTag = desktopSourceParts.isNotEmpty
         ? desktopSourceParts.first
         : (desktopRating != null ? desktopQuality : null);
+    final hasPosterProgress =
+        item is MediaItem && _showsWatchedIndicator(item) && item.hasActiveProgress && !fullBleed;
     final overlays = <Widget>[
-      if (topLeftTag != null)
+      if (topLeftTag != null && badgeLabels.isEmpty)
         Positioned(
           top: 7,
           left: 7,
@@ -702,7 +704,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       if (bottomLeftTag != null)
         Positioned(
           left: 7,
-          bottom: 7,
+          bottom: hasPosterProgress ? 10 : 7,
           child: IgnorePointer(
             child: Container(
               constraints: const BoxConstraints(maxWidth: 112),
@@ -894,6 +896,53 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
                   catalogItem: _catalogItem,
                   resumeSource: widget.isInContinueWatching ? item.serverName : null,
                 ),
+              if (PlatformDetector.isTV() &&
+                  item is MediaItem &&
+                  ((widget.showServerName && item.serverName != null) || widget.libraryName != null))
+                Builder(
+                  builder: (context) {
+                    final parts = [
+                      if (item.serverName != null &&
+                          item.serverName!.trim().isNotEmpty &&
+                          item.serverName!.trim() != '媒体库' &&
+                          item.serverName!.trim() != '本地媒体库')
+                        item.serverName!.trim(),
+                      if (widget.libraryName != null &&
+                          widget.libraryName!.trim().isNotEmpty &&
+                          widget.libraryName!.trim() != '媒体库' &&
+                          widget.libraryName!.trim() != '本地媒体库')
+                        widget.libraryName!.trim(),
+                    ];
+                    if (parts.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: ExcludeSemantics(
+                        child: Row(
+                          children: [
+                            BackendBadge(
+                              backend: item.backend,
+                              size: 11,
+                              color: tokens(context).textMuted.withValues(alpha: 0.68),
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                parts.join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  color: tokens(context).textMuted.withValues(alpha: 0.72),
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
         ),
@@ -904,7 +953,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
   bool _impliesShowTitle(MediaItem item) => widget.showTitleImplied && item.isEpisode;
 }
 
-class _MediaCardList extends StatelessWidget {
+class _MediaCardList extends StatefulWidget {
   /// Either a [MediaItem] or a [MediaPlaylist].
   final Object item;
   final VoidCallback onTap;
@@ -940,43 +989,43 @@ class _MediaCardList extends StatelessWidget {
     required this.enableDetailLinks,
   });
 
+  @override
+  State<_MediaCardList> createState() => _MediaCardListState();
+}
+
+class _MediaCardListState extends State<_MediaCardList> {
+  bool _hovered = false;
+
   CardShape _cardShape() {
-    if (cardShapeOverride case final shape?) return shape;
-    if (item is! MediaItem) return CardShape.poster;
+    if (widget.cardShapeOverride case final shape?) return shape;
+    if (widget.item is! MediaItem) return CardShape.poster;
     final EpisodePosterMode mode =
-        episodePosterModeOverride ?? SettingsService.instance.read(SettingsService.episodePosterMode);
-    return (item as MediaItem).cardShape(mode);
+        widget.episodePosterModeOverride ?? SettingsService.instance.read(SettingsService.episodePosterMode);
+    return (widget.item as MediaItem).cardShape(mode);
   }
 
-  double _posterWidth() => MediaCardListLayout.posterWidth(density: density, shape: _cardShape());
+  double _posterWidth() => MediaCardListLayout.posterWidth(density: widget.density, shape: _cardShape());
 
-  double _posterHeight() => MediaCardListLayout.posterHeight(density: density, shape: _cardShape());
+  double _posterHeight() => MediaCardListLayout.posterHeight(density: widget.density, shape: _cardShape());
 
-  double get _titleFontSize => 13 + LibraryDensity.factor(density) * 3; // 13–16
+  double get _titleFontSize => 13 + LibraryDensity.factor(widget.density) * 3; // 13–16
 
-  double get _metadataFontSize => 10 + LibraryDensity.factor(density) * 3; // 10–13
+  double get _metadataFontSize => 10 + LibraryDensity.factor(widget.density) * 3; // 10–13
 
-  double get _subtitleFontSize => 11 + LibraryDensity.factor(density) * 3; // 11–14
+  double get _subtitleFontSize => 11 + LibraryDensity.factor(widget.density) * 3; // 11–14
 
-  double get _summaryFontSize {
-    // Summary uses the same sizing as metadata text
-    return _metadataFontSize;
-  }
+  double get _summaryFontSize => _metadataFontSize;
 
-  int get _summaryMaxLines => density <= 2 ? 2 : density; // 2, 2, 3, 4, 5
+  int get _summaryMaxLines => widget.density <= 2 ? 2 : widget.density; // 2, 2, 3, 4, 5
 
-  /// Whether the row shows its source line. A requested server name (multi-
-  /// server surfaces) and a resolved library label both reveal the full
-  /// provenance — backend icon, server name, library name — so the reader
-  /// never has to guess which part is which (#1970).
   bool get _showsSource {
-    final it = item;
+    final it = widget.item;
     if (it is! MediaItem) return false;
-    return (showServerName && it.serverName != null) || libraryName != null;
+    return (widget.showServerName && it.serverName != null) || widget.libraryName != null;
   }
 
   String _buildMetadataLine() {
-    final current = item;
+    final current = widget.item;
     if (current is MediaPlaylist) {
       final parts = <String>[];
       if (current.leafCount != null && current.leafCount! > 0) {
@@ -988,43 +1037,37 @@ class _MediaCardList extends StatelessWidget {
       if (current.smart) parts.add(t.playlists.smartPlaylist);
       return parts.join(' • ');
     }
-    return current is MediaItem ? _buildMediaMetadataLine(current, catalogItem: catalogItem) : '';
+    return current is MediaItem ? _buildMediaMetadataLine(current, catalogItem: widget.catalogItem) : '';
   }
 
   String? _buildSubtitleText() {
-    if (item is MediaPlaylist) {
+    final it = widget.item;
+    if (it is MediaPlaylist) {
       return null;
-    } else if (item is MediaItem) {
-      final mi = item as MediaItem;
-
-      // Music: a track's parentIndex/index are disc/track numbers, not S#E#.
-      if (mi.kind == MediaKind.album) return mi.albumArtistTitle;
-      if (mi.kind == MediaKind.track) return mi.trackArtistTitle;
-
-      if (mi.parentIndex != null && mi.index != null) {
-        return 'S${mi.parentIndex}${_episodeNumberSuffix(mi)}';
+    } else if (it is MediaItem) {
+      if (it.kind == MediaKind.album) return it.albumArtistTitle;
+      if (it.kind == MediaKind.track) return it.trackArtistTitle;
+      if (it.parentIndex != null && it.index != null) {
+        return 'S${it.parentIndex}${_episodeNumberSuffix(it)}';
       }
-
-      if (mi.displaySubtitle != null) {
-        return mi.displaySubtitle;
-      } else if (mi.parentTitle != null) {
-        return mi.parentTitle;
+      if (it.displaySubtitle != null) {
+        return it.displaySubtitle;
+      } else if (it.parentTitle != null) {
+        return it.parentTitle;
       }
     }
-
-    // Year is now shown in metadata line, so don't show it here
     return null;
   }
 
   String? _summary() {
-    final it = item;
+    final it = widget.item;
     if (it is MediaItem) return it.summary;
     if (it is MediaPlaylist) return it.summary;
     return null;
   }
 
   String _displayTitle() {
-    final it = item;
+    final it = widget.item;
     if (it is MediaItem) return it.displayTitle;
     if (it is MediaPlaylist) return it.displayTitle;
     return '';
@@ -1037,6 +1080,7 @@ class _MediaCardList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     final metadataLine = _buildMetadataLine();
     final subtitle = _buildSubtitleText();
     final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
@@ -1058,7 +1102,7 @@ class _MediaCardList extends StatelessWidget {
           }
         : _posterHeight();
     final qualityLabels = isDesktopNonTv && item is MediaItem
-        ? buildMediaQualityLabels(item as MediaItem).take(2).toList(growable: false)
+        ? buildMediaQualityLabels(item).take(2).toList(growable: false)
         : const <String>[];
 
     // List rows keep the whole-row border; inside stroke so adjacent rows
@@ -1067,11 +1111,11 @@ class _MediaCardList extends StatelessWidget {
       borderRadius: isDesktopNonTv ? 14 : tokens(context).radiusSm,
       strokeAlign: BorderSide.strokeAlignInside,
       child: _CardTapRegion(
-        onTap: onTap,
-        onTapDown: onTapDown,
-        onLongPress: onLongPress,
-        onSecondaryTapDown: onSecondaryTapDown,
-        onSecondaryTap: onSecondaryTap,
+        onTap: widget.onTap,
+        onTapDown: widget.onTapDown,
+        onLongPress: widget.onLongPress,
+        onSecondaryTapDown: widget.onSecondaryTapDown,
+        onSecondaryTap: widget.onSecondaryTap,
         borderRadius: BorderRadius.circular(isDesktopNonTv ? 14 : tokens(context).radiusSm),
         child: Padding(
           padding: EdgeInsets.all(isDesktopNonTv ? 10 : 8),
@@ -1082,26 +1126,27 @@ class _MediaCardList extends StatelessWidget {
                 child: SizedBox(
                   width: thumbWidth,
                   height: thumbHeight,
-                  child: Stack(
-                    children: [
-                      _clipPosterImage(
-                        context,
-                        item,
+                  child: _clipPosterImage(
+                    context,
+                    item,
+                    Stack(
+                      fit: StackFit.expand,
+                      children: [
                         _buildPosterImage(
                           context,
                           item,
-                          isOffline: isOffline,
-                          localPosterPath: localPosterPath,
-                          episodePosterModeOverride: episodePosterModeOverride,
-                          cardShapeOverride: cardShapeOverride,
-                          catalogItem: catalogItem,
+                          isOffline: widget.isOffline,
+                          localPosterPath: widget.localPosterPath,
+                          episodePosterModeOverride: widget.episodePosterModeOverride,
+                          cardShapeOverride: widget.cardShapeOverride,
+                          catalogItem: widget.catalogItem,
                           knownWidth: thumbWidth,
                           knownHeight: thumbHeight,
                         ),
-                      ),
-                      if (item is MediaItem && _showsWatchedIndicator(item as MediaItem))
-                        WatchedIndicator(item: item as MediaItem),
-                    ],
+                        if (item is MediaItem && _showsWatchedIndicator(item))
+                          WatchedIndicator(item: item, size: WatchedIndicatorSize.compact),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1116,11 +1161,11 @@ class _MediaCardList extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
-                          child: enableDetailLinks && item is MediaItem && _hasClickableTitle(item as MediaItem)
+                          child: widget.enableDetailLinks && item is MediaItem && _hasClickableTitle(item)
                               ? _ClickableText(
-                                  text: (item as MediaItem).displayTitle,
+                                  text: item.displayTitle,
                                   style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
-                                  onTap: () => _navigateToFocusedDetail(context, item as MediaItem, isOffline: isOffline),
+                                  onTap: () => _navigateToFocusedDetail(context, item, isOffline: widget.isOffline),
                                 )
                               : ExcludeSemantics(
                                   child: Text(
@@ -1138,16 +1183,24 @@ class _MediaCardList extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                                color: i == 0
+                                    ? (th?.accentSoft ?? scheme.primary.withValues(alpha: 0.14))
+                                    : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
                                 borderRadius: BorderRadius.circular(5),
-                                border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                                border: Border.all(
+                                  color: i == 0
+                                      ? (th?.accentBorder ?? scheme.primary.withValues(alpha: 0.36))
+                                      : (th?.outline ?? scheme.outlineVariant),
+                                ),
                               ),
                               child: Text(
                                 qualityLabels[i],
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
-                                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                  color: i == 0
+                                      ? (th?.accent ?? scheme.primary)
+                                      : (th?.textMuted ?? scheme.onSurfaceVariant),
                                 ),
                               ),
                             ),
@@ -1171,16 +1224,13 @@ class _MediaCardList extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                     ],
-                    if (item is MediaItem &&
-                        (item as MediaItem).isEpisode &&
-                        (item as MediaItem).parentIndex != null &&
-                        (item as MediaItem).parentId != null) ...[
+                    if (item is MediaItem && item.isEpisode && item.parentIndex != null && item.parentId != null) ...[
                       _buildEpisodeSubtitleRow(
                         context,
-                        item as MediaItem,
+                        item,
                         style: _subtitleStyle(context),
-                        enableDetailLinks: enableDetailLinks,
-                        isOffline: isOffline,
+                        enableDetailLinks: widget.enableDetailLinks,
+                        isOffline: widget.isOffline,
                       ),
                       const SizedBox(height: 4),
                     ] else if (subtitle != null) ...[
@@ -1191,7 +1241,7 @@ class _MediaCardList extends StatelessWidget {
                     ],
                     if (!(item is MediaItem &&
                             SettingsService.instance.read(SettingsService.hideSpoilers) &&
-                            (item as MediaItem).shouldHideSpoiler) &&
+                            item.shouldHideSpoiler) &&
                         _summary() != null) ...[
                       ExcludeSemantics(
                         child: Text(
@@ -1223,11 +1273,11 @@ class _MediaCardList extends StatelessWidget {
                                 mi.serverName!.trim() != '媒体库' &&
                                 mi.serverName!.trim() != '本地媒体库')
                               mi.serverName!.trim(),
-                            if (libraryName != null &&
-                                libraryName!.trim().isNotEmpty &&
-                                libraryName!.trim() != '媒体库' &&
-                                libraryName!.trim() != '本地媒体库')
-                              libraryName!.trim(),
+                            if (widget.libraryName != null &&
+                                widget.libraryName!.trim().isNotEmpty &&
+                                widget.libraryName!.trim() != '媒体库' &&
+                                widget.libraryName!.trim() != '本地媒体库')
+                              widget.libraryName!.trim(),
                           ];
                           if (parts.isEmpty) return const SizedBox.shrink();
                           return Column(
@@ -1275,13 +1325,27 @@ class _MediaCardList extends StatelessWidget {
       ),
     );
     if (!isDesktopNonTv) return rowCard;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: th?.surface ?? scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) {
+        if (!_hovered && mounted) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered && mounted) setState(() => _hovered = false);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        decoration: BoxDecoration(
+          color: _hovered
+              ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh)
+              : (th?.surface ?? scheme.surfaceContainerLow),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: _hovered ? (th?.outlineStrong ?? scheme.outline) : (th?.outline ?? scheme.outlineVariant),
+          ),
+        ),
+        child: rowCard,
       ),
-      child: rowCard,
     );
   }
 }

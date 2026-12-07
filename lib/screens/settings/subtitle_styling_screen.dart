@@ -7,6 +7,7 @@ import '../../i18n/strings.g.dart';
 import '../../services/settings_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
+import '../../utils/snackbar_helper.dart';
 import '../../widgets/setting_tile.dart';
 import '../../widgets/settings_builder.dart';
 import '../../widgets/settings_page.dart';
@@ -358,12 +359,27 @@ class _SubtitleLivePreviewState extends State<_SubtitleLivePreview> {
                                     ),
                                   ),
                                 ),
-                                const Spacer(),
-                                Text(
-                                  '${fontSize}px · $position%',
-                                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.84),
-                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.45),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                                      ),
+                                      child: Text(
+                                        '${fontSize}px · ${position == 0 ? t.subtitlingStyling.positionTop : (position == 100 ? t.subtitlingStyling.positionBottom : '$position%')} · 底色 ${(bgOpacity * 100).round()}%',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          color: Colors.white.withValues(alpha: 0.90),
+                                          fontFeatures: const [FontFeature.tabularFigures()],
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -413,11 +429,40 @@ class _SubtitleLivePreviewState extends State<_SubtitleLivePreview> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              '调整左侧任意字幕参数，此处实时同步预览字号、描边、背景与纵向位置',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '调整左侧任意字幕参数，此处实时同步预览字号、描边、背景与纵向位置',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  onPressed: () async {
+                    final s = SettingsService.instance;
+                    await Future.wait([
+                      s.write(SettingsService.subtitleFontSize, SettingsService.subtitleFontSize.defaultValue),
+                      s.write(SettingsService.subtitleTextColor, SettingsService.subtitleTextColor.defaultValue),
+                      s.write(SettingsService.subtitleBorderSize, SettingsService.subtitleBorderSize.defaultValue),
+                      s.write(SettingsService.subtitleBorderColor, SettingsService.subtitleBorderColor.defaultValue),
+                      s.write(SettingsService.subtitleBackgroundColor, SettingsService.subtitleBackgroundColor.defaultValue),
+                      s.write(SettingsService.subtitleBackgroundOpacity, SettingsService.subtitleBackgroundOpacity.defaultValue),
+                      s.write(SettingsService.subtitlePosition, SettingsService.subtitlePosition.defaultValue),
+                      s.write(SettingsService.subtitleBold, SettingsService.subtitleBold.defaultValue),
+                      s.write(SettingsService.subtitleItalic, SettingsService.subtitleItalic.defaultValue),
+                    ]);
+                    if (context.mounted) showAppSnackBar(context, '已恢复默认字幕样式');
+                  },
+                  child: const Text('恢复默认', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ),
           ],
         );

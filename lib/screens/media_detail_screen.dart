@@ -3631,23 +3631,30 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                               if (!isTv && metadata.summary != null && metadata.summary!.isNotEmpty) ...[
                                 Text(key: _overviewSectionKey, t.discover.overview, style: sectionTitleStyle),
                                 const SizedBox(height: 12),
-                                CollapsibleText(
-                                  text: metadata.summary!,
-                                  maxLines: isMobile ? 6 : 4,
-                                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-                                  focusNode: _overviewFocusNode,
-                                  skipTraversal: false,
-                                  onNavigateUp: () {
-                                    _scrollController.animateTo(
-                                      0,
-                                      duration: const Duration(milliseconds: 200),
-                                      curve: Curves.easeOut,
-                                    );
-                                    _playButtonFocusNode.requestFocus();
-                                  },
-                                  onNavigateDown: _focusBelowOverview,
-                                  onNavigateLeft: () {},
-                                  onNavigateRight: () {},
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: PlatformDetector.isDesktopNonTv(context) ? 740 : double.infinity,
+                                  ),
+                                  child: CollapsibleText(
+                                    text: metadata.summary!,
+                                    maxLines: isMobile ? 6 : 4,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      height: PlatformDetector.isDesktopNonTv(context) ? 1.65 : 1.6,
+                                    ),
+                                    focusNode: _overviewFocusNode,
+                                    skipTraversal: false,
+                                    onNavigateUp: () {
+                                      _scrollController.animateTo(
+                                        0,
+                                        duration: const Duration(milliseconds: 200),
+                                        curve: Curves.easeOut,
+                                      );
+                                      _playButtonFocusNode.requestFocus();
+                                    },
+                                    onNavigateDown: _focusBelowOverview,
+                                    onNavigateLeft: () {},
+                                    onNavigateRight: () {},
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
                               ],
@@ -5168,23 +5175,28 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                           ...buildMediaVideoLabels(metadata, versionIndex: i),
                           ?buildMediaSizeLabel(metadata, versionIndex: i),
                         ];
-                        return InkWell(
+                        return _DesktopHoverCard(
                           borderRadius: BorderRadius.circular(12),
                           onTap: versions.length > 1
                               ? () => unawaited(
                                   saveMediaVersionPreferenceFor(metadata, index: i, versions: versions),
                                 )
                               : null,
-                          child: Container(
+                          builder: (hovered) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                                  : hovered
+                                  ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh)
                                   : (th?.surface ?? scheme.surfaceContainerLow),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: isSelected
                                     ? (th?.accentBorder ?? accent)
+                                    : hovered
+                                    ? (th?.outlineStrong ?? scheme.outline)
                                     : (th?.outline ?? scheme.outlineVariant),
                               ),
                             ),
@@ -5284,14 +5296,39 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       ],
                       if (activePart?.file != null)
                         Expanded(
-                          child: Text(
-                            '当前路径: ${activePart!.file!}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: th?.textMuted ?? scheme.onSurfaceVariant,
-                              fontFamily: 'monospace',
-                              fontSize: 11.5,
+                          child: Tooltip(
+                            message: '点击复制路径: ${activePart!.file!}',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: () {
+                                Clipboard.setData(ClipboardData(text: activePart.file!));
+                                showSuccessSnackBar(context, '已复制文件路径');
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                child: Row(
+                                  children: [
+                                    AppIcon(
+                                      Symbols.folder_open_rounded,
+                                      size: 14,
+                                      color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        activePart.file!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                          fontFamily: 'Consolas',
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -5384,7 +5421,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    '防剧透模糊',
+                    hideSpoilers ? '已开启防剧透模糊' : '防剧透模糊',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -5513,23 +5550,29 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     ),
                   );
 
+                  final isLatestEpisode = index == _episodes.length - 1 && !isWatched && !hasProgress;
                   return MediaContextMenu(
                     item: ep,
                     onRefresh: widget.isOffline ? null : _refreshItemInPlace,
                     onListRefresh: widget.isOffline ? null : _refreshCurrentEpisodes,
-                    child: InkWell(
+                    child: _DesktopHoverCard(
                       key: Key('still_ep_${ep.id}'),
                       borderRadius: BorderRadius.circular(12),
                       onTap: openEpisode,
-                      child: Container(
+                      builder: (hovered) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
                         decoration: BoxDecoration(
                           color: hasProgress
                               ? (th?.accentSoft ?? accent.withValues(alpha: 0.12))
+                              : hovered
+                              ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh)
                               : (th?.surface ?? scheme.surfaceContainerLow),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: hasProgress
-                                ? (th?.accentBorder ?? accent)
+                                ? (hovered ? accent : (th?.accentBorder ?? accent))
+                                : hovered
+                                ? (th?.outlineStrong ?? scheme.outline)
                                 : (th?.outline ?? scheme.outlineVariant),
                           ),
                         ),
@@ -5558,19 +5601,72 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                   Positioned(
                                     left: 8,
                                     bottom: 8,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: hasProgress ? accent : const Color(0xB80E1016),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(color: const Color(0x28FFFFFF)),
-                                      ),
-                                      child: Text(
-                                        'E$epNum',
-                                        style: TextStyle(
-                                          color: hasProgress ? Colors.black : Colors.white,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 11,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: hasProgress ? accent : const Color(0xB80E1016),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(color: const Color(0x28FFFFFF)),
+                                          ),
+                                          child: Text(
+                                            'E$epNum',
+                                            style: TextStyle(
+                                              color: hasProgress ? scheme.onPrimary : Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        ),
+                                        if (hasProgress || isLatestEpisode) ...[
+                                          const SizedBox(width: 5),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xCC0E1016),
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: (hasProgress ? accent : (th?.good ?? Colors.green))
+                                                    .withValues(alpha: 0.55),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              hasProgress ? '在看' : '最新',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: hasProgress ? accent : (th?.good ?? Colors.green),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  Center(
+                                    child: AnimatedOpacity(
+                                      opacity: hovered ? 1.0 : 0.0,
+                                      duration: const Duration(milliseconds: 140),
+                                      child: Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          color: accent.withValues(alpha: 0.92),
+                                          shape: BoxShape.circle,
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Color(0x55000000),
+                                              blurRadius: 10,
+                                              offset: Offset(0, 3),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Icon(
+                                          hasProgress ? Symbols.resume_rounded : Symbols.play_arrow_rounded,
+                                          size: 22,
+                                          color: scheme.onPrimary,
                                         ),
                                       ),
                                     ),
@@ -5692,7 +5788,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final cols = (constraints.maxWidth / 118).floor().clamp(4, 10);
+            final cols = (constraints.maxWidth / 210).floor().clamp(3, 5);
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -5701,7 +5797,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                 crossAxisCount: cols,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
-                childAspectRatio: 1.55,
+                mainAxisExtent: 76,
               ),
               itemCount: _episodes.length,
               itemBuilder: (context, index) {
@@ -5710,69 +5806,117 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                 final hasProgress = ep.hasActiveProgress && (ep.durationMs ?? 0) > 0;
                 final progress = hasProgress ? (ep.viewOffsetMs! / ep.durationMs!).clamp(0.0, 1.0) : 0.0;
                 final epNum = ep.index ?? (index + 1);
-                return InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => unawaited(
-                    navigateToVideoPlayerWithRefresh(
-                      context,
-                      metadata: ep,
-                      isOffline: widget.isOffline,
-                      onRefresh: () {
-                        unawaited(_refreshItemInPlace(ep));
-                        if (_metadata.isShow) unawaited(_refreshWatchState());
-                      },
-                      isLaunchCurrent: () => _canUseDetail,
-                    ),
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: hasProgress
-                          ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
-                          : (th?.surface ?? scheme.surfaceContainerLow),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: hasProgress ? (th?.accentBorder ?? accent) : (th?.outline ?? scheme.outlineVariant),
+                final isLatest = index == _episodes.length - 1 && !isWatched && !hasProgress;
+                final durationLabel = ep.durationMs != null && ep.durationMs! > 0
+                    ? formatDurationTimestamp(Duration(milliseconds: ep.durationMs!))
+                    : null;
+                return MediaContextMenu(
+                  item: ep,
+                  onRefresh: widget.isOffline ? null : _refreshItemInPlace,
+                  onListRefresh: widget.isOffline ? null : _refreshCurrentEpisodes,
+                  child: _DesktopHoverCard(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => unawaited(
+                      navigateToVideoPlayerWithRefresh(
+                        context,
+                        metadata: ep,
+                        isOffline: widget.isOffline,
+                        onRefresh: () {
+                          unawaited(_refreshItemInPlace(ep));
+                          if (_metadata.isShow) unawaited(_refreshWatchState());
+                        },
+                        isLaunchCurrent: () => _canUseDetail,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              'E$epNum',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13.5,
-                                color: hasProgress ? accent : scheme.onSurface,
-                              ),
-                            ),
-                            const Spacer(),
-                            if (isWatched)
-                              AppIcon(Symbols.check_circle_rounded, fill: 1, size: 14, color: th?.good ?? Colors.green)
-                            else if (hasProgress)
-                              AppIcon(Symbols.play_circle_rounded, fill: 1, size: 14, color: accent),
-                          ],
+                    builder: (hovered) => AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      decoration: BoxDecoration(
+                        color: hasProgress
+                            ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                            : hovered
+                            ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh)
+                            : (th?.surface ?? scheme.surfaceContainerLow),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: hasProgress
+                              ? (hovered ? accent : (th?.accentBorder ?? accent))
+                              : hovered
+                              ? (th?.outlineStrong ?? scheme.outline)
+                              : (th?.outline ?? scheme.outlineVariant),
                         ),
-                        Text(
-                          ep.displayTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: th?.textMuted ?? scheme.onSurfaceVariant),
-                        ),
-                        if (hasProgress)
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              minHeight: 2.5,
-                              backgroundColor: Colors.white12,
-                              valueColor: AlwaysStoppedAnimation(accent),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      '第 $epNum 集',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                        color: hasProgress ? accent : scheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    if (hasProgress)
+                                      V3StatusPill(label: '在看', color: accent, showDot: false)
+                                    else if (isWatched)
+                                      V3StatusPill(
+                                        label: '已看',
+                                        color: th?.good ?? Colors.green,
+                                        showDot: false,
+                                      )
+                                    else if (isLatest)
+                                      V3StatusPill(
+                                        label: '最新',
+                                        color: th?.good ?? Colors.green,
+                                        showDot: false,
+                                      ),
+                                    const Spacer(),
+                                    if (durationLabel != null)
+                                      Text(
+                                        durationLabel,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontFamily: 'Consolas',
+                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                Text(
+                                  ep.displayTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                      ],
+                          if (hasProgress)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 3,
+                                backgroundColor: Colors.white12,
+                                valueColor: AlwaysStoppedAnimation(accent),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -5946,5 +6090,42 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     }
 
     return Symbols.play_arrow_rounded; // Default play icon
+  }
+}
+
+class _DesktopHoverCard extends StatefulWidget {
+  const _DesktopHoverCard({
+    super.key,
+    required this.borderRadius,
+    required this.onTap,
+    required this.builder,
+  });
+
+  final BorderRadius borderRadius;
+  final VoidCallback? onTap;
+  final Widget Function(bool hovered) builder;
+
+  @override
+  State<_DesktopHoverCard> createState() => _DesktopHoverCardState();
+}
+
+class _DesktopHoverCardState extends State<_DesktopHoverCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: widget.borderRadius,
+          onTap: widget.onTap,
+          child: widget.builder(_hovered && widget.onTap != null),
+        ),
+      ),
+    );
   }
 }

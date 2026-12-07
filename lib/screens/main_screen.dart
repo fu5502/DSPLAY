@@ -71,6 +71,7 @@ import '../widgets/navigation_label_fit.dart';
 import '../widgets/mobile_navigation_rail.dart';
 import '../widgets/vertical_bar_shell.dart';
 import '../widgets/side_navigation_rail.dart';
+import '../widgets/tv_remote_hint_bar.dart';
 import '../focus/covered_route_focus_boundary.dart';
 import '../focus/dpad_navigator.dart';
 import '../focus/key_event_utils.dart';
@@ -509,7 +510,6 @@ class _MainScreenState extends State<MainScreen>
   bool _lastHasExplore = false;
   bool _lastHasIptv = false;
   bool _usePhoneLayout = false;
-  bool _includeDesktopServersTab = PlatformDetector.isDesktopOS() && !PlatformDetector.isTV();
 
   /// Whether a reconnection attempt is in progress
   bool _isReconnecting = false;
@@ -1053,10 +1053,8 @@ class _MainScreenState extends State<MainScreen>
     super.didChangeDependencies();
 
     final nextPhone = PlatformDetector.isPhone(context);
-    final nextIncludeDesktopServers = !nextPhone && PlatformDetector.isDesktopNonTv(context);
-    if (nextPhone != _usePhoneLayout || nextIncludeDesktopServers != _includeDesktopServersTab) {
+    if (nextPhone != _usePhoneLayout) {
       _usePhoneLayout = nextPhone;
-      _includeDesktopServersTab = nextIncludeDesktopServers;
       _currentTab = _normalizeTabForMode(_currentTab, _isOffline);
       _mountedTabs.add(_currentTab);
       _screens = _buildScreens(_isOffline);
@@ -1964,15 +1962,6 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
-  void _openDesktopSources(BuildContext context) {
-    _popDesktopSubRoutesIfAny();
-    if (_getVisibleTabs(_isOffline).any((tab) => tab.id == NavigationTabId.servers)) {
-      _selectTab(NavigationTabId.servers);
-      return;
-    }
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopSourcesHubScreen()));
-  }
-
   void _openDesktopAccount(BuildContext context) {
     final session = maybeReadAppSession(context);
     if (session != null && session.selfHostedSession == null) {
@@ -2312,7 +2301,6 @@ class _MainScreenState extends State<MainScreen>
       hasLiveTv: _hasLiveTv,
       hasExplore: _lastHasExplore,
       hasIptv: _lastHasIptv,
-      includeServers: _includeDesktopServersTab,
     );
   }
 
@@ -2453,8 +2441,9 @@ class _MainScreenState extends State<MainScreen>
       return SettingValueBuilder<bool>(
         pref: SettingsService.alwaysKeepSidebarOpen,
         builder: (context, alwaysExpanded, _) {
-          final targetContentOffset = _sideNavigationWidth(context, alwaysExpanded: alwaysExpanded);
-          final reservedContentOffset = alwaysExpanded
+          final effectiveAlwaysExpanded = PlatformDetector.isTV() ? false : alwaysExpanded;
+          final targetContentOffset = _sideNavigationWidth(context, alwaysExpanded: effectiveAlwaysExpanded);
+          final reservedContentOffset = effectiveAlwaysExpanded
               ? SideNavigationRailState.expandedWidth
               : SideNavigationRailState.collapsedWidthForContext(context);
 
@@ -2529,18 +2518,19 @@ class _MainScreenState extends State<MainScreen>
                                               listenable: FullscreenStateManager(),
                                               builder: (context, _) {
                                                 final hasSubRoute = _desktopSubRouteDepth > 0;
+                                                final parentTitle = hasSubRoute ? _desktopPageTitle(context) : null;
                                                 final topTitle = hasSubRoute && (_desktopSubRouteTitle?.isNotEmpty == true)
                                                     ? _desktopSubRouteTitle!
                                                     : _desktopPageTitle(context);
                                                 return DesktopTopBar(
                                                   title: topTitle,
+                                                  parentTitle: parentTitle,
                                                   showBack: hasSubRoute,
                                                   onBack: () =>
                                                       unawaited(_desktopContentNavigatorKey.currentState?.maybePop()),
                                                   showSearchPill: hasSubRoute || _currentTab != NavigationTabId.search,
                                                   onOpenSearch: _openSearchTabFromShell,
                                                   onRefresh: _refreshCurrentDesktopTab,
-                                                  onOpenSources: () => _openDesktopSources(context),
                                                   onOpenMusic: () => (_desktopContentNavigatorKey.currentState ?? Navigator.of(context)).push(
                                                     MaterialPageRoute<void>(
                                                       settings: const RouteSettings(name: '音频正在播放'),
@@ -2584,6 +2574,19 @@ class _MainScreenState extends State<MainScreen>
                               },
                             ),
                           ),
+                          if (PlatformDetector.isTV())
+                            Positioned(
+                              right: 24,
+                              bottom: 12,
+                              child: TvRemoteHintBar(
+                                extraHint: switch (_currentTab) {
+                                  NavigationTabId.iptv => '长按 / 菜单 选线路与收藏',
+                                  NavigationTabId.search => '左键盘拼字 · → 选右侧海报',
+                                  NavigationTabId.settings => '左 / 右键 切换分类与设置项',
+                                  _ => null,
+                                },
+                              ),
+                            ),
                           // Scrim behind the modal (hover/touch) rail
                           // overlay; purely visual so content stays
                           // interactive and hover-out still collapses.
@@ -2609,9 +2612,8 @@ class _MainScreenState extends State<MainScreen>
                                 selectedLibraryKey: _selectedLibraryGlobalKey,
                                 isOfflineMode: _isOffline,
                                 isSidebarFocused: _isSidebarFocused,
-                                alwaysExpanded: alwaysExpanded,
+                                alwaysExpanded: effectiveAlwaysExpanded,
                                 isReconnecting: _isReconnecting,
-                                showSourcesNav: PlatformDetector.isDesktopNonTv(context),
                                 onDestinationSelected: (tab) {
                                   final restorePreviousFocus = tab == _currentTab;
                                   _selectTab(tab);

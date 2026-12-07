@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../focus/focus_memory_tracker.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../focus/input_mode_tracker.dart';
+import '../../focus/key_event_utils.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
 import '../../i18n/strings.g.dart';
@@ -37,6 +38,7 @@ import '../../services/keyboard_shortcuts_service.dart';
 import '../../services/background_work_diagnostics_service.dart';
 import '../../services/settings_service.dart' as settings;
 import '../../services/settings_mutation_service.dart';
+import '../../services/device_performance.dart';
 import '../../services/dlna/dlna_receiver_service.dart';
 import '../../services/supporter/supporter_mode.dart';
 import '../../widgets/background_download_warning_banner.dart';
@@ -59,11 +61,15 @@ import '../../widgets/system_bottom_inset.dart';
 import 'about_screen.dart';
 import 'account_preferences_screen.dart';
 import 'appearance_settings_screen.dart';
+import 'desktop_flat_settings_view.dart';
 import 'general_settings_screen.dart';
 import 'keyboard_shortcuts_screen.dart';
 import '../storage/desktop_sources_hub_screen.dart';
 import '../../connection/connection_registry.dart';
 import '../../connection/connection.dart';
+import '../../session/app_session_controller.dart';
+import '../../session/app_session_models.dart';
+import '../../ttplay/ttplay_session_binder.dart';
 import '../auth/device_login_screen.dart';
 
 import '../downloads/downloads_screen.dart';
@@ -116,7 +122,13 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   late final FocusMemoryTracker _focusTracker;
   late final FocusMemoryTracker _navFocusTracker;
   final FocusScopeNode _detailFocusScope = FocusScopeNode(debugLabel: 'settings_detail_scope');
+  late final List<FocusNode> _tvThemeFocusNodes = [
+    FocusNode(debugLabel: 'tv_theme_oled'),
+    FocusNode(debugLabel: 'tv_theme_dark'),
+    FocusNode(debugLabel: 'tv_theme_light'),
+  ];
   int _selectedCategory = 0;
+  String _activeDualPaneCategoryKey = 'account';
 
   // Focus tracking keys
   static const _kDonate = 'donate';
@@ -190,17 +202,54 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     _focusTracker.dispose();
     _navFocusTracker.dispose();
     _detailFocusScope.dispose();
+    for (final node in _tvThemeFocusNodes) {
+      node.dispose();
+    }
     super.dispose();
   }
 
   @override
   void focusActiveTabIfReady() {
-    if (InputModeTracker.isKeyboardMode(context, listen: false)) {
-      _focusTracker.restoreFocus(fallbackKey: _topTileKey);
+    if (!InputModeTracker.isKeyboardMode(context, listen: false)) return;
+    final size = MediaQuery.sizeOf(context);
+    final isDual = size.width >= 800 && size.width > size.height && PlatformDetector.isTV();
+    if (isDual) {
+      final activeNode = _navFocusTracker.get(_activeDualPaneCategoryKey);
+      if (activeNode.canRequestFocus) {
+        activeNode.requestFocus();
+      } else {
+        _navFocusTracker.restoreFocus(fallbackKey: 'account');
+      }
+      return;
     }
+    _focusTracker.restoreFocus(fallbackKey: _topTileKey);
   }
 
   static const _topTileKey = 'ttplay-account';
+  static const _kAccountManage = 'ttplay-account-manage';
+
+  void _focusDetailFirstItem(String categoryKey) {
+    if (categoryKey == 'account' && _focusTracker.get(_topTileKey).canRequestFocus) {
+      _focusTracker.get(_topTileKey).requestFocus();
+      return;
+    }
+    if (categoryKey == 'tv_quick' && _tvThemeFocusNodes.first.canRequestFocus) {
+      _tvThemeFocusNodes.first.requestFocus();
+      return;
+    }
+    final currentChild = _detailFocusScope.focusedChild;
+    if (currentChild != null && currentChild.canRequestFocus && currentChild != _detailFocusScope) {
+      currentChild.requestFocus();
+      return;
+    }
+    for (final node in _detailFocusScope.traversalDescendants) {
+      if (node is! FocusScopeNode && node.canRequestFocus && !node.skipTraversal) {
+        node.requestFocus();
+        return;
+      }
+    }
+    _detailFocusScope.requestFocus();
+  }
 
   void _navigateToSidebar() {
     MainScreenFocusScope.focusSidebarOf(context);
@@ -240,14 +289,49 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     }
 
     final size = MediaQuery.sizeOf(sheetContext);
+    if (PlatformDetector.isDesktopNonTv(sheetContext) && size.width >= 720) {
+      return Scaffold(
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: DesktopFlatSettingsView(
+            hasLibraries: hasLibraries,
+            hasServerConnections: _hasServerConnections,
+            keyboardService: _keyboardService,
+            dlnaSupportedOverride: widget.dlnaSupportedOverride,
+            backgroundWorkDiagnostics: _backgroundWorkDiagnostics,
+            onChangeDownloadLocation: _showDownloadLocationDialog,
+            onClearImageCache: _showClearImageCacheDialog,
+            onResetSettings: _showResetSettingsDialog,
+            onExportSettings: _handleExportSettings,
+            onImportSettings: _showImportSettingsDialog,
+            onOpenManageLibraries: () => showLibraryManagementSheet(sheetContext),
+            onOpenBackgroundDiagnostics: _openBackgroundDiagnostics,
+            updateSectionBuilder: UpdateService.isUpdateCheckAvailable ? (_) => _buildUpdateSection() : null,
+          ),
+        ),
+      );
+    }
+
     final useDualPane =
         size.width >= 800 &&
         size.width > size.height &&
-        (PlatformDetector.isDesktopOS() || PlatformDetector.isTV());
+        PlatformDetector.isTV();
     if (useDualPane) {
       return _buildDualPaneContent(sheetContext, hasLibraries: hasLibraries);
     }
     return _buildSingleColumnContent(sheetContext, hasLibraries: hasLibraries);
+  }
+
+  Future<void> _openBackgroundDiagnostics(BuildContext targetContext) async {
+    final diagnostics = _backgroundWorkDiagnostics;
+    await diagnostics.refresh();
+    if (!targetContext.mounted) return;
+    if (diagnostics.status.isHealthy) {
+      showAppSnackBar(targetContext, t.downloads.backgroundWarning.statusOk);
+      return;
+    }
+    await showBackgroundDownloadWarningDialog(targetContext, service: diagnostics);
   }
 
   Widget _buildSingleColumnContent(BuildContext sheetContext, {required bool hasLibraries}) {
@@ -302,7 +386,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                   // Server connections only matter to installs that still have some.
                   if (_hasServerConnections) _buildConnectionsSection(sheetContext),
 
-                  if (!PlatformDetector.isAppleTV()) _buildDownloadsSection(),
+                  if (PlatformDetector.supportsDownloads()) _buildDownloadsSection(),
 
                   _buildControlsSection(),
 
@@ -341,27 +425,47 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final tTokens = maybeTokens(sheetContext);
     final scheme = Theme.of(sheetContext).colorScheme;
     final hasDesktopTopBar = PlatformDetector.isDesktopNonTv(sheetContext) && DesktopTopBarScope.of(sheetContext);
+    final isTv = PlatformDetector.isTV();
 
     final categories = <({String key, String label, IconData icon, Widget Function() builder})>[
       (
         key: 'account',
         label: '账号与概览',
         icon: Symbols.account_circle_rounded,
-        builder: () => _buildPaneList([
-          const SizedBox(height: 8),
-          _buildAccountCard(sheetContext),
-          _buildDesktopOverviewCard(sheetContext, hasLibraries: hasLibraries),
-          SettingsGroup(
-            children: [
-              if (supporterBuildMode == SupporterMode.iap)
-                SupporterSettingsTile(focusNode: _focusTracker.get(_kSupporter))
-              else if (DonationService.isEnabled)
-                _buildDonateTile(),
-              if (hasLibraries) _buildManageLibrariesTile(sheetContext),
-              if (_hasServerConnections) _buildServicesTile(),
+        builder: () {
+          final accountServiceChildren = <Widget>[
+            if (supporterBuildMode == SupporterMode.iap)
+              SupporterSettingsTile(focusNode: _focusTracker.get(_kSupporter))
+            else if (DonationService.isEnabled)
+              _buildDonateTile(),
+            if (hasLibraries) _buildManageLibrariesTile(sheetContext),
+            if (_hasServerConnections) _buildServicesTile(),
+          ];
+          return _buildPaneList([
+            if (isTv) ...[
+              _buildTvAccountHeroCard(sheetContext, hasLibraries: hasLibraries),
+            ] else ...[
+              const SizedBox(height: 8),
+              _buildAccountCard(sheetContext),
+              const SizedBox(height: 12),
+              _buildDesktopOverviewCard(sheetContext, hasLibraries: hasLibraries),
             ],
-          ),
-          if (_hasServerConnections) _buildConnectionsSection(sheetContext),
+            if (accountServiceChildren.isNotEmpty)
+              SettingsGroup(
+                title: isTv ? '媒体库与服务' : null,
+                children: accountServiceChildren,
+              ),
+            if (_hasServerConnections) _buildConnectionsSection(sheetContext),
+          ]);
+        },
+      ),
+      (
+        key: 'tv_quick',
+        label: 'TV快捷设置',
+        icon: Symbols.tv_rounded,
+        builder: () => _buildPaneList([
+          _buildTvQuickThemeCard(sheetContext),
+          _buildTvQuickSwitchesGroup(sheetContext),
         ]),
       ),
       (
@@ -371,16 +475,16 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         builder: () => const GeneralSettingsScreen(embedded: true),
       ),
       (
-        key: 'appearance',
-        label: '外观',
-        icon: Symbols.palette_rounded,
-        builder: () => const AppearanceSettingsScreen(embedded: true),
-      ),
-      (
         key: 'playback',
         label: '播放与字幕',
         icon: Symbols.play_circle_rounded,
         builder: () => const PlaybackSettingsScreen(embedded: true),
+      ),
+      (
+        key: 'appearance',
+        label: '外观',
+        icon: Symbols.palette_rounded,
+        builder: () => const AppearanceSettingsScreen(embedded: true),
       ),
       (
         key: 'sources',
@@ -402,7 +506,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           SettingsGroup(title: t.companionRemote.title, children: [_buildLanDevicesTile()]),
         ]),
       ),
-      if (!PlatformDetector.isAppleTV())
+      if (PlatformDetector.supportsDownloads())
         (
           key: 'downloads',
           label: '下载',
@@ -428,7 +532,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     ];
 
     final activeIdx = _selectedCategory.clamp(0, categories.length - 1);
-    final navWidth = MediaQuery.sizeOf(sheetContext).width >= 1000 ? 220.0 : 192.0;
+    _activeDualPaneCategoryKey = categories[activeIdx].key;
+    final navWidth = MediaQuery.sizeOf(sheetContext).width >= 1000 ? 228.0 : 204.0;
 
     return Scaffold(
       body: SafeArea(
@@ -449,10 +554,24 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                   children: [
                     if (!hasDesktopTopBar)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 16, 12),
-                        child: Text(
-                          t.settings.title,
-                          style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                        padding: const EdgeInsets.fromLTRB(20, 20, 16, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.settings.title,
+                              style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            if (isTv) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '↑↓ 分类 · → 进入右侧',
+                                style: Theme.of(sheetContext).textTheme.labelSmall?.copyWith(
+                                  color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       )
                     else
@@ -465,23 +584,45 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                         itemBuilder: (_, index) {
                           final item = categories[index];
                           final selected = index == activeIdx;
-                          final fg = selected ? scheme.primary : scheme.onSurface;
+                          final fg = selected ? (tTokens?.accent ?? scheme.primary) : scheme.onSurface;
                           return FocusableWrapper(
                             focusNode: _navFocusTracker.get(item.key),
                             borderRadius: 12,
-                            useBackgroundFocus: true,
                             disableScale: true,
                             descendantsAreFocusable: false,
                             semanticLabel: item.label,
                             checked: selected,
+                            onFocusChange: (hasFocus) {
+                              if (hasFocus && _selectedCategory != index) {
+                                setState(() {
+                                  _selectedCategory = index;
+                                  _activeDualPaneCategoryKey = item.key;
+                                });
+                              }
+                            },
                             onSelect: () {
-                              setState(() => _selectedCategory = index);
+                              setState(() {
+                                _selectedCategory = index;
+                                _activeDualPaneCategoryKey = item.key;
+                              });
                               WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted) _detailFocusScope.requestFocus();
+                                if (mounted) _focusDetailFirstItem(item.key);
                               });
                             },
                             onNavigateLeft: _navigateToSidebar,
-                            onNavigateRight: () => _detailFocusScope.requestFocus(),
+                            onNavigateRight: () {
+                              if (_selectedCategory != index) {
+                                setState(() {
+                                  _selectedCategory = index;
+                                  _activeDualPaneCategoryKey = item.key;
+                                });
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted) _focusDetailFirstItem(item.key);
+                                });
+                              } else {
+                                _focusDetailFirstItem(item.key);
+                              }
+                            },
                             onBack: _navigateToSidebar,
                             child: Material(
                               color: selected
@@ -498,12 +639,15 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                               clipBehavior: Clip.antiAlias,
                               child: InkWell(
                                 canRequestFocus: false,
-                                onTap: () => setState(() => _selectedCategory = index),
+                                onTap: () => setState(() {
+                                  _selectedCategory = index;
+                                  _activeDualPaneCategoryKey = item.key;
+                                }),
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  padding: EdgeInsets.symmetric(horizontal: isTv ? 14 : 12, vertical: isTv ? 11 : 10),
                                   child: Row(
                                     children: [
-                                      AppIcon(item.icon, size: 18, fill: selected ? 1.0 : 0.0, color: fg),
+                                      AppIcon(item.icon, size: 19, fill: selected ? 1.0 : 0.0, color: fg),
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: Text(
@@ -511,6 +655,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
+                                            fontSize: isTv ? 15 : null,
                                             color: fg,
                                             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                                           ),
@@ -531,7 +676,16 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
             ),
             Expanded(
               child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
                 onKeyEvent: (node, event) {
+                  final backResult = handleBackKeyAction(
+                    event,
+                    () => _navFocusTracker.get(categories[activeIdx].key).requestFocus(),
+                  );
+                  if (backResult != KeyEventResult.ignored) {
+                    return backResult;
+                  }
                   if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
                     _navFocusTracker.get(categories[activeIdx].key).requestFocus();
                     return KeyEventResult.handled;
@@ -550,17 +704,202 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     );
   }
 
+  Widget _buildTvQuickThemeCard(BuildContext context) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    const options = <({settings.ThemeMode mode, String label, Color dotColor, Color bgColor})>[
+      (mode: settings.ThemeMode.oled, label: 'OLED 纯黑（TV 推荐）', dotColor: Color(0xFFFF7E57), bgColor: Color(0xFF000000)),
+      (mode: settings.ThemeMode.dark, label: '影院深色', dotColor: Color(0xFFFF7E57), bgColor: Color(0xFF141821)),
+      (mode: settings.ThemeMode.light, label: '清透浅色', dotColor: Color(0xFFEF6337), bgColor: Color(0xFFF3F5F8)),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: th?.surface ?? scheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'TV 大屏主题（推荐 OLED 纯黑）',
+              style: theme.textTheme.titleSmall?.copyWith(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            Consumer<ThemeProvider>(
+              builder: (ctx, themeProvider, _) {
+                final activeMode = themeProvider.themeMode;
+                return Row(
+                  children: [
+                    for (var i = 0; i < options.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: FocusableWrapper(
+                          focusNode: _tvThemeFocusNodes[i],
+                          borderRadius: 12,
+                          disableScale: true,
+                          descendantsAreFocusable: false,
+                          semanticLabel: options[i].label,
+                          checked: activeMode == options[i].mode,
+                          onSelect: () => unawaited(
+                            const SettingsMutationService().write(ctx, settings.SettingsService.themeMode, options[i].mode),
+                          ),
+                          onNavigateLeft: i == 0
+                              ? () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus()
+                              : () => _tvThemeFocusNodes[i - 1].requestFocus(),
+                          onNavigateRight: i < options.length - 1
+                              ? () => _tvThemeFocusNodes[i + 1].requestFocus()
+                              : null,
+                          onBack: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),
+                          child: InkWell(
+                            canRequestFocus: false,
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => unawaited(
+                              const SettingsMutationService().write(ctx, settings.SettingsService.themeMode, options[i].mode),
+                            ),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: activeMode == options[i].mode
+                                    ? (th?.accentSoft ?? accent.withValues(alpha: 0.14))
+                                    : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: activeMode == options[i].mode
+                                      ? (th?.accentBorder ?? accent)
+                                      : (th?.outline ?? scheme.outlineVariant),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 18,
+                                    height: 18,
+                                    decoration: BoxDecoration(
+                                      color: options[i].bgColor,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: options[i].dotColor, width: 2),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      options[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: activeMode == options[i].mode ? FontWeight.w700 : FontWeight.w600,
+                                        color: activeMode == options[i].mode ? accent : scheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  if (activeMode == options[i].mode)
+                                    AppIcon(Symbols.check_circle_rounded, size: 16, fill: 1, color: accent),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTvQuickSwitchesGroup(BuildContext context) {
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    return SettingsGroup(
+      title: 'TV 高频选项',
+      children: [
+        SettingSwitchTile(
+          pref: settings.SettingsService.enableHardwareDecoding,
+          icon: Symbols.hardware_rounded,
+          title: t.settings.hardwareDecoding,
+          subtitle: t.settings.hardwareDecodingDescription,
+        ),
+        SettingsBuilder(
+          prefs: const [settings.SettingsService.audioNormalization],
+          builder: (ctx) {
+            final normalizationOn = settings.SettingsService.instance.read(settings.SettingsService.audioNormalization);
+            return SettingSwitchTile(
+              pref: settings.SettingsService.audioPassthrough,
+              icon: Symbols.surround_sound_rounded,
+              title: t.settings.audioPassthrough,
+              subtitle: normalizationOn
+                  ? t.settings.audioPassthroughOverriddenByNormalization
+                  : t.settings.audioPassthroughDescription,
+              enabled: !normalizationOn,
+            );
+          },
+        ),
+        SettingSwitchTile(
+          pref: settings.SettingsService.matchRefreshRate,
+          icon: Symbols.display_settings_rounded,
+          title: t.settings.matchRefreshRate,
+          subtitle: t.settings.matchRefreshRateDescription,
+        ),
+        SettingValueBuilder<VisualEffectsSetting>(
+          pref: settings.SettingsService.visualEffects,
+          builder: (ctx, mode, _) {
+            final isReduced = mode == VisualEffectsSetting.reduced;
+            return FocusableListTile(
+              leading: const AppIcon(Symbols.bolt_rounded),
+              title: const Text('低配电视动效降级 (MonoMotion)'),
+              subtitle: const Text('关闭焦点缩放与复杂动画，提升低配电视流畅度'),
+              trailing: V3StatusPill(
+                label: isReduced ? '已开启降级' : '正常动效',
+                color: isReduced ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+                showDot: false,
+              ),
+              onTap: () => unawaited(
+                const SettingsMutationService().write(
+                  ctx,
+                  settings.SettingsService.visualEffects,
+                  isReduced ? VisualEffectsSetting.auto : VisualEffectsSetting.reduced,
+                ),
+              ),
+            );
+          },
+        ),
+        if (!PlatformDetector.isTVDevice())
+          SettingSwitchTile(
+            pref: settings.SettingsService.forceTvMode,
+            icon: Symbols.tv_rounded,
+            title: t.settings.forceTvMode,
+            subtitle: '关闭后重启即可返回 PC 桌面模式',
+          ),
+      ],
+    );
+  }
+
   Widget _buildPaneList(List<Widget> children) {
+    final isTv = PlatformDetector.isTV();
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
+        constraints: BoxConstraints(maxWidth: isTv ? 860 : 780),
         child: CustomScrollView(
           primary: false,
           slivers: [
             const SliverToBoxAdapter(child: SizedBox(height: 16)),
             SliverList(delegate: SliverChildListDelegate(children)),
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            SliverToBoxAdapter(child: SizedBox(height: isTv ? 56 : 24)),
             const SliverSystemBottomInset(),
           ],
         ),
@@ -865,49 +1204,13 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                     if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
                     return;
                   }
-                  final summary = await binder?.pendingSummary();
-                  final pending = (summary?.records ?? 0) + (summary?.mounts ?? 0);
-                  if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
-                  final action = await showDialog<String>(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: const Text('账号与同步'),
-                      content: Text(
-                        '${session.username}\n${binder?.syncStatus ?? ''}\n${conflict == null ? '' : '$conflict\n'}待传个人记录 ${summary?.records ?? 0} 条，待同步媒体源 ${summary?.mounts ?? 0} 个。${(summary?.rejected ?? 0) > 0 ? '\n其中 ${summary!.rejected} 条被服务端拒绝，请检查账号权限或修改对应项目。' : ''}',
-                      ),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
-                        if (binder?.needsReauthentication == true || binder?.needsLibraryKey == true)
-                          TextButton(onPressed: () => Navigator.pop(context, 'renew'), child: const Text('重新登录')),
-                        TextButton(
-                          onPressed: () => Navigator.pop(context, 'logout'),
-                          child: Text(pending > 0 ? '立即退出' : '退出账号'),
-                        ),
-                        if (pending > 0)
-                          TextButton(onPressed: () => Navigator.pop(context, 'syncLogout'), child: const Text('同步后退出')),
-                        FilledButton(onPressed: () => Navigator.pop(context, 'sync'), child: const Text('立即同步')),
-                      ],
-                    ),
+                  await _openAccountDialog(
+                    context,
+                    controller: controller,
+                    session: session,
+                    binder: binder,
+                    conflict: conflict,
                   );
-                  if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
-                  if (conflict != null) binder?.dismissMatchConflict(conflict);
-                  try {
-                    if (action == 'renew') {
-                      final ok = await openAccountLogin(context);
-                      if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
-                    } else if (action == 'logout' || action == 'syncLogout') {
-                      if (action == 'syncLogout') {
-                        await binder?.syncCloudProjection();
-                        if ((await binder?.pendingMutationCount() ?? 0) > 0) throw StateError('仍有记录待同步');
-                      }
-                      await controller.selectOfflineMode();
-                      await binder?.syncFromSession();
-                    } else if (action == 'sync') {
-                      await binder?.syncCloudProjection(refreshConfig: true);
-                    }
-                  } catch (error) {
-                    if (context.mounted) showErrorSnackBar(context, error.toString());
-                  }
                 },
         ),
         if (PlatformDetector.isMobile(context) && PhoneAccountQrScreen.canAuthorize(session))
@@ -917,6 +1220,347 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
             onTap: () => PhoneAccountQrScreen.open(context),
           ),
       ],
+    );
+  }
+
+  Future<void> _openAccountDialog(
+    BuildContext context, {
+    required AppSessionController controller,
+    required SelfHostedSession session,
+    required TtplaySessionBinder? binder,
+    required String? conflict,
+  }) async {
+    final summary = await binder?.pendingSummary();
+    final pending = (summary?.records ?? 0) + (summary?.mounts ?? 0);
+    if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('账号与同步'),
+        content: Text(
+          '${session.username}\n${binder?.syncStatus ?? ''}\n${conflict == null ? '' : '$conflict\n'}待传个人记录 ${summary?.records ?? 0} 条，待同步媒体源 ${summary?.mounts ?? 0} 个。${(summary?.rejected ?? 0) > 0 ? '\n其中 ${summary!.rejected} 条被服务端拒绝，请检查账号权限或修改对应项目。' : ''}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.common.cancel)),
+          if (binder?.needsReauthentication == true || binder?.needsLibraryKey == true)
+            TextButton(onPressed: () => Navigator.pop(context, 'renew'), child: const Text('重新登录')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'logout'),
+            child: Text(pending > 0 ? '立即退出' : '退出账号'),
+          ),
+          if (pending > 0)
+            TextButton(onPressed: () => Navigator.pop(context, 'syncLogout'), child: const Text('同步后退出')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'sync'), child: const Text('立即同步')),
+        ],
+      ),
+    );
+    if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
+    if (conflict != null) binder?.dismissMatchConflict(conflict);
+    try {
+      if (action == 'renew') {
+        final ok = await openAccountLogin(context);
+        if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
+      } else if (action == 'logout' || action == 'syncLogout') {
+        if (action == 'syncLogout') {
+          await binder?.syncCloudProjection();
+          if ((await binder?.pendingMutationCount() ?? 0) > 0) throw StateError('仍有记录待同步');
+        }
+        await controller.selectOfflineMode();
+        await binder?.syncFromSession();
+      } else if (action == 'sync') {
+        await binder?.syncCloudProjection(refreshConfig: true);
+      }
+    } catch (error) {
+      if (context.mounted) showErrorSnackBar(context, error.toString());
+    }
+  }
+
+  Widget _buildTvAccountHeroCard(BuildContext context, {required bool hasLibraries}) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final controller = maybeWatchAppSession(context);
+    final session = controller?.selfHostedSession;
+    final binder = maybeWatchTtplayBinder(context);
+    final conflict = binder?.lastMatchConflict;
+    final needsRenew = binder?.needsReauthentication == true || binder?.needsLibraryKey == true;
+    int libCount = 0;
+    try {
+      libCount = context.select<LibrariesProvider, int>((p) => p.libraries.length);
+    } on ProviderNotFoundException {
+      libCount = 0;
+    }
+
+    final nickname = session?.nickname?.trim();
+    final displayName = session == null
+        ? (controller?.renewalName ?? '未登录云端账号')
+        : (nickname?.isNotEmpty == true ? nickname! : session.username);
+    final serverLabel = session == null
+        ? null
+        : (session.serverName?.isNotEmpty == true
+              ? session.serverName!
+              : (Uri.tryParse(session.serverUrl)?.host ?? session.serverUrl));
+    final showHandle = session != null && nickname != null && nickname.isNotEmpty && nickname != session.username;
+    final identityLine = session == null
+        ? null
+        : (showHandle ? '@${session.username} · $serverLabel' : serverLabel);
+    final syncLine = session == null
+        ? (controller?.renewalName != null
+              ? '当前账号会话已失效，请重新扫码登录恢复云端同步'
+              : '手机扫码登录即可同步跨端观看记录、网盘片源与媒体库')
+        : (conflict != null ? '有人工匹配冲突，请点击账号管理查看' : (binder?.syncStatus ?? '云端同步已就绪'));
+    final busy = controller == null || controller.isBusy;
+
+    final String statusLabel;
+    final Color statusColor;
+    final bool showStatusDot;
+    if (session != null) {
+      if (conflict != null) {
+        statusLabel = '待处理';
+        statusColor = th?.warn ?? Colors.amber;
+        showStatusDot = true;
+      } else if (needsRenew) {
+        statusLabel = '需重新登录';
+        statusColor = th?.warn ?? Colors.amber;
+        showStatusDot = true;
+      } else {
+        statusLabel = '已同步';
+        statusColor = th?.good ?? Colors.green;
+        showStatusDot = true;
+      }
+    } else if (controller?.renewalName != null) {
+      statusLabel = '已过期';
+      statusColor = th?.warn ?? Colors.amber;
+      showStatusDot = true;
+    } else {
+      statusLabel = '本机模式';
+      statusColor = th?.textMuted ?? scheme.onSurfaceVariant;
+      showStatusDot = false;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: th?.surface ?? scheme.surface,
+          gradient: session != null
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [accent.withValues(alpha: 0.10), Colors.transparent],
+                )
+              : null,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: session != null ? accent.withValues(alpha: 0.28) : (th?.outline ?? scheme.outlineVariant),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: (session != null ? accent : (th?.outline ?? scheme.outlineVariant)).withValues(alpha: 0.5),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: AccountAvatar(session: session, radius: 28),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                      ),
+                      if (identityLine != null && identityLine.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          identityLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            color: th?.textMuted ?? scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Text(
+                        syncLine,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12.5,
+                          color: conflict != null ? (th?.warn ?? Colors.amber) : (th?.textMuted ?? scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    V3StatusPill(label: statusLabel, color: statusColor, showDot: showStatusDot),
+                    if (libCount > 0 || hasLibraries) ...[
+                      const SizedBox(height: 6),
+                      V3StatusPill(
+                        label: '$libCount 个媒体库',
+                        color: th?.textMuted ?? scheme.onSurfaceVariant,
+                        backgroundColor: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                        borderColor: th?.outline ?? scheme.outlineVariant,
+                        showDot: false,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Divider(height: 1, color: th?.outline ?? scheme.outlineVariant),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                if (session != null) ...[
+                  _buildTvAccountActionButton(
+                    context,
+                    focusNode: _focusTracker.get(_topTileKey),
+                    icon: Symbols.sync_rounded,
+                    label: '立即同步',
+                    primary: true,
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            try {
+                              await binder?.syncCloudProjection(refreshConfig: true);
+                            } catch (error) {
+                              if (context.mounted) showErrorSnackBar(context, error.toString());
+                            }
+                          },
+                    onNavigateLeft: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),
+                    onNavigateRight: () => _focusTracker.get(_kAccountManage).requestFocus(),
+                    onBack: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),
+                  ),
+                  const SizedBox(width: 10),
+                  _buildTvAccountActionButton(
+                    context,
+                    focusNode: _focusTracker.get(_kAccountManage),
+                    icon: Symbols.manage_accounts_rounded,
+                    label: needsRenew ? '重新登录 / 管理' : '账号管理与退出',
+                    primary: false,
+                    onPressed: busy
+                        ? null
+                        : () => unawaited(
+                              _openAccountDialog(
+                                context,
+                                controller: controller,
+                                session: session,
+                                binder: binder,
+                                conflict: conflict,
+                              ),
+                            ),
+                    onNavigateLeft: () => _focusTracker.get(_topTileKey).requestFocus(),
+                    onBack: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),
+                  ),
+                ] else
+                  _buildTvAccountActionButton(
+                    context,
+                    focusNode: _focusTracker.get(_topTileKey),
+                    icon: Symbols.qr_code_2_rounded,
+                    label: controller?.renewalName != null ? '重新扫码登录' : '手机扫码登录',
+                    primary: true,
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final ok = await openAccountLogin(context);
+                            if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
+                          },
+                    onNavigateLeft: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),
+                    onBack: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTvAccountActionButton(
+    BuildContext context, {
+    required FocusNode focusNode,
+    required IconData icon,
+    required String label,
+    required bool primary,
+    required VoidCallback? onPressed,
+    VoidCallback? onNavigateLeft,
+    VoidCallback? onNavigateRight,
+    VoidCallback? onBack,
+  }) {
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final enabled = onPressed != null;
+
+    return FocusableWrapper(
+      focusNode: focusNode,
+      borderRadius: 12,
+      disableScale: true,
+      descendantsAreFocusable: false,
+      semanticLabel: label,
+      onSelect: onPressed,
+      onNavigateLeft: onNavigateLeft,
+      onNavigateRight: onNavigateRight,
+      onBack: onBack,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.55,
+        child: Material(
+          color: primary ? (th?.accentSoft ?? accent.withValues(alpha: 0.14)) : (th?.surfaceElevated ?? scheme.surfaceContainerHigh),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: primary ? (th?.accentBorder ?? accent.withValues(alpha: 0.45)) : (th?.outline ?? scheme.outlineVariant),
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            canRequestFocus: false,
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(icon, size: 18, color: primary ? accent : scheme.onSurface),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: primary ? accent : scheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

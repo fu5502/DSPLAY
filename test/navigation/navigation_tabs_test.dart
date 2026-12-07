@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ttplay/navigation/navigation_tabs.dart';
+import 'package:ttplay/utils/platform_detector.dart';
 
 void main() {
   group('NavigationTab.resolveDefaultTab', () {
@@ -107,6 +108,37 @@ void main() {
         ),
         NavigationTabId.discover,
       );
+    });
+
+    test('hides Downloads on forced-TV online and offline, falling back cleanly offline', () async {
+      await TvDetectionService.getInstance(forceTv: true);
+      addTearDown(TvDetectionService.debugReset);
+
+      expect(PlatformDetector.isTV(), isTrue);
+      expect(PlatformDetector.isAppleTV(), isFalse);
+
+      final onlineTabs = NavigationTab.getVisibleTabs(isOffline: false);
+      expect(onlineTabs.map((tab) => tab.id), isNot(contains(NavigationTabId.downloads)));
+
+      final offlineNoIptv = NavigationTab.getVisibleTabs(isOffline: true);
+      expect(offlineNoIptv.map((tab) => tab.id), isNot(contains(NavigationTabId.downloads)));
+      expect(
+        NavigationTab.resolveDefaultTab(isOffline: true, hasLiveTv: false, preferredStartup: null),
+        NavigationTabId.settings,
+      );
+
+      expect(
+        NavigationTab.resolveDefaultTab(isOffline: true, hasLiveTv: false, hasIptv: true, preferredStartup: null),
+        NavigationTabId.iptv,
+      );
+    });
+
+    test('non-phone visible tabs omit standalone servers tab online and offline', () {
+      final onlineTabs = NavigationTab.getVisibleTabs(isOffline: false, hasLiveTv: true, hasIptv: true);
+      expect(onlineTabs.map((tab) => tab.id), isNot(contains(NavigationTabId.servers)));
+
+      final offlineTabs = NavigationTab.getVisibleTabs(isOffline: true, hasIptv: true);
+      expect(offlineTabs.map((tab) => tab.id), isNot(contains(NavigationTabId.servers)));
     });
   });
 }

@@ -22,6 +22,7 @@ class SearchInputField extends StatefulWidget {
 
   final TvTextInputController? tvTextInputController;
   final VoidCallback? onNavigateLeft;
+  final VoidCallback? onNavigateRight;
   final VoidCallback? onNavigateDown;
   final VoidCallback? onEditingComplete;
   final VoidCallback? onBack;
@@ -34,6 +35,7 @@ class SearchInputField extends StatefulWidget {
     required this.debugLabel,
     this.tvTextInputController,
     this.onNavigateLeft,
+    this.onNavigateRight,
     this.onNavigateDown,
     this.onEditingComplete,
     this.onBack,
@@ -71,7 +73,7 @@ class _SearchInputFieldState extends State<SearchInputField> {
             tvTextInputController: widget.tvTextInputController,
             textInputAction: TextInputAction.search,
             onNavigateLeft: widget.onNavigateLeft,
-            onNavigateRight: hasText ? _clearFocusNode.requestFocus : null,
+            onNavigateRight: hasText ? _clearFocusNode.requestFocus : widget.onNavigateRight,
             onNavigateDown: widget.onNavigateDown,
             onEditingComplete: widget.onEditingComplete,
             onBack: widget.onBack,
@@ -87,6 +89,7 @@ class _SearchInputFieldState extends State<SearchInputField> {
               focusNode: _clearFocusNode,
               onPressed: _clearSearch,
               onNavigateLeft: widget.focusNode.requestFocus,
+              onNavigateRight: widget.onNavigateRight,
               onNavigateDown: widget.onNavigateDown,
               autoScroll: false,
               child: IconButton(icon: const AppIcon(Symbols.clear_rounded, fill: 1), onPressed: _clearSearch),

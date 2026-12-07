@@ -529,11 +529,13 @@ class LibraryDocumentCatalog {
       filters.add('$watched=?');
       args.add(q.watched! ? 1 : 0);
     }
-    if (q.search?.trim().isNotEmpty == true) {
+    final rawSearch = q.search?.trim() ?? '';
+    final usePinyinTitleScan = rawSearch.isNotEmpty && isAsciiAlnumSearchQuery(normalizeSearchText(rawSearch));
+    if (rawSearch.isNotEmpty && !usePinyinTitleScan) {
       filters.add(
         "(COALESCE(c.title,r.wk) LIKE ? ESCAPE '\\' OR c.aliases LIKE ? ESCAPE '\\' OR c.original_title LIKE ? ESCAPE '\\')",
       );
-      args.addAll(List.filled(3, LibraryRepository._likePattern(q.search!.trim())));
+      args.addAll(List.filled(3, LibraryRepository._likePattern(rawSearch)));
     }
     if (hidden.isNotEmpty) {
       final hiddenJson = jsonEncode(hidden.toList());
@@ -568,11 +570,43 @@ class LibraryDocumentCatalog {
       LibrarySort.lastPlayed => 'u.last_played_at',
     };
     final cte = _roots(kind, shelf);
-    final total = (await _rows('$cte SELECT COUNT(*) n $from', args)).single.read<int>('n');
-    final selected = await _rows(
-      '$cte SELECT r.* $from ORDER BY $order ${q.descending ? 'DESC' : 'ASC'} NULLS LAST,COALESCE(c.sort_title,r.wk),r.node LIMIT ? OFFSET ?',
-      [...args, q.limit, q.offset],
-    );
+    final int total;
+    final List<QueryRow> selected;
+    if (usePinyinTitleScan) {
+      final allRows = await _rows(
+        '$cte SELECT r.*, c.title AS _c_title, c.original_title AS _c_orig, c.aliases AS _c_aliases $from ORDER BY $order ${q.descending ? 'DESC' : 'ASC'} NULLS LAST,COALESCE(c.sort_title,r.wk),r.node',
+        args,
+      );
+      final matched = <({QueryRow row, double score, int index})>[];
+      for (var i = 0; i < allRows.length; i++) {
+        final r = allRows[i];
+        final wk = r.read<String>('wk');
+        final title = r.readNullable<String>('_c_title') ?? DeterministicKeys.parseNfoWorkKey(wk)?.title ?? wk;
+        final score = scoreCatalogEntryForSearch(
+          rawSearch,
+          title: title,
+          originalTitle: r.readNullable<String>('_c_orig'),
+          aliases: r.readNullable<String>('_c_aliases'),
+        );
+        if (score > 0) {
+          matched.add((row: r, score: score, index: i));
+        }
+      }
+      matched.sort((a, b) {
+        final cmp = b.score.compareTo(a.score);
+        return cmp != 0 ? cmp : a.index.compareTo(b.index);
+      });
+      total = matched.length;
+      final startOffset = q.offset.clamp(0, matched.length);
+      final endOffset = (q.offset + q.limit).clamp(startOffset, matched.length);
+      selected = [for (var i = startOffset; i < endOffset; i++) matched[i].row];
+    } else {
+      total = (await _rows('$cte SELECT COUNT(*) n $from', args)).single.read<int>('n');
+      selected = await _rows(
+        '$cte SELECT r.* $from ORDER BY $order ${q.descending ? 'DESC' : 'ASC'} NULLS LAST,COALESCE(c.sort_title,r.wk),r.node LIMIT ? OFFSET ?',
+        [...args, q.limit, q.offset],
+      );
+    }
     final result = <LibraryItemView>[];
     final physical = selected.map((r) => r.read<int>('node')).toList();
     final existing = await (db.select(db.libraryItems)..where((t) => t.id.isIn(physical))).get();

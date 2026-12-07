@@ -414,7 +414,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
           )
         : null;
 
-    final remotePlayAction = (!widget.isOffline && companionRemoteProvider != null)
+    final remotePlayAction = (!widget.isOffline && PlatformDetector.supportsRemoteControllerUI() && companionRemoteProvider != null)
         ? FocusableAction(
             debugLabel: 'detail_remote_play',
             onPressed: () {
@@ -463,7 +463,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
           )
         : null;
 
-    final downloadAction = !widget.isOffline && !PlatformDetector.isAppleTV()
+    final downloadAction = !widget.isOffline && PlatformDetector.supportsDownloads()
         ? FocusableAction(
             debugLabel: 'detail_download',
             onPressed: () => unawaited(_handleDownloadButtonPressed(context, metadata)),

@@ -918,9 +918,11 @@ class SettingsService extends BaseSharedPreferencesService {
   /// at all. UI-only: catalog sources stay connected so watchlist surfaces
   /// keep working while the tab is hidden.
   static const showExploreTab = BoolPref('show_explore_tab', defaultValue: true);
+  static bool _defaultAlwaysKeepSidebarOpen() => PlatformDetector.isDesktopOS() && !PlatformDetector.isTV();
+
   static const alwaysKeepSidebarOpen = BoolPref(
     'always_keep_sidebar_open',
-    defaultValueProvider: PlatformDetector.isDesktopOS,
+    defaultValueProvider: _defaultAlwaysKeepSidebarOpen,
   );
 
   /// Sidebar Libraries section expansion. Persisted so a collapsed section
@@ -1018,11 +1020,17 @@ class SettingsService extends BaseSharedPreferencesService {
   static final syncOffsetScope = PlayerSettingScopePref('sync_offset_scope', [audioSyncOffset, subtitleSyncOffset]);
   static final displaySwitchDelay = IntPref('display_switch_delay', transform: (v) => v.clamp(0, 10));
 
-  static ThemeMode _tvAwareThemeModeDefault() => PlatformDetector.isTV() ? ThemeMode.oled : ThemeMode.system;
+  @visibleForTesting
+  static ThemeMode defaultThemeModeFor({required bool isDesktop, required bool isTv}) =>
+      (isDesktop || isTv) ? ThemeMode.oled : ThemeMode.system;
+
+  static ThemeMode _defaultThemeMode() =>
+      defaultThemeModeFor(isDesktop: PlatformDetector.isDesktopOS(), isTv: PlatformDetector.isTV());
+
   static const themeMode = EnumPref<ThemeMode>(
     'theme_mode',
     values: ThemeMode.values,
-    defaultValueProvider: _tvAwareThemeModeDefault,
+    defaultValueProvider: _defaultThemeMode,
   );
 
   /// The Custom theme's colours, or null until the theme editor first saves

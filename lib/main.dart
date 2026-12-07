@@ -175,7 +175,10 @@ void _registerTvosPlatformPlugins() {
   // SupporterService reaches only in SUPPORTER_MODE=iap builds.
 }
 
-void main() {
+bool _launchForceTv = false;
+
+void main(List<String> args) {
+  _launchForceTv = args.contains('--force-tv') || Platform.environment['TTPLAY_FORCE_TV'] == '1';
   final binding = TTPlayWidgetsBinding.ensureInitialized();
   if (agentControlEnabled) AgentControlService.instance.register();
   AndroidExitDiagnostics.markStartupPhase(AndroidStartupPhase.dartMain);
@@ -250,7 +253,7 @@ void _bootstrapApp() {
 /// never flashes the fallback. That fallback is the same TV-aware default.
 Future<StartupThemeResolution> _resolveStartupTheme() async {
   final settings = await SettingsService.getInstance();
-  await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
+  await TvDetectionService.getInstance(forceTv: _launchForceTv || settings.read(SettingsService.forceTvMode));
   final palette = ThemeProvider.resolveStored(settings, unlocked: SupporterService.startupUnlocked(settings)).palette;
   ThemeProvider.applyWindowChromeBrightness(
     ThemeProvider.isDarkFor(palette, WidgetsBinding.instance.platformDispatcher.platformBrightness),
@@ -1255,7 +1258,10 @@ Future<_StartupDependencies> _initializeStartup(SettingsService settings, {int p
         ),
       _optionalGatePhase(StartupPhase.deviceCapabilities, () async {
         await (
-          timeStep('tv', () => TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode))),
+          timeStep(
+            'tv',
+            () => TvDetectionService.getInstance(forceTv: _launchForceTv || settings.read(SettingsService.forceTvMode)),
+          ),
           timeStep('perf', () => DevicePerformance.getInstance(override: settings.read(SettingsService.visualEffects))),
           timeStep('codecs', VideoDecodeCapabilities.getInstance),
         ).wait;

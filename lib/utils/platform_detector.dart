@@ -352,6 +352,17 @@ class PlatformDetector {
     isAutomotive: isAutomotive(),
   );
 
+  /// Offline media downloads are hidden on TV layouts (Android TV, Apple TV,
+  /// and forced-TV mode): living-room devices typically have limited storage
+  /// and focus on streaming.
+  static bool supportsDownloads() => !isTV() && !isAppleTV();
+
+  /// Whether this device should show companion-remote *controller* controls
+  /// (discovering/controlling other devices and handing off playback to them).
+  /// TV acts as a remote *receiver/host* (controlled by phones/desktops), not
+  /// as a controller of other devices.
+  static bool supportsRemoteControllerUI() => !isTV() && !isAppleTV();
+
   /// Detects if the device is likely a tablet based on screen size
   /// Uses diagonal screen size to determine if device is a tablet
   static bool isTablet(BuildContext context) {

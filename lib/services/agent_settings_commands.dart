@@ -258,9 +258,10 @@ class AgentSettingsCommands {
       case 'click_video_toggles_playback':
         if (mobile) return 'Mobile playback uses touch gestures instead.';
       case 'download_location':
+        if (!PlatformDetector.supportsDownloads()) return 'Downloads are unavailable on TV.';
         if (Platform.isIOS) return 'Apple sandbox download location selection is not supported by the current app.';
       case 'download_on_wifi_only' || 'auto_remove_watched_downloads' || 'download_include_specials':
-        if (PlatformDetector.isAppleTV()) return 'Downloads are unavailable on Apple TV.';
+        if (!PlatformDetector.supportsDownloads()) return 'Downloads are unavailable on TV.';
     }
     return null;
   }

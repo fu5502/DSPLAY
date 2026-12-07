@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/platform_detector.dart';
 import 'focusable_filter_chip.dart';
 
 /// Height of an [OptionsChipsBar] (padding + chip + padding).
@@ -19,6 +20,9 @@ class OptionsChipDescriptor {
 
   /// Invoked on tap or D-pad select.
   final VoidCallback onPressed;
+
+  /// Whether this chip represents an active state (e.g., applied filters).
+  final bool isActive;
 
   /// External focus node for programmatic focus control (focus handoff,
   /// restoration). Owned and disposed by the caller.
@@ -49,6 +53,7 @@ class OptionsChipDescriptor {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.isActive = false,
     required this.focusNode,
     this.anchorKey,
     this.onNavigateLeft,
@@ -84,6 +89,9 @@ class OptionsChipsBar extends StatelessWidget {
   /// Invoked on BACK from any chip.
   final VoidCallback? onBack;
 
+  /// Optional widget aligned at the trailing edge of the bar (e.g., item count).
+  final Widget? trailing;
+
   const OptionsChipsBar({
     super.key,
     required this.chips,
@@ -91,18 +99,23 @@ class OptionsChipsBar extends StatelessWidget {
     this.onNavigateUp,
     this.onNavigateLeftEdge,
     this.onBack,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = PlatformDetector.isDesktopNonTv(context) ? 20.0 : 16.0;
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPad),
       alignment: .centerLeft,
       child: Row(
-        mainAxisSize: .min,
         children: [
           for (var i = 0; i < chips.length; i++) ...[if (i > 0) const SizedBox(width: 8), _buildChip(i)],
+          if (trailing != null) ...[
+            const Spacer(),
+            trailing!,
+          ],
         ],
       ),
     );
@@ -117,6 +130,7 @@ class OptionsChipsBar extends StatelessWidget {
       focusNode: chip.focusNode,
       icon: chip.icon,
       label: chip.label,
+      isActive: chip.isActive,
       onPressed: chip.onPressed,
       onNavigateDown: chip.onNavigateDown ?? onNavigateDown,
       onNavigateUp: chip.onNavigateUp ?? onNavigateUp,

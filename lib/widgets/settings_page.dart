@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../utils/platform_detector.dart';
+import 'desktop_top_bar.dart';
 import 'focused_scroll_scaffold.dart';
 
 /// Standard scaffold for settings pages made of ordinary list rows.
@@ -72,6 +74,49 @@ class SettingsPage extends StatelessWidget {
         ),
       );
     }
+
+    final inDesktopTopBar = !embedded && PlatformDetector.isDesktopNonTv(context) && DesktopTopBarScope.of(context);
+    if (inDesktopTopBar) {
+      return Scaffold(
+        body: slivers != null
+            ? CustomScrollView(
+                primary: false,
+                slivers: [
+                  if (actions != null && actions!.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: actions!),
+                      ),
+                    ),
+                  ...pageSlivers,
+                ],
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 880),
+                  child: CustomScrollView(
+                    primary: false,
+                    slivers: [
+                      if (actions != null && actions!.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: actions!),
+                          ),
+                        )
+                      else
+                        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                      _buildListSliver(),
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                    ],
+                  ),
+                ),
+              ),
+      );
+    }
+
     return FocusedScrollScaffold(
       title: title,
       actions: actions,

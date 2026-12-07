@@ -11,6 +11,8 @@ import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
+import '../utils/chinese_pinyin.dart';
+import '../utils/search_relevance.dart';
 import 'media_probe.dart';
 import 'library_watch_state_store.dart';
 import 'deterministic_keys.dart';

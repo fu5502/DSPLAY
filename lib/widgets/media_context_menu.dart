@@ -615,7 +615,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     return [
       _MenuAction(value: 'play', icon: Symbols.play_arrow_rounded, label: t.common.play),
       _MenuAction(value: 'shuffle', icon: Symbols.shuffle_rounded, label: t.mediaMenu.shufflePlay),
-      if ((isDownloadablePlaylist || menu.isCollection) && !PlatformDetector.isAppleTV())
+      if ((isDownloadablePlaylist || menu.isCollection) && PlatformDetector.supportsDownloads())
         ..._syncDownloadMenuActions(
           hasSyncRule: Provider.of<DownloadProvider>(context, listen: false).hasSyncRule(_itemSyncRuleKey(context)),
           hasAnyDownload: false,
@@ -643,7 +643,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         : ancestorMeta?.id;
     // For episodes, the show key is grandparentId; for seasons, it's parentId
     final itemSeriesKey = mediaKind == MediaKind.episode ? mediaItem.grandparentId : mediaItem.parentId;
-    final hasCompanionRemote = !widget.isOffline && _hasCompanionRemote(context);
+    final hasCompanionRemote =
+        !widget.isOffline && PlatformDetector.supportsRemoteControllerUI() && _hasCompanionRemote(context);
 
     return [
       if (mediaKind.isMusic) ..._musicMenuActions(context, menu, mediaItem),
@@ -799,10 +800,10 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     final mediaKind = mediaItem.kind;
     // Download options (for episodes, movies, shows, seasons, albums, and
     // tracks — not artists, whose full discography is too large for a
-    // one-tap download). Apple TV has no user-accessible file storage —
-    // skip entirely.
+    // one-tap download). Hidden on TV layouts (Android TV, Apple TV, and
+    // forced-TV mode).
     final canDownload =
-        !PlatformDetector.isAppleTV() &&
+        PlatformDetector.supportsDownloads() &&
         (mediaItem.isVideoContent || mediaKind == MediaKind.album || mediaKind == MediaKind.track);
     final downloadProvider = canDownload ? Provider.of<DownloadProvider>(context, listen: false) : null;
     return [

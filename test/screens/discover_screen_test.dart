@@ -871,6 +871,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('companion remote controller button renders off TV and hides on TV', (tester) async {
+    await _pumpDiscoverShell(tester, isTv: false);
+    expect(find.byTooltip(t.companionRemote.remoteDevices), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    await _pumpDiscoverShell(tester, isTv: true);
+    expect(find.byTooltip(t.companionRemote.remoteDevices), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final isTv in [false, true]) {
     testWidgets('home resumes the displayed episode ${isTv ? 'from the TV rail' : 'from the hero controls'}', (
       tester,

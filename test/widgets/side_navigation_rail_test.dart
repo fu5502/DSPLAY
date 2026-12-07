@@ -846,6 +846,7 @@ void main() {
     expect(tester.getSize(rail).width, SideNavigationRailState.expandedWidth);
 
     await gesture.moveTo(tester.getBottomRight(rail) + const Offset(100, -10));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
     expect(tester.getSize(rail).width, SideNavigationRailState.collapsedWidth);
@@ -876,6 +877,7 @@ void main() {
     expect(scrimReports.last, isTrue);
 
     await gesture.moveTo(tester.getBottomRight(rail) + const Offset(100, -10));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(scrimReports.last, isFalse);
   });
@@ -906,6 +908,7 @@ void main() {
     expect(_railSurfaceOpacity(tester).opacity, 1.0);
 
     await gesture.moveTo(tester.getBottomRight(rail) + const Offset(100, -10));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
     expect(tester.getSize(rail).width, SideNavigationRailState.tvCollapsedWidth);
@@ -994,6 +997,69 @@ void main() {
     await tester.pumpAndSettle();
 
     // Home -> Libraries -> Search -> Settings. Downloads is hidden on Apple TV.
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    await _press(tester, LogicalKeyboardKey.enter);
+
+    expect(selectedTab, NavigationTabId.settings);
+  });
+
+  testWidgets('forced-TV (non-Apple TV) hides downloads and D-pad skips to settings', (tester) async {
+    await TvDetectionService.getInstance();
+    TvDetectionService.setForceTVSync(true);
+    addTearDown(() => TvDetectionService.setForceTVSync(false));
+    await SettingsService.getInstance();
+
+    expect(PlatformDetector.isTV(), isTrue);
+    expect(PlatformDetector.isAppleTV(), isFalse);
+
+    final librariesProvider = LibrariesProvider();
+    addTearDown(librariesProvider.dispose);
+
+    final hiddenLibrariesProvider = HiddenLibrariesProvider();
+    await hiddenLibrariesProvider.ensureInitialized();
+    addTearDown(hiddenLibrariesProvider.dispose);
+
+    final manager = MultiServerManager();
+    final multiServerProvider = testMultiServerProvider(manager);
+    addTearDown(multiServerProvider.dispose);
+
+    final sideNavKey = GlobalKey<SideNavigationRailState>();
+    NavigationTabId? selectedTab;
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<LibrariesProvider>.value(value: librariesProvider),
+            ChangeNotifierProvider<HiddenLibrariesProvider>.value(value: hiddenLibrariesProvider),
+            ChangeNotifierProvider<MultiServerProvider>.value(value: multiServerProvider),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(extensions: const [testMonoTokens]),
+            home: Scaffold(
+              body: SideNavigationRail(
+                key: sideNavKey,
+                selectedTab: NavigationTabId.discover,
+                isSidebarFocused: true,
+                alwaysExpanded: true,
+                onDestinationSelected: (tab) => selectedTab = tab,
+                onLibrarySelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Symbols.download_rounded), findsNothing);
+
+    sideNavKey.currentState!.focusActiveItem();
+    await tester.pumpAndSettle();
+
+    // Home -> Libraries -> Search -> Settings. Downloads is hidden on all TV modes.
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
@@ -1122,5 +1188,64 @@ void main() {
     expect(focusNode.hasFocus, isTrue);
     expect(_railItemDecoration(tester, item)?.color, isNotNull);
     expect(parentBuilds, 1);
+  });
+
+  testWidgets('TV rail hides fullscreen toggle and omits bottom version footer', (tester) async {
+    await TvDetectionService.getInstance();
+    TvDetectionService.setForceTVSync(true);
+    addTearDown(() {
+      TvDetectionService.setForceTVSync(false);
+    });
+
+    final sideNavKey = GlobalKey<SideNavigationRailState>();
+    await _pumpBasicRail(tester, sideNavKey: sideNavKey, isSidebarFocused: true, alwaysExpanded: true);
+
+    expect(find.byIcon(Symbols.fullscreen_rounded), findsNothing);
+    expect(find.byIcon(Symbols.fullscreen_exit_rounded), findsNothing);
+    expect(find.text(t.common.fullscreen), findsNothing);
+    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(find.byType(FutureBuilder<String>), findsNothing);
+
+    sideNavKey.currentState!.focusActiveItem();
+    await tester.pumpAndSettle();
+
+    // Home -> Libraries -> Search -> Settings, then an extra Down must stay on Settings.
+    for (var i = 0; i < 4; i++) {
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+    }
+    final settingsFocus = FocusManager.instance.primaryFocus;
+    expect(settingsFocus, isNotNull);
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    expect(FocusManager.instance.primaryFocus, same(settingsFocus));
+
+    // Collapsed rail and hover expand/collapse remain clean with no version footer.
+    await _pumpBasicRail(tester, alwaysExpanded: false);
+    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(find.byType(FutureBuilder<String>), findsNothing);
+
+    final rail = find.descendant(of: find.byType(SideNavigationRail), matching: find.byType(AnimatedContainer)).first;
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: const Offset(799, 599));
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(rail));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('TTPlay v'), findsNothing);
+
+    await gesture.moveTo(tester.getBottomRight(rail) + const Offset(100, -10));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop rail omits standalone sources menu destination', (tester) async {
+    await TvDetectionService.getInstance();
+    TvDetectionService.setForceTVSync(false);
+
+    await _pumpBasicRail(tester, alwaysExpanded: true);
+
+    expect(find.text('片源与服务器'), findsNothing);
+    expect(find.text('Sources'), findsNothing);
   });
 }

@@ -204,4 +204,30 @@ void main() {
       expect(await isTabletAt(tester, const Size(600, 960), 2), isTrue, reason: 'small tablet at the 7-inch edge');
     });
   });
+
+  group('TV capability gates', () {
+    test('supportsDownloads and supportsRemoteControllerUI are enabled off TV', () async {
+      await TvDetectionService.getInstance(forceTv: false);
+      expect(PlatformDetector.isTV(), isFalse);
+      expect(PlatformDetector.isAppleTV(), isFalse);
+      expect(PlatformDetector.supportsDownloads(), isTrue);
+      expect(PlatformDetector.supportsRemoteControllerUI(), isTrue);
+    });
+
+    test('supportsDownloads and supportsRemoteControllerUI are disabled on forced-TV', () async {
+      await TvDetectionService.getInstance(forceTv: true);
+      expect(PlatformDetector.isTV(), isTrue);
+      expect(PlatformDetector.isAppleTV(), isFalse);
+      expect(PlatformDetector.supportsDownloads(), isFalse);
+      expect(PlatformDetector.supportsRemoteControllerUI(), isFalse);
+    });
+
+    test('supportsDownloads and supportsRemoteControllerUI are disabled on Apple TV', () {
+      TvDetectionService.debugSetAppleTVOverride(true);
+      expect(PlatformDetector.isTV(), isTrue);
+      expect(PlatformDetector.isAppleTV(), isTrue);
+      expect(PlatformDetector.supportsDownloads(), isFalse);
+      expect(PlatformDetector.supportsRemoteControllerUI(), isFalse);
+    });
+  });
 }

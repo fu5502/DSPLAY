@@ -346,8 +346,9 @@ void main() {
   });
 
   group('DownloadManagerService — platform support', () {
-    test('disables downloads only for tvOS builds', () {
+    test('disables downloads on tvOS builds and TV layouts', () {
       expect(DownloadManagerService.downloadsSupportedFor(tvosBuild: true), isFalse);
+      expect(DownloadManagerService.downloadsSupportedFor(tvosBuild: false, isTv: true), isFalse);
       expect(DownloadManagerService.downloadsSupportedFor(tvosBuild: false), isTrue);
     });
 

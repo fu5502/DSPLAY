@@ -9,7 +9,9 @@ import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../models/download_models.dart';
 import '../utils/dialogs.dart';
+import '../utils/formatters.dart';
 import '../utils/global_key_utils.dart';
+import '../utils/platform_detector.dart';
 import '../mixins/unsuppress_focus_mixin.dart';
 import '../theme/mono_tokens.dart';
 import 'download_status_icon.dart';
@@ -628,6 +630,7 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
 
   FocusNode? _ownedRowFocusNode;
   final List<FocusNode> _buttonFocusNodes = [];
+  bool _hovered = false;
 
   FocusNode get _rowFocusNode => widget.rowFocusNode ?? _ownedRowFocusNode!;
 
@@ -688,8 +691,10 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final th = maybeTokens(context);
     final canExpand = widget.node.hasChildren;
     final actions = _actions();
+    final isDesktop = PlatformDetector.isDesktopNonTv(context);
 
     return Padding(
       padding: .only(left: widget.depth * 16.0),
@@ -703,21 +708,32 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
         borderRadius: 8.0,
         disableScale: true,
         useBackgroundFocus: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: canExpand ? widget.onToggleExpansion : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Expanded(child: _buildRowContent(theme, canExpand)),
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: canExpand ? widget.onToggleExpansion : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: isDesktop
+                  ? BoxDecoration(
+                      color: _hovered ? (th?.surfaceElevated ?? theme.colorScheme.surfaceContainerHigh) : null,
+                      borderRadius: BorderRadius.circular(10),
+                    )
+                  : null,
+              child: Row(
+                children: [
+                  Expanded(child: _buildRowContent(theme, canExpand)),
 
-                if (actions.isNotEmpty)
-                  Row(
-                    mainAxisSize: .min,
-                    children: [for (int i = 0; i < actions.length; i++) _buildActionButton(actions[i], i)],
-                  ),
-              ],
+                  if (actions.isNotEmpty)
+                    Row(
+                      mainAxisSize: .min,
+                      children: [for (int i = 0; i < actions.length; i++) _buildActionButton(actions[i], i)],
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -764,23 +780,49 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
               // Progress bar for active downloads
               if (_effectiveStatus == DownloadStatus.downloading) ...[
                 const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  value: widget.node.progress,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: widget.node.progress,
+                    minHeight: 4,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  ),
                 ),
                 if (widget.node.downloadProgress != null) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    '${(widget.node.progress * 100).toStringAsFixed(1)}% - ${widget.node.downloadProgress!.speedFormatted}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final dp = widget.node.downloadProgress!;
+                      final pct = '${(widget.node.progress * 100).toStringAsFixed(1)}%';
+                      final sizeText = dp.totalBytes > 0
+                          ? '${ByteFormatter.formatBytes(dp.downloadedBytes)} / ${ByteFormatter.formatBytes(dp.totalBytes)}'
+                          : ByteFormatter.formatBytes(dp.downloadedBytes);
+                      final speedText = dp.speed > 0 ? dp.speedFormatted : null;
+                      final parts = [sizeText, pct, ?speedText];
+                      return Text(
+                        parts.join(' · '),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: PlatformDetector.isDesktopNonTv(context) ? 'Consolas' : null,
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ],
 
               // Queued label
               if (_effectiveStatus == DownloadStatus.queued) ...[
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: 0,
+                    minHeight: 3,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   t.downloads.downloadQueued,
@@ -926,6 +968,17 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
   Widget _buildActionButton(_RowAction action, int buttonIndex) {
     final isFirst = buttonIndex == 0;
     final isLast = buttonIndex == _buttonFocusNodes.length - 1;
+    final isDesktop = PlatformDetector.isDesktopNonTv(context);
+    final pillLabel = isDesktop
+        ? switch (action.icon) {
+            Symbols.pause_rounded => '暂停',
+            Symbols.play_arrow_rounded => '继续',
+            Symbols.refresh_rounded => '重试',
+            _ => null,
+          }
+        : null;
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
 
     return FocusableWrapper(
       focusNode: _buttonFocusNodes[buttonIndex],
@@ -939,10 +992,37 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
       autoScroll: false,
       child: Tooltip(
         message: action.tooltip,
-        child: GestureDetector(
-          onTap: action.onPressed,
-          child: Padding(padding: const EdgeInsets.all(8.0), child: AppIcon(action.icon, fill: 1, size: 20)),
-        ),
+        child: pillLabel != null
+            ? Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: action.onPressed,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(action.icon, fill: 1, size: 15, color: scheme.onSurface),
+                        const SizedBox(width: 4),
+                        Text(
+                          pillLabel,
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : GestureDetector(
+                onTap: action.onPressed,
+                child: Padding(padding: const EdgeInsets.all(8.0), child: AppIcon(action.icon, fill: 1, size: 20)),
+              ),
       ),
     );
   }

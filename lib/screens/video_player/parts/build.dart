@@ -335,7 +335,11 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
                         sourceSubtitleSidecars: sourceSubtitleSidecars,
                         sourcePartId: _currentMediaInfo?.partId,
                         onPlaybackSourceChanged: _switchPlaybackSource,
-                        onRemoteHandoff: (!widget.isLive && !_isOfflinePlayback && _hasCompanionRemoteProvider())
+                        onRemoteHandoff:
+                            (!widget.isLive &&
+                                !_isOfflinePlayback &&
+                                PlatformDetector.supportsRemoteControllerUI() &&
+                                _hasCompanionRemoteProvider())
                             ? _handoffToRemoteDevice
                             : null,
                         onTogglePIPMode: _togglePIPMode,

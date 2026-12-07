@@ -439,6 +439,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
   // Focus nodes for filter chips
   final FocusNode _groupingChipFocusNode = FocusNode(debugLabel: 'grouping_chip');
   final FocusNode _filtersChipFocusNode = FocusNode(debugLabel: 'filters_chip');
+  final FocusNode _resetFilterChipFocusNode = FocusNode(debugLabel: 'reset_filter_chip');
   final FocusNode _sortChipFocusNode = FocusNode(debugLabel: 'sort_chip');
   final FocusNode _pendingPrimaryButtonFocusNode = FocusNode(debugLabel: 'pending_rescrape_button');
   final FocusNode _pendingSettingsButtonFocusNode = FocusNode(debugLabel: 'pending_scraper_settings_button');
@@ -477,6 +478,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
     // _innerPosition is owned by the inner CustomScrollView's Scrollable.
     _groupingChipFocusNode.dispose();
     _filtersChipFocusNode.dispose();
+    _resetFilterChipFocusNode.dispose();
     _sortChipFocusNode.dispose();
     _pendingPrimaryButtonFocusNode.dispose();
     _pendingSettingsButtonFocusNode.dispose();
@@ -2019,6 +2021,8 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
 
   /// Builds the chips bar widget
   Widget _buildChipsBar() {
+    final hasFilters = _selectedFilters.isNotEmpty;
+    final isDesktop = PlatformDetector.isDesktopNonTv(context);
     return OptionsChipsBar(
       chips: [
         OptionsChipDescriptor(
@@ -2033,10 +2037,19 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
             anchorKey: _filtersChipKey,
             focusNode: _filtersChipFocusNode,
             icon: Symbols.filter_alt_rounded,
-            label: _selectedFilters.isEmpty
+            isActive: hasFilters,
+            label: !hasFilters
                 ? t.libraries.filters
                 : t.libraries.filtersWithCount(count: _activeFilterFieldCount),
             onPressed: _showFiltersBottomSheet,
+          ),
+        if (hasFilters)
+          OptionsChipDescriptor(
+            focusNode: _resetFilterChipFocusNode,
+            icon: Symbols.close_rounded,
+            isActive: true,
+            label: t.libraries.resetFilters,
+            onPressed: _resetFilters,
           ),
         if (_isSortChipVisible)
           OptionsChipDescriptor(
@@ -2047,6 +2060,15 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
             onPressed: _showSortBottomSheet,
           ),
       ],
+      trailing: isDesktop && totalSize > 0
+          ? Text(
+              '共 $totalSize 部',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            )
+          : null,
       onNavigateDown: _navigateToGrid,
       onNavigateUp: widget.onBack,
       onNavigateLeftEdge: _navigateToSidebar,
@@ -2096,6 +2118,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
         return [
           SliverEmptyState(
             message: t.libraries.noItemsMatchFilters,
+            subtitle: '试试放宽筛选或排序条件后重新查看',
             icon: Symbols.filter_alt_off_rounded,
             onAction: _resetFilters,
             actionLabel: t.libraries.resetFilters,

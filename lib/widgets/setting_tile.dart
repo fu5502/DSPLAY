@@ -130,7 +130,14 @@ class SettingNavigationTile extends StatelessWidget {
       title: title,
       subtitle: subtitle != null ? Text(subtitle!) : null,
       trailing: AppIcon(trailingIcon, fill: 1),
-      onTap: onTap ?? () => Navigator.push(context, MaterialPageRoute(builder: destinationBuilder!)),
+      onTap: onTap ??
+          () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              settings: RouteSettings(name: title),
+              builder: destinationBuilder!,
+            ),
+          ),
     );
   }
 }

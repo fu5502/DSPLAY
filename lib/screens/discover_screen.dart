@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:ttplay/widgets/app_icon.dart';
 import '../widgets/server_activities_button.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -117,6 +118,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   bool _initialLoadComplete = false;
   bool _pendingTvBrowseRailFocus = false;
   bool _isManualRefreshing = false;
+  bool _unmatchedBannerDismissed = false;
+  bool _unmatchedBannerHovered = false;
+  LibraryScanService? _observedScans;
+  Future<({int queued, int unmatched})>? _pendingCountsFuture;
 
   /// The armed rail claim is the screen's first focus (its initial load),
   /// which a root route covering the session holds for the uncover instead of
@@ -472,8 +477,41 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     )(node, event);
   }
 
+  void _syncObservedScans(LibraryScanService? scans) {
+    if (identical(_observedScans, scans)) return;
+    _observedScans?.removeListener(_onScansChanged);
+    _observedScans = scans;
+    if (scans != null) {
+      scans.addListener(_onScansChanged);
+      _pendingCountsFuture = scans.repository.pendingCounts();
+    } else {
+      _pendingCountsFuture = null;
+    }
+  }
+
+  void _onScansChanged() {
+    final scans = _observedScans;
+    if (!mounted || scans == null) return;
+    setState(() {
+      _pendingCountsFuture = scans.repository.pendingCounts();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    LibraryScanService? scans;
+    try {
+      scans = Provider.of<LibraryScanService?>(context, listen: false);
+    } on ProviderNotFoundException {
+      scans = null;
+    }
+    _syncObservedScans(scans);
+  }
+
   @override
   void dispose() {
+    _observedScans?.removeListener(_onScansChanged);
     _discover.removeListener(_onDiscoverChanged);
     WidgetsBinding.instance.removeObserver(this);
     _autoScrollTimer?.cancel();
@@ -1172,47 +1210,48 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                           )
                         : null,
                   ),
-                  // Companion Remote & Multi-Device Playback Status
-                  FocusableAction(
-                    onPressed: () {
-                      final btnCtx = _remoteMenuButtonKey.currentContext ?? context;
-                      unawaited(showRemoteDevicesStatusMenu(btnCtx));
-                    },
-                    child: Builder(
-                      key: _remoteMenuButtonKey,
-                      builder: (remoteBtnContext) => Stack(
-                        children: [
-                          IconButton(
-                            icon: AppIcon(
-                              companionRemote.hasActiveControlLink
-                                  ? Symbols.cast_connected_rounded
-                                  : Symbols.devices_rounded,
-                              fill: companionRemote.hasActiveControlLink ? 1 : 0,
-                              color: companionRemote.hasActiveControlLink ? colorScheme.primary : foregroundColor,
+                  // Companion Remote & Multi-Device Playback Status (controller UI hidden on TV)
+                  if (PlatformDetector.supportsRemoteControllerUI())
+                    FocusableAction(
+                      onPressed: () {
+                        final btnCtx = _remoteMenuButtonKey.currentContext ?? context;
+                        unawaited(showRemoteDevicesStatusMenu(btnCtx));
+                      },
+                      child: Builder(
+                        key: _remoteMenuButtonKey,
+                        builder: (remoteBtnContext) => Stack(
+                          children: [
+                            IconButton(
+                              icon: AppIcon(
+                                companionRemote.hasActiveControlLink
+                                    ? Symbols.cast_connected_rounded
+                                    : Symbols.devices_rounded,
+                                fill: companionRemote.hasActiveControlLink ? 1 : 0,
+                                color: companionRemote.hasActiveControlLink ? colorScheme.primary : foregroundColor,
+                              ),
+                              onPressed: () => unawaited(showRemoteDevicesStatusMenu(remoteBtnContext)),
+                              tooltip: t.companionRemote.remoteDevices,
                             ),
-                            onPressed: () => unawaited(showRemoteDevicesStatusMenu(remoteBtnContext)),
-                            tooltip: t.companionRemote.remoteDevices,
-                          ),
-                          if (companionRemote.hasActiveControlLink)
-                            Positioned(
-                              top: 6,
-                              right: 6,
-                              child: IgnorePointer(
-                                child: Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: Colors.green,
-                                    shape: BoxShape.circle,
-                                    border: Border.fromBorderSide(BorderSide(color: foregroundColor, width: 1)),
+                            if (companionRemote.hasActiveControlLink)
+                              Positioned(
+                                top: 6,
+                                right: 6,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: Colors.green,
+                                      shape: BoxShape.circle,
+                                      border: Border.fromBorderSide(BorderSide(color: foregroundColor, width: 1)),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                   // Server Tasks — Plex-only (`/activities` API has no
                   // Jellyfin equivalent), hide the button entirely on
                   // Jellyfin-only profiles so the chrome doesn't show
@@ -1291,6 +1330,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               if (_isLoading) LoadingIndicatorBox.sliver,
               if (_errorMessage != null) SliverErrorState(message: _errorMessage!, onRetry: _discover.load),
               if (!_isLoading && _errorMessage == null) ...[
+                if (isDesktopNonTv && !_unmatchedBannerDismissed) _buildDesktopUnmatchedBannerSliver(context),
+
                 if (continueWatchingHub != null)
                   SliverToBoxAdapter(
                     child: usesDesktopContinueWatchingGrid
@@ -1309,8 +1350,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                             onNavigateToSidebar: _navigateToSidebar,
                           ),
                   ),
-
-                if (isDesktopNonTv) _buildDesktopUnmatchedBannerSliver(context),
 
                 // Recommendation Hubs (Trending, Top in Genre, etc.)
                 for (int i = 0; i < _hubs.length; i++)
@@ -1876,62 +1915,96 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   }
 
   Widget _buildDesktopUnmatchedBannerSliver(BuildContext context) {
-    LibraryScanService? scans;
-    try {
-      scans = context.watch<LibraryScanService>();
-    } on ProviderNotFoundException {
-      scans = null;
-    }
-    if (scans == null) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    final future = _pendingCountsFuture;
+    if (future == null) return const SliverToBoxAdapter(child: SizedBox.shrink());
     return SliverToBoxAdapter(
       child: FutureBuilder<({int queued, int unmatched})>(
-        future: scans.repository.pendingCounts(),
+        future: future,
         builder: (context, snapshot) {
           final unmatched = snapshot.data?.unmatched ?? 0;
           if (unmatched <= 0) return const SizedBox.shrink();
           final th = maybeTokens(context);
           final scheme = Theme.of(context).colorScheme;
           final warnColor = th?.warn ?? Colors.amber;
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: warnColor.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: warnColor.withValues(alpha: 0.35)),
+
+          void openUnmatched() {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                settings: const RouteSettings(name: '未自动匹配文件'),
+                builder: (_) => LibraryPreviewScreen(initialTab: LibraryPreviewScreen.unmatchedTab),
               ),
-              child: Row(
-                children: [
-                  AppIcon(Symbols.warning_amber_rounded, size: 18, color: warnColor),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '有 $unmatched 个文件未自动匹配，点击前往手动修正',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => LibraryPreviewScreen(initialTab: LibraryPreviewScreen.unmatchedTab),
+            );
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 10, 24, 4),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _unmatchedBannerHovered = true),
+              onExit: (_) => setState(() => _unmatchedBannerHovered = false),
+              child: Material(
+                color: warnColor.withValues(alpha: _unmatchedBannerHovered ? 0.14 : 0.10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: warnColor.withValues(alpha: _unmatchedBannerHovered ? 0.58 : 0.35)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: openUnmatched,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        AppIcon(Symbols.warning_amber_rounded, size: 18, color: warnColor),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '有 $unmatched 个视频文件未自动刮削匹配',
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                '网盘 / NAS 新增文件等待人工确认片名与海报',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  fontSize: 11.5,
+                                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      );
-                    },
-                    icon: const AppIcon(Symbols.rule_folder_rounded, size: 16),
-                    label: const Text('去处理'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: warnColor,
-                      side: BorderSide(color: warnColor.withValues(alpha: 0.5)),
-                      visualDensity: VisualDensity.compact,
+                        const SizedBox(width: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: warnColor,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            '立即人工纠偏',
+                            style: TextStyle(color: Color(0xFF140C09), fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: '暂不提示',
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+                            icon: AppIcon(Symbols.close_rounded, size: 15, color: th?.textMuted ?? scheme.onSurfaceVariant),
+                            onPressed: () => setState(() => _unmatchedBannerDismissed = true),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           );
@@ -2462,6 +2535,8 @@ class _DesktopContinueWatchingCard extends StatefulWidget {
 
 class _DesktopContinueWatchingCardState extends State<_DesktopContinueWatchingCard> {
   bool _hovered = false;
+  bool _focused = false;
+  bool _infoHovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -2483,154 +2558,211 @@ class _DesktopContinueWatchingCardState extends State<_DesktopContinueWatchingCa
     final subLabel = hasProgress
         ? t.discover.minutesLeft(minutes: minutesLeft)
         : (item.isEpisode && epTitle != null && epTitle.isNotEmpty ? epTitle : (item.year?.toString() ?? t.common.play));
+    final highlighted = _hovered || _focused;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) {
-        if (!_hovered && mounted) setState(() => _hovered = true);
+    return Focus(
+      onFocusChange: (f) {
+        if (_focused != f && mounted) setState(() => _focused = f);
       },
-      onExit: (_) {
-        if (_hovered && mounted) setState(() => _hovered = false);
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.enter ||
+                event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+                event.logicalKey == LogicalKeyboardKey.space)) {
+          widget.onPlay();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
       },
-      child: GestureDetector(
-        onTap: widget.onPlay,
-        onSecondaryTap: widget.onOpenDetails,
-        onLongPress: widget.onOpenDetails,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: _hovered ? (th?.accentBorder ?? accent.withValues(alpha: 0.65)) : (th?.outline ?? scheme.outlineVariant),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) {
+          if (!_hovered && mounted) setState(() => _hovered = true);
+        },
+        onExit: (_) {
+          if (_hovered && mounted) setState(() => _hovered = false);
+        },
+        child: GestureDetector(
+          onTap: widget.onPlay,
+          onSecondaryTap: widget.onOpenDetails,
+          onLongPress: widget.onOpenDetails,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                width: _focused ? 2 : 1,
+                color: highlighted
+                    ? (th?.accentBorder ?? accent.withValues(alpha: 0.72))
+                    : (th?.outline ?? scheme.outlineVariant),
+              ),
             ),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                AnimatedScale(
-                  scale: _hovered ? 1.04 : 1.0,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  child: OptimizedMediaImage(
-                    client: widget.client,
-                    imagePath: imagePath,
-                    width: widget.width,
-                    height: widget.height,
-                    fit: BoxFit.cover,
-                    imageType: ImageType.art,
-                    fallbackIcon: Symbols.movie_rounded,
-                  ),
-                ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.0, 0.45, 1.0],
-                      colors: [Color(0x44000000), Colors.transparent, Color(0xCC0A0A0D)],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedScale(
+                    scale: highlighted ? 1.04 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: OptimizedMediaImage(
+                      client: widget.client,
+                      imagePath: imagePath,
+                      width: widget.width,
+                      height: widget.height,
+                      fit: BoxFit.cover,
+                      imageType: ImageType.art,
+                      fallbackIcon: Symbols.movie_rounded,
                     ),
                   ),
-                ),
-                if (specLabel != null)
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xAA0C0D12),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                      ),
-                      child: Text(
-                        specLabel,
-                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                if (widget.showSource &&
-                    item.serverName?.trim().isNotEmpty == true &&
-                    item.serverName!.trim() != '媒体库' &&
-                    item.serverName!.trim() != '本地媒体库')
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        item.serverName!.trim(),
-                        style: TextStyle(color: scheme.onPrimary, fontSize: 10.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 10,
-                  right: 46,
-                  bottom: 10,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  right: 10,
-                  bottom: 10,
-                  child: Container(
-                    width: 28,
-                    height: 28,
+                  const DecoratedBox(
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _hovered ? accent : Colors.white.withValues(alpha: 0.92),
-                    ),
-                    child: Icon(
-                      Symbols.play_arrow_rounded,
-                      size: 18,
-                      fill: 1,
-                      color: _hovered ? scheme.onPrimary : Colors.black,
-                    ),
-                  ),
-                ),
-                if (hasProgress)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SizedBox(
-                      height: 3,
-                      child: Stack(
-                        children: [
-                          ColoredBox(color: Colors.white.withValues(alpha: 0.2)),
-                          FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: progress,
-                            child: ColoredBox(color: accent),
-                          ),
-                        ],
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.0, 0.45, 1.0],
+                        colors: [Color(0x44000000), Colors.transparent, Color(0xCC0A0A0D)],
                       ),
                     ),
                   ),
-              ],
+                  if (specLabel != null)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: th?.badgeBg ?? const Color(0xBD0C0E12),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                        ),
+                        child: Text(
+                          specLabel,
+                          style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  if (widget.showSource &&
+                      item.serverName?.trim().isNotEmpty == true &&
+                      item.serverName!.trim() != '媒体库' &&
+                      item.serverName!.trim() != '本地媒体库')
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: th?.badgeBg ?? const Color(0xBD0C0E12),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                        ),
+                        child: Text(
+                          item.serverName!.trim(),
+                          style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 10,
+                    right: 78,
+                    bottom: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedOpacity(
+                          opacity: highlighted ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 150),
+                          child: IgnorePointer(
+                            ignoring: !highlighted,
+                            child: Tooltip(
+                              message: '查看详情与片源',
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                onEnter: (_) => setState(() => _infoHovered = true),
+                                onExit: (_) => setState(() => _infoHovered = false),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: widget.onOpenDetails,
+                                  child: Container(
+                                    width: 28,
+                                    height: 28,
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _infoHovered ? const Color(0xDF0C0E12) : const Color(0xAD0C0E12),
+                                      border: Border.all(
+                                        color: _infoHovered ? accent : Colors.white.withValues(alpha: 0.24),
+                                      ),
+                                    ),
+                                    child: const Icon(Symbols.info_rounded, size: 15, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: highlighted ? accent : Colors.white.withValues(alpha: 0.92),
+                          ),
+                          child: Icon(
+                            Symbols.play_arrow_rounded,
+                            size: 18,
+                            fill: 1,
+                            color: highlighted ? scheme.onPrimary : Colors.black,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (hasProgress)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SizedBox(
+                        height: 3,
+                        child: Stack(
+                          children: [
+                            ColoredBox(color: Colors.white.withValues(alpha: 0.2)),
+                            FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: progress,
+                              child: ColoredBox(color: accent),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

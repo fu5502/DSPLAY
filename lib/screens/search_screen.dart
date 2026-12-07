@@ -5,7 +5,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../exceptions/media_server_exceptions.dart';
+import '../focus/focus_memory_tracker.dart';
 import '../focus/focusable_text_field.dart';
+import '../focus/focusable_wrapper.dart';
 import '../i18n/strings.g.dart';
 import '../media/ids.dart';
 import '../media/media_item.dart';
@@ -20,6 +22,7 @@ import '../navigation/main_screen_scope.dart';
 import '../providers/hidden_libraries_provider.dart';
 import '../providers/libraries_provider.dart';
 import '../providers/multi_server_provider.dart';
+import '../providers/discover_provider.dart';
 import '../services/data_aggregation_service.dart';
 import '../services/settings_service.dart';
 import '../theme/mono_tokens.dart';
@@ -36,6 +39,7 @@ import '../widgets/desktop_top_bar.dart';
 import '../widgets/loading_indicator_box.dart';
 import '../widgets/search_input_field.dart';
 import '../widgets/focusable_media_card.dart';
+import '../widgets/media_card.dart';
 import '../widgets/focusable_tab_chip.dart';
 import '../widgets/person_search_row.dart';
 import '../widgets/sliver_cross_axis_layout_builder.dart';
@@ -77,6 +81,18 @@ class _SearchScreenState extends State<SearchScreen>
   late final FocusNode _allChipFocusNode = FocusNode(debugLabel: 'SearchKindChipAll');
   late final FocusNode _peopleChipFocusNode = FocusNode(debugLabel: 'SearchPeopleChip');
   final Map<MediaKind, FocusNode> _kindChipFocusNodes = {};
+  late final FocusMemoryTracker _tvIdleFocusTracker = FocusMemoryTracker(debugLabelPrefix: 'tv_search_idle');
+  late final FocusNode _tvRightFirstFocusNode = FocusNode(debugLabel: 'tv_search_right_first');
+
+  static const _tvHotWords = ['4K', '杜比视界', '科幻', '悬疑', '纪录片'];
+  static const _tvKeyboardKeys = [
+    'A', 'B', 'C', 'D', 'E', 'F',
+    'G', 'H', 'I', 'J', 'K', 'L',
+    'M', 'N', 'O', 'P', 'Q', 'R',
+    'S', 'T', 'U', 'V', 'W', 'X',
+    'Y', 'Z', '0', '1', '2', '3',
+    '4', '5', '6', '7', '8', '9',
+  ];
 
   HiddenLibrariesProvider? _hiddenLibraries;
   Set<String> _lastSeenHiddenKeys = const {};
@@ -96,6 +112,8 @@ class _SearchScreenState extends State<SearchScreen>
     for (final node in _kindChipFocusNodes.values) {
       node.dispose();
     }
+    _tvRightFirstFocusNode.dispose();
+    _tvIdleFocusTracker.dispose();
     super.dispose();
   }
 
@@ -468,7 +486,65 @@ class _SearchScreenState extends State<SearchScreen>
     MediaKind.clip || MediaKind.photo || MediaKind.folder || MediaKind.unknown => kind.id,
   };
 
-  Widget _buildFilterChips() {
+  void _focusTvKeyboardEntry() {
+    if (_tvIdleFocusTracker.restoreFocus(fallbackKey: 'tv_kbd_0')) {
+      return;
+    }
+    searchFocusNode.requestFocus();
+  }
+
+  void _focusTvRightPane() {
+    if (!isSearching && searchResults.isNotEmpty && _visibleResults.isNotEmpty) {
+      if (_showFilterChips) {
+        _focusFilterChips();
+      } else {
+        firstResultFocusNode.requestFocus();
+      }
+      return;
+    }
+    if (_tvRightFirstFocusNode.canRequestFocus) {
+      _tvRightFirstFocusNode.requestFocus();
+    }
+  }
+
+  void _appendTvSearchText(String text) {
+    _tvTextInputController.closeTextInput();
+    final next = '${searchController.text}$text';
+    searchController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+  }
+
+  void _backspaceTvSearchText() {
+    _tvTextInputController.closeTextInput();
+    final current = searchController.text;
+    if (current.isEmpty) return;
+    final runes = current.runes.toList();
+    runes.removeLast();
+    final next = String.fromCharCodes(runes);
+    searchController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+  }
+
+  void _clearTvSearchText() {
+    _tvTextInputController.closeTextInput();
+    searchController.clear();
+    setState(_resetFilter);
+  }
+
+  void _submitTvHotWord(String word) {
+    _tvTextInputController.closeTextInput();
+    searchController.value = TextEditingValue(
+      text: word,
+      selection: TextSelection.collapsed(offset: word.length),
+    );
+    handleSearchSubmit();
+  }
+
+  Widget _buildFilterChips({VoidCallback? onNavigateLeftFirst}) {
     // Chips trap RIGHT to keep focus inside the strip (see
     // FocusableChipStateMixin), so left/right neighbors are wired explicitly,
     // like every other tab-chip strip.
@@ -478,7 +554,7 @@ class _SearchScreenState extends State<SearchScreen>
         // The search field's own bottom padding provides the gap above; the
         // results sliver below shrinks its top padding to match (16/16 visual
         // rhythm around the strip instead of the default 24/24).
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: onNavigateLeftFirst != null ? 24 : 16),
         child: TabChipStrip(
           children: [
             for (final (index, filter) in filters.indexed) ...[
@@ -489,14 +565,14 @@ class _SearchScreenState extends State<SearchScreen>
                 focusNode: _chipFocusNode(filter),
                 onSelect: () => _selectFilter(filter),
                 onNavigateLeft: index == 0
-                    ? _navigateToSidebar
+                    ? (onNavigateLeftFirst ?? _navigateToSidebar)
                     : () => _chipFocusNode(filters[index - 1]).requestFocus(),
                 onNavigateRight: index < filters.length - 1
                     ? () => _chipFocusNode(filters[index + 1]).requestFocus()
                     : null,
                 onNavigateUp: focusSearchInput,
                 onNavigateDown: _focusFirstResult,
-                onBack: _navigateToSidebar,
+                onBack: onNavigateLeftFirst ?? _navigateToSidebar,
               ),
             ],
           ],
@@ -512,10 +588,12 @@ class _SearchScreenState extends State<SearchScreen>
     final showChips = _showFilterChips;
     final visible = _visibleResults;
     final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
+    final isTv = PlatformDetector.isTV();
 
-    Widget buildHitTile(int index) {
+    Widget buildHitTile(int index, {bool twoColumn = false}) {
       final isFirst = index == 0;
       final onNavigateUp = isFirst ? (showChips ? _focusFilterChips : focusSearchInput) : null;
+      final navLeft = (twoColumn && index.isOdd) ? null : _navigateToSidebar;
       return switch (visible[index]) {
         MediaSearchHit(:final item) => FocusableMediaCard(
           key: Key(item.globalKey),
@@ -525,7 +603,7 @@ class _SearchScreenState extends State<SearchScreen>
           focusNode: isFirst ? firstResultFocusNode : null,
           onRefresh: updateItem,
           onListRefresh: refresh,
-          onNavigateLeft: _navigateToSidebar,
+          onNavigateLeft: navLeft,
           onNavigateUp: onNavigateUp,
           showServerName: showServerName,
           libraryName: libraries.libraryLabelFor(item),
@@ -535,18 +613,21 @@ class _SearchScreenState extends State<SearchScreen>
           person: person,
           focusNode: isFirst ? firstResultFocusNode : null,
           showServerName: showServerName,
-          onNavigateLeft: _navigateToSidebar,
+          onNavigateLeft: navLeft,
           onNavigateUp: onNavigateUp,
         ),
       };
     }
 
-    if (isDesktopNonTv) {
+    if (isDesktopNonTv || isTv) {
+      final minGridExtent = isTv ? 860.0 : 640.0;
       return SliverPadding(
-        padding: showChips ? const EdgeInsets.fromLTRB(24, 8, 24, 24) : const EdgeInsets.all(24),
+        padding: showChips
+            ? EdgeInsets.fromLTRB(isTv ? 20 : 24, 8, isTv ? 20 : 24, 24)
+            : EdgeInsets.all(isTv ? 20 : 24),
         sliver: SliverCrossAxisLayoutBuilder(
           builder: (context, crossAxisExtent) {
-            if (crossAxisExtent < 640) {
+            if (crossAxisExtent < minGridExtent) {
               return SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => buildHitTile(index),
@@ -557,14 +638,14 @@ class _SearchScreenState extends State<SearchScreen>
               );
             }
             return SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                mainAxisExtent: 122,
+                mainAxisSpacing: isTv ? 12 : 10,
+                crossAxisSpacing: isTv ? 14 : 10,
+                mainAxisExtent: isTv ? 126 : 122,
               ),
               delegate: SliverChildBuilderDelegate(
-                (context, index) => buildHitTile(index),
+                (context, index) => buildHitTile(index, twoColumn: true),
                 childCount: visible.length,
                 addAutomaticKeepAlives: false,
                 addSemanticIndexes: false,
@@ -582,6 +663,825 @@ class _SearchScreenState extends State<SearchScreen>
       padding: showChips ? const EdgeInsets.fromLTRB(16, 8, 16, 16) : const EdgeInsets.all(16),
       (context, index) => buildHitTile(index),
     );
+  }
+
+  Widget _buildTvIdleContent(BuildContext context) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    const hotWords = ['4K', '杜比视界', '科幻', '悬疑', '纪录片'];
+
+    LibrariesProvider? librariesProvider;
+    try {
+      librariesProvider = context.watch<LibrariesProvider?>();
+    } on ProviderNotFoundException {
+      librariesProvider = null;
+    }
+    HiddenLibrariesProvider? hiddenProvider;
+    try {
+      hiddenProvider = context.watch<HiddenLibrariesProvider?>();
+    } on ProviderNotFoundException {
+      hiddenProvider = null;
+    }
+    final hiddenKeys = hiddenProvider?.hiddenLibraryKeys ?? const <String>{};
+    final visibleLibs = (librariesProvider?.libraries ?? const [])
+        .where((l) => !hiddenKeys.contains(l.globalKey))
+        .toList(growable: false);
+
+    return SliverLayoutBuilder(
+      builder: (context, sliverConstraints) {
+        final contentWidth = (sliverConstraints.crossAxisExtent - 48).clamp(240.0, 920.0);
+        const gap = 12.0;
+        final cols = contentWidth >= 760 ? 3 : 2;
+        final cardWidth = ((contentWidth - gap * (cols - 1)) / cols).clamp(160.0, 320.0);
+
+        return SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 40),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 920),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '遥控快捷热词 · 点击立即搜索',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: th?.textMuted ?? scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (var i = 0; i < hotWords.length; i++)
+                          FocusableTabChip(
+                            label: hotWords[i],
+                            isSelected: false,
+                            focusNode: _tvIdleFocusTracker.get('hot_$i'),
+                            onSelect: () {
+                              searchController.text = hotWords[i];
+                              searchController.selection = TextSelection.collapsed(offset: hotWords[i].length);
+                              _tvTextInputController.closeTextInput();
+                              handleSearchSubmit();
+                            },
+                            onNavigateLeft: i == 0
+                                ? _navigateToSidebar
+                                : () => _tvIdleFocusTracker.get('hot_${i - 1}').requestFocus(),
+                            onNavigateRight: i < hotWords.length - 1
+                                ? () => _tvIdleFocusTracker.get('hot_${i + 1}').requestFocus()
+                                : null,
+                            onNavigateUp: focusSearchInput,
+                            onNavigateDown: visibleLibs.isNotEmpty
+                                ? () => _tvIdleFocusTracker.get('lib_${visibleLibs.first.globalKey}').requestFocus()
+                                : null,
+                            onBack: _navigateToSidebar,
+                          ),
+                      ],
+                    ),
+                    if (visibleLibs.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      Text(
+                        '按媒体库直达',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (var i = 0; i < visibleLibs.length; i++)
+                            Builder(
+                              builder: (context) {
+                                final lib = visibleLibs[i];
+                                final col = i % cols;
+                                final row = i ~/ cols;
+                                return SizedBox(
+                                  width: cardWidth,
+                                  child: FocusableWrapper(
+                                    focusNode: _tvIdleFocusTracker.get('lib_${lib.globalKey}'),
+                                    borderRadius: 14,
+                                    disableScale: true,
+                                    descendantsAreFocusable: false,
+                                    onSelect: () => MainScreenFocusScope.of(
+                                      context,
+                                      listen: false,
+                                    )?.selectLibrary?.call(lib.globalKey),
+                                    onNavigateLeft: col == 0
+                                        ? _navigateToSidebar
+                                        : () => _tvIdleFocusTracker
+                                            .get('lib_${visibleLibs[i - 1].globalKey}')
+                                            .requestFocus(),
+                                    onNavigateRight: col < cols - 1 && i + 1 < visibleLibs.length
+                                        ? () => _tvIdleFocusTracker
+                                            .get('lib_${visibleLibs[i + 1].globalKey}')
+                                            .requestFocus()
+                                        : null,
+                                    onNavigateUp: row == 0
+                                        ? () => _tvIdleFocusTracker.get('hot_0').requestFocus()
+                                        : () => _tvIdleFocusTracker
+                                            .get('lib_${visibleLibs[i - cols].globalKey}')
+                                            .requestFocus(),
+                                    onNavigateDown: i + cols < visibleLibs.length
+                                        ? () => _tvIdleFocusTracker
+                                            .get('lib_${visibleLibs[i + cols].globalKey}')
+                                            .requestFocus()
+                                        : null,
+                                    onBack: _navigateToSidebar,
+                                    child: InkWell(
+                                      canRequestFocus: false,
+                                      borderRadius: BorderRadius.circular(14),
+                                      onTap: () => MainScreenFocusScope.of(
+                                        context,
+                                        listen: false,
+                                      )?.selectLibrary?.call(lib.globalKey),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                        decoration: BoxDecoration(
+                                          color: th?.surface ?? scheme.surfaceContainerLow,
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 36,
+                                              height: 36,
+                                              decoration: BoxDecoration(
+                                                color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: AppIcon(
+                                                ContentTypeHelper.getLibraryIcon(lib.kind.id),
+                                                size: 19,
+                                                fill: 1,
+                                                color: accent,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Text(
+                                                lib.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.textTheme.titleSmall?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                            AppIcon(
+                                              Symbols.chevron_right_rounded,
+                                              size: 18,
+                                              color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        t.search.enterTitleActorOrKeyword,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: th?.textMuted ?? scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTvKeyboardPane(BuildContext context, {required Widget searchField, required double width}) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final activeQuery = searchController.text.trim();
+    final compact = width < 320;
+
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: th?.surface ?? scheme.surface,
+        border: Border(right: BorderSide(color: th?.outline ?? scheme.outlineVariant)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(0, 18, 0, 48),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Text(
+                    t.common.search,
+                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '遥控器拼写',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: th?.textMuted ?? scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            searchField,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '快捷热词',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: th?.textMuted ?? scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (var i = 0; i < _tvHotWords.length; i++)
+                        _TvSearchKeyButton(
+                          label: _tvHotWords[i],
+                          focusNode: _tvIdleFocusTracker.get('hot_$i'),
+                          selected: activeQuery == _tvHotWords[i],
+                          height: 32,
+                          horizontalPadding: 11,
+                          fontSize: 12.5,
+                          borderRadius: 999,
+                          onSelect: () => _submitTvHotWord(_tvHotWords[i]),
+                          onNavigateLeft: i == 0
+                              ? _navigateToSidebar
+                              : () => _tvIdleFocusTracker.get('hot_${i - 1}').requestFocus(),
+                          onNavigateRight: i < _tvHotWords.length - 1
+                              ? () => _tvIdleFocusTracker.get('hot_${i + 1}').requestFocus()
+                              : _focusTvRightPane,
+                          onNavigateUp: focusSearchInput,
+                          onNavigateDown: () => _tvIdleFocusTracker.get('tv_kbd_0').requestFocus(),
+                          onBack: _navigateToSidebar,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '拼音首字母 / 字母数字（即输即搜）',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: th?.textMuted ?? scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  LayoutBuilder(
+                    builder: (context, kbdConstraints) {
+                      const cols = 6;
+                      const spacing = 6.0;
+                      final keyWidth = ((kbdConstraints.maxWidth - spacing * (cols - 1)) / cols).clamp(32.0, 64.0);
+                      final keyHeight = compact ? 34.0 : 38.0;
+                      return Wrap(
+                        spacing: spacing,
+                        runSpacing: spacing,
+                        children: [
+                          for (var i = 0; i < _tvKeyboardKeys.length; i++)
+                            Builder(
+                              builder: (_) {
+                                final row = i ~/ cols;
+                                final col = i % cols;
+                                final ch = _tvKeyboardKeys[i];
+                                return SizedBox(
+                                  width: keyWidth,
+                                  child: _TvSearchKeyButton(
+                                    label: ch,
+                                    focusNode: _tvIdleFocusTracker.get('tv_kbd_$i'),
+                                    height: keyHeight,
+                                    horizontalPadding: 0,
+                                    fontSize: compact ? 13 : 14.5,
+                                    borderRadius: 9,
+                                    centered: true,
+                                    onSelect: () => _appendTvSearchText(ch),
+                                    onNavigateLeft: col == 0
+                                        ? _navigateToSidebar
+                                        : () => _tvIdleFocusTracker.get('tv_kbd_${i - 1}').requestFocus(),
+                                    onNavigateRight: col == cols - 1
+                                        ? _focusTvRightPane
+                                        : () => _tvIdleFocusTracker.get('tv_kbd_${i + 1}').requestFocus(),
+                                    onNavigateUp: row == 0
+                                        ? () => _tvIdleFocusTracker.get('hot_0').requestFocus()
+                                        : () => _tvIdleFocusTracker.get('tv_kbd_${i - cols}').requestFocus(),
+                                    onNavigateDown: row == 5
+                                        ? () => _tvIdleFocusTracker
+                                              .get(col < 2 ? 'tv_kbd_space' : (col < 4 ? 'tv_kbd_back' : 'tv_kbd_clear'))
+                                              .requestFocus()
+                                        : () => _tvIdleFocusTracker.get('tv_kbd_${i + cols}').requestFocus(),
+                                    onBack: _navigateToSidebar,
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _TvSearchKeyButton(
+                          label: '空格',
+                          focusNode: _tvIdleFocusTracker.get('tv_kbd_space'),
+                          height: 36,
+                          fontSize: 13,
+                          borderRadius: 10,
+                          centered: true,
+                          onSelect: () => _appendTvSearchText(' '),
+                          onNavigateLeft: _navigateToSidebar,
+                          onNavigateRight: () => _tvIdleFocusTracker.get('tv_kbd_back').requestFocus(),
+                          onNavigateUp: () => _tvIdleFocusTracker.get('tv_kbd_30').requestFocus(),
+                          onBack: _navigateToSidebar,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _TvSearchKeyButton(
+                          label: '退格',
+                          focusNode: _tvIdleFocusTracker.get('tv_kbd_back'),
+                          height: 36,
+                          fontSize: 13,
+                          borderRadius: 10,
+                          centered: true,
+                          onSelect: _backspaceTvSearchText,
+                          onNavigateLeft: () => _tvIdleFocusTracker.get('tv_kbd_space').requestFocus(),
+                          onNavigateRight: () => _tvIdleFocusTracker.get('tv_kbd_clear').requestFocus(),
+                          onNavigateUp: () => _tvIdleFocusTracker.get('tv_kbd_32').requestFocus(),
+                          onBack: _navigateToSidebar,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _TvSearchKeyButton(
+                          label: '清空',
+                          focusNode: _tvIdleFocusTracker.get('tv_kbd_clear'),
+                          height: 36,
+                          fontSize: 13,
+                          borderRadius: 10,
+                          centered: true,
+                          accentText: activeQuery.isNotEmpty ? accent : null,
+                          onSelect: _clearTvSearchText,
+                          onNavigateLeft: () => _tvIdleFocusTracker.get('tv_kbd_back').requestFocus(),
+                          onNavigateRight: _focusTvRightPane,
+                          onNavigateUp: () => _tvIdleFocusTracker.get('tv_kbd_35').requestFocus(),
+                          onBack: _navigateToSidebar,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTvRightPane(BuildContext context) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+
+    if (isSearching) {
+      return CustomScrollView(primary: false, slivers: [LoadingIndicatorBox.sliver]);
+    }
+    if (!hasSearched) {
+      return CustomScrollView(
+        primary: false,
+        slivers: [..._buildTvSplitIdleSlivers(context)],
+      );
+    }
+    if (lastSearchFailed) {
+      return CustomScrollView(
+        primary: false,
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: StateMessageWidget(message: t.explore.searchFailed, icon: Symbols.error_rounded, iconSize: 72),
+          ),
+        ],
+      );
+    }
+    if (searchResults.isEmpty) {
+      return CustomScrollView(
+        primary: false,
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: StateMessageWidget(
+              message: t.messages.noResultsFound,
+              subtitle: t.search.tryDifferentTerm,
+              icon: Symbols.search_off_rounded,
+              iconSize: 72,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return CustomScrollView(
+      primary: false,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '「${searchController.text.trim()}」匹配结果',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                V3StatusPill(
+                  label: _selectedFilter is _AllResults
+                      ? '共 ${_visibleResults.length} 条结果'
+                      : '共 ${_visibleResults.length} 条 · ${_filterLabel(_selectedFilter)}',
+                  color: _selectedFilter is _AllResults
+                      ? (th?.textMuted ?? scheme.onSurfaceVariant)
+                      : accent,
+                  backgroundColor: _selectedFilter is _AllResults
+                      ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh)
+                      : (th?.accentSoft ?? accent.withValues(alpha: 0.14)),
+                  borderColor: _selectedFilter is _AllResults
+                      ? (th?.outline ?? scheme.outlineVariant)
+                      : (th?.accentBorder ?? accent),
+                  showDot: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_showFilterChips) _buildFilterChips(onNavigateLeftFirst: _focusTvKeyboardEntry),
+        ..._buildTvSplitResultsSlivers(context),
+      ],
+    );
+  }
+
+  List<Widget> _buildTvSplitIdleSlivers(BuildContext context) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+
+    HiddenLibrariesProvider? hiddenProvider;
+    try {
+      hiddenProvider = context.watch<HiddenLibrariesProvider?>();
+    } on ProviderNotFoundException {
+      hiddenProvider = null;
+    }
+    final hiddenKeys = hiddenProvider?.hiddenLibraryKeys ?? const <String>{};
+
+    DiscoverProvider? discoverProvider;
+    try {
+      discoverProvider = context.watch<DiscoverProvider?>();
+    } on ProviderNotFoundException {
+      discoverProvider = null;
+    }
+
+    final seenKeys = <String>{};
+    final recommendations = <MediaItem>[];
+    if (discoverProvider != null) {
+      for (final item in discoverProvider.onDeck) {
+        if (hiddenKeys.contains(item.libraryGlobalKey)) continue;
+        if (seenKeys.add(item.globalKey)) {
+          recommendations.add(item);
+          if (recommendations.length >= 12) break;
+        }
+      }
+      if (recommendations.length < 12) {
+        for (final hub in discoverProvider.hubs) {
+          for (final item in hub.items) {
+            if (hiddenKeys.contains(item.libraryGlobalKey)) continue;
+            if (seenKeys.add(item.globalKey)) {
+              recommendations.add(item);
+              if (recommendations.length >= 12) break;
+            }
+          }
+          if (recommendations.length >= 12) break;
+        }
+      }
+    }
+
+    if (recommendations.isNotEmpty) {
+      final captionBand = MediaCard.gridCaptionBandHeight(context);
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 12),
+            child: Row(
+              children: [
+                Text(
+                  'TV 热门片源推荐',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(width: 10),
+                V3StatusPill(
+                  label: '${recommendations.length} 部精选',
+                  color: th?.textMuted ?? scheme.onSurfaceVariant,
+                  backgroundColor: th?.surfaceElevated ?? scheme.surfaceContainerHigh,
+                  borderColor: th?.outline ?? scheme.outlineVariant,
+                  showDot: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+          sliver: SliverCrossAxisLayoutBuilder(
+            builder: (context, crossAxisExtent) {
+              final cols = crossAxisExtent >= 900 ? 4 : 3;
+              const spacing = 14.0;
+              final colWidth = ((crossAxisExtent - spacing * (cols - 1)) / cols).clamp(110.0, 260.0);
+              final mainAxisExtent = (colWidth / 0.675) + captionBand + 2.0;
+              return SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: spacing,
+                  crossAxisSpacing: spacing,
+                  mainAxisExtent: mainAxisExtent,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final item = recommendations[index];
+                    return FocusableMediaCard(
+                      key: Key('tv_search_rec_${item.globalKey}'),
+                      item: item,
+                      viewModeOverride: ViewMode.grid,
+                      focusNode: index == 0 ? _tvRightFirstFocusNode : null,
+                      onNavigateLeft: index % cols == 0 ? _focusTvKeyboardEntry : null,
+                      onBack: _focusTvKeyboardEntry,
+                    );
+                  },
+                  childCount: recommendations.length,
+                  addAutomaticKeepAlives: false,
+                  addSemanticIndexes: false,
+                ),
+              );
+            },
+          ),
+        ),
+      ];
+    }
+
+    LibrariesProvider? librariesProvider;
+    try {
+      librariesProvider = context.watch<LibrariesProvider?>();
+    } on ProviderNotFoundException {
+      librariesProvider = null;
+    }
+    final visibleLibs = (librariesProvider?.libraries ?? const [])
+        .where((l) => !hiddenKeys.contains(l.globalKey))
+        .toList(growable: false);
+
+    if (visibleLibs.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: StateMessageWidget(
+            message: t.search.searchYourMedia,
+            subtitle: t.search.enterTitleActorOrKeyword,
+            icon: Symbols.search_rounded,
+            iconSize: 64,
+          ),
+        ),
+      ];
+    }
+
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 18, 24, 12),
+          child: Text(
+            '按媒体库直达',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+        sliver: SliverCrossAxisLayoutBuilder(
+          builder: (context, crossAxisExtent) {
+            final cols = crossAxisExtent >= 760 ? 3 : 2;
+            const gap = 12.0;
+            return SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: gap,
+                crossAxisSpacing: gap,
+                mainAxisExtent: 64,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) {
+                  final lib = visibleLibs[i];
+                  return FocusableWrapper(
+                    focusNode: i == 0 ? _tvRightFirstFocusNode : _tvIdleFocusTracker.get('lib_${lib.globalKey}'),
+                    borderRadius: 14,
+                    disableScale: true,
+                    descendantsAreFocusable: false,
+                    onSelect: () => MainScreenFocusScope.of(context, listen: false)?.selectLibrary?.call(lib.globalKey),
+                    onNavigateLeft: i % cols == 0 ? _focusTvKeyboardEntry : null,
+                    onBack: _focusTvKeyboardEntry,
+                    child: InkWell(
+                      canRequestFocus: false,
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => MainScreenFocusScope.of(context, listen: false)?.selectLibrary?.call(lib.globalKey),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: th?.surface ?? scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: th?.outline ?? scheme.outlineVariant),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: AppIcon(
+                                ContentTypeHelper.getLibraryIcon(lib.kind.id),
+                                size: 19,
+                                fill: 1,
+                                color: accent,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                lib.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            AppIcon(Symbols.chevron_right_rounded, size: 18, color: th?.textMuted ?? scheme.onSurfaceVariant),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                childCount: visibleLibs.length,
+                addAutomaticKeepAlives: false,
+                addSemanticIndexes: false,
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildTvSplitResultsSlivers(BuildContext context) {
+    final multiServer = context.watch<MultiServerProvider>();
+    final libraries = context.watch<LibrariesProvider>();
+    final showServerName = multiServer.totalServerCount > 1;
+    final showChips = _showFilterChips;
+    final visible = _visibleResults;
+    final captionBand = MediaCard.gridCaptionBandHeight(context);
+
+    final segments = <({bool isPerson, List<({int globalIndex, SearchHit hit})> entries})>[];
+    for (var i = 0; i < visible.length; i++) {
+      final hit = visible[i];
+      final isPerson = hit is PersonSearchHit;
+      if (segments.isEmpty || segments.last.isPerson != isPerson) {
+        segments.add((isPerson: isPerson, entries: [(globalIndex: i, hit: hit)]));
+      } else {
+        segments.last.entries.add((globalIndex: i, hit: hit));
+      }
+    }
+
+    final slivers = <Widget>[];
+    for (var sIdx = 0; sIdx < segments.length; sIdx++) {
+      final seg = segments[sIdx];
+      final isFirstSegment = sIdx == 0;
+      final isLastSegment = sIdx == segments.length - 1;
+      final topPad = isFirstSegment ? (showChips ? 8.0 : 4.0) : 12.0;
+      final botPad = isLastSegment ? 48.0 : 4.0;
+
+      if (seg.isPerson) {
+        slivers.add(
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(24, topPad, 24, botPad),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, i) {
+                  final entry = seg.entries[i];
+                  final person = (entry.hit as PersonSearchHit).person;
+                  final isGlobalFirst = entry.globalIndex == 0;
+                  return PersonSearchRow(
+                    key: Key(person.globalKey),
+                    person: person,
+                    focusNode: isGlobalFirst ? firstResultFocusNode : null,
+                    showServerName: showServerName,
+                    onNavigateLeft: _focusTvKeyboardEntry,
+                    onNavigateUp: isGlobalFirst ? (showChips ? _focusFilterChips : focusSearchInput) : null,
+                  );
+                },
+                childCount: seg.entries.length,
+                addAutomaticKeepAlives: false,
+                addSemanticIndexes: false,
+              ),
+            ),
+          ),
+        );
+      } else {
+        final hasSourceStamp = seg.entries.any((e) {
+          final item = (e.hit as MediaSearchHit).item;
+          return (showServerName && item.serverName != null) || libraries.libraryLabelFor(item) != null;
+        });
+        slivers.add(
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(24, topPad, 24, botPad),
+            sliver: SliverCrossAxisLayoutBuilder(
+              builder: (context, crossAxisExtent) {
+                final cols = crossAxisExtent >= 900 ? 4 : 3;
+                const spacing = 14.0;
+                final colWidth = ((crossAxisExtent - spacing * (cols - 1)) / cols).clamp(110.0, 260.0);
+                final mainAxisExtent = (colWidth / 0.675) + captionBand + (hasSourceStamp ? 18.0 : 2.0);
+                return SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisSpacing: spacing,
+                    crossAxisSpacing: spacing,
+                    mainAxisExtent: mainAxisExtent,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) {
+                      final entry = seg.entries[i];
+                      final item = (entry.hit as MediaSearchHit).item;
+                      final isGlobalFirst = entry.globalIndex == 0;
+                      final isFirstRow = isFirstSegment && i < cols;
+                      return FocusableMediaCard(
+                        key: Key(item.globalKey),
+                        item: item,
+                        viewModeOverride: ViewMode.grid,
+                        focusNode: isGlobalFirst ? firstResultFocusNode : null,
+                        onRefresh: updateItem,
+                        onListRefresh: refresh,
+                        onNavigateLeft: i % cols == 0 ? _focusTvKeyboardEntry : null,
+                        onNavigateUp: isGlobalFirst
+                            ? (showChips ? _focusFilterChips : focusSearchInput)
+                            : (isFirstRow && showChips ? _focusFilterChips : null),
+                        onBack: _focusTvKeyboardEntry,
+                        showServerName: showServerName,
+                        libraryName: libraries.libraryLabelFor(item),
+                      );
+                    },
+                    childCount: seg.entries.length,
+                    addAutomaticKeepAlives: false,
+                    addSemanticIndexes: false,
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      }
+    }
+    return slivers;
   }
 
   Widget _buildDesktopIdleContent(BuildContext context) {
@@ -607,56 +1507,58 @@ class _SearchScreenState extends State<SearchScreen>
         .where((l) => !hiddenKeys.contains(l.globalKey))
         .toList(growable: false);
 
-    return SliverFillRemaining(
-      hasScrollBody: false,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                  ),
-                  child: AppIcon(Symbols.search_rounded, size: 34, color: accent),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  t.search.searchYourMedia,
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  t.search.enterTitleActorOrKeyword,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
-                  textAlign: TextAlign.center,
-                ),
-                if (visibleLibs.isNotEmpty) ...[
-                  const SizedBox(height: 28),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '按媒体库快速浏览',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: th?.textMuted ?? scheme.onSurfaceVariant,
+    return SliverLayoutBuilder(
+      builder: (context, sliverConstraints) {
+        final contentWidth = (sliverConstraints.crossAxisExtent - 48).clamp(240.0, 920.0);
+        const gap = 10.0;
+        final cols = contentWidth >= 820 ? 4 : (contentWidth >= 540 ? 3 : 2);
+        final cardWidth = ((contentWidth - gap * (cols - 1)) / cols).clamp(150.0, 260.0);
+
+        return SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 920),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
                       ),
+                      child: AppIcon(Symbols.search_rounded, size: 28, color: accent),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      const gap = 10.0;
-                      final cols = constraints.maxWidth >= 860 ? 4 : (constraints.maxWidth >= 560 ? 3 : 2);
-                      final cardWidth = ((constraints.maxWidth - gap * (cols - 1)) / cols).clamp(150.0, 260.0);
-                      return Wrap(
+                    const SizedBox(height: 14),
+                    Text(
+                      t.search.searchYourMedia,
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t.search.enterTitleActorOrKeyword,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (visibleLibs.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '按媒体库快速浏览',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: th?.textMuted ?? scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
                         spacing: gap,
                         runSpacing: gap,
                         children: [
@@ -668,82 +1570,26 @@ class _SearchScreenState extends State<SearchScreen>
                                     serverLabel.isNotEmpty &&
                                     serverLabel != '媒体库' &&
                                     serverLabel != '本地媒体库';
-                                return InkWell(
-                                  borderRadius: BorderRadius.circular(14),
+                                return _DesktopLibraryJumpCard(
+                                  width: cardWidth,
+                                  title: lib.title,
+                                  subtitle: showSub ? serverLabel : null,
+                                  icon: ContentTypeHelper.getLibraryIcon(lib.kind.id),
                                   onTap: () =>
                                       MainScreenFocusScope.of(context, listen: false)?.selectLibrary?.call(lib.globalKey),
-                                  child: Container(
-                                    width: cardWidth,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                    decoration: BoxDecoration(
-                                      color: th?.surface ?? scheme.surfaceContainerLow,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: th?.outline ?? scheme.outlineVariant),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 34,
-                                          height: 34,
-                                          decoration: BoxDecoration(
-                                            color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: AppIcon(
-                                            ContentTypeHelper.getLibraryIcon(lib.kind.id),
-                                            size: 18,
-                                            fill: 1,
-                                            color: accent,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                lib.title,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.textTheme.titleSmall?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                              if (showSub)
-                                                Text(
-                                                  serverLabel,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: theme.textTheme.labelSmall?.copyWith(
-                                                    color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                        AppIcon(
-                                          Symbols.chevron_right_rounded,
-                                          size: 17,
-                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
                                 );
                               },
                             ),
                         ],
-                      );
-                    },
-                  ),
-                ],
-              ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -751,6 +1597,9 @@ class _SearchScreenState extends State<SearchScreen>
   Widget build(BuildContext context) {
     final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
     final hasDesktopTopBar = isDesktopNonTv && DesktopTopBarScope.of(context);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final useTvSplitSearch = PlatformDetector.isTV() && !isDesktopNonTv && viewportWidth >= 760;
+
     final searchField = SearchInputField(
       controller: searchController,
       focusNode: searchFocusNode,
@@ -758,9 +1607,14 @@ class _SearchScreenState extends State<SearchScreen>
       hintText: t.search.hint,
       tvTextInputController: _tvTextInputController,
       onNavigateLeft: _navigateToSidebar,
-      onNavigateDown: searchResults.isNotEmpty && !isSearching
-          ? (_showFilterChips ? _focusFilterChips : firstResultFocusNode.requestFocus)
-          : null,
+      onNavigateRight: useTvSplitSearch ? _focusTvRightPane : null,
+      onNavigateDown: useTvSplitSearch
+          ? () => _tvIdleFocusTracker.get('hot_0').requestFocus()
+          : (searchResults.isNotEmpty && !isSearching
+                ? (_showFilterChips ? _focusFilterChips : firstResultFocusNode.requestFocus)
+                : (PlatformDetector.isTV() && !hasSearched
+                      ? () => _tvIdleFocusTracker.get('hot_0').requestFocus()
+                      : null)),
       onEditingComplete: PlatformDetector.isTV() ? handleSearchSubmit : null,
       onBack: () {
         if (searchController.text.isNotEmpty) {
@@ -770,6 +1624,22 @@ class _SearchScreenState extends State<SearchScreen>
         }
       },
     );
+
+    if (useTvSplitSearch) {
+      return Scaffold(
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildTvKeyboardPane(context, searchField: searchField, width: viewportWidth >= 1100 ? 348.0 : 284.0),
+              Expanded(child: _buildTvRightPane(context)),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -782,7 +1652,7 @@ class _SearchScreenState extends State<SearchScreen>
                   ? Padding(
                       padding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
                       child: Center(
-                        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: searchField),
+                        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: searchField),
                       ),
                     )
                   : searchField,
@@ -792,6 +1662,8 @@ class _SearchScreenState extends State<SearchScreen>
             else if (!hasSearched)
               (isDesktopNonTv
                   ? _buildDesktopIdleContent(context)
+                  : PlatformDetector.isTV()
+                  ? _buildTvIdleContent(context)
                   : SliverFillRemaining(
                       hasScrollBody: false,
                       child: Center(
@@ -855,27 +1727,54 @@ class _SearchScreenState extends State<SearchScreen>
               )
             else if (searchResults.isEmpty)
               SliverFillRemaining(
-                child: StateMessageWidget(
-                  message: t.messages.noResultsFound,
-                  subtitle: t.search.tryDifferentTerm,
-                  icon: Symbols.search_off_rounded,
-                  iconSize: 80,
+                hasScrollBody: false,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    StateMessageWidget(
+                      message: t.messages.noResultsFound,
+                      subtitle: t.search.tryDifferentTerm,
+                      icon: Symbols.search_off_rounded,
+                      iconSize: 80,
+                    ),
+                    if (isDesktopNonTv && searchController.text.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          searchController.clear();
+                          setState(_resetFilter);
+                          searchFocusNode.requestFocus();
+                        },
+                        icon: const AppIcon(Symbols.close_rounded, size: 17),
+                        label: const Text('清空搜索'),
+                      ),
+                    ],
+                  ],
                 ),
               )
             else ...[
               if (_showFilterChips) _buildFilterChips(),
-              if (isDesktopNonTv)
+              if (isDesktopNonTv || PlatformDetector.isTV())
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: V3StatusPill(
-                        label: '共 ${_visibleResults.length} 条结果',
-                        color: maybeTokens(context)?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
-                        backgroundColor:
-                            maybeTokens(context)?.surfaceElevated ?? Theme.of(context).colorScheme.surfaceContainerHigh,
-                        borderColor: maybeTokens(context)?.outline ?? Theme.of(context).colorScheme.outlineVariant,
+                        label: _selectedFilter is _AllResults
+                            ? '共 ${_visibleResults.length} 条结果'
+                            : '共 ${_visibleResults.length} 条结果 · ${_filterLabel(_selectedFilter)}',
+                        color: _selectedFilter is _AllResults
+                            ? (maybeTokens(context)?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant)
+                            : (maybeTokens(context)?.accent ?? Theme.of(context).colorScheme.primary),
+                        backgroundColor: _selectedFilter is _AllResults
+                            ? (maybeTokens(context)?.surfaceElevated ??
+                                Theme.of(context).colorScheme.surfaceContainerHigh)
+                            : (maybeTokens(context)?.accentSoft ??
+                                Theme.of(context).colorScheme.primary.withValues(alpha: 0.14)),
+                        borderColor: _selectedFilter is _AllResults
+                            ? (maybeTokens(context)?.outline ?? Theme.of(context).colorScheme.outlineVariant)
+                            : (maybeTokens(context)?.accentBorder ?? Theme.of(context).colorScheme.primary),
                         showDot: false,
                       ),
                     ),
@@ -892,6 +1791,194 @@ class _SearchScreenState extends State<SearchScreen>
 
 final class _SearchUnavailableException implements Exception {
   const _SearchUnavailableException();
+}
+
+class _TvSearchKeyButton extends StatelessWidget {
+  const _TvSearchKeyButton({
+    required this.label,
+    required this.focusNode,
+    required this.onSelect,
+    this.height = 36,
+    this.horizontalPadding = 12,
+    this.fontSize = 13.5,
+    this.borderRadius = 10,
+    this.centered = false,
+    this.selected = false,
+    this.accentText,
+    this.onNavigateLeft,
+    this.onNavigateRight,
+    this.onNavigateUp,
+    this.onNavigateDown,
+    this.onBack,
+  });
+
+  final String label;
+  final FocusNode focusNode;
+  final VoidCallback onSelect;
+  final double height;
+  final double horizontalPadding;
+  final double fontSize;
+  final double borderRadius;
+  final bool centered;
+  final bool selected;
+  final Color? accentText;
+  final VoidCallback? onNavigateLeft;
+  final VoidCallback? onNavigateRight;
+  final VoidCallback? onNavigateUp;
+  final VoidCallback? onNavigateDown;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final th = maybeTokens(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    final bgColor = selected
+        ? (th?.accentSoft ?? accent.withValues(alpha: 0.16))
+        : (th?.surfaceElevated ?? scheme.surfaceContainerHigh);
+    final borderColor = selected
+        ? (th?.accentBorder ?? accent)
+        : (th?.outline ?? scheme.outlineVariant);
+    final textColor = accentText ?? (selected ? accent : scheme.onSurface);
+
+    return FocusableWrapper(
+      focusNode: focusNode,
+      borderRadius: borderRadius,
+      disableScale: true,
+      descendantsAreFocusable: false,
+      semanticLabel: label,
+      checked: selected,
+      onSelect: onSelect,
+      onNavigateLeft: onNavigateLeft,
+      onNavigateRight: onNavigateRight,
+      onNavigateUp: onNavigateUp,
+      onNavigateDown: onNavigateDown,
+      onBack: onBack,
+      child: InkWell(
+        canRequestFocus: false,
+        borderRadius: BorderRadius.circular(borderRadius),
+        onTap: onSelect,
+        child: Container(
+          height: height,
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          alignment: centered ? Alignment.center : null,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            mainAxisSize: centered ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: centered ? MainAxisAlignment.center : MainAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopLibraryJumpCard extends StatefulWidget {
+  const _DesktopLibraryJumpCard({
+    required this.width,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final double width;
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  State<_DesktopLibraryJumpCard> createState() => _DesktopLibraryJumpCardState();
+}
+
+class _DesktopLibraryJumpCardState extends State<_DesktopLibraryJumpCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final th = maybeTokens(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = th?.accent ?? scheme.primary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: widget.width,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: _hovered ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh) : (th?.surface ?? scheme.surfaceContainerLow),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _hovered ? (th?.outlineStrong ?? scheme.outline) : (th?.outline ?? scheme.outlineVariant),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: th?.accentSoft ?? accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: AppIcon(widget.icon, size: 18, fill: 1, color: accent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    if (widget.subtitle != null)
+                      Text(
+                        widget.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
+                      ),
+                  ],
+                ),
+              ),
+              AppIcon(
+                Symbols.chevron_right_rounded,
+                size: 17,
+                color: _hovered ? accent : (th?.textMuted ?? scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One chip of the search results filter strip.

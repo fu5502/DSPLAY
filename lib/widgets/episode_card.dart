@@ -240,8 +240,10 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
                             builder: (context, slice, _) {
                               Widget? downloadStatusIcon;
 
-                              // Only show download status in online mode
-                              if (!widget.isOffline && episode.serverId != null) {
+                              // Only show download status in online mode when downloads are supported
+                              if (!widget.isOffline &&
+                                  PlatformDetector.supportsDownloads() &&
+                                  episode.serverId != null) {
                                 final status = slice.status;
                                 final mutedBase = tokens(context).textMuted;
 

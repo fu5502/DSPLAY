@@ -596,7 +596,7 @@
           '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">' +
             themes.map(function (th) {
               const on = state.theme === th.id;
-              return '<button class="d-theme-chip' + (on ? ' active tv-focused' : '') + '" data-tv-focus="1" data-action="setTheme" data-theme="' + th.id + '"><span class="d-theme-ball" style="background:' + th.bg + ';border-color:' + th.dot + ';"></span><strong style="font-size:13px;">' + th.name + '</strong></button>';
+              return '<button class="d-theme-chip' + (on ? ' active tv-focused' : '') + '" data-tv-focus="1" data-action="setTheme" data-theme-val="' + th.id + '"><span class="d-theme-ball" style="background:' + th.bg + ';border-color:' + th.dot + ';"></span><strong style="font-size:13px;">' + th.name + '</strong></button>';
             }).join('') +
           '</div>' +
         '</div>' +

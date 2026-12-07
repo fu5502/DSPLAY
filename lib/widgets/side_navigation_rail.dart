@@ -456,9 +456,6 @@ class SideNavigationRail extends StatefulWidget {
   /// Called when the Desktop sidebar footer account card is tapped.
   final VoidCallback? onAccountTap;
 
-  /// Whether to include the top-level Desktop "片源与服务器" destination.
-  final bool showSourcesNav;
-
   const SideNavigationRail({
     super.key,
     required this.selectedTab,
@@ -473,7 +470,6 @@ class SideNavigationRail extends StatefulWidget {
     this.onFloatingPanelChanged,
     this.onReconnect,
     this.onAccountTap,
-    this.showSourcesNav = false,
   });
 
   @override
@@ -520,7 +516,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   }
 
   static const _kHome = 'home';
-  static const _kSources = 'servers';
   static const _kExplore = 'explore';
   static const _kIptv = 'iptv';
   static const _kNowPlaying = 'nowPlaying';
@@ -530,7 +525,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   static const _kSettings = 'settings';
   static const _kReconnect = 'reconnect';
   static const _kUpdateReady = 'updateReady';
-  static const _kFullscreen = 'fullscreen';
   static const _kHiddenLibraries = 'hiddenLibraries';
   static const _kServerHeaderPrefix = 'serverHeader';
   static const _kLibraryItemPrefix = 'library';
@@ -596,10 +590,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   /// focus-expanded — displaces content instead and stays transparent on TV.
   bool get _isFloatingPanel => _interactionExpanded && !widget.alwaysExpanded;
 
-  bool get _showDownloads => !PlatformDetector.isAppleTV();
-
-  /// Fullscreen button moves to DesktopTopBar on Desktop non-TV; keep for Linux/Windows TV mode if any.
-  bool get _showFullscreenToggle => (Platform.isWindows || Platform.isLinux) && PlatformDetector.isTV();
+  bool get _showDownloads => PlatformDetector.supportsDownloads();
 
   @override
   void initState() {
@@ -725,7 +716,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       case NavigationTabId.discover:
         return _kHome;
       case NavigationTabId.servers:
-        return widget.showSourcesNav && !widget.isOfflineMode ? _kSources : null;
+        return null;
       case NavigationTabId.explore:
         return _kExplore;
       case NavigationTabId.libraries:
@@ -793,7 +784,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       _kHome,
       if (hasNowPlaying) _kNowPlaying,
       _kLibraries,
-      if (widget.showSourcesNav && !widget.isOfflineMode) _kSources,
       if (hasExplore) _kExplore,
       _kSearch,
       for (final src in iptvSources) _iptvSourceFocusKey(src.id),
@@ -801,7 +791,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       _kSettings,
       _kReconnect,
       if (hasHiddenLibraries) _kHiddenLibraries,
-      if (_showFullscreenToggle) _kFullscreen,
       if (hasLiveTv) 'liveTv',
       ..._focusKeysForLibraryRows(visibleRows),
       ..._focusKeysForLibraryRows(remoteRows),
@@ -878,7 +867,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           ],
         ],
         ..._focusKeysForLibraryRows(remoteRows),
-        if (widget.showSourcesNav) _kSources,
         if (hasLiveTv) 'liveTv',
         if (hasExplore) _kExplore,
         for (final src in iptvSources) _iptvSourceFocusKey(src.id),
@@ -888,7 +876,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         for (final src in iptvSources) _iptvSourceFocusKey(src.id),
       if (_showDownloads) _kDownloads,
       _kSettings,
-      if (_showFullscreenToggle) _kFullscreen,
     ];
   }
 
@@ -1294,20 +1281,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                               _buildLibraryItem(row.section, row.library, t),
                                         ],
                                       ),
-                                      if (widget.showSourcesNav) ...[
-                                        _buildNavItem(
-                                          icon: Symbols.dns_rounded,
-                                          selectedIcon: Symbols.dns_rounded,
-                                          label: LocaleSettings.currentLocale.languageCode == 'zh'
-                                              ? '片源与服务器'
-                                              : 'Sources',
-                                          isSelected: widget.selectedTab == NavigationTabId.servers,
-                                          onTap: () => widget.onDestinationSelected(NavigationTabId.servers),
-                                          focusNode: _focusTracker.get(_kSources),
-                                          isCollapsed: isCollapsed,
-                                        ),
-                                        SizedBox(height: _navGap(context)),
-                                      ],
                                       if (context.watch<MultiServerProvider>().hasLiveTv) ...[
                                         _buildNavItem(
                                           icon: Symbols.live_tv_rounded,
@@ -1357,8 +1330,8 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                         activeSourceId: activeIptvSourceId,
                                         iptvProvider: iptvProvider,
                                       ),
-                                    // Downloads (hidden on Apple TV — no user
-                                    // file storage)
+                                    // Downloads (hidden on TV — limited local
+                                    // storage, streaming-first)
                                     if (_showDownloads) ...[
                                       _buildNavItem(
                                         icon: Symbols.download_rounded,
@@ -1396,18 +1369,11 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                                   horizontalPadding,
                                   0,
                                   horizontalPadding,
-                                  _showFullscreenToggle ? 4 : 12,
+                                  12,
                                 ),
                                 duration: expandDuration,
                                 curve: expandCurve,
                                 child: _buildUpdateReadyItem(updateProvider, isCollapsed: isCollapsed),
-                              ),
-                            if (_showFullscreenToggle)
-                              AnimatedPadding(
-                                padding: .fromLTRB(horizontalPadding, 0, horizontalPadding, 12),
-                                duration: expandDuration,
-                                curve: expandCurve,
-                                child: _buildFullscreenItem(isCollapsed: isCollapsed),
                               ),
                           ],
                         ),
@@ -1527,7 +1493,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           horizontalPadding,
           8,
           horizontalPadding,
-          _showFullscreenToggle ? 6 : 12,
+          12,
         ),
         duration: expandDuration,
         curve: expandCurve,
@@ -1735,31 +1701,6 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       isCollapsed: isCollapsed,
       onTap: () => unawaited(showRestartToUpdateDialog(context, updateProvider)),
       focusNode: _focusTracker.get(_kUpdateReady),
-      onNavigateRight: widget.onNavigateToContent,
-    );
-  }
-
-  Widget _buildFullscreenItem({required bool isCollapsed}) {
-    final t = tokens(context);
-    final isFullscreen = FullscreenStateManager().isFullscreen;
-    final label = isFullscreen
-        ? Translations.of(context).common.exitFullscreen
-        : Translations.of(context).common.fullscreen;
-
-    return NavigationRailItem(
-      icon: isFullscreen ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
-      label: Text(
-        label,
-        style: const TextStyle(fontSize: 14, fontWeight: .w400),
-        overflow: .ellipsis,
-        maxLines: 1,
-      ),
-      labelColor: t.textMuted,
-      collapsedLabel: label,
-      isSelected: false,
-      isCollapsed: isCollapsed,
-      onTap: () => unawaited(FullscreenStateManager().toggleFullscreen()),
-      focusNode: _focusTracker.get(_kFullscreen),
       onNavigateRight: widget.onNavigateToContent,
     );
   }

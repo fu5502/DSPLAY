@@ -27,6 +27,7 @@ import 'package:ttplay/storage/mount_registry.dart';
 import 'package:ttplay/storage/storage_driver.dart';
 import 'package:ttplay/storage/storage_mount.dart';
 import 'package:ttplay/theme/mono_theme.dart';
+import 'package:ttplay/theme/mono_tokens.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/prefs.dart';
@@ -328,8 +329,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     final label = find.text(t.storage.statusProbeFailed);
-    final scheme = Theme.of(tester.element(label)).colorScheme;
-    expect(tester.widget<Text>(label).style?.color, scheme.onErrorContainer);
+    final labelContext = tester.element(label);
+    final scheme = Theme.of(labelContext).colorScheme;
+    expect(tester.widget<Text>(label).style?.color, maybeTokens(labelContext)?.danger ?? scheme.error);
     expect(find.text(t.storage.statusAuthExpired), findsNothing);
     await tester.tap(find.text('My drive'));
     await tester.pumpAndSettle();

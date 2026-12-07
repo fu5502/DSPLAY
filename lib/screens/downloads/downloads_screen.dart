@@ -30,6 +30,7 @@ import '../../mixins/refreshable.dart';
 import '../../utils/media_image_helper.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/focusable_media_card.dart';
 import '../../widgets/media_card_sliver_layout.dart';
 import '../../widgets/download_tree_view.dart';
@@ -147,11 +148,12 @@ class DownloadsScreenState extends State<DownloadsScreen>
   }
 
   /// Build the app bar title - either tabs on desktop or simple title on mobile
-  Widget _buildAppBarTitle() {
+  Widget _buildAppBarTitle({int totalDownloads = 0}) {
     if (PlatformDetector.shouldUseSideNavigation(context)) {
+      final manageLabel = totalDownloads > 0 ? '${t.downloads.manage} ($totalDownloads)' : t.downloads.manage;
       return TabChipStrip(
         children: [
-          _buildTabChip(t.downloads.manage, 0),
+          _buildTabChip(manageLabel, 0),
           const SizedBox(width: 8),
           _buildTabChip(t.downloads.tvShows, 1),
           const SizedBox(width: 8),
@@ -165,66 +167,85 @@ class DownloadsScreenState extends State<DownloadsScreen>
     return Text(t.downloads.title);
   }
 
+  Widget _buildActionsBar(BuildContext context, bool hasFailedDownloads) {
+    // Retrying the last failure removes the focused action;
+    // hand D-pad focus to its neighbour instead of dropping it.
+    if (!hasFailedDownloads && _retryFailedFocusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _actionBarKey.currentState?.requestFocusOnFirst();
+      });
+    }
+    return FocusableActionBar(
+      key: _actionBarKey,
+      onNavigateLeft: () => getTabChipFocusNode(tabCount - 1).requestFocus(),
+      onNavigateDown: _focusCurrentTab,
+      actions: [
+        if (hasFailedDownloads)
+          FocusableAction(
+            icon: Symbols.refresh_rounded,
+            tooltip: t.downloads.retryFailed,
+            debugLabel: 'downloads_retry_failed',
+            focusNode: _retryFailedFocusNode,
+            onPressed: () => _retryDownloads(context.read<DownloadProvider>().failedDownloadKeys),
+          ),
+        FocusableAction(
+          icon: Symbols.rule_settings_rounded,
+          tooltip: t.downloads.activeSyncRules,
+          debugLabel: 'downloads_sync_rules',
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncRulesScreen())),
+        ),
+        // Mobile mirrors the library browse options action; desktop
+        // and TV expose the same options as per-tab chips instead.
+        if (PlatformDetector.isMobile(context) && tabController.index > 0)
+          FocusableAction(
+            icon: Symbols.tune_rounded,
+            tooltip: t.downloads.options,
+            debugLabel: 'downloads_options',
+            onPressed: () => _activeOptionsTab()?.showOptionsSheet(),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasDesktopTopBar = PlatformDetector.isDesktopNonTv(context) && DesktopTopBarScope.of(context);
+    final totalDownloads = context.select<DownloadProvider, int>((p) => p.downloads.length);
     return Scaffold(
       body: CustomScrollView(
         primary: false,
         slivers: [
-          DesktopSliverAppBar(
-            title: _buildAppBarTitle(),
-            floating: true,
-            pinned: true,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            surfaceTintColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            actions: [
-              Selector<DownloadProvider, bool>(
-                selector: (_, provider) => provider.hasFailedDownloads,
-                builder: (context, hasFailedDownloads, _) {
-                  // Retrying the last failure removes the focused action;
-                  // hand D-pad focus to its neighbour instead of dropping it.
-                  if (!hasFailedDownloads && _retryFailedFocusNode.hasFocus) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) _actionBarKey.currentState?.requestFocusOnFirst();
-                    });
-                  }
-                  return FocusableActionBar(
-                    key: _actionBarKey,
-                    onNavigateLeft: () => getTabChipFocusNode(tabCount - 1).requestFocus(),
-                    onNavigateDown: _focusCurrentTab,
-                    actions: [
-                      if (hasFailedDownloads)
-                        FocusableAction(
-                          icon: Symbols.refresh_rounded,
-                          tooltip: t.downloads.retryFailed,
-                          debugLabel: 'downloads_retry_failed',
-                          focusNode: _retryFailedFocusNode,
-                          onPressed: () => _retryDownloads(context.read<DownloadProvider>().failedDownloadKeys),
-                        ),
-                      FocusableAction(
-                        icon: Symbols.rule_settings_rounded,
-                        tooltip: t.downloads.activeSyncRules,
-                        debugLabel: 'downloads_sync_rules',
-                        onPressed: () =>
-                            Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncRulesScreen())),
-                      ),
-                      // Mobile mirrors the library browse options action; desktop
-                      // and TV expose the same options as per-tab chips instead.
-                      if (PlatformDetector.isMobile(context) && tabController.index > 0)
-                        FocusableAction(
-                          icon: Symbols.tune_rounded,
-                          tooltip: t.downloads.options,
-                          debugLabel: 'downloads_options',
-                          onPressed: () => _activeOptionsTab()?.showOptionsSheet(),
-                        ),
-                    ],
-                  );
-                },
+          if (hasDesktopTopBar)
+            SliverToBoxAdapter(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+                child: Row(
+                  children: [
+                    Expanded(child: _buildAppBarTitle(totalDownloads: totalDownloads)),
+                    Selector<DownloadProvider, bool>(
+                      selector: (_, provider) => provider.hasFailedDownloads,
+                      builder: (context, hasFailedDownloads, _) => _buildActionsBar(context, hasFailedDownloads),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            )
+          else
+            DesktopSliverAppBar(
+              title: _buildAppBarTitle(totalDownloads: totalDownloads),
+              floating: true,
+              pinned: true,
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              surfaceTintColor: Colors.transparent,
+              shadowColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              actions: [
+                Selector<DownloadProvider, bool>(
+                  selector: (_, provider) => provider.hasFailedDownloads,
+                  builder: (context, hasFailedDownloads, _) => _buildActionsBar(context, hasFailedDownloads),
+                ),
+              ],
+            ),
           SliverFillRemaining(
             // Horizontal-only SafeArea: chips and rows clear a landscape
             // notch or iPhone Duo's portrait sensor column.

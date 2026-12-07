@@ -158,6 +158,47 @@ void main() {
       expect(_hitIds(rankSearchHits(namePrefix, 'Nolan')), ['north', 'variations']);
     });
   });
+
+  group('Chinese pinyin initial and full-pinyin search ranking', () {
+    test('ranks exact pinyin initials KT first ahead of prefixes and ignores foreign intra-word noise', () {
+      final items = [
+        testMediaItem(id: 'conan', title: '名侦探柯南', originalTitle: 'Detektiv Conan'),
+        testMediaItem(id: 'livingroom', title: '客厅大作战'),
+        testMediaItem(id: 'kai-ting-day', title: '开庭日'),
+        testMediaItem(id: 'kai-ting', title: '开庭'),
+      ];
+
+      final ranked = _ids(rankMediaSearchResults(items, 'KT'));
+      expect(ranked.first, 'kai-ting');
+      expect(ranked.indexOf('kai-ting-day'), lessThan(ranked.indexOf('livingroom')));
+      expect(scoreCatalogEntryForSearch('KT', title: '名侦探柯南', aliases: 'Detektiv Conan\n名侦探柯南'), 0);
+      expect(scoreCatalogEntryForSearch('KT', title: '指环王：力量之戒', aliases: 'Maktens ringar'), 0);
+      expect(scoreCatalogEntryForSearch('KT', title: '挽救计划', aliases: 'Projekt Hail Mary'), 0);
+      expect(scoreCatalogEntryForSearch('KT', title: '开庭'), 880);
+    });
+
+    test('supports full pinyin, mixed alphanumeric titles, and multi-pronunciation polyphones', () {
+      final items = [
+        testMediaItem(id: 'qhd', title: '请回答1988'),
+        testMediaItem(id: 'zhw1', title: '指环王：力量之戒'),
+        testMediaItem(id: 'f1', title: 'F1：狂飙飞车'),
+        testMediaItem(id: 'kt', title: '开庭'),
+        testMediaItem(id: 'changan', title: '长安三万里'),
+        testMediaItem(id: 'chongqing', title: '重庆森林'),
+      ];
+
+      expect(_ids(rankMediaSearchResults(items, 'kaiting')).first, 'kt');
+      expect(_ids(rankMediaSearchResults(items, 'ZHW')).first, 'zhw1');
+      expect(_ids(rankMediaSearchResults(items, 'QHD1988')).first, 'qhd');
+      expect(_ids(rankMediaSearchResults(items, 'QHD')).first, 'qhd');
+      expect(_ids(rankMediaSearchResults(items, 'F1')).first, 'f1');
+      expect(_ids(rankMediaSearchResults(items, 'KBFC')).first, 'f1');
+      expect(_ids(rankMediaSearchResults(items, 'CASWL')).first, 'changan');
+      expect(_ids(rankMediaSearchResults(items, 'ZASWL')).first, 'changan');
+      expect(_ids(rankMediaSearchResults(items, 'CQSL')).first, 'chongqing');
+      expect(_ids(rankMediaSearchResults(items, 'ZQSL')).first, 'chongqing');
+    });
+  });
 }
 
 List<String> _ids(Iterable<MediaItem> items) => [for (final item in items) item.id];

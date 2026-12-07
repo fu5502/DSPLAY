@@ -26,6 +26,7 @@ class SourceSettingsPage extends StatelessWidget {
     this.actions = const [],
     this.embedded = false,
     this.desktopTwoColumn = false,
+    this.showHeaderWhenEmpty = false,
   });
 
   static const double contentMaxWidth = 640;
@@ -44,6 +45,7 @@ class SourceSettingsPage extends StatelessWidget {
   final List<Widget> actions;
   final bool embedded;
   final bool desktopTwoColumn;
+  final bool showHeaderWhenEmpty;
 
   Widget _padToContent(Widget sliver, {double vertical = 0, double? maxWidth}) {
     final limit = maxWidth ?? contentMaxWidth;
@@ -136,12 +138,16 @@ class SourceSettingsPage extends StatelessWidget {
                     ? const Center(child: CircularProgressIndicator())
                     : Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
+                          constraints: BoxConstraints(maxWidth: showHeaderWhenEmpty && header != null ? 640 : 420),
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (showHeaderWhenEmpty && header != null) ...[
+                                  header!,
+                                  const SizedBox(height: 24),
+                                ],
                                 AppIcon(emptyIcon, size: 64, color: theme.colorScheme.outline),
                                 const SizedBox(height: 16),
                                 Text(emptyTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),

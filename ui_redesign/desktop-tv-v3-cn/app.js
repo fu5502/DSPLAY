@@ -43,6 +43,7 @@
     searchType: '全部',
     dlTab: 'queue',
     pausedDl: {},
+    dlSpeedLimit: '不限速',
     scraperLang: '简体中文 (zh-CN)',
     subSize: 38,
     subColor: '#ffffff',
@@ -368,6 +369,7 @@
           '<div class="device-scaler">' + buildDeviceMarkup(curId, true, animatePage) + '</div>' +
         '</div>';
       applyDeviceScale();
+      bindDesktopScrollSpy();
     } else if (state.viewMode === 'compare') {
       canvas.classList.add('compare-mode');
       canvas.innerHTML =
@@ -382,6 +384,7 @@
           '</div>' +
         '</div>';
       applyDeviceScale();
+      bindDesktopScrollSpy();
     } else {
       canvas.classList.add('gallery-mode');
       const pages = getPages();
@@ -423,6 +426,41 @@
     }
   }
 
+  function bindDesktopScrollSpy() {
+    if (state.platform !== 'desktop' || currentPageId() !== 'd-settings') return;
+    const scroller = document.getElementById('stage-scroll-body');
+    if (!scroller || scroller._spyBound) return;
+    scroller._spyBound = true;
+    let rafId = 0;
+    scroller.addEventListener('scroll', function () {
+      if (rafId) return;
+      rafId = requestAnimationFrame(function () {
+        rafId = 0;
+        if (currentPageId() !== 'd-settings') return;
+        const secs = Array.from(document.querySelectorAll('#wb-canvas .d-set-sec'));
+        if (!secs.length) return;
+        const scTop = scroller.getBoundingClientRect().top + 76;
+        let currentId = secs[0].id;
+        const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 6;
+        if (atBottom) {
+          currentId = secs[secs.length - 1].id;
+        } else {
+          for (let i = 0; i < secs.length; i++) {
+            if (secs[i].getBoundingClientRect().top - scTop <= 0) {
+              currentId = secs[i].id;
+            }
+          }
+        }
+        if (state.dSettingsAnchor !== currentId) {
+          state.dSettingsAnchor = currentId;
+          document.querySelectorAll('#wb-canvas .d-set-anchor').forEach(function (btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-target') === currentId && !btn.classList.contains('dimmed'));
+          });
+        }
+      });
+    }, { passive: true });
+  }
+
   function renderDeviceOnly(animatePage) {
     if (state.viewMode === 'gallery') {
       renderStage(false);
@@ -439,6 +477,7 @@
     applyDeviceScale();
     const nextScroller = document.getElementById('stage-scroll-body');
     if (nextScroller && prevTop) nextScroller.scrollTop = prevTop;
+    bindDesktopScrollSpy();
   }
 
   function syncToolbarSegs() {
@@ -520,7 +559,7 @@
       return;
     }
     if (act === 'setTheme') {
-      state.theme = el.getAttribute('data-theme');
+      state.theme = el.getAttribute('data-theme-val') || el.getAttribute('data-theme');
       renderAll(false);
       return;
     }
@@ -550,11 +589,13 @@
       return;
     }
     if (act === 'triggerSync') {
+      if (state.syncing) return;
       state.syncing = true;
       state.modal = null;
       renderDeviceOnly(false);
       setTimeout(function () {
         state.syncing = false;
+        renderDeviceOnly(false);
         showToast('云端片库增量同步完成');
       }, 850);
       return;
@@ -741,10 +782,45 @@
       if (!target) return;
       state.dSettingsAnchor = target;
       document.querySelectorAll('#wb-canvas .d-set-anchor').forEach(function (btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-target') === target);
+        btn.classList.toggle('active', btn.getAttribute('data-target') === target && !btn.classList.contains('dimmed'));
       });
       const sec = document.getElementById(target);
       if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (act === 'dismissUnmatchedBanner') {
+      state.showUnmatchedBanner = false;
+      renderDeviceOnly(false);
+      showToast('已隐藏首页未匹配提示，可在「片源与服务器」随时处理');
+      return;
+    }
+    if (act === 'resetLibFilter') {
+      state.filterSource = '全部';
+      state.filterStatus = '全部';
+      renderDeviceOnly(false);
+      return;
+    }
+    if (act === 'resetSearchType') {
+      state.searchType = '全部';
+      renderDeviceOnly(false);
+      return;
+    }
+    if (act === 'cycleDlSpeedLimit') {
+      const limits = ['不限速', '20 MB/s', '10 MB/s'];
+      const cur = state.dlSpeedLimit || '不限速';
+      state.dlSpeedLimit = limits[(limits.indexOf(cur) + 1) % limits.length];
+      renderDeviceOnly(false);
+      showToast('下载限速已设为：' + state.dlSpeedLimit);
+      return;
+    }
+    if (act === 'resetSubtitleStyle') {
+      state.subSize = 38;
+      state.subColor = '#ffffff';
+      state.subPos = '底部';
+      state.subBgAlpha = 40;
+      state.subBold = true;
+      renderDeviceOnly(false);
+      showToast('已恢复默认字幕样式');
     }
   });
 
@@ -772,9 +848,27 @@
     }
   });
 
-  // TV D-Pad Spatial Navigation Simulator & Global Esc Close
+  // TV D-Pad Spatial Navigation Simulator & Global Shortcuts / Esc Close
   document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.platform === 'desktop' && state.viewMode !== 'gallery') {
+      e.preventDefault();
+      state.modal = null;
+      if (currentPageId() !== 'd-search') navigateTo('d-search');
+      const inp = document.querySelector('#wb-canvas [data-action="searchInput"]');
+      if (inp) inp.focus();
+      return;
+    }
+
     if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+
+    if ((e.key === 'Enter' || e.key === ' ') && document.activeElement) {
+      const activeEl = document.activeElement;
+      if (activeEl.closest && activeEl.closest('#wb-canvas') && activeEl.getAttribute('role') === 'button' && activeEl.hasAttribute('data-action') && activeEl.tagName !== 'BUTTON') {
+        e.preventDefault();
+        activeEl.click();
+        return;
+      }
+    }
 
     if (e.key === 'Escape' && (state.modal || state.dPlayerSheet || state.tvPlayerSheet)) {
       e.preventDefault();

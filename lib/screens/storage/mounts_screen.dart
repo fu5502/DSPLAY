@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
 import '../../library/library_scan_service.dart';
 import '../../library_cloud/cloud_mount_mirror.dart';
@@ -181,88 +182,70 @@ class _MountsScreenState extends State<MountsScreen> {
         return SourceSettingsPage(
           title: t.storage.title,
           embedded: widget.embedded,
-          desktopTwoColumn: widget.desktopTwoColumn || PlatformDetector.isDesktopNonTv(context),
+          desktopTwoColumn: widget.desktopTwoColumn || PlatformDetector.isDesktopNonTv(context) || isTv,
           emptyIcon: Symbols.hard_drive_rounded,
           emptyTitle: t.storage.emptyTitle,
           emptyDescription: isTv ? '还没有已同步的存储挂载。请在电脑或手机端登录同一账号添加后自动同步。' : t.storage.empty,
           addLabel: t.storage.addMount,
           onAdd: isTv ? null : () => _edit(context),
-          header: isTv ? const _TvReadOnlyNotice() : null,
           isLoading: !snapshot.hasData,
           itemCount: mounts.length,
-          itemBuilder: (context, index) {
-            final mount = mounts[index];
-            final desktopOnlyQuarkPc = !isTv && !isDesktop && mount.kind == StorageKind.quark;
-            return _MountCard(
-              key: ValueKey(mount.id),
-              mount: mount,
-              readOnly: isTv || desktopOnlyQuarkPc,
-              readOnlyHint: desktopOnlyQuarkPc ? '夸克 PC 挂载仅支持在电脑端管理' : null,
-              autofocus: index == 0,
-              refreshingToken: _refreshingMountIds.contains(mount.id),
-              onBrowse: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
-                ),
-              ),
-              onScan: () {
-                final scans = context.read<LibraryScanService>();
-                final job = scans.update;
-                if (job != null && !job.isBackground) {
-                  if (job.mountIds.contains(mount.id)) {
-                    unawaited(confirmCancelLibraryUpdate(context, scans, job));
-                  }
-                } else if (job == null && scans.isScanning(mount.id)) {
-                  scans.cancel(mount.id);
-                } else {
-                  unawaited(confirmFullLibraryScan(context, scans, mount));
-                }
-              },
-              onRefreshToken: () => _refreshToken(context, mount),
-              onEdit: () => _edit(context, mount),
-              onRemove: () => _confirmRemove(context, mount),
-              showDesktopActions: PlatformDetector.isDesktopNonTv(context),
-            );
-          },
+          itemBuilder: (context, index) => _buildMountCard(
+            context,
+            mount: mounts[index],
+            index: index,
+            totalCount: mounts.length,
+            isTv: isTv,
+            isDesktop: isDesktop,
+          ),
         );
       },
     );
   }
-}
 
-class _TvReadOnlyNotice extends StatelessWidget {
-  const _TvReadOnlyNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = storageThemeColors(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.outline),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            AppIcon(Symbols.tv_rounded, size: 20, color: theme.colorScheme.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '电视端仅支持查看与浏览文件，请在电脑或手机端添加或编辑挂载。',
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted),
-              ),
-            ),
-          ],
+  Widget _buildMountCard(
+    BuildContext context, {
+    required StorageMount mount,
+    required int index,
+    required int totalCount,
+    required bool isTv,
+    required bool isDesktop,
+  }) {
+    final desktopOnlyQuarkPc = !isTv && !isDesktop && mount.kind == StorageKind.quark;
+    return _MountCard(
+      key: ValueKey(mount.id),
+      mount: mount,
+      readOnly: isTv || desktopOnlyQuarkPc,
+      readOnlyHint: desktopOnlyQuarkPc ? '夸克 PC 挂载仅支持在电脑端管理' : null,
+      autofocus: index == 0,
+      refreshingToken: _refreshingMountIds.contains(mount.id),
+      onBrowse: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => StorageBrowserScreen(mount: mount, path: StoragePath.root),
         ),
       ),
+      onScan: () {
+        final scans = context.read<LibraryScanService>();
+        final job = scans.update;
+        if (job != null && !job.isBackground) {
+          if (job.mountIds.contains(mount.id)) {
+            unawaited(confirmCancelLibraryUpdate(context, scans, job));
+          }
+        } else if (job == null && scans.isScanning(mount.id)) {
+          scans.cancel(mount.id);
+        } else {
+          unawaited(confirmFullLibraryScan(context, scans, mount));
+        }
+      },
+      onRefreshToken: () => _refreshToken(context, mount),
+      onEdit: () => _edit(context, mount),
+      onRemove: () => _confirmRemove(context, mount),
+      showDesktopActions: PlatformDetector.isDesktopNonTv(context),
     );
   }
 }
 
-class _MountCard extends StatelessWidget {
+class _MountCard extends StatefulWidget {
   const _MountCard({
     super.key,
     required this.mount,
@@ -291,7 +274,25 @@ class _MountCard extends StatelessWidget {
   final bool showDesktopActions;
 
   @override
+  State<_MountCard> createState() => _MountCardState();
+}
+
+class _MountCardState extends State<_MountCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final mount = widget.mount;
+    final readOnly = widget.readOnly;
+    final readOnlyHint = widget.readOnlyHint;
+    final onBrowse = widget.onBrowse;
+    final onScan = widget.onScan;
+    final onRefreshToken = widget.onRefreshToken;
+    final onEdit = widget.onEdit;
+    final onRemove = widget.onRemove;
+    final refreshingToken = widget.refreshingToken;
+    final autofocus = widget.autofocus;
+    final showDesktopActions = widget.showDesktopActions;
     final theme = Theme.of(context);
     final colors = storageThemeColors(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: colors.textMuted);
@@ -319,21 +320,39 @@ class _MountCard extends StatelessWidget {
         mount.secret(MountKeys.secretCookie)?.isNotEmpty == true;
     final showOAuthAccount = mount.kind == StorageKind.oauthDrive && oauthGrant != null;
     final canRefreshToken = !readOnly && showOAuthAccount && oauthGrant.refreshToken.isNotEmpty;
-    final isTokenExpired = showOAuthAccount && oauthGrant.isExpired(now: clock.now());
+    final now = clock.now();
+    final isTokenExpired = showOAuthAccount && oauthGrant.isExpired(now: now);
+    final isTokenExpiringSoon = showOAuthAccount && oauthGrant.isExpiringSoon(now: now);
     final scans = context.watch<LibraryScanService>();
     final status = scans.statusOf(mount.id);
     final update = scans.update;
     final participating = update != null && !update.isBackground && update.mountIds.contains(mount.id);
     final tTokens = maybeTokens(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: tTokens?.glassBorder ?? colors.outline),
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
-      ),
+    final warnColor = tTokens?.warn ?? const Color(0xFFF59E0B);
+    final needsAttention = unsupportedQuark || isTokenExpired || isTokenExpiringSoon;
+    final borderColor = needsAttention
+        ? warnColor.withValues(alpha: _hovered ? 0.85 : 0.55)
+        : _hovered
+        ? (tTokens?.outlineStrong ?? theme.colorScheme.outline)
+        : (tTokens?.glassBorder ?? colors.outline);
+    final card = MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        color: needsAttention
+            ? warnColor.withValues(alpha: 0.05)
+            : _hovered
+            ? (tTokens?.surfaceElevated ?? theme.colorScheme.surfaceContainerHigh)
+            : null,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: borderColor),
+          borderRadius: const BorderRadius.all(Radius.circular(16)),
+        ),
       child: InkWell(
-        autofocus: autofocus,
+        canRequestFocus: !PlatformDetector.isTV(),
+        autofocus: !PlatformDetector.isTV() && autofocus,
         onTap: readOnly ? onBrowse : onEdit,
         child: Padding(
           padding: EdgeInsets.fromLTRB(16, 14, readOnly ? 14 : 6, 14),
@@ -366,13 +385,61 @@ class _MountCard extends StatelessWidget {
                         builder: (_, snapshot) => QuarkAccountDetails(snapshot: snapshot),
                       ),
                     if (showOAuthAccount) DriveAccountLoader(mount: mount, provider: provider),
-                    if (location != null) Text(location, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (location != null)
+                      Tooltip(
+                        message: location,
+                        child: Text(
+                          location,
+                          style: muted?.copyWith(fontFamily: 'Consolas', fontSize: 11.5),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     if (showOAuthAccount)
                       _OAuthTokenExpiryLine(mountId: mount.id, grant: oauthGrant, refreshing: refreshingToken),
+                    if ((isTokenExpired || isTokenExpiringSoon) && canRefreshToken)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: OutlinedButton.icon(
+                          onPressed: refreshingToken ? null : onRefreshToken,
+                          icon: const AppIcon(Symbols.autorenew_rounded, size: 15),
+                          label: Text(refreshingToken ? '正在刷新…' : '立即刷新授权'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: warnColor,
+                            side: BorderSide(color: warnColor.withValues(alpha: 0.5)),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                        ),
+                      ),
                     if (readOnlyHint != null)
-                      Text(readOnlyHint!, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(readOnlyHint, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 6),
                     _ScanLine(mountId: mount.id, status: status),
+                    if (PlatformDetector.isTV()) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          V3StatusPill(
+                            label: kindLabel,
+                            color: colors.textMuted,
+                            backgroundColor: tTokens?.surfaceElevated ?? theme.colorScheme.surfaceContainerHigh,
+                            borderColor: tTokens?.outline ?? theme.colorScheme.outlineVariant,
+                            showDot: false,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            fontSize: 10.5,
+                          ),
+                          const Spacer(),
+                          Text(
+                            '确认键浏览 ›',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: tTokens?.accent ?? theme.colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (showDesktopActions) ...[
                       const SizedBox(height: 10),
                       Row(
@@ -485,7 +552,19 @@ class _MountCard extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ),
+  );
+    if (PlatformDetector.isTV()) {
+      return FocusableWrapper(
+        autofocus: autofocus,
+        borderRadius: 16,
+        descendantsAreFocusable: false,
+        semanticLabel: mount.displayName,
+        onSelect: readOnly ? onBrowse : onEdit,
+        child: card,
+      );
+    }
+    return card;
   }
 }
 
