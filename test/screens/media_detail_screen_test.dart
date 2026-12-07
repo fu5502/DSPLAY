@@ -3470,6 +3470,24 @@ void main() {
       expectUnavailable();
     });
   });
+
+  group('desktop episode grid responsive columns', () {
+    test('still card grid reaches 6 columns at 1280px desktop content width and scales down/clamps cleanly', () {
+      expect(desktopEpisodeStillGridColumns(1012), 6);
+      expect(desktopEpisodeStillGridColumns(1172), 6);
+      expect(desktopEpisodeStillGridColumns(1650), 6);
+      expect(desktopEpisodeStillGridColumns(690), 4);
+      expect(desktopEpisodeStillGridColumns(320), 2);
+    });
+
+    test('number grid stays at least as dense as still card grid up to 8 columns', () {
+      expect(desktopEpisodeNumberGridColumns(1012), 6);
+      expect(desktopEpisodeNumberGridColumns(1172), 7);
+      expect(desktopEpisodeNumberGridColumns(1650), 8);
+      expect(desktopEpisodeNumberGridColumns(690), 4);
+      expect(desktopEpisodeNumberGridColumns(320), 3);
+    });
+  });
 }
 
 Map<String, dynamic> _previewItem(

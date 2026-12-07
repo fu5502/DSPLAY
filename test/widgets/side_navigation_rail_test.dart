@@ -20,6 +20,8 @@ import 'package:ttplay/providers/libraries_provider.dart';
 import 'package:ttplay/providers/multi_server_provider.dart';
 import 'package:ttplay/services/multi_server_manager.dart';
 import 'package:ttplay/services/settings_service.dart';
+import 'package:ttplay/session/app_session_controller.dart';
+import 'package:ttplay/session/app_session_models.dart';
 import 'package:ttplay/theme/mono_tokens.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'package:ttplay/widgets/app_icon.dart';
@@ -162,6 +164,7 @@ Future<void> _pumpBasicRail(
   CatalogSourcesProvider? catalogSources,
   ValueChanged<bool>? onFloatingPanelChanged,
   List<SingleChildWidget> sourceProviders = const [],
+  TargetPlatform? platform,
 }) async {
   await SettingsService.getInstance();
 
@@ -201,7 +204,7 @@ Future<void> _pumpBasicRail(
           if (catalogSources != null) ChangeNotifierProvider<CatalogSourcesProvider>.value(value: catalogSources),
         ],
         child: MaterialApp(
-          theme: ThemeData(extensions: const [testMonoTokens]),
+          theme: ThemeData(platform: platform, extensions: const [testMonoTokens]),
           home: Scaffold(
             body: height == null ? rail : SizedBox(height: height, child: rail),
           ),
@@ -1247,5 +1250,50 @@ void main() {
 
     expect(find.text('片源与服务器'), findsNothing);
     expect(find.text('Sources'), findsNothing);
+  });
+
+  testWidgets('desktop rail footer embeds sync status in expanded and collapsed states', (tester) async {
+    await TvDetectionService.getInstance();
+    TvDetectionService.setForceTVSync(false);
+
+    // Offline / unauthenticated state in expanded rail shows 本地库模式 pill.
+    await _pumpBasicRail(tester, alwaysExpanded: true, platform: TargetPlatform.windows);
+    expect(find.byKey(const Key('desktop_sidebar_sync_status')), findsOneWidget);
+    expect(find.text('本地库模式'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Collapsed rail shows compact sync status dot on avatar.
+    await _pumpBasicRail(tester, alwaysExpanded: false, platform: TargetPlatform.windows);
+    expect(find.byKey(const Key('desktop_sidebar_sync_dot')), findsOneWidget);
+    expect(find.byKey(const Key('desktop_sidebar_sync_status')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Signed-in session in expanded rail shows 云端已对齐 pill.
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final sessionController = AppSessionController(
+      db: db,
+      initialMode: AppLoginMode.selfHosted,
+      initialSelfHostedSession: SelfHostedSession(
+        serverUrl: 'https://play.example.com',
+        username: 'lin',
+        nickname: '小林',
+        accessToken: 'tok-1',
+      ),
+    );
+    addTearDown(() async {
+      sessionController.dispose();
+      await db.close();
+    });
+
+    await _pumpBasicRail(
+      tester,
+      alwaysExpanded: true,
+      platform: TargetPlatform.windows,
+      sourceProviders: [ChangeNotifierProvider<AppSessionController>.value(value: sessionController)],
+    );
+    expect(find.byKey(const Key('desktop_sidebar_sync_status')), findsOneWidget);
+    expect(find.text('云端已对齐'), findsOneWidget);
+    expect(find.text('小林'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

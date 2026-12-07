@@ -33,7 +33,6 @@ import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
-import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/quality_preset_labels.dart';
 import '../../utils/snackbar_helper.dart';
@@ -1271,17 +1270,17 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                   enabled: !controller.isBusy,
                   onPressed: () async {
                     final summary = await binder?.pendingSummary();
-                    final pending = (summary?.records ?? 0) + (summary?.mounts ?? 0);
-                    if (!context.mounted) return;
-                    if (pending > 0) {
-                      final confirmed = await showConfirmDialog(
-                        context,
-                        title: '退出当前云账号',
-                        message: '仍有 ${summary?.records ?? 0} 条记录与 ${summary?.mounts ?? 0} 个媒体源待同步，确定直接退出吗？',
-                        confirmText: '立即退出',
-                        isDestructive: true,
-                      );
-                      if (!confirmed) return;
+                    if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) return;
+                    final confirmed = await confirmCloudAccountSignOut(
+                      context,
+                      accountLabel: displayName,
+                      pendingRecords: summary?.records ?? 0,
+                      pendingMounts: summary?.mounts ?? 0,
+                    );
+                    if (!confirmed ||
+                        !context.mounted ||
+                        controller.selfHostedSession?.accessToken != session.accessToken) {
+                      return;
                     }
                     await controller.selectOfflineMode();
                     await binder?.syncFromSession();

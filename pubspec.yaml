@@ -147,6 +147,7 @@ flutter:
     - assets/login-glacier.webp
     - assets/ttplay_icon.png
     - assets/ttplay_adaptive_foreground.png
+    - assets/default_user_avatar.png
     - assets/plex_chevron.svg
     - assets/jellyfin_icon.svg
     - assets/emby_icon.svg

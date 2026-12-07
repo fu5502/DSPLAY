@@ -148,6 +148,20 @@ const double _heroSideInset = 16;
 /// beside the year, certification, runtime and quality labels (#2569).
 bool _isCompactHero(double contentWidth) => contentWidth < ScreenBreakpoints.mobile;
 
+/// Desktop 分集剧照卡网格的响应式列数计算（1280px 展开侧栏内容区约 1012px 即为 6 列）。
+@visibleForTesting
+int desktopEpisodeStillGridColumns(double maxWidth) {
+  const spacing = 10.0;
+  return ((maxWidth + spacing) / (152 + spacing)).floor().clamp(2, 6);
+}
+
+/// Desktop 集号方格网格的响应式列数计算，保证列数不低于剧照卡。
+@visibleForTesting
+int desktopEpisodeNumberGridColumns(double maxWidth) {
+  const spacing = 8.0;
+  return ((maxWidth + spacing) / (156 + spacing)).floor().clamp(3, 8);
+}
+
 const double _tvDetailTallPosterScale = 0.72;
 const double _tvDetailEpisodeThumbnailScale = 0.72;
 const double _tvDetailActionSize = 46;
@@ -5468,10 +5482,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           LayoutBuilder(
             builder: (context, constraints) {
               const spacing = 10.0;
-              final cols = ((constraints.maxWidth + spacing) / (248 + spacing)).floor().clamp(2, 4);
+              final cols = desktopEpisodeStillGridColumns(constraints.maxWidth);
               final thumbWidth = ((constraints.maxWidth - (cols - 1) * spacing) / cols).clamp(120.0, 480.0);
               final thumbHeight = thumbWidth * 9 / 16;
-              final cardHeight = thumbHeight + 76;
+              final cardHeight = thumbHeight + 68;
               return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -5557,7 +5571,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     onListRefresh: widget.isOffline ? null : _refreshCurrentEpisodes,
                     child: _DesktopHoverCard(
                       key: Key('still_ep_${ep.id}'),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       onTap: openEpisode,
                       builder: (hovered) => AnimatedContainer(
                         duration: const Duration(milliseconds: 140),
@@ -5567,7 +5581,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                               : hovered
                               ? (th?.surfaceElevated ?? scheme.surfaceContainerHigh)
                               : (th?.surface ?? scheme.surfaceContainerLow),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: hasProgress
                                 ? (hovered ? accent : (th?.accentBorder ?? accent))
@@ -5599,16 +5613,16 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                     ),
                                   ),
                                   Positioned(
-                                    left: 8,
-                                    bottom: 8,
+                                    left: 6,
+                                    bottom: 6,
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                           decoration: BoxDecoration(
                                             color: hasProgress ? accent : const Color(0xB80E1016),
-                                            borderRadius: BorderRadius.circular(6),
+                                            borderRadius: BorderRadius.circular(5),
                                             border: Border.all(color: const Color(0x28FFFFFF)),
                                           ),
                                           child: Text(
@@ -5616,17 +5630,17 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                             style: TextStyle(
                                               color: hasProgress ? scheme.onPrimary : Colors.white,
                                               fontWeight: FontWeight.w800,
-                                              fontSize: 11,
+                                              fontSize: 10.5,
                                             ),
                                           ),
                                         ),
                                         if (hasProgress || isLatestEpisode) ...[
-                                          const SizedBox(width: 5),
+                                          const SizedBox(width: 4),
                                           Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                             decoration: BoxDecoration(
                                               color: const Color(0xCC0E1016),
-                                              borderRadius: BorderRadius.circular(6),
+                                              borderRadius: BorderRadius.circular(5),
                                               border: Border.all(
                                                 color: (hasProgress ? accent : (th?.good ?? Colors.green))
                                                     .withValues(alpha: 0.55),
@@ -5635,7 +5649,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                             child: Text(
                                               hasProgress ? '在看' : '最新',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 9.5,
                                                 fontWeight: FontWeight.w700,
                                                 color: hasProgress ? accent : (th?.good ?? Colors.green),
                                               ),
@@ -5650,8 +5664,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                       opacity: hovered ? 1.0 : 0.0,
                                       duration: const Duration(milliseconds: 140),
                                       child: Container(
-                                        width: 40,
-                                        height: 40,
+                                        width: 34,
+                                        height: 34,
                                         decoration: BoxDecoration(
                                           color: accent.withValues(alpha: 0.92),
                                           shape: BoxShape.circle,
@@ -5665,21 +5679,21 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                         ),
                                         child: Icon(
                                           hasProgress ? Symbols.resume_rounded : Symbols.play_arrow_rounded,
-                                          size: 22,
+                                          size: 19,
                                           color: scheme.onPrimary,
                                         ),
                                       ),
                                     ),
                                   ),
                                   Positioned(
-                                    right: 8,
-                                    top: 8,
+                                    right: 6,
+                                    top: 6,
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         if (isWatched)
                                           Container(
-                                            padding: const EdgeInsets.all(3),
+                                            padding: const EdgeInsets.all(2.5),
                                             decoration: const BoxDecoration(
                                               color: Color(0xB80E1016),
                                               shape: BoxShape.circle,
@@ -5687,23 +5701,23 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                             child: AppIcon(
                                               Symbols.check_circle_rounded,
                                               fill: 1,
-                                              size: 14,
+                                              size: 13,
                                               color: th?.good ?? Colors.green,
                                             ),
                                           ),
                                         if (durationLabel != null) ...[
                                           if (isWatched) const SizedBox(width: 4),
                                           Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                             decoration: BoxDecoration(
                                               color: const Color(0xB80E1016),
-                                              borderRadius: BorderRadius.circular(6),
+                                              borderRadius: BorderRadius.circular(5),
                                             ),
                                             child: Text(
                                               durationLabel,
                                               style: const TextStyle(
                                                 color: Colors.white,
-                                                fontSize: 10.5,
+                                                fontSize: 10,
                                                 fontWeight: FontWeight.w600,
                                               ),
                                             ),
@@ -5729,7 +5743,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                             ),
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                                padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -5739,7 +5753,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
-                                        fontSize: 13,
+                                        fontSize: 12,
+                                        height: 1.25,
                                         color: hasProgress ? accent : scheme.onSurface,
                                       ),
                                     ),
@@ -5752,7 +5767,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 11.5,
+                                          fontSize: 10.5,
                                           height: 1.32,
                                           color: th?.textMuted ?? scheme.onSurfaceVariant,
                                         ),
@@ -5788,7 +5803,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final cols = (constraints.maxWidth / 210).floor().clamp(3, 5);
+            final cols = desktopEpisodeNumberGridColumns(constraints.maxWidth);
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -5849,22 +5864,26 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       child: Stack(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                            padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Row(
                                   children: [
-                                    Text(
-                                      '第 $epNum 集',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13.5,
-                                        color: hasProgress ? accent : scheme.onSurface,
+                                    Flexible(
+                                      child: Text(
+                                        '第 $epNum 集',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                          color: hasProgress ? accent : scheme.onSurface,
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 5),
                                     if (hasProgress)
                                       V3StatusPill(label: '在看', color: accent, showDot: false)
                                     else if (isWatched)

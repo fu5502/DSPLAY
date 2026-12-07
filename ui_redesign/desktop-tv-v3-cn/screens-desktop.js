@@ -99,10 +99,13 @@
               '<span class="d-rail-lbl">外观与字幕</span>' +
             '</button>' +
             '<button class="d-user-card" data-action="openModal" data-modal="syncInfo">' +
-              '<span class="d-avatar">' + (state.loggedIn ? '林' : ico('user', 14)) + '</span>' +
+              '<span class="d-avatar"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></span>' +
               '<span class="d-user-meta">' +
-                '<strong>' + (state.loggedIn ? '小林 (lin)' : '本机媒体库') + '</strong>' +
-                '<small>' + (state.loggedIn ? '云同步在线' : '未登录 · 点击登录') + '</small>' +
+                '<span class="d-user-top">' +
+                  '<strong>' + (state.loggedIn ? '小林 (lin)' : '本机媒体库') + '</strong>' +
+                  '<span class="d-user-sync-pill' + (state.syncing ? ' syncing' : (state.loggedIn ? '' : ' offline')) + '"><i></i><span>' + (state.syncing ? '同步中…' : (state.loggedIn ? '云端已对齐' : '本地库模式')) + '</span></span>' +
+                '</span>' +
+                '<small>' + (state.syncing ? '正在对齐进度与片源…' : (state.loggedIn ? '上次同步 16:17' : '未登录 · 点击登录')) + '</small>' +
               '</span>' +
             '</button>' +
           '</div>' +
@@ -112,16 +115,13 @@
             '<div class="d-win-left">' +
               (isSubPage ? '<button class="d-icon-btn sm" title="返回" aria-label="返回" data-action="back">' + ico('back', 15) + '</button>' : '') +
               titleHtml +
-              '<span class="sync-pill' + (state.syncing ? ' syncing' : '') + '" data-action="openModal" data-modal="syncInfo">' +
-                ico(state.syncing ? 'refresh' : 'cloud', 11) +
-                '<span>' + (state.syncing ? '同步中…' : (state.loggedIn ? '云端已对齐' : '本地库模式')) + '</span>' +
-              '</span>' +
             '</div>' +
-            '<div class="d-win-spacer"></div>' +
-            '<div class="d-win-right">' +
+            '<div class="d-win-center">' +
               (meta.id !== 'd-search'
                 ? '<button class="d-win-search" data-action="goto" data-page="d-search">' + ico('search', 13) + '<span>搜索片名、演员或片源…</span><kbd>Ctrl K</kbd></button>'
                 : '') +
+            '</div>' +
+            '<div class="d-win-right">' +
               '<button class="d-icon-btn sm' + (state.syncing ? ' is-syncing' : '') + '"' + (state.syncing ? ' disabled' : '') + ' title="' + (state.syncing ? '同步中…' : '刷新同步') + '" aria-label="' + (state.syncing ? '同步中' : '刷新同步') + '" data-action="triggerSync">' + ico('refresh', 15) + '</button>' +
               '<button class="d-icon-btn sm" title="远端设备控制" aria-label="远端设备控制" data-action="toast" data-msg="已打开远端设备控制面板">' + ico('cast', 15) + '</button>' +
               '<button class="d-icon-btn sm" title="存储挂载" aria-label="存储挂载" data-action="goto" data-page="d-mounts">' + ico('server', 15) + '</button>' +
@@ -497,7 +497,7 @@
             }).join('') +
           '</div>'
         : '<div class="d-ep-card-grid">' +
-            eps.slice(0, 8).map(function (ep) {
+            eps.slice(0, 12).map(function (ep) {
               const cur = ep.num === state.currentEpNum;
               const blur = state.hideSpoilers && !ep.watched && !cur;
               const badgeHtml = cur
@@ -1100,7 +1100,7 @@
               '<div class="d-set-card d-set-acct-card">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
                   '<div style="display:flex;align-items:center;gap:12px;">' +
-                    '<span class="d-avatar lg">' + (state.loggedIn ? '林' : ico('user', 18)) + '</span>' +
+                    '<span class="d-avatar lg"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></span>' +
                     '<div>' +
                       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
                         '<strong style="font-size:15.5px;">' + (state.loggedIn ? '小林 (lin)' : '当前为本地免登录模式') + '</strong>' +

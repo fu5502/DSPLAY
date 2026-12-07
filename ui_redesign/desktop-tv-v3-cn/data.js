@@ -99,6 +99,7 @@
 
   const BRAND = {
     ttplay: '../../assets/ttplay_icon.png',
+    defaultAvatar: '../../assets/default_user_avatar.png',
     emby: '../../assets/emby_icon.svg',
     jellyfin: '../../assets/jellyfin_icon.svg',
     plex: '../../assets/plex_chevron.svg',

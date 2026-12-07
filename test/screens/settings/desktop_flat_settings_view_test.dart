@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:ttplay/connection/connection_registry.dart';
@@ -22,6 +24,7 @@ import 'package:ttplay/providers/theme_provider.dart';
 import 'package:ttplay/providers/trackers_provider.dart';
 import 'package:ttplay/screens/settings/desktop_flat_settings_view.dart';
 import 'package:ttplay/screens/settings/settings_screen.dart';
+import 'package:ttplay/screens/settings/settings_utils.dart';
 import 'package:ttplay/services/credential_vault.dart';
 import 'package:ttplay/services/download_manager_service.dart';
 import 'package:ttplay/services/download_storage_service.dart';
@@ -29,6 +32,8 @@ import 'package:ttplay/services/settings_service.dart' as app_settings;
 import 'package:ttplay/services/storage_service.dart';
 import 'package:ttplay/services/supporter/supporter_mode.dart';
 import 'package:ttplay/services/supporter/supporter_service.dart';
+import 'package:ttplay/session/app_session_controller.dart';
+import 'package:ttplay/session/app_session_models.dart';
 import 'package:ttplay/theme/mono_theme.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 
@@ -175,11 +180,116 @@ void main() {
       app_settings.ThemeMode.light,
     );
   });
+
+  testWidgets('signing out of cloud account always asks for confirmation even with zero pending items', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final sessionController = AppSessionController(
+      db: database,
+      initialMode: AppLoginMode.selfHosted,
+      initialSelfHostedSession: SelfHostedSession(
+        serverUrl: 'http://123.57.195.60:20001',
+        username: 'lin',
+        nickname: '小林',
+        accessToken: 'tok-1',
+      ),
+      httpClient: MockClient((_) async => http.Response('{}', 200)),
+    );
+    addTearDown(() async {
+      sessionController.dispose();
+      await database.close();
+    });
+
+    final harness = await _pumpDesktopSettings(tester, appSession: sessionController);
+    addTearDown(() => harness.dispose(tester));
+
+    final signOutButton = find.text('退出当前云账号');
+    expect(signOutButton, findsOneWidget);
+
+    await tester.tap(signOutButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('确认退出'), findsOneWidget);
+    expect(find.text(t.common.cancel), findsOneWidget);
+    expect(find.textContaining('确定要退出当前云账号「小林」吗'), findsOneWidget);
+
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    expect(sessionController.selfHostedSession, isNotNull);
+
+    await tester.tap(signOutButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认退出'));
+    await tester.pumpAndSettle();
+    expect(sessionController.selfHostedSession, isNull);
+  });
+
+  testWidgets('confirmCloudAccountSignOut shows pending warning and sync-before-signout labels', (tester) async {
+    bool? firstResult;
+    bool? secondResult;
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      firstResult = await confirmCloudAccountSignOut(
+                        context,
+                        accountLabel: '小林',
+                        pendingRecords: 3,
+                        pendingMounts: 1,
+                      );
+                    },
+                    child: const Text('open_pending'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      secondResult = await confirmCloudAccountSignOut(
+                        context,
+                        accountLabel: '小林',
+                        pendingRecords: 3,
+                        pendingMounts: 1,
+                        syncBeforeSignOut: true,
+                      );
+                    },
+                    child: const Text('open_sync'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open_pending'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('仍有 3 条个人记录与 1 个媒体源尚未同步'), findsOneWidget);
+    expect(find.text('仍要退出'), findsOneWidget);
+    await tester.tap(find.text('仍要退出'));
+    await tester.pumpAndSettle();
+    expect(firstResult, isTrue);
+
+    await tester.tap(find.text('open_sync'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('将先尝试同步待传数据'), findsOneWidget);
+    expect(find.text('同步并退出'), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    expect(secondResult, isFalse);
+  });
 }
 
 Future<_DesktopSettingsHarness> _pumpDesktopSettings(
   WidgetTester tester, {
   Size size = const Size(1280, 900),
+  AppSessionController? appSession,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -239,6 +349,7 @@ Future<_DesktopSettingsHarness> _pumpDesktopSettings(
     TranslationProvider(
       child: MultiProvider(
         providers: [
+          if (appSession != null) ChangeNotifierProvider<AppSessionController>.value(value: appSession),
           ChangeNotifierProvider<ActiveProfileProvider>.value(value: activeProfile),
           ChangeNotifierProvider<LibrariesProvider>.value(value: libraries),
           ChangeNotifierProvider<HiddenLibrariesProvider>.value(value: hiddenLibraries),

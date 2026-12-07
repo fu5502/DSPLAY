@@ -110,7 +110,6 @@ void main() {
 
   Widget wrapTopBar({
     required _FakeCompanionRemoteProvider remote,
-    required VoidCallback onOpenAccount,
     VoidCallback? onOpenMounts,
   }) {
     return ChangeNotifierProvider<CompanionRemoteProvider>.value(
@@ -124,14 +123,13 @@ void main() {
             onRefresh: () {},
             onOpenMounts: onOpenMounts,
             onToggleFullscreen: () {},
-            onOpenAccount: onOpenAccount,
           ),
         ),
       ),
     );
   }
 
-  testWidgets('DesktopTopBar shows remote control button, omits trailing account avatar, and opens remote menu', (
+  testWidgets('DesktopTopBar centers search pill, omits sync status pill and avatar, and opens remote menu', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 720);
@@ -145,23 +143,44 @@ void main() {
     final remote = _FakeCompanionRemoteProvider();
     addTearDown(remote.dispose);
 
-    var accountOpened = 0;
     var mountsOpened = 0;
     await tester.pumpWidget(
       wrapTopBar(
         remote: remote,
-        onOpenAccount: () => accountOpened++,
         onOpenMounts: () => mountsOpened++,
       ),
     );
     await tester.pumpAndSettle();
 
-    // Right-corner trailing account avatar is removed (sidebar owns account card);
-    // status pill still opens account settings.
+    // Sync status pill & trailing account avatar belong to the sidebar user card now.
     expect(find.byType(AccountAvatar), findsNothing);
     expect(find.byIcon(Symbols.person_rounded), findsNothing);
-    await tester.tap(find.text('本地库模式'));
-    expect(accountOpened, 1);
+    expect(find.text('本地库模式'), findsNothing);
+    expect(find.text('云端已对齐'), findsNothing);
+    expect(find.text('同步中…'), findsNothing);
+
+    // Search pill sits horizontally centered without colliding with title or right actions.
+    final barRect = tester.getRect(find.byType(DesktopTopBar));
+    final searchRect = tester.getRect(find.byKey(const Key('desktop_top_bar_search')));
+    final titleRect = tester.getRect(find.text('发现首页'));
+    final refreshRect = tester.getRect(find.byIcon(Symbols.refresh_rounded));
+    expect((searchRect.center.dx - barRect.center.dx).abs(), lessThan(1.0));
+    expect(titleRect.right, lessThan(searchRect.left));
+    expect(searchRect.right, lessThan(refreshRect.left));
+
+    // Verify centered placement also holds at narrower desktop width (860px).
+    tester.view.physicalSize = const Size(860, 720);
+    await tester.pumpAndSettle();
+    final narrowBarRect = tester.getRect(find.byType(DesktopTopBar));
+    final narrowSearchRect = tester.getRect(find.byKey(const Key('desktop_top_bar_search')));
+    final narrowTitleRect = tester.getRect(find.text('发现首页'));
+    final narrowRefreshRect = tester.getRect(find.byIcon(Symbols.refresh_rounded));
+    expect((narrowSearchRect.center.dx - narrowBarRect.center.dx).abs(), lessThan(1.0));
+    expect(narrowTitleRect.right, lessThan(narrowSearchRect.left));
+    expect(narrowSearchRect.right, lessThan(narrowRefreshRect.left));
+
+    tester.view.physicalSize = const Size(1280, 720);
+    await tester.pumpAndSettle();
 
     // Storage mounts quick shortcut sits between remote control and fullscreen.
     final remoteBtn = find.byIcon(Symbols.devices_rounded);
@@ -205,7 +224,7 @@ void main() {
     final remote = _FakeCompanionRemoteProvider(true);
     addTearDown(remote.dispose);
 
-    await tester.pumpWidget(wrapTopBar(remote: remote, onOpenAccount: () {}));
+    await tester.pumpWidget(wrapTopBar(remote: remote));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Symbols.devices_rounded), findsNothing);

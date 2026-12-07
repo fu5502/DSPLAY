@@ -12,7 +12,6 @@ import '../screens/ttplay_admin/ttplay_admin_guard.dart';
 import '../services/device_performance.dart';
 import '../services/music/music_playback_service.dart';
 import '../theme/mono_tokens.dart';
-import '../theme/v3_surfaces.dart';
 import '../utils/platform_detector.dart';
 import 'app_icon.dart';
 import 'companion_remote/remote_device_menu.dart';
@@ -52,7 +51,6 @@ class DesktopTopBar extends StatelessWidget {
     this.onOpenMusic,
     this.onToggleFullscreen,
     this.isFullscreen = false,
-    required this.onOpenAccount,
   });
 
   final String title;
@@ -66,14 +64,12 @@ class DesktopTopBar extends StatelessWidget {
   final VoidCallback? onOpenMusic;
   final VoidCallback? onToggleFullscreen;
   final bool isFullscreen;
-  final VoidCallback onOpenAccount;
 
   @override
   Widget build(BuildContext context) {
     final tTokens = maybeTokens(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final session = maybeWatchAppSession(context)?.selfHostedSession;
     final binder = maybeWatchTtplayBinder(context);
     final syncing = binder?.isCloudProjectionSyncing == true;
 
@@ -94,10 +90,112 @@ class DesktopTopBar extends StatelessWidget {
     final showRemoteButton = PlatformDetector.supportsRemoteControllerUI() && companionRemote != null;
     final hasActiveRemoteLink = companionRemote?.hasActiveControlLink ?? false;
 
-    final statusLabel = syncing ? '同步中…' : (session != null ? '云端已对齐' : '本地库模式');
-    final statusColor = syncing
-        ? (tTokens?.info ?? scheme.primary)
-        : (session != null ? (tTokens?.good ?? Colors.green) : (tTokens?.textMuted ?? scheme.onSurfaceVariant));
+    final titleWidget = showBack && parentTitle != null && parentTitle!.isNotEmpty && parentTitle != title
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  parentTitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '/',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 12,
+                    color: (tTokens?.textMuted ?? scheme.onSurfaceVariant).withValues(alpha: 0.55),
+                  ),
+                ),
+              ),
+              Flexible(
+                flex: 2,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          )
+        : Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+          );
+
+    final leftSlot = Row(
+      children: [
+        if (showBack && onBack != null) ...[
+          _BarIconButton(icon: Symbols.arrow_back_rounded, tooltip: '返回', onPressed: onBack!),
+          const SizedBox(width: 10),
+        ],
+        Flexible(child: titleWidget),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: const LibraryStatusIndicator(),
+        ),
+      ],
+    );
+
+    final rightSlot = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      mainAxisSize: showSearchPill ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        _BarIconButton(
+          icon: Symbols.refresh_rounded,
+          tooltip: syncing ? '同步中…' : t.common.refresh,
+          enabled: !syncing,
+          spinning: syncing,
+          onPressed: onRefresh,
+        ),
+        if (showRemoteButton) ...[
+          const SizedBox(width: 6),
+          Builder(
+            builder: (remoteBtnContext) => _BarIconButton(
+              icon: hasActiveRemoteLink ? Symbols.cast_connected_rounded : Symbols.devices_rounded,
+              tooltip: t.companionRemote.remoteDevices,
+              iconFill: hasActiveRemoteLink ? 1 : 0,
+              iconColor: hasActiveRemoteLink ? (tTokens?.accent ?? scheme.primary) : null,
+              showBadgeDot: hasActiveRemoteLink,
+              badgeKey: const Key('desktop_top_bar_remote_badge'),
+              onPressed: () => unawaited(showRemoteDevicesStatusMenu(remoteBtnContext)),
+            ),
+          ),
+        ],
+        if (onOpenMounts != null) ...[
+          const SizedBox(width: 6),
+          _BarIconButton(
+            icon: Symbols.hard_drive_rounded,
+            tooltip: t.storage.title,
+            onPressed: onOpenMounts!,
+          ),
+        ],
+        if (hasMusic) ...[
+          const SizedBox(width: 6),
+          _BarIconButton(icon: Symbols.music_note_rounded, tooltip: '音频正在播放', onPressed: onOpenMusic!),
+        ],
+        if (onToggleFullscreen != null) ...[
+          const SizedBox(width: 6),
+          _BarIconButton(
+            icon: isFullscreen ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
+            tooltip: isFullscreen ? t.common.exitFullscreen : '${t.common.fullscreen} (F11)',
+            onPressed: onToggleFullscreen!,
+          ),
+        ],
+      ],
+    );
 
     final bar = Container(
       height: 44,
@@ -107,115 +205,32 @@ class DesktopTopBar extends StatelessWidget {
         border: Border(bottom: BorderSide(color: tTokens?.outline ?? scheme.outlineVariant)),
       ),
       child: ExcludeFocus(
-        child: Row(
-          children: [
-            if (showBack && onBack != null) ...[
-              _BarIconButton(icon: Symbols.arrow_back_rounded, tooltip: '返回', onPressed: onBack!),
-              const SizedBox(width: 10),
-            ],
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: showBack && parentTitle != null && parentTitle!.isNotEmpty && parentTitle != title
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            parentTitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Text(
-                            '/',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 12,
-                              color: (tTokens?.textMuted ?? scheme.onSurfaceVariant).withValues(alpha: 0.55),
-                            ),
-                          ),
-                        ),
-                        Flexible(
-                          flex: 2,
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
-                    ),
-            ),
-            const SizedBox(width: 10),
-            InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: onOpenAccount,
-              child: V3StatusPill(label: statusLabel, color: statusColor),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Align(alignment: AlignmentDirectional.centerStart, child: LibraryStatusIndicator()),
-            ),
-            const SizedBox(width: 8),
-            if (showSearchPill) ...[
-              _SearchPillButton(onTap: onOpenSearch),
-              const SizedBox(width: 8),
-            ],
-            _BarIconButton(
-              icon: Symbols.refresh_rounded,
-              tooltip: syncing ? '同步中…' : t.common.refresh,
-              enabled: !syncing,
-              spinning: syncing,
-              onPressed: onRefresh,
-            ),
-            if (showRemoteButton) ...[
-              const SizedBox(width: 6),
-              Builder(
-                builder: (remoteBtnContext) => _BarIconButton(
-                  icon: hasActiveRemoteLink ? Symbols.cast_connected_rounded : Symbols.devices_rounded,
-                  tooltip: t.companionRemote.remoteDevices,
-                  iconFill: hasActiveRemoteLink ? 1 : 0,
-                  iconColor: hasActiveRemoteLink ? (tTokens?.accent ?? scheme.primary) : null,
-                  showBadgeDot: hasActiveRemoteLink,
-                  badgeKey: const Key('desktop_top_bar_remote_badge'),
-                  onPressed: () => unawaited(showRemoteDevicesStatusMenu(remoteBtnContext)),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (!showSearchPill) {
+              return Row(
+                children: [
+                  Expanded(child: leftSlot),
+                  const SizedBox(width: 12),
+                  rightSlot,
+                ],
+              );
+            }
+            final searchWidth = (constraints.maxWidth - 420).clamp(180.0, 320.0);
+            return Row(
+              children: [
+                Expanded(child: leftSlot),
+                const SizedBox(width: 12),
+                _SearchPillButton(
+                  key: const Key('desktop_top_bar_search'),
+                  onTap: onOpenSearch,
+                  width: searchWidth,
                 ),
-              ),
-            ],
-            if (onOpenMounts != null) ...[
-              const SizedBox(width: 6),
-              _BarIconButton(
-                icon: Symbols.hard_drive_rounded,
-                tooltip: t.storage.title,
-                onPressed: onOpenMounts!,
-              ),
-            ],
-            if (hasMusic) ...[
-              const SizedBox(width: 6),
-              _BarIconButton(icon: Symbols.music_note_rounded, tooltip: '音频正在播放', onPressed: onOpenMusic!),
-            ],
-            if (onToggleFullscreen != null) ...[
-              const SizedBox(width: 6),
-              _BarIconButton(
-                icon: isFullscreen ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
-                tooltip: isFullscreen ? t.common.exitFullscreen : '${t.common.fullscreen} (F11)',
-                onPressed: onToggleFullscreen!,
-              ),
-            ],
-          ],
+                const SizedBox(width: 12),
+                Expanded(child: rightSlot),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -228,9 +243,10 @@ class DesktopTopBar extends StatelessWidget {
 }
 
 class _SearchPillButton extends StatefulWidget {
-  const _SearchPillButton({required this.onTap});
+  const _SearchPillButton({super.key, required this.onTap, this.width = 280});
 
   final VoidCallback onTap;
+  final double width;
 
   @override
   State<_SearchPillButton> createState() => _SearchPillButtonState();
@@ -257,7 +273,7 @@ class _SearchPillButtonState extends State<_SearchPillButton> {
         child: InkWell(
           onTap: widget.onTap,
           child: Container(
-            width: 244,
+            width: widget.width,
             height: 31,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(

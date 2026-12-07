@@ -59,7 +59,7 @@
             }).join('') +
           '</nav>' +
           '<button class="tv-rail-item" data-tv-focus="1" data-action="goto" data-page="t-auth-qr" title="扫码账号">' +
-            '<span class="tv-avatar-dot">' + (state.loggedIn ? '林' : ico('user', 16)) + '</span>' +
+            '<span class="tv-avatar-dot"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></span>' +
             '<span class="tv-rail-lbl">' + (state.loggedIn ? '小林 (lin)' : '未登录') + '</span>' +
           '</button>' +
         '</aside>' +

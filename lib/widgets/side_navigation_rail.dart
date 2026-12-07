@@ -1474,6 +1474,14 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
     final sub = binder?.isCloudProjectionSyncing == true
         ? '云端同步中…'
         : (session != null ? (binder?.syncStatus ?? '云同步在线') : '未登录 · 点击登录');
+    final syncing = binder?.isCloudProjectionSyncing == true;
+    final needsAttention = binder?.needsReauthentication == true || binder?.needsLibraryKey == true;
+    final statusLabel = syncing
+        ? '同步中…'
+        : (session == null ? '本地库模式' : (needsAttention ? '需处理' : '云端已对齐'));
+    final statusColor = syncing
+        ? t.info
+        : (session == null ? t.textMuted : (needsAttention ? t.warn : t.good));
 
     void handleTap() {
       if (widget.onAccountTap != null) {
@@ -1486,6 +1494,60 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         widget.onDestinationSelected(NavigationTabId.settings);
       }
     }
+
+    final syncPill = Container(
+      key: const Key('desktop_sidebar_sync_status'),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: statusColor.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 3),
+          Text(
+            statusLabel,
+            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1, color: statusColor),
+          ),
+        ],
+      ),
+    );
+
+    final collapsedAvatar = Tooltip(
+      message: '$title · $statusLabel',
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AccountAvatar(session: session, radius: 14),
+              Positioned(
+                key: const Key('desktop_sidebar_sync_dot'),
+                right: -1,
+                bottom: -1,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: t.surface, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
 
     return ExcludeFocus(
       child: AnimatedPadding(
@@ -1507,40 +1569,54 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           child: InkWell(
             onTap: handleTap,
             child: isCollapsed
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: AccountAvatar(session: session, radius: 14),
-                    ),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                    child: Row(
-                      children: [
-                        AccountAvatar(session: session, radius: 14),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: t.text),
+                ? collapsedAvatar
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth < 74) {
+                        return collapsedAvatar;
+                      }
+                      final showSyncPill = constraints.maxWidth >= 150;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                        child: Row(
+                          children: [
+                            AccountAvatar(session: session, radius: 14),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: t.text),
+                                        ),
+                                      ),
+                                      if (showSyncPill) ...[
+                                        const SizedBox(width: 4),
+                                        syncPill,
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 10.5, color: t.textMuted),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                sub,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 10.5, color: t.textMuted),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
           ),
         ),

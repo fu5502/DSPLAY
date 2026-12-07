@@ -1261,6 +1261,18 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
         final ok = await openAccountLogin(context);
         if (ok == true) await binder?.syncFromSession(awaitCloudSync: false);
       } else if (action == 'logout' || action == 'syncLogout') {
+        final nickname = session.nickname?.trim();
+        final accountLabel = nickname?.isNotEmpty == true ? nickname! : session.username;
+        final confirmed = await confirmCloudAccountSignOut(
+          context,
+          accountLabel: accountLabel,
+          pendingRecords: summary?.records ?? 0,
+          pendingMounts: summary?.mounts ?? 0,
+          syncBeforeSignOut: action == 'syncLogout',
+        );
+        if (!confirmed || !context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) {
+          return;
+        }
         if (action == 'syncLogout') {
           await binder?.syncCloudProjection();
           if ((await binder?.pendingMutationCount() ?? 0) > 0) throw StateError('仍有记录待同步');
@@ -1646,6 +1658,23 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                     onPressed: controller.isBusy
                         ? null
                         : () async {
+                            final summary = await binder?.pendingSummary();
+                            if (!context.mounted || controller.selfHostedSession?.accessToken != session.accessToken) {
+                              return;
+                            }
+                            final nickname = session.nickname?.trim();
+                            final accountLabel = nickname?.isNotEmpty == true ? nickname! : session.username;
+                            final confirmed = await confirmCloudAccountSignOut(
+                              context,
+                              accountLabel: accountLabel,
+                              pendingRecords: summary?.records ?? 0,
+                              pendingMounts: summary?.mounts ?? 0,
+                            );
+                            if (!confirmed ||
+                                !context.mounted ||
+                                controller.selfHostedSession?.accessToken != session.accessToken) {
+                              return;
+                            }
                             await controller.selectOfflineMode();
                             await binder?.syncFromSession();
                           },

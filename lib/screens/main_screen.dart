@@ -2555,7 +2555,6 @@ class _MainScreenState extends State<MainScreen>
                                                   onToggleFullscreen: () =>
                                                       unawaited(FullscreenStateManager().toggleFullscreen()),
                                                   isFullscreen: FullscreenStateManager().isFullscreen,
-                                                  onOpenAccount: () => _openDesktopAccount(context),
                                                 );
                                               },
                                             ),

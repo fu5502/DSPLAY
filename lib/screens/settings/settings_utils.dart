@@ -573,3 +573,32 @@ void showRegexInputDialog({
     onDispose: controller.dispose,
   );
 }
+
+/// Shows a confirmation dialog before signing out of the current cloud account.
+///
+/// Always prompts even when there are no pending unsynced changes, and adds a
+/// prominent warning when unsynced records or media mounts remain.
+Future<bool> confirmCloudAccountSignOut(
+  BuildContext context, {
+  required String accountLabel,
+  int pendingRecords = 0,
+  int pendingMounts = 0,
+  bool syncBeforeSignOut = false,
+}) {
+  final hasPending = pendingRecords + pendingMounts > 0;
+  final message = syncBeforeSignOut
+      ? '将先尝试同步待传数据，然后退出当前云账号「$accountLabel」并切换为本地模式。'
+      : '确定要退出当前云账号「$accountLabel」吗？退出后将切换为本地模式，云端同步会暂停。';
+  final warning = hasPending && !syncBeforeSignOut
+      ? '当前仍有 $pendingRecords 条个人记录与 $pendingMounts 个媒体源尚未同步到云端，直接退出可能导致这些变更暂不同步。'
+      : null;
+
+  return showConfirmDialog(
+    context,
+    title: '退出当前云账号',
+    message: message,
+    warning: warning,
+    confirmText: syncBeforeSignOut ? '同步并退出' : (hasPending ? '仍要退出' : '确认退出'),
+    isDestructive: true,
+  );
+}
