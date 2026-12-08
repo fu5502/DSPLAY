@@ -48,7 +48,6 @@ import '../providers/playback_state_provider.dart';
 import '../providers/seerr_account_provider.dart';
 import '../providers/update_provider.dart';
 import '../theme/mono_tokens.dart';
-import '../theme/v3_surfaces.dart';
 import '../widgets/settings_builder.dart';
 import '../widgets/tv_virtual_keyboard.dart';
 import '../services/api_cache.dart';
@@ -66,8 +65,8 @@ import '../utils/desktop_window_padding.dart';
 import '../services/deep_links/deep_link_launcher.dart';
 import '../services/deep_links/deep_link_service.dart';
 import '../widgets/desktop_top_bar.dart';
+import '../widgets/liquid_glass_tab_bar.dart';
 import '../widgets/music/mini_player.dart';
-import '../widgets/navigation_label_fit.dart';
 import '../widgets/mobile_navigation_rail.dart';
 import '../widgets/vertical_bar_shell.dart';
 import '../widgets/side_navigation_rail.dart';
@@ -2376,69 +2375,6 @@ class _MainScreenState extends State<MainScreen>
 
   static const _contentTabs = [NavigationTabId.discover, NavigationTabId.libraries, NavigationTabId.search];
 
-  Widget _buildBottomNavigationBar(BuildContext context, {required bool hideLabels}) {
-    final tabs = _getBottomNavigationTabs(context);
-    final selectedIndex = tabs.indexWhere((tab) => tab.id == _currentTab);
-    final navigationBar = NavigationBar(
-      selectedIndex: selectedIndex >= 0 ? selectedIndex : 0,
-      onDestinationSelected: (i) {
-        if (i >= 0 && i < tabs.length) _selectTab(tabs[i].id);
-      },
-      labelBehavior: hideLabels
-          ? NavigationDestinationLabelBehavior.alwaysHide
-          : NavigationDestinationLabelBehavior.alwaysShow,
-      destinations: tabs.map((tab) => tab.toDestination()).toList(),
-    );
-
-    final librariesIndex = tabs.indexWhere(
-      (tab) => tab.id == (_usePhoneLayout ? NavigationTabId.discover : NavigationTabId.libraries),
-    );
-    if (tabs.isEmpty) return navigationBar;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (!constraints.hasBoundedWidth) return navigationBar;
-
-        // A destination gets an equal share of the bar and spends all of it on
-        // the label, so that share is what the labels have to fit into.
-        final itemWidth = constraints.maxWidth / tabs.length;
-        final bar = hideLabels
-            ? navigationBar
-            : NavigationLabelScale(
-                labels: [for (final tab in tabs) tab.getLabel()],
-                labelWidth: itemWidth,
-                style: navigationBarLabelStyle(context),
-                child: navigationBar,
-              );
-        if (librariesIndex < 0) return bar;
-
-        final isRtl = Directionality.of(context) == TextDirection.rtl;
-        final left = isRtl ? constraints.maxWidth - (itemWidth * (librariesIndex + 1)) : itemWidth * librariesIndex;
-
-        return Stack(
-          children: [
-            bar,
-            Positioned(
-              left: left,
-              top: 0,
-              bottom: 0,
-              width: itemWidth,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                excludeFromSemantics: true,
-                onLongPress: () {
-                  Feedback.forLongPress(context);
-                  _showLibraryQuickPicker(context);
-                },
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   /// Report the mobile navigation area's rendered extent to the mini-player
   /// inset controller after this frame: the bottom bar's height in portrait,
   /// the leading rail's width in landscape (the bar mixes NavigationBar,
@@ -2787,17 +2723,15 @@ class _MainScreenState extends State<MainScreen>
 
   Widget _buildPortraitShell(BuildContext context) {
     final tTokens = maybeTokens(context);
-    final dockColor = tTokens?.dockBg ?? Theme.of(context).colorScheme.surface.withValues(alpha: 0.9);
-    final borderColor = tTokens?.glassBorder ?? Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.25);
-    final accentSoft = tTokens?.accentSoft ?? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14);
 
     return Scaffold(
+      extendBody: true,
       body: _buildTickerAwareStack(),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Padding(
           key: _navBarKey,
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
           child: Column(
             mainAxisSize: .min,
             children: [
@@ -2847,32 +2781,24 @@ class _MainScreenState extends State<MainScreen>
               SettingValueBuilder<bool>(
                 pref: SettingsService.showNavBarLabels,
                 builder: (context, showNavBarLabels, _) {
-                  final hideLabels = !showNavBarLabels;
+                  final tabs = _getBottomNavigationTabs(context);
+                  final selectedIndex = tabs.indexWhere((tab) => tab.id == _currentTab);
                   // Re-measure whenever the bar's composition can change:
                   // this builder reruns on label toggles AND on every
                   // MainScreen rebuild (offline bar appearing/disappearing).
                   _scheduleNavBarMeasure(rail: false);
-                  return V3GlassBox(
-                    borderRadius: 26,
-                    blurSigma: 22,
-                    color: dockColor,
-                    borderColor: borderColor,
-                    shadows: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: tTokens?.isDark == false ? 0.12 : 0.45),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                    child: NavigationBarTheme(
-                      data: NavigationBarTheme.of(context).copyWith(
-                        backgroundColor: Colors.transparent,
-                        indicatorColor: accentSoft,
-                        indicatorShape: const StadiumBorder(),
-                        height: hideLabels ? 56 : 64,
-                      ),
-                      child: _buildBottomNavigationBar(context, hideLabels: hideLabels),
-                    ),
+                  return LiquidGlassTabBar(
+                    tabs: tabs,
+                    selectedIndex: selectedIndex >= 0 ? selectedIndex : 0,
+                    onDestinationSelected: (i) {
+                      if (i >= 0 && i < tabs.length) _selectTab(tabs[i].id);
+                    },
+                    longPressTabId: _usePhoneLayout ? NavigationTabId.discover : NavigationTabId.libraries,
+                    onLongPressTab: () {
+                      Feedback.forLongPress(context);
+                      _showLibraryQuickPicker(context);
+                    },
+                    showLabels: showNavBarLabels,
                   );
                 },
               ),

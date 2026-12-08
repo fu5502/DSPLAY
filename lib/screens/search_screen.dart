@@ -44,6 +44,7 @@ import '../widgets/media_card.dart';
 import '../widgets/focusable_tab_chip.dart';
 import '../widgets/person_search_row.dart';
 import '../widgets/sliver_cross_axis_layout_builder.dart';
+import '../widgets/system_bottom_inset.dart';
 import '../utils/focus_utils.dart';
 import 'libraries/state_messages.dart';
 import 'main_screen.dart';
@@ -1785,6 +1786,7 @@ class _SearchScreenState extends State<SearchScreen>
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: CustomScrollView(
           primary: false,
           slivers: [
@@ -1956,6 +1958,7 @@ class _SearchScreenState extends State<SearchScreen>
                 ),
               _buildResultsList(context),
             ],
+            const SliverSystemBottomInset(),
           ],
         ),
       ),

@@ -31,6 +31,7 @@ import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focusable_tab_chip.dart';
+import '../../widgets/system_bottom_inset.dart';
 import '../libraries/state_messages.dart';
 import '../ttplay_admin/ttplay_admin_guard.dart';
 import 'iptv_sources_screen.dart';
@@ -724,6 +725,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
               }, childCount: filtered.length),
             ),
           ),
+          const SliverSystemBottomInset(),
         ],
       );
     }
