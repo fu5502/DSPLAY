@@ -3399,6 +3399,10 @@ void main() {
       expect(auth, contains(RegExp(r'Version="[^"]+"')));
       expect(auth, contains('Token="tok-abc"'));
 
+      // FnMOV (飞牛影视) only reads X-Emby-Authorization on its auth routes,
+      // so every client request must carry the same complete value there.
+      expect(headers['X-Emby-Authorization'], auth);
+
       // Belt-and-suspenders: legacy Emby token header is still present for
       // older servers that prefer it.
       expect(headers['X-Emby-Token'], 'tok-abc');

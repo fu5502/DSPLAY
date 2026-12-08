@@ -332,8 +332,7 @@ class JellyfinClient
       accessToken: connection.accessToken,
     );
     final headers = {
-      'Authorization': authHeader,
-      'X-Emby-Token': connection.accessToken,
+      ...buildJellyfinAuthHeaders(authHeader: authHeader, accessToken: connection.accessToken),
       'Accept': 'application/json',
       // Jellyfin's session reporting endpoints (`/Sessions/Playing*`) reject
       // any content-type carrying a `; charset=utf-8` suffix with 415 —
@@ -500,6 +499,7 @@ class JellyfinClient
   @override
   LibraryEventChannel? createLibraryEventChannel() {
     final authorization = _http.defaultHeaders['Authorization'];
+    final legacyAuthorization = _http.defaultHeaders['X-Emby-Authorization'] ?? authorization;
     return MediaBrowserLibraryEventSocket(
       serverId: serverId,
       dialect: dialect,
@@ -508,7 +508,9 @@ class JellyfinClient
       deviceId: connection.deviceId,
       channelFactory: authorization == null
           ? null
-          : libraryEventChannelFactory(headers: {'Authorization': authorization}),
+          : libraryEventChannelFactory(
+              headers: {'Authorization': authorization, 'X-Emby-Authorization': ?legacyAuthorization},
+            ),
       registerCapabilities: dialect.requiresSessionCapabilitiesForLibraryEvents
           ? _registerSessionCapabilitiesForEvents
           : null,
