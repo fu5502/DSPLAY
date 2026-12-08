@@ -56,6 +56,7 @@ pub struct LaunchDecision {
     pub target_dir: PathBuf,
     pub target_exe: PathBuf,
     pub is_pending: bool,
+    pub swap_deferred_reason: Option<&'static str>,
     pub updated_manifest: Option<LauncherManifest>,
 }
 
@@ -97,13 +98,16 @@ pub fn compare_semver(a: &str, b: &str) -> Ordering {
 
 pub fn read_manifest(install_root: &Path) -> Result<LauncherManifest, String> {
     let path = install_root.join(MANIFEST_FILE_NAME);
-    let raw = fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+    let raw =
+        fs::read_to_string(&path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
     serde_json::from_str::<LauncherManifest>(&raw)
         .map_err(|e| format!("Failed to parse {}: {e}", path.display()))
 }
 
-pub fn write_manifest_atomic(install_root: &Path, manifest: &LauncherManifest) -> Result<(), String> {
+pub fn write_manifest_atomic(
+    install_root: &Path,
+    manifest: &LauncherManifest,
+) -> Result<(), String> {
     let target = install_root.join(MANIFEST_FILE_NAME);
     let tmp = install_root.join(format!("{MANIFEST_FILE_NAME}.tmp.{}", std::process::id()));
     let json = serde_json::to_string_pretty(manifest)
@@ -167,7 +171,7 @@ fn is_retryable_rename_error(err: &std::io::Error) -> bool {
 }
 
 fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
-    const MAX_ATTEMPTS: usize = 15;
+    const MAX_ATTEMPTS: usize = 30;
     for attempt in 0..MAX_ATTEMPTS {
         match fs::rename(from, to) {
             Ok(()) => return Ok(()),
@@ -310,6 +314,7 @@ fn scan_highest_app_version(install_root: &Path) -> Option<(String, PathBuf, Pat
 pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, String> {
     let manifest_result = read_manifest(install_root);
     let mut manifest_was_recovered = false;
+    let mut swap_deferred_reason: Option<&'static str> = None;
 
     let mut manifest = match manifest_result {
         Ok(m) => m,
@@ -332,6 +337,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                     target_dir: dir,
                     target_exe: exe,
                     is_pending: true,
+                    swap_deferred_reason: None,
                     updated_manifest: Some(manifest),
                 });
             }
@@ -350,6 +356,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                             target_dir: dir,
                             target_exe: exe,
                             is_pending: true,
+                            swap_deferred_reason: None,
                             updated_manifest: Some(manifest),
                         });
                     }
@@ -365,12 +372,15 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                                 target_dir: dir,
                                 target_exe: exe,
                                 is_pending: false,
+                                swap_deferred_reason: Some("fixed_dir_locked"),
                                 updated_manifest: None,
                             });
                         }
+                        swap_deferred_reason = Some("fixed_dir_locked");
                     }
                     Err(SwapError::IncomingMoveFailed) => {
                         // Fall through to active branch without crashing; preserve pending.
+                        swap_deferred_reason = Some("incoming_move_failed");
                     }
                 }
             } else {
@@ -409,6 +419,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                     target_dir: dir,
                     target_exe: exe,
                     is_pending: false,
+                    swap_deferred_reason,
                     updated_manifest: if manifest_was_recovered {
                         Some(manifest)
                     } else {
@@ -427,6 +438,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                         target_dir: dir,
                         target_exe: exe,
                         is_pending: false,
+                        swap_deferred_reason,
                         updated_manifest: Some(manifest),
                     });
                 }
@@ -438,6 +450,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                             target_dir: dir,
                             target_exe: exe,
                             is_pending: false,
+                            swap_deferred_reason,
                             updated_manifest: if manifest_was_recovered {
                                 Some(manifest)
                             } else {
@@ -450,6 +463,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                         target_dir: legacy_dir,
                         target_exe: legacy_exe,
                         is_pending: false,
+                        swap_deferred_reason,
                         updated_manifest: if manifest_was_recovered {
                             Some(manifest)
                         } else {
@@ -484,6 +498,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
             target_dir: dir,
             target_exe: exe,
             is_pending: false,
+            swap_deferred_reason,
             updated_manifest: Some(manifest),
         });
     }
@@ -500,6 +515,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                     target_dir: dir,
                     target_exe: exe,
                     is_pending: false,
+                    swap_deferred_reason,
                     updated_manifest: Some(manifest),
                 });
             }
@@ -512,6 +528,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
                     target_dir: legacy_dir,
                     target_exe: legacy_exe,
                     is_pending: false,
+                    swap_deferred_reason,
                     updated_manifest: Some(manifest),
                 });
             }
@@ -784,4 +801,3 @@ mod tests {
         );
     }
 }
-

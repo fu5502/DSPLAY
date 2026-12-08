@@ -398,15 +398,17 @@ void main() {
 
       String? spawnedExe;
       List<String>? spawnedArgs;
+      String? spawnedWorkingDir;
       var exitHookCalled = false;
 
       final driver = WindowsLauncherUpdateDriver(
         installRootOverride: root,
         archOverride: 'x64',
         currentPidOverride: 4321,
-        processStarterOverride: (exe, args) async {
+        processStarterOverride: (exe, args, {workingDirectory}) async {
           spawnedExe = exe;
           spawnedArgs = args;
+          spawnedWorkingDir = workingDirectory;
           return _FakeProcess();
         },
       );
@@ -420,7 +422,49 @@ void main() {
       expect(launched, isTrue);
       expect(spawnedExe, launcherExe.path);
       expect(spawnedArgs, ['--ttplay-wait-pid=4321']);
+      expect(spawnedWorkingDir, root.path);
       expect(exitHookCalled, isTrue);
     });
+
+    test(
+      'confirmRunningVersionAndCleanup preserves valid newer pending version when backfilling missing appVersion',
+      () async {
+        final root = await Directory.systemTemp.createTemp('ttplay_driver_preserve_pending_');
+        addTearDown(() => root.delete(recursive: true));
+
+        final fixedDir = Directory(path.join(root.path, 'app'))..createSync();
+        final fixedExe = File(path.join(fixedDir.path, 'ttplay.exe'))..writeAsStringSync('core-2.26.46');
+
+        final pendingDir = Directory(path.join(root.path, 'app-2.27.0', 'data'))..createSync(recursive: true);
+        File(path.join(root.path, 'app-2.27.0', 'ttplay.exe')).writeAsStringSync('core-2.27.0');
+        File(path.join(root.path, 'app-2.27.0', 'flutter_windows.dll')).writeAsStringSync('dll');
+        File(path.join(root.path, 'app-2.27.0', 'ttplay_stream.dll')).writeAsStringSync('stream');
+        File(path.join(root.path, 'app-2.27.0', 'libmpv-2.dll')).writeAsStringSync('mpv');
+        File(path.join(pendingDir.path, 'app.so')).writeAsStringSync('so');
+
+        await const LauncherManifest(
+          active: '2.26.46',
+          appVersion: null,
+          pending: '2.27.0',
+          pendingAttempts: 1,
+        ).writeAtomically(root);
+
+        final driver = WindowsLauncherUpdateDriver(
+          installRootOverride: root,
+          archOverride: 'x64',
+          executablePathOverride: fixedExe.path,
+        );
+        final result = await driver.confirmRunningVersionAndCleanup('2.26.46');
+
+        expect(result.promotedFromPending, isFalse);
+        expect(Directory(path.join(root.path, 'app-2.27.0')).existsSync(), isTrue);
+
+        final manifest = await LauncherManifest.readFrom(root);
+        expect(manifest?.active, '2.26.46');
+        expect(manifest?.appVersion, '2.26.46');
+        expect(manifest?.pending, '2.27.0');
+        expect(manifest?.pendingAttempts, 1);
+      },
+    );
   });
 }

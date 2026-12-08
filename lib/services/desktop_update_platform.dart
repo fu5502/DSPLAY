@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
 import '../utils/app_logger.dart';
+import '../utils/app_version.dart';
 import '../utils/platform_detector.dart';
 
 /// Desktop release archive metadata selected for the current OS and architecture.
@@ -251,7 +252,8 @@ abstract class DesktopUpdateDriver {
   Future<bool> restartToApplyUpdate({required Future<void> Function() onBeforeExit});
 }
 
-typedef DetachedProcessStarter = Future<Process> Function(String executable, List<String> arguments);
+typedef DetachedProcessStarter =
+    Future<Process> Function(String executable, List<String> arguments, {String? workingDirectory});
 
 class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   static const List<String> defaultRequiredBundleFiles = [
@@ -272,6 +274,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   final List<String> requiredBundleFiles;
   final bool? isPackagedOverride;
   final bool? isWingetOverride;
+  final Map<String, String>? environmentOverride;
 
   WindowsLauncherUpdateDriver({
     this.installRootOverride,
@@ -282,6 +285,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
     this.requiredBundleFiles = defaultRequiredBundleFiles,
     this.isPackagedOverride,
     this.isWingetOverride,
+    this.environmentOverride,
   });
 
   Directory? get _installRoot => installRootOverride ?? WindowsLauncherLayout.resolveInstallRoot();
@@ -356,6 +360,12 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
     final runningInLegacyCurrent = inRoot && exeDirName == 'app-$currentVersion';
     final useFixedAppLayout = runningInFixedApp || (!runningInLegacyCurrent && fixedAppExe.existsSync());
 
+    final env = environmentOverride ?? Platform.environment;
+    final swapDeferred = env['TTPLAY_UPDATE_SWAP_DEFERRED']?.trim();
+    if (swapDeferred != null && swapDeferred.isNotEmpty) {
+      appLogger.w('Windows launcher deferred update swap ($swapDeferred); running $currentVersion');
+    }
+
     var manifest = await LauncherManifest.readFrom(root) ?? const LauncherManifest();
     var promoted = false;
 
@@ -364,12 +374,19 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
         (useFixedAppLayout && manifest.appVersion != currentVersion)) {
       final previousActive = manifest.active;
       promoted = manifest.pending == currentVersion;
+      final existingPending = manifest.pending;
+      final keepExistingPending =
+          !promoted &&
+          existingPending != null &&
+          WindowsLauncherLayout.isValidVersionToken(existingPending) &&
+          isNewerVersion(existingPending, currentVersion) &&
+          _hasValidBundle(Directory(path.join(root.path, 'app-$existingPending')));
       manifest = manifest.copyWith(
         active: currentVersion,
         appVersion: useFixedAppLayout ? currentVersion : manifest.appVersion,
         previous: (previousActive != null && previousActive != currentVersion) ? previousActive : manifest.previous,
-        pending: null,
-        pendingAttempts: 0,
+        pending: keepExistingPending ? existingPending : null,
+        pendingAttempts: keepExistingPending ? manifest.pendingAttempts : 0,
       );
       await manifest.writeAtomically(root);
     }
@@ -578,9 +595,10 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
 
     final starter =
         processStarterOverride ??
-        (executable, arguments) => Process.start(executable, arguments, mode: ProcessStartMode.detached);
+        (executable, arguments, {workingDirectory}) =>
+            Process.start(executable, arguments, workingDirectory: workingDirectory, mode: ProcessStartMode.detached);
 
-    await starter(launcherExe.path, args);
+    await starter(launcherExe.path, args, workingDirectory: root.path);
     await onBeforeExit();
     return true;
   }

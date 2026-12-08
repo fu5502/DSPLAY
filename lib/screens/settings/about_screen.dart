@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ttplay/widgets/app_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../i18n/strings.g.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/app_version.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/settings_section.dart';
@@ -27,7 +27,7 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
-  late final Future<PackageInfo> _packageInfoFuture = PackageInfo.fromPlatform();
+  late final Future<String> _versionFuture = resolveCurrentAppVersion().catchError((_) => '');
 
   static String _formatVersion(String rawVersion) {
     final version = rawVersion.trim();
@@ -56,10 +56,10 @@ class _AboutScreenState extends State<AboutScreen> {
     final theme = Theme.of(context);
     final appName = t.app.title;
 
-    return FutureBuilder<PackageInfo>(
-      future: _packageInfoFuture,
+    return FutureBuilder<String>(
+      future: _versionFuture,
       builder: (context, snapshot) {
-        final versionText = _formatVersion(snapshot.data?.version ?? '');
+        final versionText = _formatVersion(snapshot.data ?? '');
         final bodyChildren = [
           Container(
             width: double.infinity,

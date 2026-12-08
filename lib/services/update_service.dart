@@ -5,10 +5,10 @@ import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:ttplay/utils/app_logger.dart';
+import 'package:ttplay/utils/app_version.dart' as app_version;
 import 'package:ttplay/utils/media_server_http_client.dart';
 import 'package:ttplay/utils/platform_detector.dart';
 import 'base_shared_preferences_service.dart';
@@ -162,8 +162,7 @@ class UpdateService {
     }
 
     try {
-      final packageInfo = await PackageInfo.fromPlatform();
-      final currentVersion = packageInfo.version;
+      final currentVersion = await app_version.resolveCurrentAppVersion();
 
       if (respectCooldown) {
         await _updateLastCheckTime();
@@ -506,37 +505,9 @@ class UpdateService {
     }
   }
 
-  /// Parse version string into list of integers
-  /// Handles versions like "1.2.3+4" by taking only the numeric parts
-  static List<int> _parseVersionParts(String version) {
-    return version.split('.').map((p) {
-      final numPart = p.split('+').first.split('-').first;
-      return int.tryParse(numPart) ?? 0;
-    }).toList();
-  }
-
   /// Compare two version strings
   /// Returns true if newVersion is newer than currentVersion
   static bool isNewerVersion(String newVersion, String currentVersion) {
-    try {
-      final newParts = _parseVersionParts(newVersion);
-      final currentParts = _parseVersionParts(currentVersion);
-
-      // Compare each part
-      final maxLength = newParts.length > currentParts.length ? newParts.length : currentParts.length;
-
-      for (int i = 0; i < maxLength; i++) {
-        final newPart = i < newParts.length ? newParts[i] : 0;
-        final currentPart = i < currentParts.length ? currentParts[i] : 0;
-
-        if (newPart > currentPart) return true;
-        if (newPart < currentPart) return false;
-      }
-
-      return false;
-    } catch (error, stackTrace) {
-      appLogger.e('Error comparing versions', error: error, stackTrace: stackTrace);
-      return false;
-    }
+    return app_version.isNewerVersion(newVersion, currentVersion);
   }
 }

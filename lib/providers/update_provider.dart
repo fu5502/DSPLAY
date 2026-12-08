@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../exceptions/media_server_exceptions.dart';
 import '../services/app_exit_service.dart';
 import '../services/desktop_update_platform.dart';
 import '../services/update_service.dart';
 import '../utils/app_logger.dart';
+import '../utils/app_version.dart';
 import '../utils/media_server_http_client.dart';
 
 enum UpdatePhase { idle, checking, available, downloading, extracting, readyToRestart, restarting, error }
@@ -65,12 +65,7 @@ class UpdateProvider extends ChangeNotifier {
              onProgress: onProgress,
              abort: abort,
            )),
-       _getCurrentVersion =
-           getCurrentVersion ??
-           (() async {
-             final info = await PackageInfo.fromPlatform();
-             return info.version;
-           }),
+       _getCurrentVersion = getCurrentVersion ?? resolveCurrentAppVersion,
        _cleanupCachedUpdates = cleanupCachedUpdates ?? UpdateService.cleanupCachedUpdates,
        _requestGracefulExit = requestGracefulExit ?? (() => AppExitService.requestGracefulExit());
 
