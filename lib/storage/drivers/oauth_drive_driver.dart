@@ -166,16 +166,15 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
         return current;
       }
     }
-    final job = _refreshGrant(current, forceTokenRefresh: force && failedGrant == null).whenComplete(() {
+    final job = _refreshGrant(current).whenComplete(() {
       _inFlightRefresh = null;
     });
     _inFlightRefresh = job;
     return job;
   }
 
-  Future<OAuthDriveGrant> _refreshGrant(OAuthDriveGrant stale, {bool forceTokenRefresh = false}) async {
-    final allowSessionOnly189 =
-        stale.provider == OAuthDriveProvider.pan189.id && !forceTokenRefresh && stale.accessToken.isNotEmpty;
+  Future<OAuthDriveGrant> _refreshGrant(OAuthDriveGrant stale) async {
+    final allowSessionOnly189 = stale.provider == OAuthDriveProvider.pan189.id && stale.accessToken.isNotEmpty;
     if (stale.refreshToken.isEmpty && !allowSessionOnly189) {
       onAuthExpired?.call();
       throw const StorageException(StorageErrorKind.unauthorized, '网盘授权已失效，请重新授权');
@@ -185,12 +184,7 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
       if (stale.provider == OAuthDriveProvider.quarkFn.id) {
         refreshed = await _refreshFnDirectly(stale);
       } else if (stale.provider == OAuthDriveProvider.pan189.id) {
-        refreshed = await pan189RefreshGrant(
-          httpClient: _http,
-          stale: stale,
-          now: clock.now(),
-          forceTokenRefresh: forceTokenRefresh,
-        );
+        refreshed = await pan189RefreshGrant(httpClient: _http, stale: stale, now: clock.now());
       } else if (stale.provider == OAuthDriveProvider.guangyapan.id) {
         refreshed = await guangyapanRefreshGrant(httpClient: _http, stale: stale, now: clock.now());
       } else if (stale.provider == OAuthDriveProvider.pan139.id) {

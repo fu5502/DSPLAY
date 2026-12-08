@@ -475,13 +475,21 @@ Future<OAuthDriveGrant> pan189RefreshGrant({
   required OAuthDriveGrant stale,
   DateTime? now,
   bool forceTokenRefresh = false,
+  Future<void> Function(Duration)? retryDelay,
 }) async {
   final current = now ?? clock.now();
   final clientId = stale.clientId.isNotEmpty ? stale.clientId : pan189AppId;
+  final delay = retryDelay ?? Future<void>.delayed;
 
   if (!forceTokenRefresh && stale.accessToken.isNotEmpty) {
     final sessionResp = await _getSessionByAccessToken(httpClient, accessToken: stale.accessToken);
     final bodyStr = utf8.decode(sessionResp.bodyBytes, allowMalformed: true);
+    if (_is189RateLimited(sessionResp, bodyStr)) {
+      throw const StorageException(StorageErrorKind.rateLimited, '天翼云盘请求过于频繁，请稍后再试');
+    }
+    if (sessionResp.statusCode >= 500) {
+      throw StorageException(StorageErrorKind.network, '天翼云盘服务暂时不可用 (${sessionResp.statusCode})，请稍后再试');
+    }
     final sessionMap = _tryDecodeJsonMap(bodyStr);
     final resCode = _str(sessionMap?['res_code']);
     if (sessionResp.statusCode ~/ 100 == 2 &&
@@ -509,14 +517,44 @@ Future<OAuthDriveGrant> pan189RefreshGrant({
     throw const StorageException(StorageErrorKind.unauthorized, '天翼云盘缺少刷新令牌，请重新扫码授权');
   }
 
-  final refreshResp = await _sendRawHttp(
-    httpClient,
-    'POST',
-    Uri.parse('$pan189AuthUrl/api/oauth2/refreshToken.do'),
-    headers: const {'Accept': 'application/json;charset=UTF-8', 'User-Agent': pan189UserAgent},
-    body: {'clientId': clientId, 'refreshToken': stale.refreshToken, 'grantType': 'refresh_token', 'format': 'json'},
-  );
+  const maxRateLimitRetries = 3;
+  late http.Response refreshResp;
+  late String refreshBodyStr;
+  for (var attempt = 0; ; attempt++) {
+    refreshResp = await _sendRawHttp(
+      httpClient,
+      'POST',
+      Uri.parse('$pan189AuthUrl/api/oauth2/refreshToken.do'),
+      headers: const {
+        'Accept': 'application/json;charset=UTF-8',
+        'Referer': pan189WebUrl,
+        'User-Agent': pan189UserAgent,
+      },
+      body: {'clientId': clientId, 'refreshToken': stale.refreshToken, 'grantType': 'refresh_token', 'format': 'json'},
+    );
+    refreshBodyStr = utf8.decode(refreshResp.bodyBytes, allowMalformed: true);
+    if (_is189RateLimited(refreshResp, refreshBodyStr)) {
+      if (attempt < maxRateLimitRetries) {
+        String? rawReset;
+        for (final entry in refreshResp.headers.entries) {
+          if (entry.key.toLowerCase() == 'ratelimit-reset') {
+            rawReset = entry.value.trim();
+            break;
+          }
+        }
+        final resetHeader = int.tryParse(rawReset ?? '');
+        final waitSeconds = (resetHeader != null && resetHeader > 0) ? resetHeader.clamp(1, 5) : 1;
+        await delay(Duration(seconds: waitSeconds));
+        continue;
+      }
+      throw const StorageException(StorageErrorKind.rateLimited, '天翼云盘令牌接口繁忙（触发全网限流），请稍后再试');
+    }
+    break;
+  }
 
+  if (refreshResp.statusCode >= 500) {
+    throw StorageException(StorageErrorKind.network, '天翼云盘认证服务暂时不可用 (${refreshResp.statusCode})，请稍后再试');
+  }
   if (refreshResp.statusCode == 401 || refreshResp.statusCode == 403) {
     throw const StorageException(StorageErrorKind.unauthorized, '天翼云盘授权已过期，请重新扫码授权');
   }
@@ -536,6 +574,16 @@ Future<OAuthDriveGrant> pan189RefreshGrant({
   final expiresIn = _intOrNull(refreshMap['expiresIn']) ?? 0;
 
   final sessionResp = await _getSessionByAccessToken(httpClient, accessToken: nextAccessToken);
+  final sessionBodyStr = utf8.decode(sessionResp.bodyBytes, allowMalformed: true);
+  if (_is189RateLimited(sessionResp, sessionBodyStr)) {
+    throw const StorageException(StorageErrorKind.rateLimited, '天翼云盘请求过于频繁，请稍后再试');
+  }
+  if (sessionResp.statusCode >= 500) {
+    throw StorageException(StorageErrorKind.network, '天翼云盘服务暂时不可用 (${sessionResp.statusCode})，请稍后再试');
+  }
+  if (sessionResp.statusCode == 401 || sessionResp.statusCode == 403) {
+    throw const StorageException(StorageErrorKind.unauthorized, '天翼云盘授权已失效，请重新扫码授权');
+  }
   final sessionMap = _decodeJsonMap(sessionResp, '获取天翼云盘新会话失败');
   _throwIfErrorPayload(sessionMap);
 
@@ -556,6 +604,9 @@ Future<OAuthDriveGrant> pan189RefreshGrant({
     sessionSecret: sessionSecret,
   );
 }
+
+bool _is189RateLimited(http.Response resp, String bodyStr) =>
+    resp.statusCode == 429 || bodyStr.toLowerCase().contains('too many requests');
 
 Future<http.Response> _getSessionByAccessToken(http.Client httpClient, {required String accessToken}) {
   final uri = Uri.parse('$pan189ApiUrl/getSessionForPC.action').replace(

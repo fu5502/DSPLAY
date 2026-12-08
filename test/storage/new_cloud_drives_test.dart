@@ -292,6 +292,140 @@ void main() {
       expect(snapshot.usedBytes, 1024);
       expect(snapshot.totalBytes, 10240);
     });
+
+    test('driver.refreshToken() prefers getSessionForPC.action without calling refreshToken.do', () async {
+      var tokenEndpointCalls = 0;
+      var sessionCalls = 0;
+      final client = MockClient((req) async {
+        if (req.url.host == 'open.e.189.cn' && req.url.path == '/api/oauth2/refreshToken.do') {
+          tokenEndpointCalls++;
+          return http.Response('{"message":"Too many requests"}', 429);
+        }
+        if (req.url.host == 'api.cloud.189.cn' && req.url.path == '/getSessionForPC.action') {
+          sessionCalls++;
+          expect(req.url.queryParameters['accessToken'], 'at-valid');
+          return http.Response(jsonEncode({'res_code': 0, 'sessionKey': 'sk-fresh', 'sessionSecret': 'ss-fresh'}), 200);
+        }
+        throw StateError('Unexpected 189 call: ${req.url}');
+      });
+
+      final mount = StorageMount(
+        id: 'drive_189_u1',
+        kind: StorageKind.oauthDrive,
+        displayName: '天翼云盘',
+        config: const {MountKeys.driveProvider: '189', MountKeys.driveAccount: 'u1'},
+        secrets: {
+          MountKeys.secretOAuthGrant: const OAuthDriveGrant(
+            provider: '189',
+            subject: 'u1',
+            label: 'u1',
+            accessToken: 'at-valid',
+            refreshToken: 'rt-valid',
+            sessionKey: 'sk-old',
+            sessionSecret: 'ss-old',
+            tokenSource: OAuthDriveGrant.tokenSourceDirect,
+          ).toJsonString(),
+        },
+      );
+      final proxy = StreamProxy();
+      addTearDown(proxy.stop);
+      final driver = OAuthDriveDriver(mount, () => null, proxy, httpClient: client, allowTestUrls: true);
+      addTearDown(driver.close);
+
+      final rotated = await driver.refreshToken();
+      expect(sessionCalls, 1);
+      expect(tokenEndpointCalls, 0);
+      expect(rotated.sessionKey, 'sk-fresh');
+      expect(rotated.sessionSecret, 'ss-fresh');
+    });
+
+    test('pan189RefreshGrant retries 429 on refreshToken.do and distinguishes 429/503 from unauthorized', () async {
+      final waits = <Duration>[];
+      var attempt = 0;
+      final retryClient = MockClient((req) async {
+        if (req.url.host == 'api.cloud.189.cn' && req.url.path == '/getSessionForPC.action') {
+          if (req.url.queryParameters['accessToken'] == 'at-expired') {
+            return http.Response(jsonEncode({'res_code': 'UserInvalidOpenToken'}), 200);
+          }
+          return http.Response(jsonEncode({'res_code': 0, 'sessionKey': 'sk-2', 'sessionSecret': 'ss-2'}), 200);
+        }
+        if (req.url.host == 'open.e.189.cn' && req.url.path == '/api/oauth2/refreshToken.do') {
+          attempt++;
+          if (attempt <= 2) {
+            return http.Response('{"message":"Too many requests"}', 429, headers: {'RateLimit-Reset': '2'});
+          }
+          return http.Response(
+            jsonEncode({'result': 0, 'accessToken': 'at-2', 'refreshToken': 'rt-2', 'expiresIn': 3600}),
+            200,
+          );
+        }
+        throw StateError('Unexpected: ${req.url}');
+      });
+
+      const baseGrant = OAuthDriveGrant(
+        provider: '189',
+        subject: 'u1',
+        label: 'u1',
+        accessToken: 'at-expired',
+        refreshToken: 'rt-1',
+        sessionKey: 'sk-1',
+        sessionSecret: 'ss-1',
+        tokenSource: OAuthDriveGrant.tokenSourceDirect,
+      );
+
+      final refreshed = await pan189RefreshGrant(
+        httpClient: retryClient,
+        stale: baseGrant,
+        now: DateTime.utc(2026, 12, 8),
+        retryDelay: (d) async => waits.add(d),
+      );
+      expect(attempt, 3);
+      expect(waits, [const Duration(seconds: 2), const Duration(seconds: 2)]);
+      expect(refreshed.accessToken, 'at-2');
+      expect(refreshed.sessionKey, 'sk-2');
+
+      var expiredCalled = false;
+      final rateLimitedClient = MockClient((req) async {
+        if (req.url.path == '/getSessionForPC.action') {
+          return http.Response(jsonEncode({'res_code': 'UserInvalidOpenToken'}), 200);
+        }
+        return http.Response('{"message":"Too many requests"}', 429);
+      });
+      await expectLater(
+        () => pan189RefreshGrant(httpClient: rateLimitedClient, stale: baseGrant, retryDelay: (_) async {}),
+        throwsA(isA<StorageException>().having((e) => e.kind, 'kind', StorageErrorKind.rateLimited)),
+      );
+
+      final mount = StorageMount(
+        id: 'drive_189_u1',
+        kind: StorageKind.oauthDrive,
+        displayName: '天翼云盘',
+        config: const {MountKeys.driveProvider: '189', MountKeys.driveAccount: 'u1'},
+        secrets: {MountKeys.secretOAuthGrant: baseGrant.toJsonString()},
+      );
+      final serverDownClient = MockClient((req) async {
+        if (req.url.path == '/getSessionForPC.action') {
+          return http.Response('unavailable', 503);
+        }
+        return http.Response('unavailable', 503);
+      });
+      final proxy = StreamProxy();
+      addTearDown(proxy.stop);
+      final driver = OAuthDriveDriver(
+        mount,
+        () => null,
+        proxy,
+        httpClient: serverDownClient,
+        allowTestUrls: true,
+        onAuthExpired: () => expiredCalled = true,
+      );
+      addTearDown(driver.close);
+      await expectLater(
+        driver.refreshToken,
+        throwsA(isA<StorageException>().having((e) => e.kind, 'kind', StorageErrorKind.network)),
+      );
+      expect(expiredCalled, isFalse);
+    });
   });
 
   group('光鸭云盘 (guangyapan)', () {
