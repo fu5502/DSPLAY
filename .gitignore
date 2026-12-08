@@ -77,3 +77,10 @@ maestro/**/*.png
 
 server/deploy.sh
 server/Caddyfile
+
+# Local-only notes, deployment scripts/docs, and reference assets
+/AGENTS.md
+/QuarkCloudDrive-播放并发逆向分析.md
+/参考图/
+/docs/media-library-deploy.md
+/media_library/deploy.py

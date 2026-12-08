@@ -315,7 +315,7 @@ void main() {
       db: database,
       initialMode: AppLoginMode.selfHosted,
       initialSelfHostedSession: SelfHostedSession(
-        serverUrl: 'http://123.57.195.60:20001',
+        serverUrl: 'http://198.51.100.10:8080',
         username: 'test',
         accessToken: 'tok',
       ),
@@ -375,7 +375,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('test'), findsOneWidget);
-    expect(find.text('123.57.195.60'), findsOneWidget);
+    expect(find.text('198.51.100.10'), findsOneWidget);
     expect(find.text('已同步'), findsOneWidget);
     expect(find.text('立即同步'), findsOneWidget);
     expect(find.text('账号管理与退出'), findsOneWidget);

@@ -223,12 +223,6 @@ go test ./...
 go build ./cmd/media-library
 ```
 
-使用内置一键部署脚本（需配置对应服务器 SSH 凭据）：
-
-```bash
-python3 media_library/deploy.py
-```
-
 </details>
 
 <details>

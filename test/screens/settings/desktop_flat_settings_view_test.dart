@@ -213,7 +213,7 @@ void main() {
       db: database,
       initialMode: AppLoginMode.selfHosted,
       initialSelfHostedSession: SelfHostedSession(
-        serverUrl: 'http://123.57.195.60:20001',
+        serverUrl: 'http://198.51.100.10:8080',
         username: 'lin',
         nickname: '小林',
         accessToken: 'tok-1',

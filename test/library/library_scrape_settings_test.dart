@@ -280,7 +280,7 @@ void main() {
     expect(catalogChanges, 1);
   });
 
-  for (final origin in [null, 'http://123.57.195.60:20001', 'https://play.ttai.net']) {
+  for (final origin in [null, 'http://198.51.100.10:8080', 'https://play.ttai.net']) {
     test('scan requests go to the official host for account origin $origin', () async {
       final session = origin == null
           ? null

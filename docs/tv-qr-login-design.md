@@ -125,7 +125,7 @@ sequenceDiagram
 目前代码库中官方服务地址分散于多处环境变量定义：
 - `PLEZY_OFFICIAL_METADATA_URL`（[server_metadata_provider.dart](../lib/library/scrapers/server_metadata_provider.dart#L120-L123)）
 - `TTPLAY_RELAY_BASE_URL`（[ttplay_server.dart](../lib/services/ttplay_server.dart#L4)）
-- `TTPLAY_LOG_UPLOAD_URL`（[log_upload_service.dart](../lib/services/log_upload_service.dart#L11-L14)，当前默认 `'http://123.57.195.60:20001'`）
+- `TTPLAY_LOG_UPLOAD_URL`（[log_upload_service.dart](../lib/services/log_upload_service.dart#L11-L14)，当前默认 `'https://play.ttai.net'`）
 
 后续需抽象统一的 `BuiltinServerConfig`（位于 `lib/session/builtin_server_config.dart`）：
 
@@ -133,7 +133,7 @@ sequenceDiagram
    1. `--dart-define=TTPLAY_OFFICIAL_BASE_URL=...`（推荐统一编译参数）
    2. 兼容回退 `PLEZY_OFFICIAL_METADATA_URL`
    3. 兼容回退 `TTPLAY_RELAY_BASE_URL`
-   4. 最终默认回落值（上线正式域名前可沿用 `log_upload_service.dart` 中的线上测试服务器地址 `http://123.57.195.60:20001`，正式域名就绪后仅需修改此处一处）。
+   4. 最终默认回落值（默认使用官方服务地址 `https://play.ttai.net`，后续变更域名仅需修改此处一处）。
 2. **同源比较规范（`isSameServerOrigin(a, b)`）**：
    - 使用 `SelfHostedSession.normalizeServerUrl` 归一化，解析为 `Uri`；
    - 比较小写的 `scheme`、小写的 `host`、标准化端口（`http` 默认 `80`，`https` 默认 `443`）与去掉末尾 `/` 的 `path`；

@@ -115,7 +115,7 @@ void main() {
     sessionController.debugSetStateForTesting(
       mode: AppLoginMode.selfHosted,
       selfHostedSession: SelfHostedSession(
-        serverUrl: 'http://123.57.195.60:20001',
+        serverUrl: 'http://198.51.100.10:8080',
         username: 'alice',
         accessToken: 'tok',
 
@@ -156,7 +156,7 @@ void main() {
 
     expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
     expect(find.text('https://play.ttai.net'), findsOneWidget);
-    expect(find.text('http://123.57.195.60:20001'), findsNothing);
+    expect(find.text('http://198.51.100.10:8080'), findsNothing);
     expect(find.text(t.storage.metadataServerTest), findsOneWidget);
     expect(find.text(t.storage.tmdbKey), findsNothing);
     expect(find.widgetWithText(FilledButton, t.common.save), findsNothing);

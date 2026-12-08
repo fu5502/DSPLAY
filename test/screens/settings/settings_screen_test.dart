@@ -654,7 +654,7 @@ void main() {
     final serverManager = MultiServerManager();
     final appSession = AppSessionController(db: sessionDb, mountManager: mounts);
     final session = SelfHostedSession(
-      serverUrl: 'http://123.57.195.60:20001',
+      serverUrl: 'http://198.51.100.10:8080',
       username: 'alice',
       nickname: '客厅成员',
       accessToken: 'tok',
@@ -715,7 +715,7 @@ void main() {
     final serverManager = MultiServerManager();
     final appSession = AppSessionController(db: sessionDb, mountManager: mounts);
     final session = SelfHostedSession(
-      serverUrl: 'http://123.57.195.60:20001',
+      serverUrl: 'http://198.51.100.10:8080',
       username: 'alice',
       accessToken: 'tok',
 
