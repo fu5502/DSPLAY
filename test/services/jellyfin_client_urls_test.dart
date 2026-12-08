@@ -3409,6 +3409,15 @@ void main() {
       expect(headers['Accept'], 'application/json');
     });
 
+    test('streamHeaders carry the FnMOV-required MediaBrowser auth header', () {
+      final headers = client.streamHeaders;
+      final auth = headers['X-Emby-Authorization'];
+      expect(auth, isNotNull);
+      expect(auth, startsWith('MediaBrowser '));
+      expect(auth, contains('Token="tok-abc"'));
+      expect(headers['X-Emby-Token'], 'tok-abc');
+    });
+
     test('names the platform in Client and the device in Device', () async {
       // Jellyfin sessions have no platform field: dashboards and session
       // trackers keyword-match the Client string, the way they already do for
