@@ -57,6 +57,21 @@ StorageVisualSpec storageVisualSpec(StorageKind kind, {OAuthDriveProvider? provi
         tintLight: Color(0xFFDC2626),
         assetPath: 'assets/drive_icons/baidu.png',
       ),
+      OAuthDriveProvider.pan189 => const StorageVisualSpec(
+        tintDark: Color(0xFF38BDF8),
+        tintLight: Color(0xFF0070C0),
+        assetPath: 'assets/drive_icons/pan189.png',
+      ),
+      OAuthDriveProvider.guangyapan => const StorageVisualSpec(
+        tintDark: Color(0xFFFB923C),
+        tintLight: Color(0xFFEA580C),
+        assetPath: 'assets/drive_icons/guangya.png',
+      ),
+      OAuthDriveProvider.pan139 => const StorageVisualSpec(
+        tintDark: Color(0xFF60A5FA),
+        tintLight: Color(0xFF0085D0),
+        assetPath: 'assets/drive_icons/pan139.png',
+      ),
       OAuthDriveProvider.oneDrivePersonal => const StorageVisualSpec(
         tintDark: Color(0xFF38BDF8),
         tintLight: Color(0xFF0078D4),
@@ -122,6 +137,9 @@ String storageSourceDescription(StorageKind kind, {OAuthDriveProvider? provider,
       OAuthDriveProvider.pan123 => '通过 123 云盘授权绑定，本机直连播放并加密同步多端',
       OAuthDriveProvider.aliyun => '通过阿里云盘授权绑定，本机直连播放并加密同步多端',
       OAuthDriveProvider.baidu => '通过百度网盘授权绑定，本机直连播放并加密同步多端',
+      OAuthDriveProvider.pan189 => '通过电脑端扫码登录天翼云盘，本机直连播放并加密同步多端',
+      OAuthDriveProvider.guangyapan => '通过内置窗口登录光鸭云盘，本机直连播放并加密同步多端',
+      OAuthDriveProvider.pan139 => '通过内置窗口登录中国移动云盘，本机直连播放并加密同步多端',
       OAuthDriveProvider.oneDrivePersonal => '通过微软个人账号授权绑定，本机直连播放并加密同步多端',
     };
   }

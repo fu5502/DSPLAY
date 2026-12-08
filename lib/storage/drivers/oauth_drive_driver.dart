@@ -16,16 +16,17 @@ import '../storage_driver.dart';
 import '../storage_mount.dart';
 import '../storage_path.dart';
 import '../stream_proxy.dart';
+import 'guangyapan_api.dart';
 import 'oauth_drive_grant.dart';
 import 'oplist_oauth.dart';
+import 'pan139_api.dart';
+import 'pan189_api.dart';
 
-/// Direct client-side storage driver for the 6 OAuth cloud drive providers.
+/// Direct client-side storage driver for supported cloud drive providers.
 ///
 /// Tokens are stored encrypted on the client ([MountKeys.secretOAuthGrant])
 /// and synchronized via `MemberLibrarySync`. File listing and download link
-/// resolution talk directly to each provider's API from this device. Only
-/// non-FN OAuth token refresh delegates to the TTPlay server's stateless
-/// `/refresh` relay to keep `client_secret` off client binaries.
+/// resolution talk directly to each provider's API from this device.
 class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource, AccountProbeSource {
   OAuthDriveDriver(
     this.mount,
@@ -73,6 +74,7 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
   String? _cachedAccountAccessToken;
   DateTime? _accountSnapshotExpiresAt;
   Future<DriveAccountSnapshot>? _inFlightAccountProbe;
+  DateTime? _lastGuangyapanListAt;
   bool _closed = false;
 
   @override
@@ -92,8 +94,10 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
   }
 
   static String _physicalRootId(String provider) => switch (provider) {
-    'baidu' => '/',
+    'baidu' || '139' => '/',
     'onedrive-personal' || 'aliyun' => 'root',
+    '189' => pan189RootFolderId,
+    'guangyapan' => guangyapanRootFolderId,
     _ => '0',
   };
 
@@ -162,15 +166,17 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
         return current;
       }
     }
-    final job = _refreshGrant(current).whenComplete(() {
+    final job = _refreshGrant(current, forceTokenRefresh: force && failedGrant == null).whenComplete(() {
       _inFlightRefresh = null;
     });
     _inFlightRefresh = job;
     return job;
   }
 
-  Future<OAuthDriveGrant> _refreshGrant(OAuthDriveGrant stale) async {
-    if (stale.refreshToken.isEmpty) {
+  Future<OAuthDriveGrant> _refreshGrant(OAuthDriveGrant stale, {bool forceTokenRefresh = false}) async {
+    final allowSessionOnly189 =
+        stale.provider == OAuthDriveProvider.pan189.id && !forceTokenRefresh && stale.accessToken.isNotEmpty;
+    if (stale.refreshToken.isEmpty && !allowSessionOnly189) {
       onAuthExpired?.call();
       throw const StorageException(StorageErrorKind.unauthorized, '网盘授权已失效，请重新授权');
     }
@@ -178,6 +184,17 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
       final OAuthDriveGrant refreshed;
       if (stale.provider == OAuthDriveProvider.quarkFn.id) {
         refreshed = await _refreshFnDirectly(stale);
+      } else if (stale.provider == OAuthDriveProvider.pan189.id) {
+        refreshed = await pan189RefreshGrant(
+          httpClient: _http,
+          stale: stale,
+          now: clock.now(),
+          forceTokenRefresh: forceTokenRefresh,
+        );
+      } else if (stale.provider == OAuthDriveProvider.guangyapan.id) {
+        refreshed = await guangyapanRefreshGrant(httpClient: _http, stale: stale, now: clock.now());
+      } else if (stale.provider == OAuthDriveProvider.pan139.id) {
+        refreshed = await pan139RefreshGrant(httpClient: _http, stale: stale, now: clock.now());
       } else if (stale.usesOplistRefresh) {
         refreshed = await refreshOplistGrant(
           httpClient: _http,
@@ -529,10 +546,44 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           totalBytes: _posIntOrNull(quota['total']),
         );
 
+      case '189':
+        return pan189ProbeAccount(httpClient: _http, grant: grant, now: clock.now());
+
+      case 'guangyapan':
+        return guangyapanProbeAccount(httpClient: _http, grant: grant);
+
+      case '139':
+        final resolved = await _ensurePan139Host(grant);
+        return pan139ProbeAccount(
+          httpClient: _http,
+          grant: resolved.grant,
+          personalHost: resolved.host,
+          now: clock.now(),
+        );
+
       default:
         await _listPage(grant, _mountRootId, null);
         return const DriveAccountSnapshot();
     }
+  }
+
+  Future<({String host, OAuthDriveGrant grant})> _ensurePan139Host(OAuthDriveGrant grant) async {
+    if (grant.apiHost.trim().isNotEmpty) {
+      return (host: grant.apiHost.trim(), grant: grant);
+    }
+    final info = pan139ParseAuthorization(grant.accessToken);
+    final host = await pan139QueryRoutePolicy(
+      httpClient: _http,
+      authorizationBase64: info.rawBase64,
+      account: info.account,
+      now: clock.now(),
+    );
+    final updated = grant.copyWith(apiHost: host);
+    if (_grant?.accessToken == grant.accessToken) {
+      _grant = updated;
+    }
+    await onGrantRotated?.call(updated);
+    return (host: host, grant: updated);
   }
 
   Future<Map<String, dynamic>> _fetchAliyunSpaceInfo(OAuthDriveGrant grant) async {
@@ -830,6 +881,83 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           next = jsonEncode(cur);
         }
 
+      case '189':
+        final pageNum = (int.tryParse(cursor ?? '') ?? 1).clamp(1, 1000000);
+        final page = await pan189ListPage(
+          httpClient: _http,
+          grant: grant,
+          folderId: parentId,
+          pageNum: pageNum,
+          now: clock.now(),
+        );
+        return (
+          items: [
+            for (final item in page.items)
+              _DriveItem(
+                id: item.id,
+                name: item.name,
+                isDirectory: item.isDirectory,
+                size: item.size,
+                modifiedAt: item.modifiedAt,
+                createdAt: item.createdAt,
+              ),
+          ],
+          nextCursor: page.nextCursor,
+        );
+
+      case 'guangyapan':
+        if (cursor != null && cursor.isNotEmpty && !allowTestUrls) {
+          final lastAt = _lastGuangyapanListAt;
+          if (lastAt != null) {
+            final elapsed = clock.now().difference(lastAt);
+            const minGap = Duration(milliseconds: 500);
+            if (elapsed < minGap) {
+              await Future<void>.delayed(minGap - elapsed);
+            }
+          }
+        }
+        _lastGuangyapanListAt = clock.now();
+        final page = await guangyapanListPage(httpClient: _http, grant: grant, parentId: parentId, page: offset);
+        return (
+          items: [
+            for (final item in page.items)
+              _DriveItem(
+                id: item.id,
+                name: item.name,
+                isDirectory: item.isDirectory,
+                size: item.size,
+                modifiedAt: item.modifiedAt,
+                createdAt: item.createdAt,
+              ),
+          ],
+          nextCursor: page.nextCursor,
+        );
+
+      case '139':
+        final resolved = await _ensurePan139Host(grant);
+        final page = await pan139ListPage(
+          httpClient: _http,
+          grant: resolved.grant,
+          personalHost: resolved.host,
+          parentFileId: parentId,
+          cursor: cursor,
+          now: clock.now(),
+        );
+        return (
+          items: [
+            for (final item in page.items)
+              _DriveItem(
+                id: item.id,
+                name: item.name,
+                isDirectory: item.isDirectory,
+                size: item.size,
+                modifiedAt: item.modifiedAt,
+                createdAt: item.createdAt,
+              ),
+          ],
+          nextCursor: page.nextCursor,
+        );
+
       default:
         throw StorageException(StorageErrorKind.unsupported, '不支持的网盘类型: ${grant.provider}');
     }
@@ -1056,6 +1184,34 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
           throw const StorageException(StorageErrorKind.other, '夸克网盘下载地址域名无效');
         }
         headers = {'Cookie': 'x_pan_client_id=${grant.fnClientId}; x_pan_access_token=${grant.accessToken}'};
+
+      case '189':
+        final resolved = await pan189ResolveLink(
+          httpClient: _http,
+          grant: grant,
+          fileId: file.id!,
+          allowTestUrls: allowTestUrls,
+          now: clock.now(),
+        );
+        linkUrl = resolved.url.toString();
+        headers = resolved.headers;
+
+      case 'guangyapan':
+        final resolved = await guangyapanResolveLink(httpClient: _http, grant: grant, fileId: file.id!);
+        linkUrl = resolved.url.toString();
+        headers = resolved.headers;
+
+      case '139':
+        final route = await _ensurePan139Host(grant);
+        final resolved = await pan139ResolveLink(
+          httpClient: _http,
+          grant: route.grant,
+          personalHost: route.host,
+          fileId: file.id!,
+          now: clock.now(),
+        );
+        linkUrl = resolved.url.toString();
+        headers = resolved.headers;
 
       default:
         throw StorageException(StorageErrorKind.unsupported, '不支持的网盘类型: ${grant.provider}');

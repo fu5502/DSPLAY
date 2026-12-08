@@ -439,6 +439,9 @@ Future<OAuthDriveGrant> fetchOplistIdentityAndBuildGrant({
         headers: const {'Accept': 'application/json'},
       );
     case OAuthDriveProvider.quarkFn:
+    case OAuthDriveProvider.pan189:
+    case OAuthDriveProvider.guangyapan:
+    case OAuthDriveProvider.pan139:
       throw StorageException(StorageErrorKind.unsupported, 'OpenList 暂不支持 ${spec.provider.label} 身份校验');
   }
 
@@ -513,6 +516,9 @@ Future<OAuthDriveGrant> fetchOplistIdentityAndBuildGrant({
       label = _firstNonEmpty([_str(map['netdisk_name']), _str(map['baidu_name']), subject]);
 
     case OAuthDriveProvider.quarkFn:
+    case OAuthDriveProvider.pan189:
+    case OAuthDriveProvider.guangyapan:
+    case OAuthDriveProvider.pan139:
       throw StorageException(StorageErrorKind.unsupported, 'OpenList 暂不支持 ${spec.provider.label} 身份校验');
   }
 

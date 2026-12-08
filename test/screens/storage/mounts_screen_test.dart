@@ -1379,4 +1379,67 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('Mobile shows desktop-only read-only hint for synced 天翼云盘 mount', (tester) async {
+    tester.view.physicalSize = const Size(420, 840);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    await registry.upsert(
+      StorageMount(
+        id: 'drive_189_13800001890',
+        kind: StorageKind.oauthDrive,
+        displayName: '天翼云盘',
+        config: const {MountKeys.driveProvider: '189', MountKeys.driveAccount: '13800001890'},
+        secrets: {
+          MountKeys.secretOAuthGrant: const OAuthDriveGrant(
+            provider: '189',
+            subject: '13800001890',
+            label: '13800001890',
+            accessToken: 'at',
+            refreshToken: 'rt',
+            sessionKey: 'sk',
+            sessionSecret: 'ss',
+            tokenSource: OAuthDriveGrant.tokenSourceDirect,
+          ).toJsonString(),
+        },
+      ),
+    );
+
+    final mounts = MountManager(registry, driverFactory: (mount, {bool useFallback = false}) => _ClosingRaceDriver());
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: mounts);
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: mounts),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.android),
+            home: const Scaffold(body: MountsScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('天翼云盘仅支持在电脑端扫码挂载与管理'), findsOneWidget);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }

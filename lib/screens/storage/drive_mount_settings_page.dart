@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../i18n/strings.g.dart';
 import '../../storage/drivers/quark_storage_driver.dart';
 import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_mount.dart';
 import '../../utils/platform_detector.dart';
+import '../../widgets/app_icon.dart';
 import '../../widgets/desktop_top_bar.dart';
 import 'mount_form_widgets.dart';
 import 'mounts_screen.dart' show storageContentMaxWidth, storageKindLabel;
@@ -30,6 +32,9 @@ abstract class DriveMountSettingsPage extends StatelessWidget {
       OAuthDriveProvider.oneDrivePersonal => OneDrivePersonalMountSettingsPage.new,
       OAuthDriveProvider.aliyun => AliyunMountSettingsPage.new,
       OAuthDriveProvider.baidu => BaiduMountSettingsPage.new,
+      OAuthDriveProvider.pan189 => Pan189MountSettingsPage.new,
+      OAuthDriveProvider.guangyapan => GuangyapanMountSettingsPage.new,
+      OAuthDriveProvider.pan139 => Pan139MountSettingsPage.new,
       OAuthDriveProvider.quarkFn => QuarkFnMountSettingsPage.new,
     };
     return buildPage(mount: mount, onSaved: onSaved);
@@ -151,6 +156,82 @@ class AliyunMountSettingsPage extends DriveMountSettingsPage {
 
 class BaiduMountSettingsPage extends DriveMountSettingsPage {
   const BaiduMountSettingsPage({super.key, super.mount, required super.onSaved}) : super(OAuthDriveProvider.baidu);
+}
+
+class Pan189MountSettingsPage extends DriveMountSettingsPage {
+  const Pan189MountSettingsPage({super.key, super.mount, required super.onSaved}) : super(OAuthDriveProvider.pan189);
+
+  @override
+  Widget build(BuildContext context) {
+    if (PlatformDetector.isTV()) {
+      return buildTvMountReadOnlyScaffold(context, title: provider.label);
+    }
+    if (!PlatformDetector.isDesktop(context)) {
+      final colors = storageThemeColors(context);
+      final theme = Theme.of(context);
+      return Scaffold(
+        appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(provider.label)),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: storageContentMaxWidth),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: [
+                MountHeaderCard(
+                  kind: StorageKind.oauthDrive,
+                  provider: provider,
+                  title: storageKindLabel(StorageKind.oauthDrive, provider: provider),
+                  subtitle: storageSourceDescription(StorageKind.oauthDrive, provider: provider),
+                ),
+                const SizedBox(height: 16),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    border: Border.all(color: colors.outline),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppIcon(Symbols.desktop_windows_rounded, color: theme.colorScheme.primary, size: 28),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('仅支持在电脑端添加与管理', style: theme.textTheme.titleMedium),
+                              const SizedBox(height: 6),
+                              Text(
+                                '天翼云盘需使用手机客户端扫码确认 PC 会话，请在 Windows 或 macOS 客户端中完成扫码挂载；启用云端同步后，当前设备可直接浏览与播放已同步的片库。',
+                                style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return super.build(context);
+  }
+}
+
+class GuangyapanMountSettingsPage extends DriveMountSettingsPage {
+  const GuangyapanMountSettingsPage({super.key, super.mount, required super.onSaved})
+    : super(OAuthDriveProvider.guangyapan);
+}
+
+class Pan139MountSettingsPage extends DriveMountSettingsPage {
+  const Pan139MountSettingsPage({super.key, super.mount, required super.onSaved}) : super(OAuthDriveProvider.pan139);
 }
 
 class QuarkFnMountSettingsPage extends DriveMountSettingsPage {

@@ -156,10 +156,7 @@ class DesktopTopBar extends StatelessWidget {
         ],
         Flexible(child: titleWidget),
         const SizedBox(width: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 150),
-          child: const LibraryStatusIndicator(),
-        ),
+        ConstrainedBox(constraints: const BoxConstraints(maxWidth: 150), child: const LibraryStatusIndicator()),
       ],
     );
 
@@ -195,8 +192,8 @@ class DesktopTopBar extends StatelessWidget {
         if (onOpenMounts != null) ...[
           const SizedBox(width: 6),
           _BarIconButton(
-            icon: Symbols.hard_drive_rounded,
-            tooltip: t.storage.title,
+            icon: Symbols.dns_rounded,
+            tooltip: LocaleSettings.currentLocale.languageCode == 'zh' ? '片源与服务器' : 'Sources & Servers',
             extent: buttonExtent,
             iconSize: iconSize,
             onPressed: onOpenMounts!,
@@ -317,7 +314,9 @@ class _SearchPillButtonState extends State<_SearchPillButton> {
     final tTokens = maybeTokens(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final borderColor = _hovered ? (tTokens?.outlineStrong ?? scheme.outline) : (tTokens?.outline ?? scheme.outlineVariant);
+    final borderColor = _hovered
+        ? (tTokens?.outlineStrong ?? scheme.outline)
+        : (tTokens?.outline ?? scheme.outlineVariant);
     final shortcutLabel = Platform.isMacOS ? '⌘ K' : 'Ctrl K';
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -447,12 +446,7 @@ class _BarIconButtonState extends State<_BarIconButton> {
                               color: tTokens?.accent ?? scheme.primary,
                             ),
                           )
-                        : AppIcon(
-                            widget.icon,
-                            size: widget.iconSize,
-                            fill: widget.iconFill,
-                            color: widget.iconColor,
-                          ),
+                        : AppIcon(widget.icon, size: widget.iconSize, fill: widget.iconFill, color: widget.iconColor),
                   ),
                   if (widget.showBadgeDot)
                     Positioned(

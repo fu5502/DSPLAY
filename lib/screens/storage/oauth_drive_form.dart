@@ -21,6 +21,7 @@ import '../auth/device_login_screen.dart';
 import 'mount_form_widgets.dart';
 import 'oauth_drive_auth_dialog.dart';
 import 'oplist_webview_auth.dart';
+import 'pan189_qr_login_dialog.dart';
 import 'storage_folder_picker.dart';
 import 'storage_visuals.dart';
 
@@ -122,6 +123,10 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
     return shouldUseOplistWebViewAuth(widget.provider, Theme.of(context).platform);
   }
 
+  bool _usesQrAuth() => widget.provider.usesQrLoginAuth;
+
+  bool _usesSelfAuth(BuildContext context) => _usesQrAuth() || _usesOplistWebView(context);
+
   void _notifyParentState() {
     final cb = widget.onStateChanged;
     if (cb == null) return;
@@ -170,11 +175,15 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
   }
 
   Future<void> _authorize() async {
-    final usesOplist = _usesOplistWebView(context);
+    final usesQr = _usesQrAuth();
+    final usesOplist = !usesQr && _usesOplistWebView(context);
     final apiSnapshot = _api;
     final expectedAccount = widget.mount?.configString(MountKeys.driveAccount);
     final OAuthDriveGrant? nextGrant;
-    if (usesOplist) {
+    if (usesQr) {
+      nextGrant = await showPan189QrLoginDialog(context, expectedAccountId: expectedAccount);
+      if (nextGrant == null || !mounted || !identical(apiSnapshot, _api)) return;
+    } else if (usesOplist) {
       nextGrant = await showOplistWebViewAuth(
         context,
         provider: widget.provider,
@@ -406,8 +415,9 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
     final bound = _isBound;
     final missingSavedAccount = saved != null && !bound;
     final hasApi = _api != null;
-    final usesOplist = _usesOplistWebView(context);
-    final canAuth = usesOplist || hasApi;
+    final usesQr = _usesQrAuth();
+    final usesOplist = !usesQr && _usesOplistWebView(context);
+    final canAuth = usesQr || usesOplist || hasApi;
 
     final (IconData icon, Color iconColor, String title, String subtitle) = switch ((bound, missingSavedAccount)) {
       (true, _) => (
@@ -426,7 +436,11 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
         Symbols.link_off_rounded,
         colors.textMuted,
         '尚未验证${widget.provider.label}账号',
-        usesOplist ? '点击右侧按钮在内置窗口中完成${widget.provider.label}授权登录，保存前不会留存任何记录' : '点击右侧按钮在浏览器中完成授权验证，保存前不会留存任何记录',
+        usesQr
+            ? '点击右侧按钮使用${widget.provider.label}手机 App 扫码登录，保存前不会留存任何记录'
+            : usesOplist
+            ? '点击右侧按钮在内置窗口中完成${widget.provider.label}授权登录，保存前不会留存任何记录'
+            : '点击右侧按钮在浏览器中完成授权验证，保存前不会留存任何记录',
       ),
     };
 
@@ -501,8 +515,16 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
                 onPressed: _busy || !canAuth ? null : () => _run(_authorize),
                 child: FilledButton.icon(
                   onPressed: _busy || !canAuth ? null : () => _run(_authorize),
-                  icon: const AppIcon(Symbols.open_in_new_rounded, size: 18),
-                  label: Text(saved != null ? '重新授权原账号' : (usesOplist ? '授权登录' : '浏览器验证登录')),
+                  icon: AppIcon(usesQr ? Symbols.qr_code_scanner_rounded : Symbols.open_in_new_rounded, size: 18),
+                  label: Text(
+                    saved != null
+                        ? '重新授权原账号'
+                        : usesQr
+                        ? '扫码登录'
+                        : usesOplist
+                        ? '授权登录'
+                        : '浏览器验证登录',
+                  ),
                 ),
               ),
           ],
@@ -546,9 +568,9 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
   Widget build(BuildContext context) {
     final api = _api;
     final bound = _isBound;
-    final usesOplist = _usesOplistWebView(context);
+    final usesSelfAuth = _usesSelfAuth(context);
     final hasLegacyFolder = widget.mount != null && _folder.trim().isNotEmpty && _folder != '/';
-    if (!usesOplist && api == null && !bound) {
+    if (!usesSelfAuth && api == null && !bound) {
       if (widget.mount == null) {
         return _buildSignInPrompt(context);
       }

@@ -217,11 +217,18 @@ class _MountsScreenState extends State<MountsScreen> {
     required bool isDesktop,
   }) {
     final desktopOnlyQuarkPc = !isTv && !isDesktop && mount.kind == StorageKind.quark;
+    final provider = OAuthDriveProvider.fromId(mount.configString(MountKeys.driveProvider));
+    final desktopOnlyPan189 =
+        !isTv && !isDesktop && mount.kind == StorageKind.oauthDrive && provider == OAuthDriveProvider.pan189;
     return _MountCard(
       key: ValueKey(mount.id),
       mount: mount,
-      readOnly: isTv || desktopOnlyQuarkPc,
-      readOnlyHint: desktopOnlyQuarkPc ? '夸克 PC 挂载仅支持在电脑端管理' : null,
+      readOnly: isTv || desktopOnlyQuarkPc || desktopOnlyPan189,
+      readOnlyHint: desktopOnlyQuarkPc
+          ? '夸克 PC 挂载仅支持在电脑端管理'
+          : desktopOnlyPan189
+          ? '天翼云盘仅支持在电脑端扫码挂载与管理'
+          : null,
       autofocus: index == 0,
       refreshingToken: _refreshingMountIds.contains(mount.id),
       onBrowse: () => Navigator.of(context).push(
@@ -366,239 +373,235 @@ class _MountCardState extends State<_MountCard> {
           side: BorderSide(color: borderColor),
           borderRadius: const BorderRadius.all(Radius.circular(16)),
         ),
-      child: InkWell(
-        canRequestFocus: !PlatformDetector.isTV(),
-        autofocus: !PlatformDetector.isTV() && autofocus,
-        onTap: readOnly ? onBrowse : onEdit,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 14, readOnly ? 14 : 6, 14),
-          child: Row(
-            children: [
-              StorageKindBadge(kind: mount.kind, provider: provider),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
+        child: InkWell(
+          canRequestFocus: !PlatformDetector.isTV(),
+          autofocus: !PlatformDetector.isTV() && autofocus,
+          onTap: readOnly ? onBrowse : onEdit,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, readOnly ? 14 : 6, 14),
+            child: Row(
+              children: [
+                StorageKindBadge(kind: mount.kind, provider: provider),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              mount.displayName,
+                              style: theme.textTheme.titleMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          _MountReachabilityBadge(mountId: mount.id, isTokenExpired: isTokenExpired),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      if (mount.displayName != kindLabel) Text(kindLabel, style: muted),
+                      if (showQuarkAccount)
+                        QuarkAccountLoader(
+                          mount: mount,
+                          builder: (_, snapshot) => QuarkAccountDetails(snapshot: snapshot),
+                        ),
+                      if (showOAuthAccount) DriveAccountLoader(mount: mount, provider: provider),
+                      if (location != null)
+                        Tooltip(
+                          message: location,
                           child: Text(
-                            mount.displayName,
-                            style: theme.textTheme.titleMedium,
+                            location,
+                            style: muted?.copyWith(fontFamily: 'Consolas', fontSize: 11.5),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        _MountReachabilityBadge(mountId: mount.id, isTokenExpired: isTokenExpired),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    if (mount.displayName != kindLabel) Text(kindLabel, style: muted),
-                    if (showQuarkAccount)
-                      QuarkAccountLoader(
-                        mount: mount,
-                        builder: (_, snapshot) => QuarkAccountDetails(snapshot: snapshot),
-                      ),
-                    if (showOAuthAccount) DriveAccountLoader(mount: mount, provider: provider),
-                    if (location != null)
-                      Tooltip(
-                        message: location,
-                        child: Text(
-                          location,
-                          style: muted?.copyWith(fontFamily: 'Consolas', fontSize: 11.5),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    if (showOAuthAccount)
-                      _OAuthTokenExpiryLine(mountId: mount.id, grant: oauthGrant, refreshing: refreshingToken),
-                    if ((isTokenExpired || isTokenExpiringSoon) && canRefreshToken)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: OutlinedButton.icon(
-                          onPressed: refreshingToken ? null : onRefreshToken,
-                          icon: const AppIcon(Symbols.autorenew_rounded, size: 15),
-                          label: Text(refreshingToken ? '正在刷新…' : '立即刷新授权'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: warnColor,
-                            side: BorderSide(color: warnColor.withValues(alpha: 0.5)),
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          ),
-                        ),
-                      ),
-                    if (readOnlyHint != null)
-                      Text(readOnlyHint, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 6),
-                    _ScanLine(mountId: mount.id, status: status),
-                    if (PlatformDetector.isTV()) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          V3StatusPill(
-                            label: kindLabel,
-                            color: colors.textMuted,
-                            backgroundColor: tTokens?.surfaceElevated ?? theme.colorScheme.surfaceContainerHigh,
-                            borderColor: tTokens?.outline ?? theme.colorScheme.outlineVariant,
-                            showDot: false,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            fontSize: 10.5,
-                          ),
-                          const Spacer(),
-                          Text(
-                            '确认键浏览 ›',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: tTokens?.accent ?? theme.colorScheme.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (showDesktopActions) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: onBrowse,
-                            icon: const AppIcon(Symbols.folder_open_rounded, size: 16),
-                            label: const Text('浏览文件'),
+                      if (showOAuthAccount)
+                        _OAuthTokenExpiryLine(mountId: mount.id, grant: oauthGrant, refreshing: refreshingToken),
+                      if ((isTokenExpired || isTokenExpiringSoon) && canRefreshToken)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: OutlinedButton.icon(
+                            onPressed: refreshingToken ? null : onRefreshToken,
+                            icon: const AppIcon(Symbols.autorenew_rounded, size: 15),
+                            label: Text(refreshingToken ? '正在刷新…' : '立即刷新授权'),
                             style: OutlinedButton.styleFrom(
+                              foregroundColor: warnColor,
+                              side: BorderSide(color: warnColor.withValues(alpha: 0.5)),
                               visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             ),
                           ),
-                          if (!readOnly) ...[
-                            if (isScanning)
-                              OutlinedButton.icon(
-                                onPressed: canScan ? onScan : null,
-                                icon: const AppIcon(Symbols.stop_circle_rounded, size: 16),
-                                label: Text(t.storage.scanStop),
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                ),
-                              )
-                            else ...[
-                              if (supportsIncremental)
+                        ),
+                      if (readOnlyHint != null)
+                        Text(readOnlyHint, style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 6),
+                      _ScanLine(mountId: mount.id, status: status),
+                      if (PlatformDetector.isTV()) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            V3StatusPill(
+                              label: kindLabel,
+                              color: colors.textMuted,
+                              backgroundColor: tTokens?.surfaceElevated ?? theme.colorScheme.surfaceContainerHigh,
+                              borderColor: tTokens?.outline ?? theme.colorScheme.outlineVariant,
+                              showDot: false,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              fontSize: 10.5,
+                            ),
+                            const Spacer(),
+                            Text(
+                              '确认键浏览 ›',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: tTokens?.accent ?? theme.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (showDesktopActions) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: onBrowse,
+                              icon: const AppIcon(Symbols.folder_open_rounded, size: 16),
+                              label: const Text('浏览文件'),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              ),
+                            ),
+                            if (!readOnly) ...[
+                              if (isScanning)
                                 OutlinedButton.icon(
-                                  onPressed: canScan ? onIncrementalScan : null,
-                                  icon: const AppIcon(Symbols.sync_rounded, size: 16),
-                                  label: const Text('增量扫描'),
+                                  onPressed: canScan ? onScan : null,
+                                  icon: const AppIcon(Symbols.stop_circle_rounded, size: 16),
+                                  label: Text(t.storage.scanStop),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  ),
+                                )
+                              else ...[
+                                if (supportsIncremental)
+                                  OutlinedButton.icon(
+                                    onPressed: canScan ? onIncrementalScan : null,
+                                    icon: const AppIcon(Symbols.sync_rounded, size: 16),
+                                    label: const Text('增量扫描'),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    ),
+                                  ),
+                                OutlinedButton.icon(
+                                  onPressed: canScan ? onScan : null,
+                                  icon: const AppIcon(Symbols.manage_search_rounded, size: 16),
+                                  label: Text(t.storage.fullUpdate),
                                   style: OutlinedButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                   ),
                                 ),
-                              OutlinedButton.icon(
-                                onPressed: canScan ? onScan : null,
-                                icon: const AppIcon(Symbols.manage_search_rounded, size: 16),
-                                label: Text(t.storage.fullUpdate),
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                ),
+                              ],
+                              IconButton.outlined(
+                                tooltip: '编辑',
+                                onPressed: onEdit,
+                                visualDensity: VisualDensity.compact,
+                                icon: const AppIcon(Symbols.edit_rounded, size: 17),
                               ),
                             ],
-                            IconButton.outlined(
-                              tooltip: '编辑',
-                              onPressed: onEdit,
-                              visualDensity: VisualDensity.compact,
-                              icon: const AppIcon(Symbols.edit_rounded, size: 17),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (readOnly)
-                AppIcon(Symbols.chevron_right_rounded, color: colors.textMuted)
-              else
-                PopupMenuButton<_MountAction>(
-                  tooltip: t.common.options,
-                  icon: const AppIcon(Symbols.more_vert_rounded),
-                  onSelected: (action) => switch (action) {
-                    _MountAction.browse => onBrowse(),
-                    _MountAction.incrementalScan => onIncrementalScan(),
-                    _MountAction.scan => onScan(),
-                    _MountAction.refreshToken => onRefreshToken(),
-                    _MountAction.remove => onRemove(),
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: _MountAction.browse,
-                      child: Row(
-                        children: [
-                          const AppIcon(Symbols.folder_open_rounded, size: 18),
-                          const SizedBox(width: 10),
-                          Text(t.storage.browseFiles),
-                        ],
-                      ),
-                    ),
-                    if (supportsIncremental && !isScanning)
-                      PopupMenuItem(
-                        value: _MountAction.incrementalScan,
-                        enabled: canScan,
-                        child: const Row(
-                          children: [
-                            AppIcon(Symbols.sync_rounded, size: 18),
-                            SizedBox(width: 10),
-                            Text('增量扫描'),
                           ],
                         ),
-                      ),
-                    PopupMenuItem(
-                      value: _MountAction.scan,
-                      enabled: canScan,
-                      child: Row(
-                        children: [
-                          AppIcon(
-                            isScanning ? Symbols.stop_circle_rounded : Symbols.manage_search_rounded,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(isScanning ? t.storage.scanStop : t.storage.fullUpdate),
-                        ],
-                      ),
-                    ),
-                    if (canRefreshToken)
+                      ],
+                    ],
+                  ),
+                ),
+                if (readOnly)
+                  AppIcon(Symbols.chevron_right_rounded, color: colors.textMuted)
+                else
+                  PopupMenuButton<_MountAction>(
+                    tooltip: t.common.options,
+                    icon: const AppIcon(Symbols.more_vert_rounded),
+                    onSelected: (action) => switch (action) {
+                      _MountAction.browse => onBrowse(),
+                      _MountAction.incrementalScan => onIncrementalScan(),
+                      _MountAction.scan => onScan(),
+                      _MountAction.refreshToken => onRefreshToken(),
+                      _MountAction.remove => onRemove(),
+                    },
+                    itemBuilder: (context) => [
                       PopupMenuItem(
-                        value: _MountAction.refreshToken,
-                        enabled: !refreshingToken,
+                        value: _MountAction.browse,
                         child: Row(
                           children: [
-                            refreshingToken
-                                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                : const AppIcon(Symbols.autorenew_rounded, size: 18),
+                            const AppIcon(Symbols.folder_open_rounded, size: 18),
                             const SizedBox(width: 10),
-                            Text(refreshingToken ? '正在刷新令牌…' : '刷新令牌'),
+                            Text(t.storage.browseFiles),
                           ],
                         ),
                       ),
-                    PopupMenuItem(
-                      value: _MountAction.remove,
-                      child: Row(
-                        children: [
-                          AppIcon(Symbols.delete_outline_rounded, size: 18, color: theme.colorScheme.error),
-                          const SizedBox(width: 10),
-                          Text(t.storage.remove, style: TextStyle(color: theme.colorScheme.error)),
-                        ],
+                      if (supportsIncremental && !isScanning)
+                        PopupMenuItem(
+                          value: _MountAction.incrementalScan,
+                          enabled: canScan,
+                          child: const Row(
+                            children: [AppIcon(Symbols.sync_rounded, size: 18), SizedBox(width: 10), Text('增量扫描')],
+                          ),
+                        ),
+                      PopupMenuItem(
+                        value: _MountAction.scan,
+                        enabled: canScan,
+                        child: Row(
+                          children: [
+                            AppIcon(isScanning ? Symbols.stop_circle_rounded : Symbols.manage_search_rounded, size: 18),
+                            const SizedBox(width: 10),
+                            Text(isScanning ? t.storage.scanStop : t.storage.fullUpdate),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-            ],
+                      if (canRefreshToken)
+                        PopupMenuItem(
+                          value: _MountAction.refreshToken,
+                          enabled: !refreshingToken,
+                          child: Row(
+                            children: [
+                              refreshingToken
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const AppIcon(Symbols.autorenew_rounded, size: 18),
+                              const SizedBox(width: 10),
+                              Text(refreshingToken ? '正在刷新令牌…' : '刷新令牌'),
+                            ],
+                          ),
+                        ),
+                      PopupMenuItem(
+                        value: _MountAction.remove,
+                        child: Row(
+                          children: [
+                            AppIcon(Symbols.delete_outline_rounded, size: 18, color: theme.colorScheme.error),
+                            const SizedBox(width: 10),
+                            Text(t.storage.remove, style: TextStyle(color: theme.colorScheme.error)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
     if (PlatformDetector.isTV()) {
       return FocusableWrapper(
         autofocus: autofocus,

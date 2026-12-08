@@ -1019,7 +1019,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
     final cloudProviders = [
       for (final provider in OAuthDriveProvider.values)
-        if (provider != OAuthDriveProvider.quarkFn) provider,
+        if (provider != OAuthDriveProvider.quarkFn && (!provider.isDesktopOnlyMount || allowPc)) provider,
     ];
 
     if (phone) {
@@ -1214,7 +1214,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
         appBar: DesktopTopBarScope.isActive(context)
             ? null
             : AppBar(
-                title: Text(_editing ? t.storage.editMount : (kind == null ? t.storage.chooseType : t.storage.addMount)),
+                title: Text(
+                  _editing ? t.storage.editMount : (kind == null ? t.storage.chooseType : t.storage.addMount),
+                ),
                 leading: showTypePickerOnBack
                     ? IconButton(
                         tooltip: t.common.back,

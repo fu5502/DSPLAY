@@ -20,10 +20,18 @@ class OAuthDriveGrant {
     this.tokenSource = '',
     this.oplistDriver = '',
     this.oplistOrigin = '',
+    this.clientId = '',
+    this.deviceId = '',
+    this.deviceSign = '',
+    this.sessionKey = '',
+    this.sessionSecret = '',
+    this.apiHost = '',
+    this.userDomainId = '',
   });
 
   static const String defaultFnApp = 'com.trim.cloudstorage';
   static const String tokenSourceOplist = 'oplist';
+  static const String tokenSourceDirect = 'direct';
   static const String defaultOplistOrigin = 'https://api.oplist.org';
   static const int defaultRefreshLeewaySeconds = 45;
   static const int proactiveRefreshWindowSeconds = 24 * 3600;
@@ -45,6 +53,13 @@ class OAuthDriveGrant {
   final String tokenSource;
   final String oplistDriver;
   final String oplistOrigin;
+  final String clientId;
+  final String deviceId;
+  final String deviceSign;
+  final String sessionKey;
+  final String sessionSecret;
+  final String apiHost;
+  final String userDomainId;
 
   String get effectiveFnApp => fnApp.trim().isNotEmpty ? fnApp.trim() : defaultFnApp;
 
@@ -116,6 +131,13 @@ class OAuthDriveGrant {
       tokenSource: (json['token_source'] as String? ?? '').trim(),
       oplistDriver: (json['oplist_driver'] as String? ?? '').trim(),
       oplistOrigin: (json['oplist_origin'] as String? ?? '').trim(),
+      clientId: (json['client_id'] as String? ?? '').trim(),
+      deviceId: (json['device_id'] as String? ?? '').trim(),
+      deviceSign: (json['device_sign'] as String? ?? '').trim(),
+      sessionKey: (json['session_key'] as String? ?? '').trim(),
+      sessionSecret: (json['session_secret'] as String? ?? '').trim(),
+      apiHost: (json['api_host'] as String? ?? '').trim(),
+      userDomainId: (json['user_domain_id'] as String? ?? '').trim(),
     );
   }
 
@@ -148,6 +170,13 @@ class OAuthDriveGrant {
     if (tokenSource.isNotEmpty) 'token_source': tokenSource,
     if (oplistDriver.isNotEmpty) 'oplist_driver': oplistDriver,
     if (oplistOrigin.isNotEmpty) 'oplist_origin': oplistOrigin,
+    if (clientId.isNotEmpty) 'client_id': clientId,
+    if (deviceId.isNotEmpty) 'device_id': deviceId,
+    if (deviceSign.isNotEmpty) 'device_sign': deviceSign,
+    if (sessionKey.isNotEmpty) 'session_key': sessionKey,
+    if (sessionSecret.isNotEmpty) 'session_secret': sessionSecret,
+    if (apiHost.isNotEmpty) 'api_host': apiHost,
+    if (userDomainId.isNotEmpty) 'user_domain_id': userDomainId,
   };
 
   String toJsonString() => jsonEncode(toJson());
@@ -167,6 +196,13 @@ class OAuthDriveGrant {
     String? tokenSource,
     String? oplistDriver,
     String? oplistOrigin,
+    String? clientId,
+    String? deviceId,
+    String? deviceSign,
+    String? sessionKey,
+    String? sessionSecret,
+    String? apiHost,
+    String? userDomainId,
   }) => OAuthDriveGrant(
     provider: provider ?? this.provider,
     subject: subject ?? this.subject,
@@ -182,6 +218,13 @@ class OAuthDriveGrant {
     tokenSource: tokenSource ?? this.tokenSource,
     oplistDriver: oplistDriver ?? this.oplistDriver,
     oplistOrigin: oplistOrigin ?? this.oplistOrigin,
+    clientId: clientId ?? this.clientId,
+    deviceId: deviceId ?? this.deviceId,
+    deviceSign: deviceSign ?? this.deviceSign,
+    sessionKey: sessionKey ?? this.sessionKey,
+    sessionSecret: sessionSecret ?? this.sessionSecret,
+    apiHost: apiHost ?? this.apiHost,
+    userDomainId: userDomainId ?? this.userDomainId,
   );
 
   @override
@@ -201,10 +244,17 @@ class OAuthDriveGrant {
           fnApp == other.fnApp &&
           tokenSource == other.tokenSource &&
           oplistDriver == other.oplistDriver &&
-          oplistOrigin == other.oplistOrigin;
+          oplistOrigin == other.oplistOrigin &&
+          clientId == other.clientId &&
+          deviceId == other.deviceId &&
+          deviceSign == other.deviceSign &&
+          sessionKey == other.sessionKey &&
+          sessionSecret == other.sessionSecret &&
+          apiHost == other.apiHost &&
+          userDomainId == other.userDomainId;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     provider,
     subject,
     label,
@@ -219,5 +269,12 @@ class OAuthDriveGrant {
     tokenSource,
     oplistDriver,
     oplistOrigin,
-  );
+    clientId,
+    deviceId,
+    deviceSign,
+    sessionKey,
+    sessionSecret,
+    apiHost,
+    userDomainId,
+  ]);
 }

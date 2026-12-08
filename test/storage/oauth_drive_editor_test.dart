@@ -21,6 +21,7 @@ import 'package:ttplay/screens/storage/mounts_screen.dart';
 import 'package:ttplay/screens/storage/oauth_drive_auth_dialog.dart';
 import 'package:ttplay/screens/storage/oauth_drive_form.dart';
 import 'package:ttplay/screens/storage/oplist_webview_auth.dart';
+import 'package:ttplay/screens/storage/pan189_qr_login_dialog.dart';
 import 'package:ttplay/services/credential_vault.dart';
 import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
 import 'package:ttplay/storage/drivers/oplist_oauth.dart';
@@ -91,6 +92,7 @@ void main() {
   tearDown(() {
     debugOAuthDriveUrlLauncher = null;
     debugOplistWebViewAuthRunner = null;
+    debugPan189QrLoginOverride = null;
     debugOplistHttpClientFactory = null;
     TvDetectionService.debugSetAppleTVOverride(null);
   });
@@ -108,7 +110,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      for (final provider in OAuthDriveProvider.values.where((p) => p != OAuthDriveProvider.quarkFn)) {
+      if (platform == TargetPlatform.android) {
+        expect(find.text('天翼云盘'), findsNothing);
+      }
+      final expectedProviders = OAuthDriveProvider.values.where(
+        (p) => p != OAuthDriveProvider.quarkFn && (platform != TargetPlatform.android || !p.isDesktopOnlyMount),
+      );
+      for (final provider in expectedProviders) {
         expect(find.text('授权网盘'), findsNothing);
         expect(find.text('飞牛 FN'), findsNothing);
         final row = find.text(provider.label);
@@ -825,5 +833,141 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('Linux 115'), findsOneWidget);
+  });
+
+  testWidgets('天翼云盘 on Desktop authorizes via QR without TTPlay login and saves drive_189 mount', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1050);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    debugPan189QrLoginOverride = (context, {expectedAccountId}) async {
+      return const OAuthDriveGrant(
+        provider: '189',
+        subject: '13800001890',
+        label: '13800001890',
+        accessToken: 'at-189',
+        refreshToken: 'rt-189',
+        sessionKey: 'sk-189',
+        sessionSecret: 'ss-189',
+        tokenSource: OAuthDriveGrant.tokenSourceDirect,
+      );
+    };
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final registry = MountRegistry(db);
+    final driveHttp = MockClient((req) async {
+      if (req.url.host == 'api.cloud.189.cn' && req.url.path == '/listFiles.action') {
+        return http.Response(
+          jsonEncode({
+            'fileListAO': {'count': 0, 'folderList': [], 'fileList': []},
+          }),
+          200,
+        );
+      }
+      throw StateError('Unexpected HTTP call: ${req.url}');
+    });
+    final manager = MountManager(registry, driveHttpClientFactory: () => driveHttp);
+    final repo = LibraryRepository(db);
+    final scans = LibraryScanService(repository: repo, scanner: LibraryScanner(db, repo), mounts: manager);
+    addTearDown(() async {
+      scans.dispose();
+      await manager.dispose();
+      await db.close();
+    });
+
+    var saved = false;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MountManager>.value(value: manager),
+          ChangeNotifierProvider<LibraryScanService>.value(value: scans),
+        ],
+        child: InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: DriveMountSettingsPage.forProvider(OAuthDriveProvider.pan189, onSaved: () => saved = true),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    expect(find.text('扫码登录'), findsOneWidget);
+    await tester.tap(find.text('扫码登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('13800001890'), findsOneWidget);
+
+    await tester.tap(find.text('测试连接并保存挂载'));
+    await tester.pumpAndSettle();
+    expect(saved, isTrue);
+
+    final persisted = await registry.get('drive_189_13800001890');
+    expect(persisted, isNotNull);
+    expect(persisted!.displayName, '天翼云盘');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('天翼云盘 settings page shows desktop-only notice on Android phone', (tester) async {
+    tester.view.physicalSize = const Size(420, 840);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.android),
+          home: DriveMountSettingsPage.forProvider(OAuthDriveProvider.pan189, onSaved: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('仅支持在电脑端添加与管理'), findsOneWidget);
+    expect(find.text('扫码登录'), findsNothing);
+  });
+
+  testWidgets('光鸭云盘 and 中国移动云盘 use WebView auth without TTPlay login', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1050);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final called = <OAuthDriveProvider>[];
+    debugOplistWebViewAuthRunner = (context, {required provider, expectedAccountId, forceFreshSession = false}) async {
+      called.add(provider);
+      return OAuthDriveGrant(
+        provider: provider.id,
+        subject: 'sub-${provider.id}',
+        label: 'User ${provider.id}',
+        accessToken: 'acc-${provider.id}',
+        refreshToken: 'ref-${provider.id}',
+        tokenSource: OAuthDriveGrant.tokenSourceDirect,
+      );
+    };
+
+    for (final provider in [OAuthDriveProvider.guangyapan, OAuthDriveProvider.pan139]) {
+      await tester.pumpWidget(
+        InputModeTracker(
+          child: MaterialApp(
+            theme: monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.windows),
+            home: DriveMountSettingsPage.forProvider(provider, onSaved: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+      expect(find.text('授权登录'), findsOneWidget);
+      await tester.tap(find.text('授权登录'));
+      await tester.pumpAndSettle();
+      expect(find.text('User ${provider.id}'), findsOneWidget);
+    }
+
+    expect(called, [OAuthDriveProvider.guangyapan, OAuthDriveProvider.pan139]);
   });
 }

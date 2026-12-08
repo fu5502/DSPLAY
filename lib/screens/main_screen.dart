@@ -88,7 +88,6 @@ import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
 import 'storage/desktop_sources_hub_screen.dart';
-import 'storage/mounts_screen.dart';
 import 'ttplay_admin/ttplay_admin_guard.dart';
 import 'profile/profile_switch_screen.dart';
 import 'video_player_screen.dart';
@@ -1886,7 +1885,8 @@ class _MainScreenState extends State<MainScreen>
   /// every route.
   KeyEventResult _handleDesktopRootEscape(KeyEvent event) {
     final tabs = _getVisibleTabs(_isOffline);
-    final shouldHandle = _desktopSubRouteDepth == 0 &&
+    final shouldHandle =
+        _desktopSubRouteDepth == 0 &&
         shouldHandleDesktopRootEscape(
           isDesktop: PlatformDetector.isDesktopOS(),
           isTV: PlatformDetector.isTV(),
@@ -1991,14 +1991,20 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
+  String _desktopSourcesHubTitle() {
+    return LocaleSettings.currentLocale.languageCode == 'zh' ? '片源与服务器' : 'Sources & Servers';
+  }
+
   void _openDesktopMounts(BuildContext context) {
-    if (_desktopSubRouteDepth > 0 && _desktopSubRouteTitle == t.storage.title) return;
+    final title = _desktopSourcesHubTitle();
+    if (_desktopSubRouteDepth > 0 && _desktopSubRouteTitle == title) return;
+    if (_currentTab == NavigationTabId.servers && _desktopSubRouteDepth == 0) return;
     final navigator = _desktopContentNavigatorKey.currentState ?? Navigator.of(context);
     unawaited(
       navigator.push(
         MaterialPageRoute<void>(
-          settings: RouteSettings(name: t.storage.title),
-          builder: (_) => const MountsScreen(),
+          settings: RouteSettings(name: title),
+          builder: (_) => const DesktopSourcesHubScreen(),
         ),
       ),
     );
@@ -2036,7 +2042,7 @@ class _MainScreenState extends State<MainScreen>
       case NavigationTabId.settings:
         return isZh ? '系统设置' : t.settings.title;
       case NavigationTabId.servers:
-        return isZh ? '片源与服务器' : t.storage.mediaSources;
+        return _desktopSourcesHubTitle();
     }
   }
 
@@ -2489,7 +2495,8 @@ class _MainScreenState extends State<MainScreen>
                                               builder: (context, _) {
                                                 final hasSubRoute = _desktopSubRouteDepth > 0;
                                                 final parentTitle = hasSubRoute ? _desktopPageTitle(context) : null;
-                                                final topTitle = hasSubRoute && (_desktopSubRouteTitle?.isNotEmpty == true)
+                                                final topTitle =
+                                                    hasSubRoute && (_desktopSubRouteTitle?.isNotEmpty == true)
                                                     ? _desktopSubRouteTitle!
                                                     : _desktopPageTitle(context);
                                                 final appSession = maybeWatchAppSession(context);
@@ -2509,12 +2516,15 @@ class _MainScreenState extends State<MainScreen>
                                                   onOpenQrScanner: canQrScan
                                                       ? () => unawaited(PhoneAccountQrScreen.open(context))
                                                       : null,
-                                                  onOpenMusic: () => (_desktopContentNavigatorKey.currentState ?? Navigator.of(context)).push(
-                                                    MaterialPageRoute<void>(
-                                                      settings: const RouteSettings(name: '音频正在播放'),
-                                                      builder: (_) => const NowPlayingScreen(),
-                                                    ),
-                                                  ),
+                                                  onOpenMusic: () =>
+                                                      (_desktopContentNavigatorKey.currentState ??
+                                                              Navigator.of(context))
+                                                          .push(
+                                                            MaterialPageRoute<void>(
+                                                              settings: const RouteSettings(name: '音频正在播放'),
+                                                              builder: (_) => const NowPlayingScreen(),
+                                                            ),
+                                                          ),
                                                   onToggleFullscreen: PlatformDetector.isDesktopOS()
                                                       ? () => unawaited(FullscreenStateManager().toggleFullscreen())
                                                       : null,

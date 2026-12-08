@@ -12,8 +12,10 @@ import 'package:webview_flutter/webview_flutter.dart' as wf;
 
 import '../../focus/focusable_button.dart';
 import '../../i18n/strings.g.dart';
+import '../../storage/drivers/guangyapan_api.dart';
 import '../../storage/drivers/oauth_drive_grant.dart';
 import '../../storage/drivers/oplist_oauth.dart';
+import '../../storage/drivers/pan139_api.dart';
 import '../../storage/drivers/quark_fn_oauth.dart';
 import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_mount.dart';
@@ -46,16 +48,18 @@ bool supportsOplistWebViewAuth(TargetPlatform platform) {
   };
 }
 
-/// Whether [provider] on [platform] should use the embedded WebView OAuth flow.
+/// Whether [provider] on [platform] should use the embedded WebView auth flow.
 bool shouldUseOplistWebViewAuth(OAuthDriveProvider provider, TargetPlatform platform) {
-  if (oplistSpecFor(provider) == null && provider != OAuthDriveProvider.quarkFn) return false;
+  if (oplistSpecFor(provider) == null && provider != OAuthDriveProvider.quarkFn && !provider.usesDirectWebViewAuth) {
+    return false;
+  }
   if (debugOplistWebViewAuthRunner != null) return true;
   return supportsOplistWebViewAuth(platform);
 }
 
 /// Opens a desktop native WebView window (`desktop_webview_window`) or an in-app
-/// mobile WebView route (`webview_flutter`) to authorize via `api.oplist.org`
-/// or directly via Feiniu (`quark-fn`).
+/// mobile WebView route (`webview_flutter`) to authorize via `api.oplist.org`,
+/// Feiniu (`quark-fn`), or direct cloud-drive login (`guangyapan`, `139`).
 Future<OAuthDriveGrant?> showOplistWebViewAuth(
   BuildContext context, {
   required OAuthDriveProvider provider,
@@ -72,7 +76,7 @@ Future<OAuthDriveGrant?> showOplistWebViewAuth(
     );
   }
   final spec = oplistSpecFor(provider);
-  if (spec == null && provider != OAuthDriveProvider.quarkFn) {
+  if (spec == null && provider != OAuthDriveProvider.quarkFn && !provider.usesDirectWebViewAuth) {
     throw UnsupportedError('内置 WebView 暂不支持 ${provider.label}');
   }
   final platform = Theme.of(context).platform;
@@ -153,6 +157,46 @@ Future<OAuthDriveGrant> _completeQuarkFnCallback({
   }
 }
 
+bool _isAllowedDirectOrigin(OAuthDriveProvider provider, String urlOrOrigin) {
+  final host = Uri.tryParse(urlOrOrigin)?.host.toLowerCase() ?? '';
+  if (host.isEmpty) return false;
+  return switch (provider) {
+    OAuthDriveProvider.guangyapan => host == 'guangyapan.com' || host.endsWith('.guangyapan.com'),
+    OAuthDriveProvider.pan139 => host == '139.com' || host.endsWith('.139.com'),
+    _ => false,
+  };
+}
+
+String? _buildDirectCaptureScript(OAuthDriveProvider provider, {required bool isDesktop}) {
+  return switch (provider) {
+    OAuthDriveProvider.guangyapan => buildGuangyapanCaptureScript(isDesktop: isDesktop),
+    OAuthDriveProvider.pan139 => buildPan139CaptureScript(isDesktop: isDesktop),
+    _ => null,
+  };
+}
+
+Future<OAuthDriveGrant> _completeDirectWebViewAuth(
+  OAuthDriveProvider provider,
+  Map<String, dynamic> payload, {
+  required String? expectedAccountId,
+}) async {
+  final client = createOplistHttpClient();
+  try {
+    final OAuthDriveGrant grant = switch (provider) {
+      OAuthDriveProvider.guangyapan => await buildGuangyapanGrantFromCapture(httpClient: client, raw: payload),
+      OAuthDriveProvider.pan139 => await buildPan139GrantFromCapture(httpClient: client, raw: payload),
+      _ => throw UnsupportedError('内置 WebView 暂不支持 ${provider.label}'),
+    };
+    final expected = expectedAccountId?.trim() ?? '';
+    if (expected.isNotEmpty && grant.subject != expected) {
+      throw StateError('请选择原挂载绑定的网盘账号');
+    }
+    return grant;
+  } finally {
+    client.close();
+  }
+}
+
 class _DesktopOplistAuthDialog extends StatefulWidget {
   const _DesktopOplistAuthDialog({
     required this.provider,
@@ -205,11 +249,12 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
   }
 
   Future<String> _resolveUserDataFolder() async {
+    final subDir = widget.provider.usesDirectWebViewAuth ? 'drive_auth_${widget.provider.id}' : 'oplist_auth';
     try {
       final supportDir = await getApplicationSupportDirectory();
-      return p.join(supportDir.path, 'WebView2', 'oplist_auth');
+      return p.join(supportDir.path, 'WebView2', subDir);
     } catch (_) {
-      return p.join(Directory.systemTemp.path, 'ttplay_webview2_oplist_auth');
+      return p.join(Directory.systemTemp.path, 'ttplay_webview2_$subDir');
     }
   }
 
@@ -263,9 +308,14 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
       }
 
       final spec = widget.spec;
+      final isDirect = widget.provider.usesDirectWebViewAuth;
       final String launchUrl;
       if (spec != null) {
         launchUrl = buildOplistBootstrapUri(_origin).toString();
+      } else if (widget.provider == OAuthDriveProvider.guangyapan) {
+        launchUrl = guangyapanWebLoginUrl;
+      } else if (widget.provider == OAuthDriveProvider.pan139) {
+        launchUrl = pan139WebLoginUrl;
       } else {
         final client = createOplistHttpClient();
         try {
@@ -323,6 +373,12 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
         unawaited(_failAndCloseWebview(gen, message));
       }
 
+      void onDirectCaptured(Map<String, dynamic> payload) {
+        if (handledCallback || _disposed || !mounted || gen != _generation) return;
+        handledCallback = true;
+        unawaited(_handleDirectCapture(gen, payload));
+      }
+
       if (spec != null) {
         webview.addJavaScriptMessageHandler('oplist_callback', (message) {
           if (message.origin != _origin) return;
@@ -339,6 +395,18 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
             onErrorReported(data.trim());
           }
         });
+      } else if (isDirect) {
+        webview.addJavaScriptMessageHandler('direct_auth_captured', (message) {
+          if (!_isAllowedDirectOrigin(widget.provider, message.origin)) return;
+          final data = message.data;
+          if (data is! String || data.trim().isEmpty) return;
+          try {
+            final decoded = jsonDecode(data);
+            if (decoded is Map) {
+              onDirectCaptured(decoded.cast<String, dynamic>());
+            }
+          } catch (_) {}
+        });
       }
 
       await webview.setOnUrlRequestCallback((url) {
@@ -348,7 +416,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
             onFragmentCaptured(fragment);
             return false;
           }
-        } else {
+        } else if (!isDirect) {
           final cb = tryParseQuarkFnCallbackUrl(url);
           if (cb != null) {
             onQuarkFnCallback(cb);
@@ -366,7 +434,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
           if (fragment != null) {
             onFragmentCaptured(fragment);
           }
-        } else {
+        } else if (!isDirect) {
           final cb = tryParseQuarkFnCallbackUrl(currentUrl);
           if (cb != null) {
             onQuarkFnCallback(cb);
@@ -377,7 +445,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
       _navListener = navListener;
       webview.navigationState.addListener(navListener);
 
-      if (spec == null) {
+      if (spec == null && !isDirect) {
         _loadErrorSub = webview.onLoadError.listen((err) {
           final cb = tryParseQuarkFnCallbackUrl(err.url);
           if (cb != null) {
@@ -400,6 +468,12 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
       if (spec != null) {
         await webview.addScriptToExecuteOnDocumentCreated(buildOplistDesktopInitScript(_origin, spec));
         if (_disposed || !mounted || gen != _generation) return;
+      } else if (isDirect) {
+        final directScript = _buildDirectCaptureScript(widget.provider, isDesktop: true);
+        if (directScript != null) {
+          await webview.addScriptToExecuteOnDocumentCreated(directScript);
+          if (_disposed || !mounted || gen != _generation) return;
+        }
       }
 
       await webview.launch(launchUrl);
@@ -469,6 +543,32 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
       final grant = await _completeQuarkFnCallback(
         nonce: nonce,
         error: error,
+        expectedAccountId: widget.expectedAccountId,
+      );
+      if (_disposed || !mounted || gen != _generation) return;
+      _completed = true;
+      Navigator.of(context).pop(grant);
+    } catch (e) {
+      if (_disposed || !mounted || gen != _generation) return;
+      setState(() {
+        _verifying = false;
+        _error = formatDriveUiError(e);
+      });
+    }
+  }
+
+  Future<void> _handleDirectCapture(int gen, Map<String, dynamic> payload) async {
+    await _closeWebview();
+    if (_disposed || !mounted || gen != _generation) return;
+    setState(() {
+      _opening = false;
+      _verifying = true;
+      _error = null;
+    });
+    try {
+      final grant = await _completeDirectWebViewAuth(
+        widget.provider,
+        payload,
         expectedAccountId: widget.expectedAccountId,
       );
       if (_disposed || !mounted || gen != _generation) return;
@@ -624,6 +724,7 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     _controller = wf.WebViewController()
       ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
       ..addJavaScriptChannel('TtplayOplist', onMessageReceived: _onJsMessage)
+      ..addJavaScriptChannel('TtplayDirectAuth', onMessageReceived: _onDirectJsMessage)
       ..setNavigationDelegate(
         wf.NavigationDelegate(
           onProgress: (progress) {
@@ -635,7 +736,10 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
             }
             return wf.NavigationDecision.navigate;
           },
-          onPageStarted: _tryCaptureUrl,
+          onPageStarted: (url) {
+            _tryCaptureUrl(url);
+            unawaited(_injectDirectCaptureIfNeeded(url));
+          },
           onUrlChange: (change) {
             final url = change.url;
             if (url != null) _tryCaptureUrl(url);
@@ -673,6 +777,10 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     final spec = widget.spec;
     if (spec != null) {
       targetUri = buildOplistBootstrapUri(_origin);
+    } else if (widget.provider == OAuthDriveProvider.guangyapan) {
+      targetUri = Uri.parse(guangyapanWebLoginUrl);
+    } else if (widget.provider == OAuthDriveProvider.pan139) {
+      targetUri = Uri.parse(pan139WebLoginUrl);
     } else {
       final client = createOplistHttpClient();
       try {
@@ -703,6 +811,7 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
       unawaited(_handleCallback(fragment));
       return true;
     }
+    if (widget.provider.usesDirectWebViewAuth) return false;
     final cb = tryParseQuarkFnCallbackUrl(url);
     if (cb == null) return false;
     _handledCallback = true;
@@ -710,9 +819,23 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     return true;
   }
 
+  Future<void> _injectDirectCaptureIfNeeded(String url) async {
+    if (_handledCallback || !mounted || !widget.provider.usesDirectWebViewAuth) return;
+    if (!_isAllowedDirectOrigin(widget.provider, url)) return;
+    final script = _buildDirectCaptureScript(widget.provider, isDesktop: false);
+    if (script == null) return;
+    try {
+      await _controller.runJavaScript(script);
+    } catch (_) {}
+  }
+
   Future<void> _onPageFinished(String url) async {
     if (_handledCallback || !mounted) return;
     if (_tryCaptureUrl(url)) return;
+    if (widget.provider.usesDirectWebViewAuth) {
+      await _injectDirectCaptureIfNeeded(url);
+      return;
+    }
     final spec = widget.spec;
     if (spec == null) return;
     final uri = Uri.tryParse(url);
@@ -742,6 +865,40 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
         setState(() => _error = payload.trim());
       }
     } catch (_) {}
+  }
+
+  void _onDirectJsMessage(wf.JavaScriptMessage message) {
+    if (!mounted || _handledCallback || !widget.provider.usesDirectWebViewAuth) return;
+    try {
+      final decoded = jsonDecode(message.message);
+      if (decoded is! Map) return;
+      _handledCallback = true;
+      unawaited(_handleDirectCapture(decoded.cast<String, dynamic>()));
+    } catch (_) {}
+  }
+
+  Future<void> _handleDirectCapture(Map<String, dynamic> payload) async {
+    if (!mounted) return;
+    setState(() {
+      _verifying = true;
+      _error = null;
+    });
+    try {
+      final grant = await _completeDirectWebViewAuth(
+        widget.provider,
+        payload,
+        expectedAccountId: widget.expectedAccountId,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(grant);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _handledCallback = false;
+        _error = formatDriveUiError(e);
+      });
+    }
   }
 
   Future<void> _handleCallback(String fragment) async {
@@ -817,58 +974,58 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     final webViewStack = Stack(
       children: [
         if (_initialized) wf.WebViewWidget(controller: _controller),
-          if (_verifying)
-            ColoredBox(
-              color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.55),
+        if (_verifying)
+          ColoredBox(
+            color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.55),
+            child: Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 14),
+                      Text('正在验证${widget.provider.label}账号信息…'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (error != null && !_verifying)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Theme.of(context).colorScheme.surface,
               child: Center(
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const CircularProgressIndicator(),
-                        const SizedBox(height: 14),
-                        Text('正在验证${widget.provider.label}账号信息…'),
+                        MountErrorBanner(message: error),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: () => unawaited(_loadStartPage(clearCookies: false)),
+                          child: const Text('重试'),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: () => unawaited(_loadStartPage(clearCookies: true)),
+                          child: const Text('清除登录态重试'),
+                        ),
                       ],
                     ),
                   ),
                 ),
               ),
             ),
-          if (error != null && !_verifying)
-            Positioned.fill(
-              child: ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 400),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          MountErrorBanner(message: error),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: () => unawaited(_loadStartPage(clearCookies: false)),
-                            child: const Text('重试'),
-                          ),
-                          const SizedBox(height: 8),
-                          OutlinedButton(
-                            onPressed: () => unawaited(_loadStartPage(clearCookies: true)),
-                            child: const Text('清除登录态重试'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
+          ),
+      ],
+    );
 
     return Scaffold(
       appBar: inDesktopTopBar

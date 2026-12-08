@@ -73,14 +73,10 @@ class _FakeBrowserDriver implements StorageDriver {
   @override
   Future<List<StorageEntry>> list(String path, {StorageEntry? parent}) async {
     if (path == StoragePath.root) {
-      return [
-        StorageEntry(path: '/Movies', name: 'Movies', isDirectory: true),
-      ];
+      return [StorageEntry(path: '/Movies', name: 'Movies', isDirectory: true)];
     }
     if (path == '/Movies') {
-      return [
-        StorageEntry(path: '/Movies/Film.mkv', name: 'Film.mkv', isDirectory: false, size: 1024),
-      ];
+      return [StorageEntry(path: '/Movies/Film.mkv', name: 'Film.mkv', isDirectory: false, size: 1024)];
     }
     return const [];
   }
@@ -114,8 +110,7 @@ class _FakeCompanionRemoteProvider extends CompanionRemoteProvider {
 }
 
 class _PreviewMountManager extends MountManager {
-  _PreviewMountManager(super.registry)
-    : super(driverFactory: (m, {bool useFallback = false}) => _FakeBrowserDriver());
+  _PreviewMountManager(super.registry) : super(driverFactory: (m, {bool useFallback = false}) => _FakeBrowserDriver());
 
   @override
   Future<Uri> streamUrl(StorageMount mount, StorageEntry entry, {bool bulk = false}) =>
@@ -147,8 +142,7 @@ class _FakeDetailClient implements MediaServerClient {
     int? start,
     int? size,
     AbortController? abort,
-  }) async =>
-      const LibraryPage<MediaItem>(items: [], totalCount: 0);
+  }) async => const LibraryPage<MediaItem>(items: [], totalCount: 0);
 
   @override
   Future<MediaPersonDetails> fetchPersonDetails(String personId, {AbortController? abort}) async =>
@@ -176,10 +170,7 @@ void main() {
     TvDetectionService.debugReset();
   });
 
-  Widget wrapTopBar({
-    required _FakeCompanionRemoteProvider remote,
-    VoidCallback? onOpenMounts,
-  }) {
+  Widget wrapTopBar({required _FakeCompanionRemoteProvider remote, VoidCallback? onOpenMounts}) {
     return ChangeNotifierProvider<CompanionRemoteProvider>.value(
       value: remote,
       child: MaterialApp(
@@ -212,12 +203,7 @@ void main() {
     addTearDown(remote.dispose);
 
     var mountsOpened = 0;
-    await tester.pumpWidget(
-      wrapTopBar(
-        remote: remote,
-        onOpenMounts: () => mountsOpened++,
-      ),
-    );
+    await tester.pumpWidget(wrapTopBar(remote: remote, onOpenMounts: () => mountsOpened++));
     await tester.pumpAndSettle();
 
     // Sync status pill & trailing account avatar belong to the sidebar user card now.
@@ -250,12 +236,13 @@ void main() {
     tester.view.physicalSize = const Size(1280, 720);
     await tester.pumpAndSettle();
 
-    // Storage mounts quick shortcut sits between remote control and fullscreen.
+    // Sources & servers quick shortcut sits between remote control and fullscreen.
     final remoteBtn = find.byIcon(Symbols.devices_rounded);
-    final mountsBtn = find.byIcon(Symbols.hard_drive_rounded);
+    final mountsBtn = find.byIcon(Symbols.dns_rounded);
     final fullscreenBtn = find.byIcon(Symbols.fullscreen_rounded);
+    final expectedSourcesTooltip = LocaleSettings.currentLocale.languageCode == 'zh' ? '片源与服务器' : 'Sources & Servers';
     expect(mountsBtn, findsOneWidget);
-    expect(find.byTooltip(t.storage.title), findsOneWidget);
+    expect(find.byTooltip(expectedSourcesTooltip), findsOneWidget);
     expect(tester.getTopLeft(remoteBtn).dx, lessThan(tester.getTopLeft(mountsBtn).dx));
     expect(tester.getTopLeft(mountsBtn).dx, lessThan(tester.getTopLeft(fullscreenBtn).dx));
     await tester.tap(mountsBtn);
@@ -327,7 +314,9 @@ void main() {
             addLabel: '添加挂载',
             onAdd: () => added++,
             itemCount: 2,
-            itemBuilder: (_, idx) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('Item $idx'))),
+            itemBuilder: (_, idx) => Card(
+              child: Padding(padding: const EdgeInsets.all(12), child: Text('Item $idx')),
+            ),
           ),
         ),
       ),
@@ -350,12 +339,8 @@ void main() {
             hasTopBar: true,
             child: FocusedScrollScaffold(
               title: const Text('MPV 配置'),
-              actions: [
-                TextButton(onPressed: () => actionTapped++, child: const Text('重置')),
-              ],
-              slivers: const [
-                SliverToBoxAdapter(child: Text('Body content')),
-              ],
+              actions: [TextButton(onPressed: () => actionTapped++, child: const Text('重置'))],
+              slivers: const [SliverToBoxAdapter(child: Text('Body content'))],
             ),
           ),
         ),
@@ -502,13 +487,7 @@ void main() {
     await TvDetectionService.getInstance(forceTv: false);
 
     final fixture = testMultiServer(clients: [_FakeDetailClient()]);
-    final hub = const MediaHub(
-      id: 'recently_added',
-      title: '最近添加',
-      type: 'movie',
-      items: [],
-      serverId: 'server_1',
-    );
+    final hub = const MediaHub(id: 'recently_added', title: '最近添加', type: 'movie', items: [], serverId: 'server_1');
 
     Widget buildHarness({required bool hasTopBar}) {
       return ChangeNotifierProvider<MultiServerProvider>.value(

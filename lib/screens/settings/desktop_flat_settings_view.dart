@@ -12,6 +12,7 @@ import '../../iptv/iptv_provider.dart';
 import '../../library/library_repository.dart';
 import '../../library/library_scan_service.dart';
 import '../../library/library_settings.dart';
+import '../../library/local_library_client.dart';
 import '../../library_cloud/cloud_mount_mirror.dart';
 import '../../media/stream_quality.dart';
 import '../../navigation/navigation_tabs.dart';
@@ -33,6 +34,7 @@ import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
+import '../../ttplay/ttplay_server_client.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/quality_preset_labels.dart';
 import '../../utils/snackbar_helper.dart';
@@ -83,11 +85,7 @@ class _FlatSectionSpec {
 }
 
 class _FlatItemSpec {
-  const _FlatItemSpec({
-    required this.keywords,
-    required this.builder,
-    this.isCustomCard = false,
-  });
+  const _FlatItemSpec({required this.keywords, required this.builder, this.isCustomCard = false});
 
   final String keywords;
   final Widget Function(BuildContext context) builder;
@@ -338,7 +336,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
     final hasAccounts = _hasAccountPreferences(context);
     final storageService = DownloadStorageService.instance;
     final supporter = _maybeWatch<SupporterService>(context);
-    final showThemeEditorLink = (supporterBuildMode != SupporterMode.off || !kReleaseMode) && (supporter?.isAvailable ?? false);
+    final showThemeEditorLink =
+        (supporterBuildMode != SupporterMode.off || !kReleaseMode) && (supporter?.isAvailable ?? false);
     final updateWidget = widget.updateSectionBuilder?.call(context);
 
     return [
@@ -354,10 +353,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
             builder: (ctx) => _buildAccountWorkspaceCard(ctx),
           ),
           if (supporterBuildMode == SupporterMode.iap)
-            _FlatItemSpec(
-              keywords: '支持者 会员 主题 supporter',
-              builder: (_) => const SupporterSettingsTile(),
-            )
+            _FlatItemSpec(keywords: '支持者 会员 主题 supporter', builder: (_) => const SupporterSettingsTile())
           else if (DonationService.isEnabled)
             _FlatItemSpec(
               keywords: '赞赏 支持 开发者 donate',
@@ -382,7 +378,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                 title: t.settings.services,
                 subtitle: t.settings.servicesDescription,
                 actionLabel: '管理服务',
-                onPressed: () => _pushPage(ctx, title: t.settings.services, builder: (_) => const ServicesSettingsScreen()),
+                onPressed: () =>
+                    _pushPage(ctx, title: t.settings.services, builder: (_) => const ServicesSettingsScreen()),
               ),
             ),
           if (widget.hasServerConnections && hasAccounts)
@@ -393,7 +390,9 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                 return _DesktopActionRow(
                   icon: Symbols.manage_accounts_rounded,
                   title: t.accountPreferences.sectionTitle,
-                  subtitle: accounts.length == 1 ? t.accountPreferences.hubSubtitleSingle(account: accounts.single.target.label) : t.accountPreferences.hubSubtitleMultiple(count: accounts.length),
+                  subtitle: accounts.length == 1
+                      ? t.accountPreferences.hubSubtitleSingle(account: accounts.single.target.label)
+                      : t.accountPreferences.hubSubtitleMultiple(count: accounts.length),
                   actionLabel: '查看设置',
                   onPressed: () => _pushPage(
                     ctx,
@@ -429,7 +428,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     _DesktopPillButton(
                       label: t.storage.addMount,
                       active: true,
-                      onPressed: () => _pushPage(ctx, title: t.storage.addMount, builder: (_) => const MountEditScreen()),
+                      onPressed: () =>
+                          _pushPage(ctx, title: t.storage.addMount, builder: (_) => const MountEditScreen()),
                     ),
                   ],
                 ),
@@ -461,8 +461,14 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
           _FlatItemSpec(
             keywords: '外部服务器 emby jellyfin media server 连接 服务器',
             builder: (ctx) {
-              final serverCount = _maybeWatch<MultiServerProvider>(ctx)?.totalServerCount ?? 0;
-              final sub = serverCount > 0 ? '已连接 $serverCount 台外部 Emby / Jellyfin 媒体服务器' : '添加与管理外部 Emby / Jellyfin 媒体服务器连接';
+              final serverCount =
+                  _maybeWatch<MultiServerProvider>(ctx)?.serverIds
+                      .where((id) => id != LocalLibraryClient.localServerId && id != TtplayServerClient.primaryServerId)
+                      .length ??
+                  0;
+              final sub = serverCount > 0
+                  ? '已连接 $serverCount 台外部 Emby / Jellyfin 媒体服务器'
+                  : '添加与管理外部 Emby / Jellyfin 媒体服务器连接';
               return _DesktopControlRow(
                 icon: Symbols.dns_rounded,
                 title: '外部媒体服务器（Emby / Jellyfin）',
@@ -472,7 +478,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                   children: [
                     _DesktopPillButton(
                       label: '管理服务器',
-                      onPressed: () => _pushPage(ctx, title: '添加外部服务器', builder: (_) => const ServerConnectionsScreen()),
+                      onPressed: () =>
+                          _pushPage(ctx, title: '添加外部服务器', builder: (_) => const ServerConnectionsScreen()),
                     ),
                     _DesktopPillButton(
                       label: t.connections.addConnection,
@@ -567,10 +574,10 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     children: [
                       _DesktopSegmentedPills<String>(
                         selected: isQuick ? quality : '',
-                        options: [
-                          for (final q in quickValues) (value: q, label: streamQualityName(q)),
-                        ],
-                        onChanged: (v) => unawaited(const SettingsMutationService().write(ctx, settings.SettingsService.streamQuality, v)),
+                        options: [for (final q in quickValues) (value: q, label: streamQualityName(q))],
+                        onChanged: (v) => unawaited(
+                          const SettingsMutationService().write(ctx, settings.SettingsService.streamQuality, v),
+                        ),
                       ),
                       const SizedBox(width: 6),
                       _DesktopPillButton(
@@ -587,7 +594,11 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                             ],
                           );
                           if (picked != null && ctx.mounted) {
-                            await const SettingsMutationService().write(ctx, settings.SettingsService.streamQuality, picked.value);
+                            await const SettingsMutationService().write(
+                              ctx,
+                              settings.SettingsService.streamQuality,
+                              picked.value,
+                            );
                           }
                         },
                       ),
@@ -627,7 +638,11 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     ],
                   );
                   if (picked != null && ctx.mounted) {
-                    await const SettingsMutationService().write(ctx, settings.SettingsService.preferredSubtitleLanguage, picked.value);
+                    await const SettingsMutationService().write(
+                      ctx,
+                      settings.SettingsService.preferredSubtitleLanguage,
+                      picked.value,
+                    );
                   }
                 },
               ),
@@ -641,7 +656,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
               subtitle: '在剧照画面上实时调整字号、颜色、描边、位置与底色透明度',
               actionLabel: '字幕预览',
               accent: true,
-              onPressed: () => _pushPage(ctx, title: t.screens.subtitleStyling, builder: (_) => const SubtitleStylingScreen()),
+              onPressed: () =>
+                  _pushPage(ctx, title: t.screens.subtitleStyling, builder: (_) => const SubtitleStylingScreen()),
             ),
           ),
           _FlatItemSpec(
@@ -664,7 +680,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     ),
                   _DesktopPillButton(
                     label: '全部播放项',
-                    onPressed: () => _pushPage(ctx, title: t.settings.videoPlayback, builder: (_) => const PlaybackSettingsScreen()),
+                    onPressed: () =>
+                        _pushPage(ctx, title: t.settings.videoPlayback, builder: (_) => const PlaybackSettingsScreen()),
                   ),
                 ],
               ),
@@ -700,12 +717,14 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                         (value: settings.ThemeMode.light, label: '清透浅色'),
                         (value: settings.ThemeMode.system, label: '系统'),
                       ],
-                      onChanged: (m) => unawaited(const SettingsMutationService().write(ctx, settings.SettingsService.themeMode, m)),
+                      onChanged: (m) =>
+                          unawaited(const SettingsMutationService().write(ctx, settings.SettingsService.themeMode, m)),
                     ),
                     if (showThemeEditorLink)
                       _DesktopPillButton(
                         label: '更多',
-                        onPressed: () => _pushPage(ctx, title: t.settings.theme, builder: (_) => const ThemeSettingsScreen()),
+                        onPressed: () =>
+                            _pushPage(ctx, title: t.settings.theme, builder: (_) => const ThemeSettingsScreen()),
                       ),
                   ],
                 ),
@@ -726,7 +745,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     (value: settings.ViewMode.grid, label: t.settings.gridView),
                     (value: settings.ViewMode.list, label: t.settings.listView),
                   ],
-                  onChanged: (v) => unawaited(const SettingsMutationService().write(ctx, settings.SettingsService.viewMode, v)),
+                  onChanged: (v) =>
+                      unawaited(const SettingsMutationService().write(ctx, settings.SettingsService.viewMode, v)),
                 ),
               ),
             ),
@@ -738,7 +758,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
               builder: (ctx, density, _) => _DesktopControlRow(
                 icon: Symbols.grid_view_rounded,
                 title: t.settings.libraryDensity,
-                subtitle: '当前档位：$density / 5（${density <= 2 ? t.settings.compact : (density >= 4 ? t.settings.comfortable : '均衡')}）',
+                subtitle:
+                    '当前档位：$density / 5（${density <= 2 ? t.settings.compact : (density >= 4 ? t.settings.comfortable : '均衡')}）',
                 trailing: SizedBox(
                   width: 190,
                   child: Slider(
@@ -746,7 +767,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     min: 1,
                     max: 5,
                     divisions: 4,
-                    onChanged: (v) => settings.SettingsService.instance.write(settings.SettingsService.libraryDensity, v.round()),
+                    onChanged: (v) =>
+                        settings.SettingsService.instance.write(settings.SettingsService.libraryDensity, v.round()),
                   ),
                 ),
               ),
@@ -812,11 +834,18 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                             currentValue: startupId,
                             options: [
                               for (final id in startupSectionTabs)
-                                DialogOption(value: id, title: allNavigationTabs.firstWhere((e) => e.id == id).getLabel()),
+                                DialogOption(
+                                  value: id,
+                                  title: allNavigationTabs.firstWhere((e) => e.id == id).getLabel(),
+                                ),
                             ],
                           );
                           if (picked != null && ctx.mounted) {
-                            await const SettingsMutationService().write(ctx, settings.SettingsService.startupSection, picked.value);
+                            await const SettingsMutationService().write(
+                              ctx,
+                              settings.SettingsService.startupSection,
+                              picked.value,
+                            );
                           }
                         },
                       ),
@@ -832,13 +861,21 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                             ],
                           );
                           if (picked != null && ctx.mounted) {
-                            await const SettingsMutationService().write(ctx, settings.SettingsService.appLocale, picked.value);
+                            await const SettingsMutationService().write(
+                              ctx,
+                              settings.SettingsService.appLocale,
+                              picked.value,
+                            );
                           }
                         },
                       ),
                       _DesktopPillButton(
                         label: '更多',
-                        onPressed: () => _pushPage(ctx, title: t.settings.appearance, builder: (_) => const AppearanceSettingsScreen()),
+                        onPressed: () => _pushPage(
+                          ctx,
+                          title: t.settings.appearance,
+                          builder: (_) => const AppearanceSettingsScreen(),
+                        ),
                       ),
                     ],
                   ),
@@ -869,7 +906,9 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
             builder: (ctx) => _DesktopControlRow(
               icon: Symbols.travel_explore_rounded,
               title: '未自动匹配文件纠偏与刮削配置',
-              subtitle: _unmatchedCount > 0 ? '当前有 $_unmatchedCount 个文件待手动指定片名与海报' : t.storage.scraperSettingsDescription,
+              subtitle: _unmatchedCount > 0
+                  ? '当前有 $_unmatchedCount 个文件待手动指定片名与海报'
+                  : t.storage.scraperSettingsDescription,
               trailing: Wrap(
                 spacing: 6,
                 children: [
@@ -885,7 +924,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     ),
                   _DesktopPillButton(
                     label: '刮削高级配置',
-                    onPressed: () => _pushPage(ctx, title: t.storage.scraperSettings, builder: (_) => const ScraperSettingsScreen()),
+                    onPressed: () =>
+                        _pushPage(ctx, title: t.storage.scraperSettings, builder: (_) => const ScraperSettingsScreen()),
                   ),
                 ],
               ),
@@ -906,7 +946,9 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                 future: storageService.getCurrentDownloadPathDisplay(),
                 builder: (ctx, snap) => _DesktopControlRow(
                   icon: Symbols.folder_rounded,
-                  title: storageService.isUsingCustomPath() ? t.settings.downloadLocationCustom : t.settings.downloadLocationDefault,
+                  title: storageService.isUsingCustomPath()
+                      ? t.settings.downloadLocationCustom
+                      : t.settings.downloadLocationDefault,
                   subtitle: snap.data ?? '...',
                   monospaceSubtitle: true,
                   trailing: Wrap(
@@ -914,7 +956,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     children: [
                       _DesktopPillButton(
                         label: '管理下载',
-                        onPressed: () => _pushPage(ctx, title: t.navigation.downloads, builder: (_) => const DownloadsScreen()),
+                        onPressed: () =>
+                            _pushPage(ctx, title: t.navigation.downloads, builder: (_) => const DownloadsScreen()),
                       ),
                       _DesktopPillButton(label: '更改目录', onPressed: widget.onChangeDownloadLocation),
                     ],
@@ -969,13 +1012,18 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                   children: [
                     _DesktopPillButton(
                       label: t.sync.lanDevicesTitle,
-                      onPressed: () => _pushPage(ctx, title: t.sync.lanDevicesTitle, builder: (_) => const LanDevicesScreen()),
+                      onPressed: () =>
+                          _pushPage(ctx, title: t.sync.lanDevicesTitle, builder: (_) => const LanDevicesScreen()),
                     ),
                     const SizedBox(width: 8),
                     Switch.adaptive(
                       value: enabled,
                       onChanged: (v) => unawaited(
-                        const SettingsMutationService().write(ctx, settings.SettingsService.enableCompanionRemoteServer, v),
+                        const SettingsMutationService().write(
+                          ctx,
+                          settings.SettingsService.enableCompanionRemoteServer,
+                          v,
+                        ),
                       ),
                     ),
                   ],
@@ -1108,10 +1156,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
             _FlatItemSpec(
               keywords: '更新 检查 版本 下载 update',
               isCustomCard: true,
-              builder: (_) => Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: updateWidget,
-              ),
+              builder: (_) => Padding(padding: const EdgeInsets.only(top: 4), child: updateWidget),
             ),
           _FlatItemSpec(
             keywords: '关于 版本 ttplay about',
@@ -1196,7 +1241,10 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(displayName, style: theme.textTheme.titleSmall?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                        Text(
+                          displayName,
+                          style: theme.textTheme.titleSmall?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700),
+                        ),
                         V3StatusPill(label: statusLabel, color: statusColor),
                       ],
                     ),
@@ -1254,11 +1302,8 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                     _DesktopPillButton(
                       icon: Symbols.dns_rounded,
                       label: '片源与服务器',
-                      onPressed: () => _pushPage(
-                        context,
-                        title: '片源与服务器',
-                        builder: (_) => const DesktopSourcesHubScreen(),
-                      ),
+                      onPressed: () =>
+                          _pushPage(context, title: '片源与服务器', builder: (_) => const DesktopSourcesHubScreen()),
                     ),
                     if (widget.hasLibraries)
                       _DesktopPillButton(
@@ -1318,7 +1363,9 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
     for (final sec in allSections) {
       final matched = q.isEmpty
           ? sec.items
-          : sec.items.where((item) => ('${item.keywords} ${sec.title} ${sec.anchorLabel}').toLowerCase().contains(q)).toList();
+          : sec.items
+                .where((item) => ('${item.keywords} ${sec.title} ${sec.anchorLabel}').toLowerCase().contains(q))
+                .toList();
       if (matched.isNotEmpty) {
         matchedSectionIds.add(sec.id);
         totalMatchedItems += matched.length;
@@ -1354,10 +1401,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                       _buildFilterField(context, query: q, pillShape: false),
                       if (q.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: _buildMatchCountPill(context, totalMatchedItems),
-                        ),
+                        Align(alignment: Alignment.centerLeft, child: _buildMatchCountPill(context, totalMatchedItems)),
                       ],
                       const SizedBox(height: 10),
                       for (final sec in allSections) ...[
@@ -1512,11 +1556,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
       ),
       child: Text(
         '找到 $totalMatchedItems 项',
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: th?.accent ?? scheme.primary,
-        ),
+        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: th?.accent ?? scheme.primary),
       ),
     );
   }
@@ -1543,11 +1583,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
               style: theme.textTheme.bodySmall?.copyWith(color: th?.textMuted ?? scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 14),
-            _DesktopPillButton(
-              label: '清空筛选条件',
-              active: true,
-              onPressed: () => _filterController.clear(),
-            ),
+            _DesktopPillButton(label: '清空筛选条件', active: true, onPressed: () => _filterController.clear()),
           ],
         ),
       );
@@ -1607,7 +1643,11 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
                 ),
                 child: Text(
                   '${sec.items.length} 项',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: th?.textMuted ?? scheme.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: th?.textMuted ?? scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -1644,12 +1684,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
 }
 
 class _AnchorPill extends StatefulWidget {
-  const _AnchorPill({
-    required this.label,
-    required this.active,
-    required this.dimmed,
-    required this.onTap,
-  });
+  const _AnchorPill({required this.label, required this.active, required this.dimmed, required this.onTap});
 
   final String label;
   final bool active;
@@ -1800,12 +1835,7 @@ class _SidebarAnchorItemState extends State<_SidebarAnchorItem> {
 }
 
 class _DesktopSwitchRow extends StatefulWidget {
-  const _DesktopSwitchRow({
-    required this.pref,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
+  const _DesktopSwitchRow({required this.pref, required this.icon, required this.title, required this.subtitle});
 
   final settings.Pref<bool> pref;
   final IconData icon;
@@ -1853,9 +1883,18 @@ class _DesktopSwitchRowState extends State<_DesktopSwitchRow> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(widget.title, style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                          Text(
+                            widget.title,
+                            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
+                          ),
                           const SizedBox(height: 2),
-                          Text(widget.subtitle, style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: th?.textMuted ?? scheme.onSurfaceVariant)),
+                          Text(
+                            widget.subtitle,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              color: th?.textMuted ?? scheme.onSurfaceVariant,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1959,11 +1998,7 @@ class _DesktopControlRow extends StatelessWidget {
 }
 
 class _DesktopSegmentedPills<T> extends StatelessWidget {
-  const _DesktopSegmentedPills({
-    required this.selected,
-    required this.options,
-    required this.onChanged,
-  });
+  const _DesktopSegmentedPills({required this.selected, required this.options, required this.onChanged});
 
   final T selected;
   final List<({T value, String label})> options;
@@ -1991,7 +2026,9 @@ class _DesktopSegmentedPills<T> extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: selected == opt.value ? (th?.accentSoft ?? accent.withValues(alpha: 0.16)) : Colors.transparent,
+                  color: selected == opt.value
+                      ? (th?.accentSoft ?? accent.withValues(alpha: 0.16))
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -2063,7 +2100,9 @@ class _DesktopPillButtonState extends State<_DesktopPillButton> {
     return Opacity(
       opacity: widget.enabled ? 1.0 : 0.68,
       child: MouseRegion(
-        cursor: widget.loading ? SystemMouseCursors.wait : (widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic),
+        cursor: widget.loading
+            ? SystemMouseCursors.wait
+            : (widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic),
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: Material(

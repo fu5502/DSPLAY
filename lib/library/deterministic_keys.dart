@@ -64,6 +64,9 @@ abstract final class DeterministicKeys {
     'aliyun' => 'drive_aliyun',
     'baidu' => 'drive_baidu',
     'onedrive-personal' => 'drive_onedrive',
+    '189' => 'drive_189',
+    'guangyapan' => 'drive_guangyapan',
+    '139' => 'drive_139',
     final other? when other.isNotEmpty =>
       'drive_${other.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '')}',
     _ => 'drive_unknown',

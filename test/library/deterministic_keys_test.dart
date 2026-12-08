@@ -21,6 +21,9 @@ void main() {
       'aliyun': (subject: 'uali_77', expected: 'drive_aliyun_uali_77'),
       'baidu': (subject: '12345678', expected: 'drive_baidu_12345678'),
       'onedrive-personal': (subject: 'ms_abc-123', expected: 'drive_onedrive_ms_abc-123'),
+      '189': (subject: '13800000001', expected: 'drive_189_13800000001'),
+      'guangyapan': (subject: 'gy-user-1', expected: 'drive_guangyapan_gy-user-1'),
+      '139': (subject: '13900000001', expected: 'drive_139_13900000001'),
     };
 
     for (final entry in expectedOAuth.entries) {
