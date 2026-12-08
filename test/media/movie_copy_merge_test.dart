@@ -7,7 +7,7 @@ import 'package:ttplay/media/movie_copy_merge.dart';
 
 import '../test_helpers/media_items.dart';
 
-MediaItem _movie(String id, {String? tmdb, String? imdb, List<MediaVersion>? versions}) => testMediaItem(
+MediaItem _movie(String id, {String? tmdb, String? imdb, List<MediaVersion>? versions, String? path}) => testMediaItem(
   id: id,
   backend: MediaBackend.jellyfin,
   kind: MediaKind.movie,
@@ -16,12 +16,13 @@ MediaItem _movie(String id, {String? tmdb, String? imdb, List<MediaVersion>? ver
   mediaVersions: versions,
   raw: {
     'ProviderIds': {'Tmdb': ?tmdb, 'Imdb': ?imdb},
+    'Path': ?path,
   },
 );
 
 void main() {
   group('mergeDuplicateMovieCopies', () {
-    test('keeps one row and unions versions for copies sharing a TMDB id', () {
+    test('keeps one row and keys each version by the row that owns the file', () {
       final merged = mergeDuplicateMovieCopies([
         _movie(
           'local',
@@ -37,25 +38,39 @@ void main() {
 
       expect(merged, hasLength(1));
       expect(merged.single.id, 'local');
-      expect(merged.single.mediaVersions?.map((version) => version.id), ['source-a', 'source-b']);
+      // Version ids are item ids, not source ids: playback resolves the file
+      // from the item, so this is what makes a copy reachable at all.
+      expect(merged.single.mediaVersions?.map((version) => version.id), ['local', 'strm']);
+      expect(merged.single.mediaVersions?.map((version) => version.height), [2160, 1080]);
     });
 
-    test('deduplicates a version repeated on both rows', () {
+    test('keeps both copies when the server reuses one MediaSource id', () {
+      // FnMOV reports the same MediaSource.Id on every copy of a movie while
+      // each row resolves its own file. Deduplicating by source id would drop
+      // the second file entirely.
       final merged = mergeDuplicateMovieCopies([
         _movie(
           'a',
           imdb: 'tt36354070',
-          versions: const [MediaVersion(id: 'same-source')],
+          versions: const [MediaVersion(id: 'same-source', height: 2160)],
+          path: '/media/深度安静 (2026) - 2160p.mkv',
         ),
         _movie(
           'b',
           imdb: 'tt36354070',
-          versions: const [MediaVersion(id: 'same-source')],
+          versions: const [MediaVersion(id: 'same-source', height: 2160)],
+          path: '/media/深度安静.2026.2160p.AAC-UBWEB.mkv',
         ),
       ]);
 
       expect(merged, hasLength(1));
-      expect(merged.single.mediaVersions, hasLength(1));
+      expect(merged.single.mediaVersions?.map((version) => version.id), ['a', 'b']);
+      // The copies usually share resolution and codec, so the file name is
+      // what tells them apart in the picker.
+      expect(merged.single.mediaVersions?.map((version) => version.description), [
+        '深度安静 (2026) - 2160p.mkv',
+        '深度安静.2026.2160p.AAC-UBWEB.mkv',
+      ]);
     });
 
     test('merges transitively when rows bridge TMDB and IMDb ids', () {
@@ -67,6 +82,9 @@ void main() {
 
       expect(merged, hasLength(1));
       expect(merged.single.id, 'a');
+      // Rows without MediaSources still represent a file, so each contributes
+      // a version rather than disappearing from the picker.
+      expect(merged.single.mediaVersions?.map((version) => version.id), ['a', 'b', 'c']);
     });
 
     test('never merges rows without a strong external id', () {

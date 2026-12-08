@@ -277,6 +277,13 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     var effectiveSourceId = bundle.selectedSourceId;
     var effectiveContainer = bundle.container;
 
+    // A merged movie version names the row that owns the file, and the server
+    // resolves the stream from that item — every copy shares one
+    // `MediaSource.Id` on FnMOV, so `MediaSourceId` alone cannot pick a file.
+    // Everything downstream (negotiation, direct stream, subtitle sidecars,
+    // .strm resolution) addresses the selected row's item id.
+    final streamItemId = _mergedMovieOwnerId(metadata.id, options.selectedMediaSourceId) ?? metadata.id;
+
     String? videoUrl;
     String? playSessionId;
     var playMethod = 'DirectPlay';
@@ -338,7 +345,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     Map<String, dynamic>? chosenSource;
     try {
       negotiation = await getPlaybackInfo(
-        metadata.id,
+        streamItemId,
         maxStreamingBitrate: maxStreamingBitrate,
         mediaSourceId: bundle.selectedSourceId,
         startTimeTicks: transcodeStartTimeTicks,
@@ -420,7 +427,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     final subtitleSidecars = isTrack
         ? const <PlaybackSubtitleSidecar>[]
         : _buildExternalSubtitles(
-            metadata.id,
+            streamItemId,
             effectiveSourceId,
             mediaInfo,
             isTranscoding: isTranscoding,
@@ -433,8 +440,8 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     // every official client does.
     final pinnedSourceId = _normalizedSourceId(effectiveSourceId);
     videoUrl ??= isTrack
-        ? buildAudioDirectStreamUrl(metadata.id, container: effectiveContainer, mediaSourceId: pinnedSourceId)
-        : buildDirectStreamUrl(metadata.id, container: effectiveContainer, mediaSourceId: pinnedSourceId);
+        ? buildAudioDirectStreamUrl(streamItemId, container: effectiveContainer, mediaSourceId: pinnedSourceId)
+        : buildDirectStreamUrl(streamItemId, container: effectiveContainer, mediaSourceId: pinnedSourceId);
 
     // FnMOV (飞牛影视) does not implement PlaybackInfo and cannot serve a
     // `.strm` item through `/Videos/{id}/stream`; its own web-player API
@@ -448,7 +455,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
       final directUrl = await FnMovPlaybackApi.resolveDirectUrl(
         baseUrl: connection.baseUrl,
         accessToken: connection.accessToken,
-        itemId: metadata.id,
+        itemId: streamItemId,
       );
       if (directUrl != null && directUrl.isNotEmpty) {
         videoUrl = directUrl;
@@ -485,11 +492,14 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     // api_key in the query string) is otherwise identical to the video one.
     final isTrack = item.kind == MediaKind.track;
     final bundle = await fetchPlaybackBundle(item.id, sourceIndex: mediaIndex, sourceId: mediaSourceId);
+    // A merged movie version names the row that owns the file, so the URL has
+    // to address that row's item id — the copies share one `MediaSource.Id`.
+    final streamItemId = _mergedMovieOwnerId(item.id, mediaSourceId) ?? item.id;
     if (bundle == null) {
       return ExternalPlaybackTarget(
         url: isTrack
-            ? buildAudioDirectStreamUrl(item.id, containerExtension: true)
-            : buildDirectStreamUrl(item.id, containerExtension: true),
+            ? buildAudioDirectStreamUrl(streamItemId, containerExtension: true)
+            : buildDirectStreamUrl(streamItemId, containerExtension: true),
       );
     }
     final container = bundle.container;
@@ -500,7 +510,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     if (isTrack) {
       return ExternalPlaybackTarget(
         url: buildAudioDirectStreamUrl(
-          item.id,
+          streamItemId,
           container: container,
           mediaSourceId: pinnedSourceId,
           containerExtension: true,
@@ -515,9 +525,14 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
       mediaIndex: bundle.selectedSourceIndex,
     );
     return ExternalPlaybackTarget(
-      url: buildDirectStreamUrl(item.id, container: container, mediaSourceId: pinnedSourceId, containerExtension: true),
+      url: buildDirectStreamUrl(
+        streamItemId,
+        container: container,
+        mediaSourceId: pinnedSourceId,
+        containerExtension: true,
+      ),
       subtitles: [
-        for (final sidecar in _buildExternalSubtitles(item.id, bundle.selectedSourceId, mediaInfo)) sidecar.track,
+        for (final sidecar in _buildExternalSubtitles(streamItemId, bundle.selectedSourceId, mediaInfo)) sidecar.track,
       ],
     );
   }
@@ -746,13 +761,20 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     String? sourceId,
     String? preferredSignature,
   }) async {
-    final item = await fetchItemFreshCacheFirst(itemId);
+    // A merged movie version id is the id of the row that owns the file, so a
+    // selection naming one resolves to that row's own DTO. Every copy of a
+    // movie on FnMOV reports the same `MediaSource.Id`, so the source id cannot
+    // select a file there — the item id is what the streaming endpoint reads.
+    final ownerId = _mergedMovieOwnerId(itemId, sourceId) ?? itemId;
+    final item = await fetchItemFreshCacheFirst(ownerId);
     final raw = item?.raw;
     if (raw is! Map<String, dynamic>) return null;
     return _playbackBundleFromRaw(
       raw,
       sourceIndex: sourceIndex,
-      sourceId: sourceId,
+      // The owner's own source is the only one it has; asking for the shared
+      // id again would match nothing and fall back to index 0 anyway.
+      sourceId: ownerId == itemId ? sourceId : null,
       preferredSignature: preferredSignature,
     );
   }

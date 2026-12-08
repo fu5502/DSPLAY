@@ -288,7 +288,6 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
   /// offsets stable after copies collapse, so the result is cached briefly
   /// instead of refetched for every page.
   final Map<String, ({DateTime fetchedAt, List<MediaItem> items})> _dedupedMovieLibraries = {};
-  final Map<String, List<MediaVersion>> _mergedMovieVersionsByItemId = {};
 
   /// FnMOV binds `/Items` query keys case-sensitively and expects normal
   /// camelCase (`userId`, `parentId`, `recursive`, …), unlike Jellyfin's
@@ -408,11 +407,15 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     }
 
     // FnMOV reports movie collection folders with no `CollectionType`, so a
-    // movie library may browse with `kind == null`. Treat an unrestricted
-    // query as a possible movie list; the duplicate check below is a no-op
-    // unless movie rows actually repeat an external id.
-    final movieQuery = query.kind == MediaKind.movie || (query.kind == null && query.includeKinds.isEmpty);
-    final dedupeKey = movieQuery ? _dedupedMovieKey(libraryId, params) : null;
+    // movie library browses with `kind == null` and `includeKinds` holding
+    // several types at once. The query shape therefore cannot say whether
+    // movies come back — the rows can, and the duplicate check below is a
+    // no-op unless movie rows actually repeat an external id.
+    final mayReturnMovies =
+        query.kind == MediaKind.movie ||
+        query.includeKinds.contains(MediaKind.movie) ||
+        (query.kind == null && query.includeKinds.isEmpty);
+    final dedupeKey = mayReturnMovies ? _dedupedMovieKey(libraryId, params) : null;
     if (dedupeKey != null) {
       final cached = _dedupedMovieLibraries[dedupeKey];
       if (cached != null && DateTime.now().difference(cached.fetchedAt) < _dedupedMovieLibraryTtl) {
@@ -434,7 +437,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
         ? rawTotal
         : fallbackPageTotal(offset: query.offset, itemCount: items.length, requestedSize: query.limit);
     final mapped = _mapItems(items);
-    if (!movieQuery || !hasDuplicateMovieCopies(mapped)) {
+    if (!mayReturnMovies || !hasDuplicateMovieCopies(mapped)) {
       return LibraryPage<MediaItem>(items: mapped, totalCount: total, offset: query.offset);
     }
     if (total > _movieCompletenessMaxItems) {
@@ -451,12 +454,10 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       if (completeRows.isEmpty) {
         return LibraryPage<MediaItem>(items: mapped, totalCount: total, offset: query.offset);
       }
-      final deduped = mergeDuplicateMovieCopies(_mapItems(completeRows));
-      for (final item in deduped) {
-        final versions = item.mediaVersions;
-        if (versions != null && versions.length > 1) {
-          _mergedMovieVersionsByItemId[item.id] = versions;
-        }
+      final completeItems = _mapItems(completeRows);
+      final deduped = mergeDuplicateMovieCopies(completeItems);
+      for (final group in groupDuplicateMovieCopies(completeItems)) {
+        if (group.hasCopies) _mergedMovieRowsByItemId[group.canonical.id] = group.rows;
       }
       _dedupedMovieLibraries[dedupeKey!] = (fetchedAt: DateTime.now(), items: deduped);
       return _moviePage(deduped, query.offset, query.limit);
@@ -1126,11 +1127,16 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     }
   }
 
+  /// Re-attach the merged version list to a freshly fetched canonical row.
+  ///
+  /// The detail DTO only carries the canonical row's own `MediaSources`, so
+  /// without this the detail screen would offer one version again.
   MediaItem? _applyMergedMovieVersions(MediaItem? item) {
     if (item == null || item.kind != MediaKind.movie) return item;
-    final versions = _mergedMovieVersionsByItemId[item.id];
-    if (versions == null || versions.isEmpty) return item;
-    return item.copyWith(mediaVersions: versions);
+    final rows = _mergedMovieRowsByItemId[item.id];
+    if (rows == null || rows.length < 2) return item;
+    final merged = mergeDuplicateMovieCopies(rows);
+    return merged.isEmpty ? item : item.copyWith(mediaVersions: merged.first.mediaVersions);
   }
 
   /// Best-effort cached-row read for [_fetchItemOnce]'s failure fallbacks.

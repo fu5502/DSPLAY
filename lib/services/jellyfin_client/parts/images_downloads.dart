@@ -29,17 +29,26 @@ mixin _JellyfinImageDownloadMethods on _JellyfinClientInternals {
     final bundle = await fetchPlaybackBundle(item.id, sourceIndex: mediaIndex, sourceId: mediaSourceId);
     final selectedSourceId = bundle?.selectedSourceId;
     final requestedSourceId = mediaSourceId?.trim();
-    if (requestedSourceId != null &&
+    // A merged movie version id names the row that owns the file rather than a
+    // `MediaSources` entry, so it never equals `selectedSourceId`; that check
+    // applies only to a real source id.
+    final mergedOwner = _mergedMovieOwnerId(item.id, mediaSourceId);
+    final isMergedCopyRequest = mergedOwner != null;
+    if (!isMergedCopyRequest &&
+        requestedSourceId != null &&
         requestedSourceId.isNotEmpty &&
         selectedSourceId?.toLowerCase() != requestedSourceId.toLowerCase()) {
       throw StateError('Requested Jellyfin download source is no longer available');
     }
+    // The stream is resolved from the item, so a merged copy must be fetched
+    // through its own row's id.
+    final streamItemId = mergedOwner ?? item.id;
 
     // Tracks download from the audio static-stream endpoint and have no
     // subtitle sidecars to enumerate.
     if (item.kind == MediaKind.track) {
       final audioUrl = buildAudioDirectStreamUrl(
-        item.id,
+        streamItemId,
         container: bundle?.container,
         mediaSourceId: bundle?.pinnedSourceId,
       );
@@ -48,7 +57,11 @@ mixin _JellyfinImageDownloadMethods on _JellyfinClientInternals {
 
     // Direct-stream the selected original file. Jellyfin's `Static=true`
     // skips the transcoder so the byte-for-byte source lands on disk.
-    final videoUrl = buildDirectStreamUrl(item.id, container: bundle?.container, mediaSourceId: bundle?.pinnedSourceId);
+    final videoUrl = buildDirectStreamUrl(
+      streamItemId,
+      container: bundle?.container,
+      mediaSourceId: bundle?.pinnedSourceId,
+    );
 
     // External subtitle sidecars are listed in the per-source MediaStreams.
     // PlaybackInfo gives us the canonical view including DeliveryUrl when
@@ -58,7 +71,7 @@ mixin _JellyfinImageDownloadMethods on _JellyfinClientInternals {
     final subtitles = <DownloadSubtitleSpec>[];
     Map<String, dynamic> playbackInfo;
     try {
-      playbackInfo = await getPlaybackInfo(item.id, mediaSourceId: selectedSourceId);
+      playbackInfo = await getPlaybackInfo(streamItemId, mediaSourceId: selectedSourceId);
     } catch (error, stackTrace) {
       if (!_canUseJellyfinStaticStreamFallback(error)) rethrow;
       appLogger.w(
@@ -69,7 +82,14 @@ mixin _JellyfinImageDownloadMethods on _JellyfinClientInternals {
       return DownloadResolution(videoUrl: videoUrl, mediaSourceId: selectedSourceId, externalSubtitlesResolved: false);
     }
 
-    final source = _selectDownloadMediaSource(playbackInfo['MediaSources'] as List, selectedSourceId, mediaIndex);
+    // A merged copy's row carries exactly one source, and its id is shared with
+    // every other copy, so matching by id there is meaningless — the row's own
+    // single source is the right one.
+    final source = _selectDownloadMediaSource(
+      playbackInfo['MediaSources'] as List,
+      isMergedCopyRequest ? null : selectedSourceId,
+      isMergedCopyRequest ? 0 : mediaIndex,
+    );
     if (source == null) {
       appLogger.w('Jellyfin download subtitle enrichment returned no usable source; using the static stream');
       return DownloadResolution(videoUrl: videoUrl, mediaSourceId: selectedSourceId, externalSubtitlesResolved: false);
@@ -85,7 +105,7 @@ mixin _JellyfinImageDownloadMethods on _JellyfinClientInternals {
       appLogger.w('Jellyfin download subtitle enrichment returned an invalid source id; using the static stream');
       return DownloadResolution(videoUrl: videoUrl, mediaSourceId: selectedSourceId, externalSubtitlesResolved: false);
     }
-    final subtitleMediaSourceId = rawMediaSourceId as String? ?? item.id;
+    final subtitleMediaSourceId = rawMediaSourceId as String? ?? streamItemId;
     for (final raw in streams) {
       if (raw is! Map<String, dynamic>) continue;
       if (raw['Type'] != 'Subtitle') continue;
@@ -99,7 +119,7 @@ mixin _JellyfinImageDownloadMethods on _JellyfinClientInternals {
       final url = _withApiKey(
         delivery != null && delivery.isNotEmpty
             ? delivery
-            : '/Videos/${_segment(item.id)}/${_segment(subtitleMediaSourceId)}/Subtitles/$index/$streamFile',
+            : '/Videos/${_segment(streamItemId)}/${_segment(subtitleMediaSourceId)}/Subtitles/$index/$streamFile',
       );
       subtitles.add(
         DownloadSubtitleSpec(

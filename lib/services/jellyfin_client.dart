@@ -121,6 +121,33 @@ mixin _JellyfinClientInternals on MediaServerCacheMixin {
   /// the browse part on every Next Up request, so it is declared here.
   bool _rewatchingInNextUp = false;
 
+  /// Every movie row that folded into a canonical item, canonical row first.
+  ///
+  /// Written by the browse part's dedupe pass, read by playback and downloads
+  /// to resolve a merged version id back to the row that owns the file — hence
+  /// the shared home.
+  final Map<String, List<MediaItem>> _mergedMovieRowsByItemId = {};
+
+  /// The movie row that owns [versionId] when it names one of the rows merged
+  /// into [canonicalItemId], else null. Null means no merged copy is selected,
+  /// which keeps ordinary Jellyfin/Emby items on their source-id path.
+  MediaItem? mergedMovieRowForVersion(String canonicalItemId, String versionId) {
+    final rows = _mergedMovieRowsByItemId[canonicalItemId];
+    if (rows == null) return null;
+    for (final row in rows) {
+      if (row.id == versionId) return row;
+    }
+    return null;
+  }
+
+  /// Item id that owns the file for a selected [sourceId], when that id names a
+  /// merged movie copy of [itemId]; otherwise null.
+  String? _mergedMovieOwnerId(String itemId, String? sourceId) {
+    final id = sourceId?.trim();
+    if (id == null || id.isEmpty || id == itemId) return null;
+    return mergedMovieRowForVersion(itemId, id)?.id;
+  }
+
   /// Whether this server both understands the parameter and has it switched on
   /// for this account.
   bool get sendNextUpRewatching => _rewatchingInNextUp && dialect.supportsNextUpRewatching;
