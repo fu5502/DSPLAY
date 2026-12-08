@@ -171,6 +171,45 @@ void main() {
       ]);
     });
 
+    test('drops the image index segment for a server that rejects it', () {
+      // FnMOV answers `/Images/Backdrop/0?tag=…` with its own HTML page and
+      // serves the picture only from the un-indexed path, so the indexed form
+      // has to go for such servers while Jellyfin keeps it.
+      final item = JellyfinMappers.mediaItem(
+        {
+          'Id': 'movie-1',
+          'Type': 'Movie',
+          'BackdropImageTags': ['first', 'second'],
+          'ImageTags': {'Primary': 'thumbtag', 'Logo': 'logotag'},
+        },
+        serverId: ServerId(_serverId),
+        absolutizer: null,
+        serverRejectsImageIndex: true,
+      )!;
+
+      expect(item.artPath, '/Items/movie-1/Images/Backdrop?tag=first');
+      expect(item.backdropPaths, [
+        '/Items/movie-1/Images/Backdrop?tag=first',
+        '/Items/movie-1/Images/Backdrop?tag=second',
+      ]);
+      // Paths that never carried an index are unchanged.
+      expect(item.thumbPath, '/Items/movie-1/Images/Primary?tag=thumbtag');
+      expect(item.clearLogoPath, '/Items/movie-1/Images/Logo?tag=logotag');
+    });
+
+    test('omits tagless parent backdrop fallbacks for a server that rejects them', () {
+      final item = JellyfinMappers.mediaItem(
+        {'Id': 'ep-1', 'Type': 'Episode', 'SeriesId': 'series-1', 'ParentBackdropItemId': 'series-1'},
+        serverId: ServerId(_serverId),
+        absolutizer: null,
+        serverRejectsImageIndex: true,
+      )!;
+
+      // Such servers 404 the tagless form, so no path is better than a failing one.
+      expect(item.backdropPaths, isNull);
+      expect(item.grandparentBackdropPaths, isNull);
+    });
+
     test('does not treat Jellyfin PlayCount as watched when Played is false', () {
       final json = {
         'Id': 'started-only',

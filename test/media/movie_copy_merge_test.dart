@@ -104,4 +104,54 @@ void main() {
     expect(hasDuplicateMovieCopies([_movie('a', tmdb: '1'), _movie('b', tmdb: '1')]), isTrue);
     expect(hasDuplicateMovieCopies([_movie('a'), _movie('b')]), isFalse);
   });
+
+  group('dedupeMovieRows', () {
+    Map<String, Object?> row(String id, {String? tmdb, String? imdb, String type = 'Movie'}) => {
+      'Id': id,
+      'Name': '深度安静',
+      'Type': type,
+      'ProviderIds': {'Tmdb': ?tmdb, 'Imdb': ?imdb},
+    };
+
+    test('collapses copies and keeps the first row in place', () {
+      final rows = dedupeMovieRows([
+        row('a', tmdb: '1239037'),
+        row('b', tmdb: '1239037'),
+        row('other', tmdb: '1549824'),
+      ]);
+
+      expect(rows.map((r) => r['Id']), ['a', 'other']);
+    });
+
+    test('leaves rows alone when nothing repeats', () {
+      final rows = dedupeMovieRows([row('a', tmdb: '1'), row('b', tmdb: '2')]);
+
+      expect(rows.map((r) => r['Id']), ['a', 'b']);
+    });
+
+    test('never groups a non-movie row that repeats an id', () {
+      final rows = dedupeMovieRows([
+        row('a', tmdb: '1239037', type: 'Series'),
+        row('b', tmdb: '1239037', type: 'Series'),
+      ]);
+
+      expect(rows.map((r) => r['Id']), ['a', 'b']);
+    });
+
+    test('never groups rows without a strong external id', () {
+      final rows = dedupeMovieRows([row('a'), row('b')]);
+
+      expect(rows.map((r) => r['Id']), ['a', 'b']);
+    });
+
+    test('groups rows that bridge TMDB and IMDb', () {
+      final rows = dedupeMovieRows([
+        row('a', tmdb: '1239037'),
+        row('b', tmdb: '1239037', imdb: 'tt36354070'),
+        row('c', imdb: 'tt36354070'),
+      ]);
+
+      expect(rows.map((r) => r['Id']), ['a']);
+    });
+  });
 }

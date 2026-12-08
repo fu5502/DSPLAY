@@ -243,4 +243,82 @@ void main() {
     expect(page.items.map((item) => item.id), ['copy-a']);
     expect(page.totalCount, 1);
   });
+
+  test('the Recently Added hub row collapses copies and resolves the selected one', () async {
+    // The Recommended tab's row is a different endpoint from library browse
+    // (`/Items/Latest`), so it needs the same collapse — otherwise the row
+    // shows one card per physical folder.
+    final requestedPaths = <String>[];
+    final client = JellyfinClient.forTesting(
+      connection: testJellyfinConnection(baseUrl: 'https://fnmov.example:8005', serverName: 'FnMOV'),
+      httpClient: MockClient((request) async {
+        requestedPaths.add(request.url.path);
+        if (request.url.path == '/Users/user-1/Items/Latest') {
+          return http.Response(
+            jsonEncode([
+              {
+                ..._movie(
+                  'copy-a',
+                  '深度安静',
+                  '1239037',
+                  'tt36354070',
+                  sources: [_source('shared', 2160, path: '/media/深度安静 (2026) - 2160p.mkv')],
+                ),
+                'Path': '/media/深度安静 (2026) - 2160p.mkv',
+              },
+              {
+                ..._movie(
+                  'copy-b',
+                  '深度安静',
+                  '1239037',
+                  'tt36354070',
+                  sources: [_source('shared', 2160, path: '/media/深度安静.AAC-UBWEB.mkv')],
+                ),
+                'Path': '/media/深度安静.AAC-UBWEB.mkv',
+              },
+              {
+                ..._movie('other', '门牙', '1549824', 'tt42338073', sources: [_source('other-src', 2160)]),
+                'Path': '/media/门牙.mkv',
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/Users/user-1/Items/copy-b') {
+          return http.Response(
+            jsonEncode({
+              ..._movie(
+                'copy-b',
+                '深度安静',
+                '1239037',
+                'tt36354070',
+                sources: [_source('shared', 2160, path: '/media/深度安静.AAC-UBWEB.mkv')],
+              ),
+              'Path': '/media/深度安静.AAC-UBWEB.mkv',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({'Items': const [], 'TotalRecordCount': 0}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    final hubs = await client.fetchLibraryHubs('movies', libraryName: '华语电影', limit: 12, includePlaybackHubs: false);
+
+    final recent = hubs.firstWhere((hub) => hub.identifier?.endsWith('.recent') ?? false);
+    expect(recent.items.map((item) => item.id), ['copy-a', 'other']);
+    // The collapsed copy stays reachable as a version of the surviving card.
+    expect(recent.items.first.mediaVersions?.map((version) => version.id), ['copy-a', 'copy-b']);
+
+    final bundle = await client.fetchPlaybackBundle('copy-a', sourceId: 'copy-b');
+    expect(bundle?.selectedSource['Path'], '/media/深度安静.AAC-UBWEB.mkv');
+    expect(requestedPaths, contains('/Users/user-1/Items/copy-b'));
+  });
 }

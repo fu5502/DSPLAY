@@ -557,11 +557,6 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     return response;
   }
 
-  bool get _isFnMovServer {
-    final name = connection.serverName.toLowerCase();
-    return name.contains('fnmov') || name.contains('飞牛');
-  }
-
   static String _itemsQueryShapeKey(String endpoint, Map<String, dynamic> params) {
     final entries = [
       for (final entry in params.entries)
@@ -2257,7 +2252,15 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     HubFetchDiagnostics? diagnostics,
   }) async {
     final parentId = library?.id;
-    final mapItem = library == null ? _mapItem : _libraryRowMapper(library.id, library.name);
+    final rowMapper = library == null ? _mapItem : _libraryRowMapper(library.id, library.name);
+    // A collapsed card must still offer every copy as a version, which the raw
+    // row's own `MediaSources` cannot express — apply the merged list here the
+    // same way the detail fetch does.
+    MediaItem? mapItem(Map<String, dynamic> json) => _applyMergedMovieVersions(rowMapper(json));
+    // A server that lists a movie once per physical folder returns every copy
+    // here too, so the row would show the same film several times. Collapse
+    // them before mapping, and register the merged rows so playback can resolve
+    // a version back to the copy that owns the file.
     final latestFuture = _safeFetchItemsArray(
       _latestItemsPath,
       {
@@ -2269,7 +2272,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       },
       retry: retry,
       diagnostics: diagnostics,
-    );
+    ).then(_registerAndDedupeMovieRows);
 
     MediaHub hub(String suffix, String title, String type, List<Map<String, dynamic>> items) =>
         JellyfinMappers.syntheticHub(
@@ -2338,6 +2341,23 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
   /// these rows by the user's library order or tell which library they hide.
   MediaItem? Function(Map<String, dynamic>) _libraryRowMapper(String libraryId, String libraryName) =>
       (json) => _mapItem(json)?.copyWith(libraryId: libraryId, libraryTitle: libraryName);
+
+  /// Record the movie copies in [rows] and return the rows with duplicates
+  /// removed.
+  ///
+  /// Registering before mapping is what lets a merged version id resolve back
+  /// to the copy that owns the file: the id is that copy's item id, and only
+  /// the raw row still carries its own `MediaSources`.
+  List<Map<String, dynamic>> _registerAndDedupeMovieRows(List<Map<String, dynamic>> rows) {
+    for (final group in groupDuplicateMovieRows(rows)) {
+      if (group.length < 2) continue;
+      final canonicalId = group.first['Id'];
+      if (canonicalId is! String || canonicalId.isEmpty) continue;
+      final mapped = _mapItems(group);
+      if (mapped.length == group.length) _mergedMovieRowsByItemId[canonicalId] = List<MediaItem>.unmodifiable(mapped);
+    }
+    return dedupeMovieRows(rows);
+  }
 
   /// Music-library hub set, mirroring the Jellyfin web client's music
   /// "Suggestions" tab. `/Users/{userId}/Items/Latest` natively groups a
@@ -2454,6 +2474,9 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     final tail = hubId.split('.').last;
     switch (tail) {
       case 'recent':
+        // Same duplicate copies the preview row had to collapse. Paging still
+        // walks the server's own offsets, so `totalCount` stays the server's
+        // raw count and the caller keeps requesting until it has seen them all.
         return _safeFetchMediaPage(
           '/Items',
           {
@@ -2473,6 +2496,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
           offset: offset,
           requestedSize: pageSize,
           abort: abort,
+          mapRows: _registerAndDedupeMovieRows,
         );
       case 'latestalbums':
         // Latest groups music into albums but does not expose StartIndex.
@@ -2552,6 +2576,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     required int requestedSize,
     bool singlePage = false,
     AbortController? abort,
+    List<Map<String, dynamic>> Function(List<Map<String, dynamic>> rows)? mapRows,
   }) async {
     try {
       final response = await _http.get(path, queryParameters: queryParameters, abort: abort);
@@ -2561,7 +2586,9 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
         offset: offset,
         requestedSize: requestedSize,
         singlePage: singlePage,
-        map: _mapItems,
+        map: (rows) => [
+          for (final item in _mapItems(mapRows == null ? rows : mapRows(rows))) ?_applyMergedMovieVersions(item),
+        ],
       );
     } catch (e, st) {
       appLogger.w('JellyfinClient: $path failed', error: e, stackTrace: st);

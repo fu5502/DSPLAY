@@ -52,9 +52,12 @@ class MergedMovieCopies {
       bitrate: base?.bitrate,
       container: base?.container,
       parts: base?.parts ?? const [],
-      name: base?.name,
-      // The copies usually share resolution and codec, so `displayLabel`
-      // cannot tell them apart. The file name is what actually differs.
+      // The copies usually share resolution, codec and container, so the
+      // technical label alone cannot tell them apart — the file name is what
+      // actually differs. [MediaVersion.displayLabel] prefixes it to that
+      // label, and it is not part of `signature`, so saved version
+      // preferences keep matching.
+      name: base?.name ?? _fileName(row),
       description: base?.description ?? _fileName(row),
     );
   }
@@ -148,6 +151,82 @@ List<MediaItem> mergeDuplicateMovieCopies(Iterable<MediaItem> items) {
 /// ordinary libraries.
 bool hasDuplicateMovieCopies(Iterable<MediaItem> items) => groupDuplicateMovieCopies(items).any((g) => g.hasCopies);
 
+/// Group raw server rows (`BaseItemDto` maps) that describe the same movie.
+///
+/// The raw-row twin of [groupDuplicateMovieCopies], for surfaces that hand the
+/// server's DTOs straight to a mapper instead of going through [MediaItem] —
+/// the "Recently Added" hub row and its see-all page. Same identity rule: a
+/// strong external id, never title or year.
+List<List<Map<String, dynamic>>> groupDuplicateMovieRows(Iterable<Map<String, dynamic>> rows) {
+  final groups = <_RawMovieGroup>[];
+  for (final row in rows) {
+    if (!_isMovieRow(row)) continue;
+    final identities = _rowIdentityKeys(row);
+    if (identities.isEmpty) continue;
+
+    final matches = [
+      for (final group in groups)
+        if (group.identities.any(identities.contains)) group,
+    ];
+    if (matches.isEmpty) {
+      groups.add(_RawMovieGroup(rows: [row], identities: {...identities}));
+      continue;
+    }
+    final target = matches.first;
+    target.rows.add(row);
+    target.identities.addAll(identities);
+    for (final absorbed in matches.skip(1)) {
+      target.rows.addAll(absorbed.rows.skip(1));
+      target.identities.addAll(absorbed.identities);
+      groups.remove(absorbed);
+    }
+  }
+  return [for (final group in groups) List<Map<String, dynamic>>.unmodifiable(group.rows)];
+}
+
+/// Raw rows in [rows] with every duplicate movie copy removed, canonical row
+/// first. Rows that are not part of a duplicate group are returned untouched, in
+/// place.
+List<Map<String, dynamic>> dedupeMovieRows(Iterable<Map<String, dynamic>> rows) {
+  final groups = groupDuplicateMovieRows(rows).where((group) => group.length > 1).toList();
+  if (groups.isEmpty) return List<Map<String, dynamic>>.unmodifiable(rows);
+
+  final groupOfRowId = <String, List<Map<String, dynamic>>>{};
+  for (final group in groups) {
+    for (final row in group) {
+      final id = row['Id'];
+      if (id is String) groupOfRowId[id] = group;
+    }
+  }
+
+  final result = <Map<String, dynamic>>[];
+  final emitted = <List<Map<String, dynamic>>>{};
+  for (final row in rows) {
+    final id = row['Id'];
+    final group = id is String ? groupOfRowId[id] : null;
+    if (group == null) {
+      result.add(row);
+      continue;
+    }
+    // One entry per group, at the position of its first row.
+    if (emitted.add(group)) result.add(group.first);
+  }
+  return List<Map<String, dynamic>>.unmodifiable(result);
+}
+
+bool _isMovieRow(Map<String, dynamic> row) => (row['Type'] as String?)?.toLowerCase() == 'movie';
+
+Set<String> _rowIdentityKeys(Map<String, dynamic> row) {
+  final providerIds = row['ProviderIds'];
+  if (providerIds is! Map) return const {};
+  final ids = ExternalIds.fromJellyfinProviderIds(providerIds.map((key, value) => MapEntry(key.toString(), value)));
+  return {
+    if (ids.imdb != null) 'imdb:${ids.imdb}',
+    if (ids.tmdb != null) 'tmdb:${ids.tmdb}',
+    if (ids.tvdb != null) 'tvdb:${ids.tvdb}',
+  };
+}
+
 Set<String> _movieIdentityKeys(MediaItem item) {
   final providerIds = item.raw?['ProviderIds'];
   if (providerIds is! Map) return const {};
@@ -157,6 +236,13 @@ Set<String> _movieIdentityKeys(MediaItem item) {
     if (ids.tmdb != null) 'tmdb:${ids.tmdb}',
     if (ids.tvdb != null) 'tvdb:${ids.tvdb}',
   };
+}
+
+class _RawMovieGroup {
+  _RawMovieGroup({required this.rows, required this.identities});
+
+  final List<Map<String, dynamic>> rows;
+  final Set<String> identities;
 }
 
 class _MovieGroup {

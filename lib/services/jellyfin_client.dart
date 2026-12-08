@@ -121,6 +121,18 @@ mixin _JellyfinClientInternals on MediaServerCacheMixin {
   /// the browse part on every Next Up request, so it is declared here.
   bool _rewatchingInNextUp = false;
 
+  /// Whether this connection is a FnMOV (飞牛影视) server.
+  ///
+  /// FnMOV speaks the Jellyfin dialect but diverges in ways that have no
+  /// dialect flag: case-sensitive `/Items` query keys, an outright rejection of
+  /// multi-type `IncludeItemTypes`, and image paths that must carry a `tag` and
+  /// must not carry the `/index` segment. Shared by the browse and mapping
+  /// paths, so it lives here.
+  bool get _isFnMovServer {
+    final name = connection.serverName.toLowerCase();
+    return name.contains('fnmov') || name.contains('飞牛');
+  }
+
   /// Every movie row that folded into a canonical item, canonical row first.
   ///
   /// Written by the browse part's dedupe pass, read by playback and downloads
@@ -487,6 +499,7 @@ class JellyfinClient
     serverName: serverName,
     absolutizer: _absolutizer,
     dialect: dialect,
+    serverRejectsImageIndex: _isFnMovServer,
   );
 
   @override

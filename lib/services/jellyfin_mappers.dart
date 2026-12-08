@@ -171,8 +171,15 @@ class JellyfinMappers {
 
   static String _query(String value) => Uri.encodeComponent(value);
 
-  static String _itemImagePath(String id, String type, {String? tag, int? imageIndex}) {
-    final indexPart = imageIndex != null ? '/$imageIndex' : '';
+  /// Image path for one of an item's pictures.
+  ///
+  /// [allowIndex] is false for servers that reject the `/index` segment: FnMOV
+  /// (飞牛影视) answers `/Items/{id}/Images/Backdrop/0?tag=…` with its own HTML
+  /// page instead of an image, while the same path without the index returns
+  /// the picture. Jellyfin and Emby keep the indexed form their multi-image
+  /// items need.
+  static String _itemImagePath(String id, String type, {String? tag, int? imageIndex, bool allowIndex = true}) {
+    final indexPart = imageIndex != null && allowIndex ? '/$imageIndex' : '';
     final tagPart = tag != null ? '?tag=${_query(tag)}' : '';
     return '/Items/${_segment(id)}/Images/$type$indexPart$tagPart';
   }
@@ -193,6 +200,7 @@ class JellyfinMappers {
     String? serverName,
     required JellyfinImageAbsolutizer? absolutizer,
     MediaBrowserDialect dialect = MediaBrowserDialect.jellyfin,
+    bool serverRejectsImageIndex = false,
   }) {
     final id = item['Id'] as String?;
     if (id == null || id.isEmpty) return null;
@@ -204,9 +212,10 @@ class JellyfinMappers {
     final childCount = _nonNegativeCount(item['ChildCount']);
     final leafCount = _nonNegativeCount(item['RecursiveItemCount']) ?? childCount;
     final albumPrimaryImage = kind == MediaKind.track ? _albumPrimaryImage(item) : null;
-    final backdropPaths = _backdropImagePaths(id, item['BackdropImageTags']);
-    final parentBackdropPaths = _parentBackdropImagePaths(item);
-    final seriesBackdropPath = _seriesBackdropImage(item);
+    final allowIndex = !serverRejectsImageIndex;
+    final backdropPaths = _backdropImagePaths(id, item['BackdropImageTags'], allowIndex: allowIndex);
+    final parentBackdropPaths = _parentBackdropImagePaths(item, allowIndex: allowIndex);
+    final seriesBackdropPath = _seriesBackdropImage(item, allowIndex: allowIndex);
     final grandparentBackdropPaths = parentBackdropPaths.isNotEmpty
         ? parentBackdropPaths
         : seriesBackdropPath == null
@@ -619,14 +628,14 @@ class JellyfinMappers {
     return _itemImagePath(id, type, tag: tag);
   }
 
-  static List<String> _backdropImagePaths(String id, Object? rawTags) {
+  static List<String> _backdropImagePaths(String id, Object? rawTags, {bool allowIndex = true}) {
     if (rawTags is! List) return const [];
     final paths = <String>[];
     final seenTags = <String>{};
     for (var index = 0; index < rawTags.length; index++) {
       final tag = rawTags[index];
       if (tag is! String || tag.isEmpty || !seenTags.add(tag)) continue;
-      paths.add(_itemImagePath(id, 'Backdrop', tag: tag, imageIndex: index));
+      paths.add(_itemImagePath(id, 'Backdrop', tag: tag, imageIndex: index, allowIndex: allowIndex));
     }
     return paths;
   }
@@ -669,9 +678,14 @@ class JellyfinMappers {
     return _itemImagePath(seriesId, 'Primary', tag: tag);
   }
 
-  static String? _seriesBackdropImage(Map<String, dynamic> item) {
+  /// Series backdrop for an episode/season row.
+  ///
+  /// Returns null on servers that reject the tagless form: they 404 it, so a
+  /// path here would only produce a failed image request.
+  static String? _seriesBackdropImage(Map<String, dynamic> item, {bool allowIndex = true}) {
     final seriesId = item['SeriesId'] as String?;
     if (seriesId == null) return null;
+    if (!allowIndex) return null;
     return _itemImagePath(seriesId, 'Backdrop', imageIndex: 0);
   }
 
@@ -679,11 +693,13 @@ class JellyfinMappers {
   /// seasons (parent = series). Pulls every explicit
   /// `ParentBackdropItemId`/`ParentBackdropImageTags` pair Jellyfin inherits
   /// onto child items, falling back to a tagless URL when only the id exists.
-  static List<String> _parentBackdropImagePaths(Map<String, dynamic> item) {
+  static List<String> _parentBackdropImagePaths(Map<String, dynamic> item, {bool allowIndex = true}) {
     final parentId = item['ParentBackdropItemId'] as String?;
     if (parentId == null || parentId.isEmpty) return const [];
-    final paths = _backdropImagePaths(parentId, item['ParentBackdropImageTags']);
-    return paths.isEmpty ? [_itemImagePath(parentId, 'Backdrop', imageIndex: 0)] : paths;
+    final paths = _backdropImagePaths(parentId, item['ParentBackdropImageTags'], allowIndex: allowIndex);
+    if (paths.isNotEmpty) return paths;
+    // The tagless fallback 404s on servers that require a tag.
+    return allowIndex ? [_itemImagePath(parentId, 'Backdrop', imageIndex: 0)] : const [];
   }
 
   /// Parent logo helper — episodes/seasons inherit the series' logo via
