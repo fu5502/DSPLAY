@@ -351,7 +351,7 @@
     "shortcutsReset": "快速鍵已重設為預設值",
     "resetShortcutsConfirm": "這會將您的自訂快速鍵替換為預設值。要繼續嗎？",
     "about": "關於",
-    "aboutDescription": "應用程式資訊與授權條款",
+    "aboutDescription": "應用程式版本、專案資訊與開源授權條款",
     "updates": "更新",
     "updateAvailable": "有可用更新",
     "checkForUpdates": "檢查更新",
@@ -1404,8 +1404,14 @@
     "title": "關於",
     "openSourceLicenses": "開源授權條款",
     "versionLabel": "版本 ${version}",
-    "appDescription": "一款精美的 Plex、Jellyfin 與 Emby Flutter 用戶端",
-    "viewLicensesDescription": "查看第三方套件的授權條款"
+    "appDescription": "全平台智慧媒體庫與全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、雲端硬碟、NAS 與本機影視資源",
+    "viewLicensesDescription": "檢視 GNU GPL-3.0 及第三方開源元件授權條款",
+    "basedOnPlezyBadge": "基於 Plezy 二次開發 · GPL-3.0",
+    "website": "官方網站",
+    "sourceCode": "開源倉庫",
+    "upstreamProject": "上游專案致謝",
+    "upstreamProjectDescription": "基於開源專案 Plezy 二次開發，獨立維護與演進",
+    "copyright": "© 2026 TTPlay · 木易雲智"
   },
   "serverSelection": {
     "noServersFoundForAccount": "找不到 ${username}（${email}） 的伺服器",

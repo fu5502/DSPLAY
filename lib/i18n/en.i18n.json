@@ -1409,8 +1409,14 @@
     "title": "About",
     "openSourceLicenses": "Open Source Licenses",
     "versionLabel": "Version ${version}",
-    "appDescription": "A beautiful Plex, Jellyfin, and Emby client for Flutter",
-    "viewLicensesDescription": "View licenses of third-party libraries"
+    "appDescription": "Cross-platform smart media library and universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media",
+    "viewLicensesDescription": "GNU GPL-3.0 and third-party library licenses",
+    "basedOnPlezyBadge": "Based on Plezy · GPL-3.0",
+    "website": "Official Website",
+    "sourceCode": "Source Code",
+    "upstreamProject": "Based on Plezy",
+    "upstreamProjectDescription": "Independently developed on top of the open-source Plezy project",
+    "copyright": "© 2026 TTPlay"
   },
   "serverSelection": {
     "noServersFoundForAccount": "No servers found for ${username} (${email})",

@@ -452,7 +452,7 @@ class Translations$settings$zh extends Translations$settings$en {
 	@override String get shortcutsReset => '快捷键已重置为默认值';
 	@override String get resetShortcutsConfirm => '这将用默认快捷键替换你的自定义快捷键。继续吗？';
 	@override String get about => '关于';
-	@override String get aboutDescription => '应用程序信息和许可证';
+	@override String get aboutDescription => '应用版本、项目信息与开源许可证';
 	@override String get updates => '更新';
 	@override String get updateAvailable => '有可用更新';
 	@override String get checkForUpdates => '检查更新';
@@ -1480,8 +1480,14 @@ class Translations$about$zh extends Translations$about$en {
 	@override String get title => '关于';
 	@override String get openSourceLicenses => '开源许可证';
 	@override String versionLabel({required Object version}) => '版本 ${version}';
-	@override String get appDescription => '一款精美的 Flutter Plex、Jellyfin 和 Emby 客户端';
-	@override String get viewLicensesDescription => '查看第三方库的许可证';
+	@override String get appDescription => '全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源';
+	@override String get viewLicensesDescription => '查看 GNU GPL-3.0 及第三方开源组件许可证';
+	@override String get basedOnPlezyBadge => '基于 Plezy 二次开发 · GPL-3.0';
+	@override String get website => '官方网站';
+	@override String get sourceCode => '开源仓库';
+	@override String get upstreamProject => '上游项目致谢';
+	@override String get upstreamProjectDescription => '基于开源项目 Plezy 二次开发，独立维护与演进';
+	@override String get copyright => '© 2026 TTPlay · 木易云智';
 }
 
 // Path: serverSelection
@@ -4469,7 +4475,7 @@ extension on TranslationsZh {
 			'settings.shortcutsReset' => '快捷键已重置为默认值',
 			'settings.resetShortcutsConfirm' => '这将用默认快捷键替换你的自定义快捷键。继续吗？',
 			'settings.about' => '关于',
-			'settings.aboutDescription' => '应用程序信息和许可证',
+			'settings.aboutDescription' => '应用版本、项目信息与开源许可证',
 			'settings.updates' => '更新',
 			'settings.updateAvailable' => '有可用更新',
 			'settings.checkForUpdates' => '检查更新',
@@ -5438,8 +5444,14 @@ extension on TranslationsZh {
 			'about.title' => '关于',
 			'about.openSourceLicenses' => '开源许可证',
 			'about.versionLabel' => ({required Object version}) => '版本 ${version}',
-			'about.appDescription' => '一款精美的 Flutter Plex、Jellyfin 和 Emby 客户端',
-			'about.viewLicensesDescription' => '查看第三方库的许可证',
+			'about.appDescription' => '全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源',
+			'about.viewLicensesDescription' => '查看 GNU GPL-3.0 及第三方开源组件许可证',
+			'about.basedOnPlezyBadge' => '基于 Plezy 二次开发 · GPL-3.0',
+			'about.website' => '官方网站',
+			'about.sourceCode' => '开源仓库',
+			'about.upstreamProject' => '上游项目致谢',
+			'about.upstreamProjectDescription' => '基于开源项目 Plezy 二次开发，独立维护与演进',
+			'about.copyright' => '© 2026 TTPlay · 木易云智',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => '未找到 ${username}（${email}）的服务器',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => '无法加载服务器：${error}',
 			'serverSelection.noValidServers' => '此账号下未找到可用的服务器',
@@ -5674,14 +5686,14 @@ extension on TranslationsZh {
 			'liveTv.favoritesLoadFailed' => '无法加载收藏。请检查网络连接后重试。',
 			'liveTv.favoritesUpdateFailed' => '无法更新收藏。请检查网络连接后重试。',
 			'liveTv.joinSession' => '加入正在进行的会话',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.watchFromStart' => ({required Object minutes}) => '从头观看（${minutes}分钟前开始）',
 			'liveTv.watchLive' => '观看直播',
 			'liveTv.goToLive' => '跳至直播',
 			'liveTv.record' => '录制',
 			'liveTv.recordEpisode' => '录制单集',
 			'liveTv.recordSeries' => '录制系列节目',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordOptions' => '录制选项',
 			'liveTv.saveTo' => '保存到',
 			'liveTv.recordings' => '录制内容',
@@ -6188,14 +6200,14 @@ extension on TranslationsZh {
 			'companionRemote.remote.previous' => '上一个',
 			'companionRemote.remote.playPause' => '播放/暂停',
 			'companionRemote.remote.next' => '下一个',
+			_ => null,
+		} ?? switch (path) {
 			'companionRemote.remote.seekBack' => '快退',
 			'companionRemote.remote.stop' => '停止',
 			'companionRemote.remote.seekForward' => '快进',
 			'companionRemote.remote.volume' => '音量',
 			'companionRemote.remote.volumeDown' => '降低音量',
 			'companionRemote.remote.volumeUp' => '提高音量',
-			_ => null,
-		} ?? switch (path) {
 			'companionRemote.remote.fullscreen' => '全屏',
 			'companionRemote.remote.subtitles' => '字幕',
 			'companionRemote.remote.audio' => '音频',
@@ -6702,14 +6714,14 @@ extension on TranslationsZh {
 			'storage.sortYear' => '年份',
 			'storage.sortReleaseDate' => '上映日期',
 			'storage.sortRating' => '评分',
+			_ => null,
+		} ?? switch (path) {
 			'storage.sortAddedAt' => '加入时间',
 			'storage.sortLastPlayed' => '最近播放',
 			'storage.recentlyAdded' => ({required Object shelf}) => '最近加入的${shelf}',
 			'storage.continueWatching' => '继续观看',
 			'storage.scraping' => '正在刮削元数据…',
 			'storage.scrapeNoKey' => '尚未设置 TMDB API key，影片暂时没有元数据',
-			_ => null,
-		} ?? switch (path) {
 			'storage.scraperSettings' => '刮削设置',
 			'storage.tmdbKey' => 'TMDB API key',
 			'storage.tmdbKeyHelp' => 'themoviedb.org 的 v3 API key 或 v4 读取令牌。电影和电视剧的刮削需要它。',

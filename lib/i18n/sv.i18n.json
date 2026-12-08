@@ -1409,8 +1409,14 @@
     "title": "Om",
     "openSourceLicenses": "Licenser för öppen källkod",
     "versionLabel": "Version ${version}",
-    "appDescription": "En vacker Plex-, Jellyfin- och Emby-klient för Flutter",
-    "viewLicensesDescription": "Visa licenser för tredjepartsbibliotek"
+    "appDescription": "",
+    "viewLicensesDescription": "Visa licenser för tredjepartsbibliotek",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "Inga servrar hittades för ${username} (${email})",

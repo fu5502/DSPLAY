@@ -1409,8 +1409,14 @@
     "title": "Haqqında",
     "openSourceLicenses": "Açıq mənbə lisenziyaları",
     "versionLabel": "Versiya ${version}",
-    "appDescription": "Flutter üçün gözəl bir Plex, Jellyfin və Emby klienti",
-    "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın"
+    "appDescription": "",
+    "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) üçün server tapılmadı",

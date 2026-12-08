@@ -1409,8 +1409,14 @@
     "title": "Относно",
     "openSourceLicenses": "Лицензи с отворен код",
     "versionLabel": "Версия ${version}",
-    "appDescription": "Красив клиент за Plex, Jellyfin и Emby, създаден с Flutter",
-    "viewLicensesDescription": "Виж лицензите на библиотеки на трети страни"
+    "appDescription": "",
+    "viewLicensesDescription": "Виж лицензите на библиотеки на трети страни",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "Не са намерени сървъри за ${username} (${email})",

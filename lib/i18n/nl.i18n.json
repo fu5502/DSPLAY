@@ -1409,8 +1409,14 @@
     "title": "Over",
     "openSourceLicenses": "Opensourcelicenties",
     "versionLabel": "Versie ${version}",
-    "appDescription": "Een mooie Plex-, Jellyfin- en Emby-client voor Flutter",
-    "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken"
+    "appDescription": "",
+    "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "Geen servers gevonden voor ${username} (${email})",

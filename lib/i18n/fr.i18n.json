@@ -1409,8 +1409,14 @@
     "title": "À propos",
     "openSourceLicenses": "Licences libres",
     "versionLabel": "Version ${version}",
-    "appDescription": "Un magnifique client Plex, Jellyfin et Emby pour Flutter",
-    "viewLicensesDescription": "Afficher les licences des bibliothèques tierces"
+    "appDescription": "",
+    "viewLicensesDescription": "Afficher les licences des bibliothèques tierces",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "Aucun serveur trouvé pour ${username} (${email})",

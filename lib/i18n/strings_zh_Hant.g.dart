@@ -449,7 +449,7 @@ class _Translations$settings$zh_Hant extends Translations$settings$zh {
 	@override String get shortcutsReset => '快速鍵已重設為預設值';
 	@override String get resetShortcutsConfirm => '這會將您的自訂快速鍵替換為預設值。要繼續嗎？';
 	@override String get about => '關於';
-	@override String get aboutDescription => '應用程式資訊與授權條款';
+	@override String get aboutDescription => '應用程式版本、專案資訊與開源授權條款';
 	@override String get updates => '更新';
 	@override String get updateAvailable => '有可用更新';
 	@override String get checkForUpdates => '檢查更新';
@@ -1475,8 +1475,14 @@ class _Translations$about$zh_Hant extends Translations$about$zh {
 	@override String get title => '關於';
 	@override String get openSourceLicenses => '開源授權條款';
 	@override String versionLabel({required Object version}) => '版本 ${version}';
-	@override String get appDescription => '一款精美的 Plex、Jellyfin 與 Emby Flutter 用戶端';
-	@override String get viewLicensesDescription => '查看第三方套件的授權條款';
+	@override String get appDescription => '全平台智慧媒體庫與全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、雲端硬碟、NAS 與本機影視資源';
+	@override String get viewLicensesDescription => '檢視 GNU GPL-3.0 及第三方開源元件授權條款';
+	@override String get basedOnPlezyBadge => '基於 Plezy 二次開發 · GPL-3.0';
+	@override String get website => '官方網站';
+	@override String get sourceCode => '開源倉庫';
+	@override String get upstreamProject => '上游專案致謝';
+	@override String get upstreamProjectDescription => '基於開源專案 Plezy 二次開發，獨立維護與演進';
+	@override String get copyright => '© 2026 TTPlay · 木易雲智';
 }
 
 // Path: serverSelection
@@ -4043,7 +4049,7 @@ extension on TranslationsZhHant {
 			'settings.shortcutsReset' => '快速鍵已重設為預設值',
 			'settings.resetShortcutsConfirm' => '這會將您的自訂快速鍵替換為預設值。要繼續嗎？',
 			'settings.about' => '關於',
-			'settings.aboutDescription' => '應用程式資訊與授權條款',
+			'settings.aboutDescription' => '應用程式版本、專案資訊與開源授權條款',
 			'settings.updates' => '更新',
 			'settings.updateAvailable' => '有可用更新',
 			'settings.checkForUpdates' => '檢查更新',
@@ -5009,8 +5015,14 @@ extension on TranslationsZhHant {
 			'about.title' => '關於',
 			'about.openSourceLicenses' => '開源授權條款',
 			'about.versionLabel' => ({required Object version}) => '版本 ${version}',
-			'about.appDescription' => '一款精美的 Plex、Jellyfin 與 Emby Flutter 用戶端',
-			'about.viewLicensesDescription' => '查看第三方套件的授權條款',
+			'about.appDescription' => '全平台智慧媒體庫與全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、雲端硬碟、NAS 與本機影視資源',
+			'about.viewLicensesDescription' => '檢視 GNU GPL-3.0 及第三方開源元件授權條款',
+			'about.basedOnPlezyBadge' => '基於 Plezy 二次開發 · GPL-3.0',
+			'about.website' => '官方網站',
+			'about.sourceCode' => '開源倉庫',
+			'about.upstreamProject' => '上游專案致謝',
+			'about.upstreamProjectDescription' => '基於開源專案 Plezy 二次開發，獨立維護與演進',
+			'about.copyright' => '© 2026 TTPlay · 木易雲智',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => '找不到 ${username}（${email}） 的伺服器',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => '無法載入伺服器：${error}',
 			'serverSelection.noValidServers' => '此帳號中找不到可用的伺服器',
@@ -5248,14 +5260,14 @@ extension on TranslationsZhHant {
 			'liveTv.watchFromStart' => ({required Object minutes}) => '從頭觀看（自 ${minutes} 分鐘前開始）',
 			'liveTv.watchLive' => '觀看直播',
 			'liveTv.goToLive' => '跳至直播點',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.record' => '錄製',
 			'liveTv.recordEpisode' => '錄製單集',
 			'liveTv.recordSeries' => '錄製整部影集',
 			'liveTv.recordOptions' => '錄製選項',
 			'liveTv.saveTo' => '儲存至',
 			'liveTv.recordings' => '已錄製內容',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.scheduledRecordings' => '已排程錄製',
 			'liveTv.recordingRules' => '錄製規則',
 			'liveTv.noScheduledRecordings' => '沒有排程的錄製任務',
@@ -5762,14 +5774,14 @@ extension on TranslationsZhHant {
 			'performanceOverlay.app' => '應用程式',
 			'performanceOverlay.decoder' => '解碼器',
 			'performanceOverlay.rawDecoder' => '原始解碼器',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.tunneling' => '通道模式',
 			'performanceOverlay.passthrough' => '直通',
 			'performanceOverlay.aspect' => '寬高比',
 			'performanceOverlay.rotation' => '旋轉角度',
 			'performanceOverlay.dvSource' => 'DV 來源',
 			'performanceOverlay.dvPath' => 'DV 路徑',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.dvRouteDecoder' => 'Dolby Vision 解碼器',
 			'performanceOverlay.dvRouteDecoderP81' => 'Dolby Vision 解碼器（P7→8.1）',
 			'performanceOverlay.dvRouteBaseLayer' => '基礎層',
@@ -6276,6 +6288,8 @@ extension on TranslationsZhHant {
 			'session.menuModeSelfHostedTitle' => '自建伺服器',
 			'session.menuModeSelfHostedSubtitle' => ({required Object user, required Object server}) => '${user} @ ${server}',
 			'session.archiveHint' => '從離線模式切換為自建後，本機掛載來源與媒體庫會自動安全封存，切回離線模式即可恢復。',
+			_ => null,
+		} ?? switch (path) {
 			'session.errInvalidUrl' => '請輸入有效的 http:// 或 https:// 伺服器位址。',
 			'session.errRequiredField' => '請填寫此項。',
 			'session.errUninitializedServer' => '此伺服器尚未完成網頁端初始化設定，請先於網頁端設定管理員帳號。',

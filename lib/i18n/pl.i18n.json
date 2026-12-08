@@ -1419,8 +1419,14 @@
     "title": "O aplikacji",
     "openSourceLicenses": "Licencje oprogramowania open source",
     "versionLabel": "Wersja ${version}",
-    "appDescription": "Piękny klient Plex, Jellyfin i Emby stworzony we Flutterze",
-    "viewLicensesDescription": "Wyświetl licencje bibliotek innych firm"
+    "appDescription": "",
+    "viewLicensesDescription": "Wyświetl licencje bibliotek innych firm",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nie znaleziono serwerów dla ${username} (${email})",

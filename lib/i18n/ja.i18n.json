@@ -1404,8 +1404,14 @@
     "title": "アプリについて",
     "openSourceLicenses": "オープンソースライセンス",
     "versionLabel": "バージョン ${version}",
-    "appDescription": "Flutter製の美しいPlex・Jellyfin・Embyクライアント",
-    "viewLicensesDescription": "サードパーティライブラリのライセンスを表示"
+    "appDescription": "",
+    "viewLicensesDescription": "サードパーティライブラリのライセンスを表示",
+    "basedOnPlezyBadge": "",
+    "website": "",
+    "sourceCode": "",
+    "upstreamProject": "",
+    "upstreamProjectDescription": "",
+    "copyright": ""
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})のサーバーが見つかりません",

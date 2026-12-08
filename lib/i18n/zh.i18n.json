@@ -351,7 +351,7 @@
     "shortcutsReset": "快捷键已重置为默认值",
     "resetShortcutsConfirm": "这将用默认快捷键替换你的自定义快捷键。继续吗？",
     "about": "关于",
-    "aboutDescription": "应用程序信息和许可证",
+    "aboutDescription": "应用版本、项目信息与开源许可证",
     "updates": "更新",
     "updateAvailable": "有可用更新",
     "checkForUpdates": "检查更新",
@@ -1404,8 +1404,14 @@
     "title": "关于",
     "openSourceLicenses": "开源许可证",
     "versionLabel": "版本 ${version}",
-    "appDescription": "一款精美的 Flutter Plex、Jellyfin 和 Emby 客户端",
-    "viewLicensesDescription": "查看第三方库的许可证"
+    "appDescription": "全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源",
+    "viewLicensesDescription": "查看 GNU GPL-3.0 及第三方开源组件许可证",
+    "basedOnPlezyBadge": "基于 Plezy 二次开发 · GPL-3.0",
+    "website": "官方网站",
+    "sourceCode": "开源仓库",
+    "upstreamProject": "上游项目致谢",
+    "upstreamProjectDescription": "基于开源项目 Plezy 二次开发，独立维护与演进",
+    "copyright": "© 2026 TTPlay · 木易云智"
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",

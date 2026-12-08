@@ -1,277 +1,240 @@
 <h1>
-  <img src="assets/ttplay.png" alt="TTPlay Logo" height="24" style="vertical-align: middle;" />
+  <img src="assets/ttplay.png" alt="TTPlay Logo" height="28" style="vertical-align: middle;" />
   TTPlay
 </h1>
 
-A modern client for Plex, Jellyfin, and Emby on desktop, mobile, and TV. Built with Flutter for native performance and a clean interface.
+<p>
+  <strong>全平台智能媒体库与全能影音播放器</strong><br />
+  <sub>Cross-platform smart media library &amp; universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media — based on <a href="https://github.com/edde746/plezy">Plezy</a>.</sub>
+</p>
 
 <p>
-  <a href="https://play.ttai.net">Website</a> ·
-  <a href="https://play.ttai.net/#screenshots">Screenshots</a> ·
-  <a href="#download">Download</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="LICENSE">License</a>
+  <a href="https://play.ttai.net">官方网站</a> ·
+  <a href="#download">下载安装</a> ·
+  <a href="#features">核心特性</a> ·
+  <a href="#ttplay-links">深度链接</a> ·
+  <a href="#building-from-source">源码构建</a> ·
+  <a href="#based-on-plezy">二次开发声明</a> ·
+  <a href="LICENSE">GPL-3.0 协议</a>
 </p>
 
 <p align="center">
-  <img src="assets/readme-showcase.webp" alt="TTPlay mobile screenshots" width="900" />
+  <img src="assets/readme-showcase.webp" alt="TTPlay 界面预览" width="900" />
 </p>
 
-## Download
+---
 
-<a href='https://apps.apple.com/app/apple-store/id6754315964?pt=128238902&ct=GitHub&mt=8'><img height='60' alt='Download on the App Store' src='./assets/app-store-badge.png'/></a>
-<a href='https://play.google.com/store/apps/details?id=com.edde746.plezy&referrer=utm_source%3Dgithub%26utm_campaign%3Dreadme_badge'><img height='60' alt='Get it on Google Play' src='./assets/play-store-badge.png'/></a>
-<a href='https://www.amazon.com/gp/product/B0GK65CVS1'><img height='60' alt='Available at the Amazon App Store' src='./assets/amazon-badge.png'/></a>
-<a href='https://get.microsoft.com/installer/download/9n5r1s1t68h7?referrer=appbadge&cid=github'><img height='60' alt='Get it from Microsoft' src='./assets/microsoft-badge.png'/></a>
+**TTPlay** 基于开源项目 [Plezy](https://github.com/edde746/plezy) 二次开发，采用 Flutter 与原生播放内核构建，并集成自托管媒体库服务端（`media_library`）与 Rust 并发流媒体引擎（`ttplay_stream`）。支持 **Plex**、**Jellyfin**、**Emby**、主流网盘（夸克、115、123、阿里云盘、百度网盘、OneDrive）、WebDAV、SMB/NAS 与本地媒体库，在桌面端、移动端与 TV 端提供一致的 4K HDR 杜比视界直放与海报墙体验。
 
-| Platform | Download |
-| --- | --- |
-| macOS | [DMG (x64, arm64)](https://github.com/edde746/plezy/releases/latest/download/plezy-macos.dmg) |
-| Linux x64 | [.deb](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.deb) · [.rpm](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.rpm) · [.pkg.tar.zst](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.pkg.tar.zst) · [.flatpak](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.flatpak) · [.AppImage](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.AppImage) · [portable tar.gz](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.tar.gz) |
-| Linux arm64 | [.deb](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.deb) · [.rpm](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.rpm) · [.pkg.tar.zst](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.pkg.tar.zst) · [.flatpak](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.flatpak) · [.AppImage](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.AppImage) · [portable tar.gz](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.tar.gz) |
+<a id="download"></a>
+## 下载与安装
+
+前往 [GitHub Releases](https://github.com/ttainet/TTPlay/releases) 或 [产品主页](https://play.ttai.net/#download) 获取最新版本安装包：
+
+| 平台 | 架构 / 类型 | 下载直链（Latest Release） |
+| --- | --- | --- |
+| **Windows** | 安装包 / 便携版 | [安装程序 (.exe)](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-windows-installer.exe) · [便携版 x64 (.7z)](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-windows-x64-portable.7z) · [便携版 arm64 (.7z)](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-windows-arm64-portable.7z) |
+| **macOS** | Universal (x64 / arm64) | [ttplay-macos.dmg](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-macos.dmg) |
+| **Android / TV** | APK 分架构包 | [arm64-v8a](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-android-arm64-v8a.apk) · [armeabi-v7a](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-android-armeabi-v7a.apk) · [x86_64](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-android-x86_64.apk) |
+| **iOS / iPadOS** | 未签名包（需自签） | [ttplay-ios.ipa](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-ios.ipa) |
+| **Linux x64** | 发行版包 / 通用包 | [.deb](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-x64.deb) · [.rpm](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-x64.rpm) · [.pkg.tar.zst](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-x64.pkg.tar.zst) · [.flatpak](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-x64.flatpak) · [.AppImage](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-x64.AppImage) · [tar.gz](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-x64.tar.gz) |
+| **Linux arm64** | 发行版包 / 通用包 | [.deb](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-arm64.deb) · [.rpm](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-arm64.rpm) · [.pkg.tar.zst](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-arm64.pkg.tar.zst) · [.flatpak](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-arm64.flatpak) · [.AppImage](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-arm64.AppImage) · [tar.gz](https://github.com/ttainet/TTPlay/releases/latest/download/ttplay-linux-arm64.tar.gz) |
 
 <details>
-<summary>Install with a package manager</summary>
-
-### macOS — Homebrew
-
-```bash
-brew tap edde746/plezy https://github.com/edde746/plezy
-brew install --cask plezy
-```
-
-### Windows — WinGet
-
-```bash
-winget install edde746.Plezy
-```
+<summary>Linux Flatpak 与 AppImage 安装说明</summary>
 
 ### Linux — Flatpak
 
-Install Flatpak with your distribution's package manager, download the bundle for your architecture above, then run:
+通过系统包管理器安装 Flatpak 后，下载对应架构的 `.flatpak` 安装包并执行：
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub org.freedesktop.Platform//25.08
-flatpak install --user ./plezy-linux-x64.flatpak
-flatpak run com.edde746.plezy
+flatpak install --user ./ttplay-linux-x64.flatpak
+flatpak run com.ttai.ttplay
 ```
 
-On arm64, install `plezy-linux-arm64.flatpak`.
+若为 arm64 架构，请将安装包替换为 `ttplay-linux-arm64.flatpak`。
 
 <details>
-<summary>Sandbox, playback, and folder access</summary>
+<summary>Flatpak 沙箱、视频渲染与目录权限说明</summary>
 
-- Not on Flathub — the remote supplies the Freedesktop runtime only.
-- Video playback needs a Wayland session; a pure X11 session shows the interface but cannot create the video plane.
-- No host or home filesystem access; app data lives in `~/.var/app/com.edde746.plezy/`. Add host folders through the desktop file chooser portal, and keep download folders writable.
-- Network, display, audio, and device access are enabled. `--device=all` (Flatpak 1.14 compatibility) exposes more than GPUs and controllers; session-bus access stays filtered.
+- 未上架 Flathub，上述 remote 仅用于提供 Freedesktop 运行时（`org.freedesktop.Platform//25.08`）。
+- 视频播放依赖 Wayland 会话；纯 X11 会话可显示界面，但无法创建视频渲染平面。
+- 默认不访问宿主或主目录文件，应用数据位于 `~/.var/app/com.ttai.ttplay/`；请通过桌面文件选择器授权本地文件夹，并确保下载目录可写。
+- 已启用网络、显示、音频及设备访问权限（`--device=all` 兼容 Flatpak 1.14）。
 
 </details>
 
 ### Linux — AppImage
 
-Download the AppImage for your architecture above, then run:
+下载对应架构的 `.AppImage` 后赋予可执行权限即可运行：
 
 ```bash
-chmod +x plezy-linux-x64.AppImage
-./plezy-linux-x64.AppImage
+chmod +x ttplay-linux-x64.AppImage
+./ttplay-linux-x64.AppImage
 ```
 
-[Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) and AppImageUpdate update it from the latest release. Without FUSE, add `--appimage-extract-and-run`.
-
-### Arch Linux — Pacman
-
-[Distribution package](https://archlinux.org/packages/extra/x86_64/plezy/).
-
-```bash
-sudo pacman -S plezy
-```
-
-### Fedora / Red Hat — DNF
-
-[Installation instructions](https://github.com/aldobarr/plezy-rpm) · Community repository by [@aldobarr](https://github.com/aldobarr).
-
-### Nix
-
-[Community package](https://search.nixos.org/packages?channel=unstable&query=plezy) maintained by [@mio-19](https://github.com/mio-19) and [@MiniHarinn](https://github.com/MiniHarinn).
-
-### aerynOS — Moss
-
-[Distribution package](https://github.com/aerynOS/recipes/tree/main/p/plezy).
-
-```bash
-sudo moss pad plezy
-```
+支持通过 [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) 或 `AppImageUpdate` 从最新 Release 自动更新；若宿主环境无 FUSE，可附加 `--appimage-extract-and-run` 参数启动。
 
 </details>
 
-## Features
+<a id="features"></a>
+## 核心特性
 
-### <img src="assets/readme_icons/browse.svg" height="20" alt="" align="center" /> Browse & Discover
-- Libraries, collections, and playlists — video and audio
-- Shuffle a whole movie or TV library
-- Discover hub — Continue Watching, Next Up, trending, and recommendations
-- Continue Watching shows a title held in several libraries or on several servers once, and asks which copy to play
-- Cross-server search across every connected Plex, Jellyfin, and Emby server, including actors and directors
-- Filtering, sorting, and alphabetical jump navigation
-- Folder browsing and folder playback — home-video libraries open in folder view
-- Resolution, HDR/Dolby Vision, and audio-format badges on cards and detail pages
-- Favorites and unwatched library filters[^mb]
-- Extras — trailers, deleted scenes, behind-the-scenes
+### <img src="assets/readme_icons/browse.svg" height="20" alt="" align="center" /> 多源聚合与网盘直放
+- **主流媒体服务器**：同时连接多个 **Plex**、**Jellyfin** 与 **Emby** 服务器，跨服统一展示与搜索电影、剧集、合集与演职员
+- **网盘 OAuth 挂载**：原生支持 **夸克网盘**（含 PC 扫码与 FN 模式）、**115 网盘**、**123 云盘**、**阿里云盘**、**百度网盘** 与 **OneDrive** 授权挂载直放
+- **局域网与本地存储**：支持 **WebDAV**、**SMB / NAS**（群晖、极空间等）与本地文件夹直读扫描
+- **智能海报墙**：内置 TMDB 刮削、清晰度 / HDR / 杜比视界 / 音频规格角标、筛选排序、字母索引与随机播放
+- **跨库续播聚合**：首页「继续观看」与「下一集」自动聚合多库、多服中的同一片源，播放时可自选版本或片源
 
-### <img src="assets/readme_icons/explore.svg" height="20" alt="" align="center" /> Explore & Requests
-- Explore tab — watchlist, trending, popular, and recommendation rows from Plex Discover[^plex], Trakt, MyAnimeList, AniList, Simkl, and Seerr[^connect]
-- Search any connected catalog source
-- Catalog titles matched back to your own libraries by external ID
-- Seerr — request movies and shows with per-season, 4K, and advanced destination options, and see request status inline
-- Watchlist sync — add and remove titles on Plex, Trakt, MyAnimeList, AniList, and Simkl from anywhere in the app
+### <img src="assets/readme_icons/explore.svg" height="20" alt="" align="center" /> 自托管媒体库服务端（`media_library`）
+- **Go + React 一体化服务端**：内置轻量后端与 Web 管理控制台，可一键部署到自有服务器
+- **成员与权限体系**：支持多账号/成员管理、设备管理、扫码配对与个人偏好/观影记录云端同步
+- **托管网盘与扫描器**：在服务端集中托管网盘 OAuth 凭证，支持增量扫描、全盘扫描、NFO 解析与手动匹配纠正
+- **弹幕与字幕服务**：内置弹幕匹配与字幕接口，多端无缝获取弹幕与外挂字幕
 
-### <img src="assets/readme_icons/playback.svg" height="20" alt="" align="center" /> Playback
-- Wide codec support (HEVC, AV1, VP9, and more)
-- HDR and Dolby Vision[^hdr]
-- Direct play, or transcode presets from 240p/320 kbps to 1080p/20 Mbps
-- Multi-version switching with per-version file details
-- Full ASS/SSA subtitles with customizable styling
-- Online subtitle search & download[^plex]
-- Audio & subtitle choices remembered per title, or follow the server's per-episode selections
-- Progress sync and resume
-- Auto-play next episode with skip intro / skip credits
-- Chapter navigation with thumbnail scrub previews
-- Playback speed from 0.25x to 8x, audio sync offset, sleep timer (fixed durations or end of video)
-- Video zoom 50-200% with pinch, presets, and hotkeys
-- Audio passthrough[^pass], output channel limit (5.1 or stereo, with center-channel boost), and loudness normalization
-- File Info sheet — every version, file, and stream the server reports
-- Ambient lighting and GLSL shader presets[^mpv]
-- Picture-in-Picture[^pip]
-- Refresh-rate matching[^rrm]
-- External player launch (VLC, MX Player, etc.) with progress sync back[^android]
+### <img src="assets/readme_icons/playback.svg" height="20" alt="" align="center" /> 原生流媒体引擎（`ttplay_stream`）与 4K HDR 播放
+- **Rust 并发流调度**：内置 `native/ttplay_stream` 引擎，支持多线程分片并发拉流、播放需求调度与网盘直链无感自动续期
+- **双播放内核**：桌面端 / iOS / tvOS / Linux 基于 **mpv**，Android 支持 **ExoPlayer** 与 mpv 切换
+- **画质与解码**：支持 HEVC、AV1、VP9 等高码率硬解，支持 4K HDR10 与 Dolby Vision[^hdr]
+- **字幕、弹幕与调校**：完整 ASS/SSA 样式渲染、实时字幕样式预览、在线字幕搜索[^plex]、弹幕加载、0.25x–8x 倍速、音画延迟偏移与 50%–200% 画面缩放
+- **音频与增强**：多声道音频直通[^pass]、声道限制与响度均衡、环境光效、Anime4K 等 GLSL 着色器预设[^mpv]、片头片尾跳过、画中画[^pip]、刷新率匹配[^rrm] 与外部播放器联动[^android]
 
-### <img src="assets/readme_icons/music.svg" height="20" alt="" align="center" /> Music
-- Music libraries — artist, album, and track browsing with square artwork
-- Album and artist screens with play, shuffle, and Instant Mix
-- Gapless playback with a full play queue — reorder, remove, play next, add to queue
-- Now Playing with synced lyrics[^lyrics], persistent mini-player, and sleep timer
-- Background playback with lock-screen, media-key, and notification controls[^bgaudio]
-- Offline playback of downloaded albums and tracks
-- Streaming quality presets — Original, 320, 192, or 128 kbps
+### <img src="assets/readme_icons/customization.svg" height="20" alt="" align="center" /> 全平台 V3 交互体验
+- **全端覆盖**：适配 Windows（x64 / arm64）、macOS、Linux（x64 / arm64）、Android / Android TV、iOS / iPadOS / tvOS
+- **三端专属布局**：桌面端固定侧栏、面包屑顶栏与单页平铺设置中心；移动端液态玻璃浮动底栏；平板 Touch-Desktop V3 布局；TV 端完整遥控器 / 键盘 / 手柄焦点导航
+- **外观与个性化**：默认 OLED 纯黑与多套主题色（支持自定义主题编辑器）、强制桌面 TV 模式、自定义桌面快捷键[^desktop]、配置导入导出与多语言界面
 
-### <img src="assets/readme_icons/live-tv.svg" height="20" alt="" align="center" /> Live TV & DVR
-- Live TV channel browsing, tuning, and favorites
-- EPG guide with What's On and per-show schedules
-- DVR recording rules, scheduled recordings, and a rememberable recording target library[^plex]
-- Multi-server Live TV support where available
+### <img src="assets/readme_icons/live-tv.svg" height="20" alt="" align="center" /> IPTV、直播与 DVR
+- **自定义 IPTV**：支持 M3U 播放列表管理、多直播源切换与卡片化频道浏览
+- **Live TV & EPG**：电子节目单（EPG）、正在播出概览、频道收藏与 DVR 录制规则管理[^plex]
 
-### <img src="assets/readme_icons/downloads.svg" height="20" alt="" align="center" /> Downloads & Offline
-- Download movies, shows, and music for offline playback[^dl]
-- Background queue with pause / resume
-- Sync rules for automatic downloads, with per-show "Include Specials"
-- Offline browsing with watch state sync-back on reconnect
+### <img src="assets/readme_icons/music.svg" height="20" alt="" align="center" /> 音乐库与独立播放器
+- **完整音乐浏览**：艺术家、专辑、曲目浏览与 Instant Mix 混合播放
+- **无缝播放体验**：无间隙切换、播放队列管理、同步歌词[^lyrics]、迷你播放器、睡眠定时与后台锁屏/媒体键控制[^bgaudio]
+- **离线与音质**：支持原始无损 / 320 / 192 / 128 kbps 码率切换与离线专辑缓存
 
-### <img src="assets/readme_icons/watch-together.svg" height="20" alt="" align="center" /> Watch Together
-- Rooms on [Open Watch Party](https://openwatch.party) — share a six-character code; friends join from TTPlay or another Open Watch Party app
-- Everyone plays their own copy from their own server — Plex, Jellyfin, or Emby — matched by catalogue IDs, with a picker when several copies fit
-- Synchronized play / pause / seek, host or shared control, room lock, and host handoff
-- Public relays by default, or point TTPlay at your own self-hosted relay
+### <img src="assets/readme_icons/downloads.svg" height="20" alt="" align="center" /> 离线下载、一起看与生态集成
+- **离线缓存**：后台队列支持暂停/恢复、自动同步规则与离线播放状态回传[^dl]
+- **Watch Together**：基于 [Open Watch Party](https://openwatch.party) 的 6 位房间码同步观影，支持自建 Relay 与房主权限交接
+- **生态与遥控**：集成 Trakt、MyAnimeList、AniList、Simkl、Seerr、MDBList、Discord Rich Presence[^desktop]、Watch Next / tvOS Top Shelf[^shelf]、TTPlay Remote 手机遥控桌面与 TV 端，以及 [`ttplay://` 深度链接](#ttplay-links)
 
-### <img src="assets/readme_icons/integrations.svg" height="20" alt="" align="center" /> Integrations
-- Discord Rich Presence[^desktop]
-- Trakt, MyAnimeList, AniList, and Simkl — ratings, watched sync, and real-time scrobbling[^rt]
-- Scores from connected trackers on detail pages — Trakt, Simkl, MyAnimeList, and AniList, plus Rotten Tomatoes, Metacritic, Letterboxd, IMDb, and TMDB through MDBList
-- TTPlay Remote — control desktop and TV from mobile
-- Watch Next row and tvOS Top Shelf[^shelf]
-- [`ttplay://` links](#ttplay-links) to open a profile, play a title, or tune a channel from Home Assistant, launchers, or an NFC tag; any movie, show, or episode menu shows its link[^links]
+[^plex]: 仅 Plex 支持。
+[^hdr]: Windows、macOS、iOS、tvOS 与 Linux（需支持色彩管理的 Wayland 合成器）提供应用内 HDR 开关；Dolby Vision 支持 Android、macOS 与 Apple TV。
+[^pass]: 支持桌面端、Android TV 与 Apple TV。
+[^mpv]: 需使用 mpv 播放内核（Android 默认使用 ExoPlayer）；Apple 平台杜比视界直通时不应用着色器。
+[^pip]: 支持 Android、iOS 与 macOS（Android TV 与 Apple TV 除外）。
+[^rrm]: 支持 Windows、Android 与 tvOS。
+[^android]: 支持在 Android 上同步外部播放器进度。
+[^lyrics]: 需媒体服务器提供歌词数据。
+[^bgaudio]: tvOS 在切入后台时会暂停音乐播放。
+[^dl]: tvOS 暂不支持离线下载。
+[^desktop]: 仅桌面端支持。
+[^shelf]: 支持 Android TV / Fire TV 与 tvOS。
 
-### <img src="assets/readme_icons/customization.svg" height="20" alt="" align="center" /> Platform & Customization
-- Desktop, mobile, and TV — full D-pad, keyboard, and gamepad support
-- Multiple servers at once — Plex, Jellyfin, and Emby side by side
-- Profiles with per-profile downloads, watch state, and settings; Plex Home switching with PIN
-- Jellyfin and Emby local-server discovery and multiple URLs per server; Quick Connect sign-in[^jf]
-- TV layout options — corner spotlight backdrop, full-card artwork, and Force TV mode on desktop
-- Customizable keyboard shortcuts[^desktop]
-- Metadata and artwork editing
-- Settings import/export
-- Localized in English plus 21 translations
+<a id="ttplay-links"></a>
+## `ttplay://` 深度链接
 
-[^jf]: Jellyfin only.
-[^mb]: Jellyfin and Emby only.
-[^plex]: Plex only.
-[^connect]: Requires connecting the service under Settings > Services.
-[^hdr]: In-app HDR toggle on Windows, macOS, iOS, tvOS, and Linux — Linux needs a colour-managed Wayland compositor. Dolby Vision on Android, macOS, and Apple TV.
-[^pass]: Desktop, Android TV, and Apple TV.
-[^mpv]: Requires the mpv player backend — Android defaults to ExoPlayer. Not applied to Dolby Vision on Apple platforms.
-[^pip]: Android, iOS, and macOS — not on Android TV or Apple TV.
-[^rrm]: Windows, Android, and tvOS.
-[^android]: Progress sync on Android.
-[^lyrics]: Where your server provides lyrics.
-[^bgaudio]: tvOS pauses music when the app is backgrounded.
-[^dl]: Not available on tvOS.
-[^desktop]: Desktop only.
-[^rt]: Real-time scrobbling on Trakt and Simkl; MyAnimeList and AniList update on completion.
-[^shelf]: Android TV / Fire TV and tvOS.
-[^links]: Android, iOS, macOS, and tvOS.
+支持从桌面启动器、Home Assistant、NFC 标签或快捷指令直接唤起 TTPlay 播放指定片源或切换频道。任意链接均可追加 `profile=<profile>` 参数（支持 Profile ID、Plex Home UUID 或不区分大小写的名称）。
 
-## ttplay:// links
+| 链接格式 | 作用 |
+| --- | --- |
+| `ttplay://open` | 启动或唤起 TTPlay |
+| `ttplay://play?server=<server>&id=<item>` | 播放指定服务器上的具体条目（全后端通用） |
+| `ttplay://play?type=movie\|show&tmdb=<n>` | 按外部 ID 跨服匹配播放，支持 `tmdb`、`tvdb`、`imdb=tt<n>` 或 `plex=<hash>` |
+| `ttplay://live?channel=<channel>` | 按频道 Key、频道号或呼号调谐直播频道，可选 `server=<server>` 与 `start=beginning\|live` |
 
-Links start TTPlay from outside the app. Any link may add `profile=<profile>`: a profile id, a Plex Home user UUID, or a display name (ignoring case; it must match one profile). TTPlay switches to that profile first, and a protected profile still asks for its PIN. A link replaces whatever is playing.
-
-| Link | Does |
-|---|---|
-| `ttplay://open` | Opens TTPlay |
-| `ttplay://play?server=<server>&id=<item>` | Plays one item on one server, any backend |
-| `ttplay://play?type=movie\|show&tmdb=<n>` | Plays a title from whichever server has it. Use `tmdb`, `tvdb`, `imdb=tt<n>`, or `plex=<hash>` (the Plex GUID without `plex://movie/`) |
-| `ttplay://live?channel=<channel>` | Tunes a Live TV channel by key, number, or call sign. Optional `server=<server>` and `start=beginning\|live` |
-
-For a show, `mode=next` (the default) plays the next episode to watch, and `mode=shuffle` plays the show shuffled. The menu of any movie, show, or episode has **Show link**, and each profile's menu in **Switch Profile** has **Show profile link**. Both show the link as text and a QR code.
+针对剧集，`mode=next`（默认）播放下一集，`mode=shuffle` 随机播放；在任意影片或剧集菜单中点击 **Show link**、在 **Switch Profile** 中点击 **Show profile link** 均可直接复制链接或查看二维码。
 
 ```sh
-# Android / Android TV, over adb (Home Assistant: remote.turn_on with activity: ttplay://...)
+# Android / Android TV（通过 adb 调起）
 adb shell am start -a android.intent.action.VIEW -d "ttplay://play?type=show\&tvdb=81189\&profile=Kids"
+
 # macOS
 open "ttplay://play?type=movie&tmdb=603"
 ```
 
-On iOS, use the Open URLs action in Shortcuts.
+在 iOS 上可通过「快捷指令」中的 **打开 URL** 动作调用。
 
-## Building from Source
+<a id="building-from-source"></a>
+## 项目结构与从源码构建
 
-### Prerequisites
-- Flutter SDK 3.47.0+
-- A Plex account, or a Jellyfin or Emby server with user credentials
+```text
+├── lib/                    # Flutter 客户端源码（UI、状态管理、播放器、多源存储、i18n）
+├── native/
+│   ├── ttplay_stream/      # Rust 多线程并发流调度与直链续期引擎
+│   └── ttplay_launcher/    # Windows 便携自更新启动器（Rust）
+├── media_library/          # 自托管 Go 媒体库服务端 + React Web 控制台（web/）
+├── android/ ios/ macos/    # 各平台原生工程与插件胶水层
+├── linux/ windows/ tvos/   # 桌面与 TV 端原生渲染、打包脚本
+├── packages/               # 本地固定的依赖包副本
+└── scripts/                # 代码生成、CI 校验与质量检查脚本
+```
 
-### Setup
+### 环境准备
+
+- **Flutter SDK**：`3.47.0+`（推荐使用项目固定版本）
+- **Rust 工具链**：构建 `native/ttplay_stream`（全平台流媒体引擎）与 `native/ttplay_launcher`（Windows 启动器）
+- **Go 1.26+ & Node.js**：仅在本地编译或部署 `media_library` 服务端与 Web 控制台时需要
+- 一个可用的 **Plex / Jellyfin / Emby** 服务器、**TTPlay 媒体库服务端**，或网盘 / WebDAV / SMB / 本地片源
+
+### 快速开始
 
 ```bash
-git clone https://github.com/edde746/plezy.git
-cd plezy
+git clone https://github.com/ttainet/TTPlay.git
+cd TTPlay
 flutter pub get
 scripts/codegen.sh
 flutter run
 ```
 
 <details>
-<summary>Code generation</summary>
+<summary>代码生成与多语言翻译（slang）</summary>
 
-After modifying model classes or other generated sources:
+修改模型定义或带注解的代码后运行：
 
 ```bash
 scripts/codegen.sh
 ```
 
-After modifying translations:
+修改 `lib/i18n/*.i18n.json` 后运行键结构对齐与代码生成：
 
 ```bash
+python3 scripts/checks/clean_translations.py --clean
 dart run slang
 ```
 
 </details>
 
 <details>
-<summary>Packaging a Flatpak bundle</summary>
+<summary>服务端构建与部署（media_library）</summary>
 
-Packages an **already fully resolved Linux release bundle** — pinned libmpv and bundled libraries included, not a Flathub source-build manifest. Run it on Linux, on the same architecture as the bundle, after following the bundle preparation steps in [the Linux release workflow](.github/workflows/build.yml): `flutter build linux` alone does not produce all the required bundled libraries.
+```bash
+# 构建 Web 控制台
+cd media_library/web
+npm install
+npm run build
 
-Install the packaging tools (Debian/Ubuntu shown) plus the native-architecture SDK and runtime:
+# 运行服务端单元测试与构建
+cd ..
+go test ./...
+go build ./cmd/media-library
+```
+
+使用内置一键部署脚本（需配置对应服务器 SSH 凭据）：
+
+```bash
+python3 media_library/deploy.py
+```
+
+</details>
+
+<details>
+<summary>打包 Linux Flatpak</summary>
+
+用于在对应架构的 Linux 上将**已完成原生依赖解析的 Release Bundle**（含固定版本的 `libmpv` 与共享库）打包为 `.flatpak`（注意：仅运行 `flutter build linux` 不会包含全部打包依赖，需先按 [build.yml](.github/workflows/build.yml) 准备 Bundle）：
 
 ```bash
 sudo apt-get update
@@ -283,51 +246,49 @@ BUNDLE_DIR=build/linux/x64/release/bundle
 python3 linux/packaging/build-flatpak.py --bundle "$BUNDLE_DIR" --arch x64 --output "$PWD"
 ```
 
-That writes `plezy-linux-x64.flatpak`, installable with the Flatpak commands above; on arm64, use the prepared arm64 bundle directory and `--arch arm64`. Package from the checkout matching the bundle, since the version comes from `pubspec.yaml`.
-
-Cross-architecture packaging needs native Flatpak tools, a registered binfmt interpreter, and the target SDK/runtime installed with `flatpak install --user --arch=x86_64` (or `aarch64`) — never run Flatpak's namespace tools under emulation. Pass `--arch x64` or `--arch arm64` to the checker and the matching Flatpak architecture to `flatpak run --arch=...`.
-
-Check the installed package against the runtime (not just the SDK), then launch it on a Wayland desktop and exercise streaming, audio, downloads/offline playback, and file chooser portals:
+该命令会在当前目录生成 `ttplay-linux-x64.flatpak`（arm64 请传入对应 bundle 目录与 `--arch arm64`）。校验运行时依赖可执行：
 
 ```bash
 python3 linux/packaging/check-flatpak.py
 ```
 
-The check fails on a non-executable entry point or an unresolved bundled ELF dependency. A container without a GPU can use `flatpak run --env=GALLIUM_DRIVER=softpipe com.edde746.plezy` for software-rendered verification; this is not a hardware-decoding or HDR test.
+在无 GPU 的容器中可使用 `flatpak run --env=GALLIUM_DRIVER=softpipe com.ttai.ttplay` 进行软件渲染启动验证。
 
 </details>
 
 <details>
-<summary>Local checks</summary>
+<summary>本地质量检查与端到端测试</summary>
 
 ```bash
+# 运行本地完整静态检查、格式校验与脚本守卫
 scripts/ci_checks.sh
-```
 
-To install the same pre-commit checks locally:
-
-```bash
+# 安装 Git pre-commit 钩子
 scripts/setup_hooks.sh
-```
 
-End-to-end tests (Android emulator plus a Dockerized Jellyfin fixture):
-
-```bash
+# 运行 Maestro 端到端测试（需 Android 模拟器与 Docker）
 python3 scripts/maestro/run_maestro.py basic
 ```
 
 </details>
 
-## Contributing
+## 参与贡献
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow, formatting, tests, and translation guidelines.
+开发规范、代码格式化、测试流程及翻译指南请参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## License
+<a id="based-on-plezy"></a>
+## 基于 Plezy 二次开发 & 致谢
 
-TTPlay is licensed under [GPL-3.0](LICENSE). The license covers the code, not the upstream Plezy name or logo; forks distributed beyond personal use must follow [TRADEMARKS.md](TRADEMARKS.md).
+TTPlay 是基于开源项目 **[Plezy](https://github.com/edde746/plezy)** 进行二次开发的独立衍生版本，拥有独立的应用名称、图标徽标、URL Scheme（`ttplay://`）、服务端与发布体系；TTPlay 由本项目维护者独立开发与维护，与 Plezy 原项目无隶属或官方背书关系。
 
-## Acknowledgments
+同时感谢以下开源项目与生态支持：
 
-- Built with [Flutter](https://flutter.dev)
-- Supports [Plex Media Server](https://www.plex.tv), [Jellyfin](https://jellyfin.org), and [Emby](https://emby.media)
-- Playback powered by [mpv](https://mpv.io) via our [mpv-build](https://github.com/edde746/mpv-build) pipeline (started as a fork of [MPVKit](https://github.com/mpvkit/MPVKit); on Android through its mpv-android library, whose Kotlin/JNI glue descends from [libmpv-android](https://github.com/jarnedemeulemeester/libmpv-android)), Android [ExoPlayer](https://developer.android.com/media/media3/exoplayer), and [libass-android](https://github.com/peerless2012/libass-android)
+- [Plezy](https://github.com/edde746/plezy) — 本项目二次开发的上游基础项目
+- [Flutter](https://flutter.dev) — 跨平台 UI 与渲染框架
+- [mpv](https://mpv.io)、[ExoPlayer](https://developer.android.com/media/media3/exoplayer) 与 [libass-android](https://github.com/peerless2012/libass-android) — 音视频解码与字幕渲染内核
+- [Anime4K](https://github.com/bloc97/Anime4K) — 实时视频超分与画质增强着色器
+- [Plex](https://www.plex.tv)、[Jellyfin](https://jellyfin.org) 与 [Emby](https://emby.media) — 媒体服务器生态
+
+## 开源协议
+
+TTPlay 基于 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 协议开源。该协议仅涵盖源码本身，不涵盖上游 Plezy 名称与徽标；基于本仓库代码进行二次分发时请同时遵守 GPL-3.0 协议及 [TRADEMARKS.md](TRADEMARKS.md) 中的相关规定。

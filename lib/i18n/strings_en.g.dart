@@ -3688,11 +3688,29 @@ class Translations$about$en {
 	/// en: 'Version ${version}'
 	String versionLabel({required Object version}) => 'Version ${version}';
 
-	/// en: 'A beautiful Plex, Jellyfin, and Emby client for Flutter'
-	String get appDescription => 'A beautiful Plex, Jellyfin, and Emby client for Flutter';
+	/// en: 'Cross-platform smart media library and universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media'
+	String get appDescription => 'Cross-platform smart media library and universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media';
 
-	/// en: 'View licenses of third-party libraries'
-	String get viewLicensesDescription => 'View licenses of third-party libraries';
+	/// en: 'GNU GPL-3.0 and third-party library licenses'
+	String get viewLicensesDescription => 'GNU GPL-3.0 and third-party library licenses';
+
+	/// en: 'Based on Plezy · GPL-3.0'
+	String get basedOnPlezyBadge => 'Based on Plezy · GPL-3.0';
+
+	/// en: 'Official Website'
+	String get website => 'Official Website';
+
+	/// en: 'Source Code'
+	String get sourceCode => 'Source Code';
+
+	/// en: 'Based on Plezy'
+	String get upstreamProject => 'Based on Plezy';
+
+	/// en: 'Independently developed on top of the open-source Plezy project'
+	String get upstreamProjectDescription => 'Independently developed on top of the open-source Plezy project';
+
+	/// en: '© 2026 TTPlay'
+	String get copyright => '© 2026 TTPlay';
 }
 
 // Path: serverSelection
@@ -11391,8 +11409,14 @@ extension on Translations {
 			'about.title' => 'About',
 			'about.openSourceLicenses' => 'Open Source Licenses',
 			'about.versionLabel' => ({required Object version}) => 'Version ${version}',
-			'about.appDescription' => 'A beautiful Plex, Jellyfin, and Emby client for Flutter',
-			'about.viewLicensesDescription' => 'View licenses of third-party libraries',
+			'about.appDescription' => 'Cross-platform smart media library and universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media',
+			'about.viewLicensesDescription' => 'GNU GPL-3.0 and third-party library licenses',
+			'about.basedOnPlezyBadge' => 'Based on Plezy · GPL-3.0',
+			'about.website' => 'Official Website',
+			'about.sourceCode' => 'Source Code',
+			'about.upstreamProject' => 'Based on Plezy',
+			'about.upstreamProjectDescription' => 'Independently developed on top of the open-source Plezy project',
+			'about.copyright' => '© 2026 TTPlay',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => 'No servers found for ${username} (${email})',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => 'Failed to load servers: ${error}',
 			'serverSelection.noValidServers' => 'No usable servers were found on this account',
@@ -11624,14 +11648,14 @@ extension on Translations {
 			'liveTv.reorderFavorites' => 'Reorder Favorites',
 			'liveTv.noFavoriteChannels' => 'No favorite channels',
 			'liveTv.noFavoriteChannelsHint' => 'Show all channels, then long-press a channel to add it to your favorites.',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.showAllChannels' => 'Show All Channels',
 			'liveTv.favoritesLoadFailed' => 'Could not load favorites. Check your connection and try again.',
 			'liveTv.favoritesUpdateFailed' => 'Could not update favorites. Check your connection and try again.',
 			'liveTv.joinSession' => 'Join Session in Progress',
 			'liveTv.watchFromStart' => ({required Object minutes}) => 'Watch from start (${minutes} min ago)',
 			'liveTv.watchLive' => 'Watch Live',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.goToLive' => 'Go to Live',
 			'liveTv.record' => 'Record',
 			'liveTv.recordEpisode' => 'Record Episode',
@@ -12138,14 +12162,14 @@ extension on Translations {
 			'companionRemote.remote.tabLibraries' => 'Libraries',
 			'companionRemote.remote.tabSearch' => 'Search',
 			'companionRemote.remote.tabDownloads' => 'Downloads',
+			_ => null,
+		} ?? switch (path) {
 			'companionRemote.remote.tabSettings' => 'Settings',
 			'companionRemote.remote.previous' => 'Previous',
 			'companionRemote.remote.playPause' => 'Play/Pause',
 			'companionRemote.remote.next' => 'Next',
 			'companionRemote.remote.seekBack' => 'Seek Back',
 			'companionRemote.remote.stop' => 'Stop',
-			_ => null,
-		} ?? switch (path) {
 			'companionRemote.remote.seekForward' => 'Seek Fwd',
 			'companionRemote.remote.volume' => 'Volume',
 			'companionRemote.remote.volumeDown' => 'Down',
@@ -12652,14 +12676,14 @@ extension on Translations {
 			'storage.episodeCount' => ({required Object n}) => '${n} episodes',
 			'storage.emptyShelf' => 'Nothing here yet',
 			'storage.localLibraryName' => 'Library',
+			_ => null,
+		} ?? switch (path) {
 			'storage.defaultProfileName' => 'Me',
 			'storage.sortTitle' => 'Title',
 			'storage.sortYear' => 'Year',
 			'storage.sortReleaseDate' => 'Release date',
 			'storage.sortRating' => 'Rating',
 			'storage.sortAddedAt' => 'Date added',
-			_ => null,
-		} ?? switch (path) {
 			'storage.sortLastPlayed' => 'Last played',
 			'storage.recentlyAdded' => ({required Object shelf}) => 'Recently added in ${shelf}',
 			'storage.continueWatching' => 'Continue watching',
