@@ -8,6 +8,7 @@ import '../../ttplay/ttplay_admin_service.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import 'ttplay_admin_guard.dart';
 
 /// Server-authoritative scraper, metadata provider & task configuration screen
@@ -231,30 +232,47 @@ class _TtplayScraperSettingsScreenState extends State<TtplayScraperSettingsScree
       return buildTvAdminBlockedScaffold(context, t.serverAdmin.scraperTitle);
     }
 
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final headerActions = <Widget>[
+      IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
+      const SizedBox(width: 4),
+      FilledButton(onPressed: (_loading || _saving) ? null : _save, child: Text(t.common.save)),
+      const SizedBox(width: 12),
+    ];
+
+    final bodyContent = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _error != null && _settings == null
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_error!),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: _load, child: Text(t.common.retry)),
+              ],
+            ),
+          )
+        : _buildForm(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(t.serverAdmin.scraperTitle),
-        actions: [
-          IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
-          const SizedBox(width: 4),
-          FilledButton(onPressed: (_loading || _saving) ? null : _save, child: Text(t.common.save)),
-          const SizedBox(width: 12),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null && _settings == null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_error!),
-                  const SizedBox(height: 12),
-                  FilledButton(onPressed: _load, child: Text(t.common.retry)),
-                ],
-              ),
+      appBar: inDesktopTopBar
+          ? null
+          : AppBar(
+              title: Text(t.serverAdmin.scraperTitle),
+              actions: headerActions,
+            ),
+      body: inDesktopTopBar
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 4, 6),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: headerActions),
+                ),
+                Expanded(child: bodyContent),
+              ],
             )
-          : _buildForm(context),
+          : bodyContent,
     );
   }
 

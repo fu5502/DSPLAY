@@ -26,6 +26,7 @@ import '../../utils/live_tv_matching.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/serial_future_queue.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/focusable_tab_chip.dart';
 import '../../widgets/overlay_sheet.dart';
 import '../libraries/state_messages.dart';
@@ -779,51 +780,76 @@ class _LiveTvScreenState extends State<LiveTvScreen>
   @override
   Widget build(BuildContext context) {
     final useSideNav = PlatformDetector.shouldUseSideNavigation(context);
+    final hasDesktopTopBar = DesktopTopBarScope.isActive(context);
 
     final isRecordings = _currentTab == LiveTvTab.recordings;
+    final actionBar = FocusableActionBar(
+      key: _actionBarKey,
+      onNavigateLeft: () => getTabChipFocusNode(tabCount - 1).requestFocus(),
+      onNavigateDown: _focusCurrentTab,
+      actions: [
+        // Shown on every tab: the d-pad route into this bar traverses
+        // the tab chips, and RIGHT selects each tab it crosses — a
+        // guide-only action would be unmounted before focus could ever
+        // reach it. Selecting a result switches back to the guide tab.
+        FocusableAction(icon: Symbols.search_rounded, tooltip: t.liveTv.searchGuide, onPressed: _showGuideSearch),
+        if (!isRecordings)
+          FocusableAction(
+            icon: _showFavoritesOnly ? Symbols.star_rounded : Symbols.star_outline_rounded,
+            iconFill: _showFavoritesOnly ? 1.0 : 0.0,
+            tooltip: t.liveTv.favorites,
+            onPressed: _toggleFavoritesFilter,
+          ),
+        if (!isRecordings && _showFavoritesOnly && _favoriteChannels.length > 1)
+          FocusableAction(
+            icon: Symbols.swap_vert_rounded,
+            tooltip: t.liveTv.reorderFavorites,
+            onPressed: _showReorderFavorites,
+          ),
+        // Rule re-evaluation is a Plex-only server operation; hide the
+        // bolt when no connected DVR supports it (MediaBrowser).
+        if (isRecordings && _canProcessRules)
+          FocusableAction(
+            icon: Symbols.bolt_rounded,
+            tooltip: t.liveTv.processRecordingRules,
+            onPressed: _processRecordingRules,
+          ),
+        if (!hasDesktopTopBar)
+          FocusableAction(
+            icon: Symbols.refresh_rounded,
+            tooltip: isRecordings ? t.common.refresh : t.liveTv.reloadGuide,
+            onPressed: manualRefresh,
+          ),
+      ],
+    );
+
+    if (hasDesktopTopBar) {
+      return Scaffold(
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+                child: Row(
+                  children: [
+                    Expanded(child: TabChipStrip(children: _buildTabChipItems())),
+                    actionBar,
+                  ],
+                ),
+              ),
+              Expanded(child: _buildLiveTvBody(true)),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: useSideNav ? TabChipStrip(children: _buildTabChipItems()) : Text(t.liveTv.title),
-        actions: DesktopAppBarHelper.buildAdjustedActions([
-          FocusableActionBar(
-            key: _actionBarKey,
-            onNavigateLeft: () => getTabChipFocusNode(tabCount - 1).requestFocus(),
-            onNavigateDown: _focusCurrentTab,
-            actions: [
-              // Shown on every tab: the d-pad route into this bar traverses
-              // the tab chips, and RIGHT selects each tab it crosses — a
-              // guide-only action would be unmounted before focus could ever
-              // reach it. Selecting a result switches back to the guide tab.
-              FocusableAction(icon: Symbols.search_rounded, tooltip: t.liveTv.searchGuide, onPressed: _showGuideSearch),
-              if (!isRecordings)
-                FocusableAction(
-                  icon: _showFavoritesOnly ? Symbols.star_rounded : Symbols.star_outline_rounded,
-                  iconFill: _showFavoritesOnly ? 1.0 : 0.0,
-                  tooltip: t.liveTv.favorites,
-                  onPressed: _toggleFavoritesFilter,
-                ),
-              if (!isRecordings && _showFavoritesOnly && _favoriteChannels.length > 1)
-                FocusableAction(
-                  icon: Symbols.swap_vert_rounded,
-                  tooltip: t.liveTv.reorderFavorites,
-                  onPressed: _showReorderFavorites,
-                ),
-              // Rule re-evaluation is a Plex-only server operation; hide the
-              // bolt when no connected DVR supports it (MediaBrowser).
-              if (isRecordings && _canProcessRules)
-                FocusableAction(
-                  icon: Symbols.bolt_rounded,
-                  tooltip: t.liveTv.processRecordingRules,
-                  onPressed: _processRecordingRules,
-                ),
-              FocusableAction(
-                icon: Symbols.refresh_rounded,
-                tooltip: isRecordings ? t.common.refresh : t.liveTv.reloadGuide,
-                onPressed: manualRefresh,
-              ),
-            ],
-          ),
-        ]),
+        actions: DesktopAppBarHelper.buildAdjustedActions([actionBar]),
       ),
       // Horizontal-only SafeArea: chips, guide, and lists clear a landscape
       // notch or iPhone Duo's portrait sensor column.

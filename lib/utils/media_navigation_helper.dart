@@ -165,7 +165,10 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (item is MediaPlaylist) {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (context) => PlaylistDetailScreen(playlist: item)),
+      MaterialPageRoute(
+        settings: RouteSettings(name: item.title),
+        builder: (context) => PlaylistDetailScreen(playlist: item),
+      ),
     );
     return result == true ? MediaNavigationResult.listRefreshNeeded : MediaNavigationResult.navigated;
   }
@@ -213,6 +216,7 @@ Future<MediaNavigationResult> navigateToMediaItem(
       final result = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
+          settings: RouteSettings(name: mi.displayTitle),
           builder: (context) => CollectionDetailScreen(collection: mi, isOffline: isOffline),
         ),
       );
@@ -320,6 +324,7 @@ Future<void> navigateToPersonMedia(
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
+      settings: RouteSettings(name: name),
       builder: (_) => ActorMediaScreen(
         actorName: name,
         personId: personId,

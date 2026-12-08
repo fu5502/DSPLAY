@@ -2462,10 +2462,20 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
   void _openScraperSettings() {
     if (_isTtplayPendingLibrary) {
       if (PlatformDetector.isTV()) return;
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TtplayScraperSettingsScreen()));
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(name: t.serverAdmin.scraperTitle),
+          builder: (_) => const TtplayScraperSettingsScreen(),
+        ),
+      );
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: t.storage.scraperSettings),
+        builder: (_) => const ScraperSettingsScreen(),
+      ),
+    );
   }
 }
 

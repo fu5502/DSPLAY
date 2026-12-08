@@ -37,6 +37,7 @@ import '../../utils/provider_extensions.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/app_menu.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/media_context_menu.dart';
 import '../../widgets/music/lyrics_view.dart';
 import '../../widgets/music/repeat_mode.dart';
@@ -675,30 +676,34 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   Widget _buildTopBar(MediaItem track, MusicPlayContext? playContext) {
     final tk = tokens(context);
     final sourceTitle = _playingFromTitle(track, playContext);
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
     // macOS pins the traffic lights at y=21 (16pt buttons → center 29, see
     // WindowUtilsPlugin.customButtonPositions); a fixed 58px row centers the
     // close button on that line regardless of the platform visual density
     // shrinking the IconButton box.
-    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
+    final isMacOS = !inDesktopTopBar && Theme.of(context).platform == TargetPlatform.macOS;
     return Padding(
-      padding: EdgeInsets.fromLTRB(8, isMacOS ? 0 : 4, 8, 0),
+      padding: EdgeInsets.fromLTRB(inDesktopTopBar ? 16 : 8, inDesktopTopBar ? 8 : (isMacOS ? 0 : 4), 8, 0),
       child: SizedBox(
         height: isMacOS ? 58 : null,
         child: Row(
           children: [
-            // Inset past the macOS traffic lights — this screen is a fullscreen
-            // route, so the close button would otherwise sit underneath them.
-            DesktopAppBarHelper.buildAdjustedLeading(
-              FocusableButton(
-                onPressed: _pop,
-                child: IconButton(
-                  icon: AppIcon(Symbols.keyboard_arrow_down_rounded, fill: 1, color: tk.text),
-                  tooltip: t.common.close,
+            if (inDesktopTopBar)
+              const SizedBox(width: 40)
+            else
+              // Inset past the macOS traffic lights — this screen is a fullscreen
+              // route, so the close button would otherwise sit underneath them.
+              DesktopAppBarHelper.buildAdjustedLeading(
+                FocusableButton(
                   onPressed: _pop,
+                  child: IconButton(
+                    icon: AppIcon(Symbols.keyboard_arrow_down_rounded, fill: 1, color: tk.text),
+                    tooltip: t.common.close,
+                    onPressed: _pop,
+                  ),
                 ),
-              ),
-              context: context,
-            )!,
+                context: context,
+              )!,
             Expanded(
               child: sourceTitle == null
                   ? const SizedBox.shrink()

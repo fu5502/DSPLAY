@@ -3524,14 +3524,16 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         builder: (context, _) => Focus(
           onKeyEvent: _handleMediaDetailBackKey,
           child: Scaffold(
-            appBar: AppBar(
-              leading: DesktopAppBarHelper.buildAdjustedLeading(
-                backButton,
-                includeGestureDetector: true,
-                context: context,
-              ),
-              leadingWidth: DesktopAppBarHelper.calculateLeadingWidth(backButton, context: context),
-            ),
+            appBar: DesktopTopBarScope.isActive(context)
+                ? null
+                : AppBar(
+                    leading: DesktopAppBarHelper.buildAdjustedLeading(
+                      backButton,
+                      includeGestureDetector: true,
+                      context: context,
+                    ),
+                    leadingWidth: DesktopAppBarHelper.calculateLeadingWidth(backButton, context: context),
+                  ),
             body: const Center(child: CircularProgressIndicator()),
           ),
         ),

@@ -533,6 +533,53 @@ void main() {
 
     expect(focusedItemId, episode2.id);
   });
+
+  testWidgets('desktop header right-aligns View All pill and truncates long title cleanly', (tester) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(true);
+    addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final item = testMediaItem(
+      id: 'desktop_item',
+      backend: MediaBackend.plex,
+      kind: MediaKind.movie,
+      title: 'Desktop Movie',
+    );
+    const longTitle = '最近加入的电影与剧集超长合集名称测试超出宽度自动省略不会溢出右边界';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: monoTheme(MonoPalette.oled).copyWith(platform: TargetPlatform.windows),
+        home: Scaffold(
+          body: SizedBox(
+            width: 1280,
+            child: ListView(
+              children: [
+                HubSection(
+                  hub: MediaHub(id: 'recent_movies', title: longTitle, type: 'movie', items: [item], more: true),
+                  focusMemory: HubFocusMemory(),
+                  icon: Symbols.auto_awesome_rounded,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final viewAllFinder = find.text(t.common.viewAll);
+    expect(viewAllFinder, findsOneWidget);
+
+    final pillInkWell = find.ancestor(of: viewAllFinder, matching: find.byType(InkWell)).first;
+    final pillRect = tester.getRect(pillInkWell);
+    final titleRect = tester.getRect(find.text(longTitle));
+
+    expect(pillRect.right, moreOrLessEquals(1280.0 - 24.0, epsilon: 1.0));
+    expect(pillRect.left, greaterThan(titleRect.right));
+  });
 }
 
 MediaHub _hubWith(MediaItem item) {

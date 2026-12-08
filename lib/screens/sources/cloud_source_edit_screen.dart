@@ -21,6 +21,7 @@ import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../storage/mount_form_widgets.dart';
 import '../storage/mounts_screen.dart';
@@ -675,52 +676,78 @@ class _CloudSourceEditScreenState extends State<CloudSourceEditScreen> {
     }
     final kind = _kind;
     final showTypePickerOnBack = !_editing && kind != null;
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final saveAction = (kind != null && !_loadingInitial)
+        ? Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('校验并保存'),
+            ),
+          )
+        : null;
+    final formBody = Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxWidth),
+        child: _loadingInitial
+            ? const Center(child: CircularProgressIndicator())
+            : kind == null
+            ? _buildKindPicker(context)
+                : _buildForm(context, kind),
+      ),
+    );
+
+    final titleText = _editing
+        ? '编辑 ${widget.existingSource!.name}'
+        : kind == null
+        ? '添加家庭共享媒体源'
+        : '添加${_kindTitle(kind)}';
+
     return PopScope(
       canPop: !_saving && !showTypePickerOnBack,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving && showTypePickerOnBack) _changeType();
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _editing
-                ? '编辑 ${widget.existingSource!.name}'
-                : kind == null
-                ? '添加家庭共享媒体源'
-                : '添加${_kindTitle(kind)}',
-          ),
-          leading: showTypePickerOnBack
-              ? IconButton(
-                  tooltip: '返回选择类型',
-                  icon: const AppIcon(Symbols.arrow_back_rounded),
-                  onPressed: _saving ? null : _changeType,
-                )
-              : null,
-          actions: [
-            if (kind != null && !_loadingInitial) ...[
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('校验并保存'),
-                ),
+        appBar: inDesktopTopBar
+            ? null
+            : AppBar(
+                title: Text(titleText),
+                leading: showTypePickerOnBack
+                    ? IconButton(
+                        tooltip: '返回选择类型',
+                        icon: const AppIcon(Symbols.arrow_back_rounded),
+                        onPressed: _saving ? null : _changeType,
+                      )
+                    : null,
+                actions: [?saveAction],
               ),
-            ],
-          ],
-        ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _maxWidth),
-            child: _loadingInitial
-                ? const Center(child: CircularProgressIndicator())
-                : kind == null
-                ? _buildKindPicker(context)
-                : _buildForm(context, kind),
-          ),
-        ),
+        body: inDesktopTopBar
+            ? Column(
+                children: [
+                  if (showTypePickerOnBack || saveAction != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 4, 6),
+                      child: Row(
+                        children: [
+                          if (showTypePickerOnBack)
+                            TextButton.icon(
+                              onPressed: _saving ? null : _changeType,
+                              icon: const AppIcon(Symbols.arrow_back_rounded, size: 18),
+                              label: const Text('重选类型'),
+                            ),
+                          const Spacer(),
+                          ?saveAction,
+                        ],
+                      ),
+                    ),
+                  Expanded(child: formBody),
+                ],
+              )
+            : formBody,
       ),
     );
   }

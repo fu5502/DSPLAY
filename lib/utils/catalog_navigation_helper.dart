@@ -10,5 +10,11 @@ import '../screens/catalog_item_detail_screen.dart';
 /// availability itself and lists the matching libraries in place ("In these
 /// libraries"), rather than redirecting matched items to a different screen.
 Future<void> navigateToCatalogItem(BuildContext context, CatalogItem item) async {
-  await Navigator.push(context, MaterialPageRoute(builder: (_) => CatalogItemDetailScreen(item: item)));
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      settings: RouteSettings(name: item.title),
+      builder: (_) => CatalogItemDetailScreen(item: item),
+    ),
+  );
 }

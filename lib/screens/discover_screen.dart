@@ -1143,7 +1143,15 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           await _handleUpdateAction(context, updateProvider);
         }
       case 'lan_devices':
-        unawaited(Navigator.push(context, MaterialPageRoute(builder: (_) => const LanDevicesScreen())));
+        unawaited(
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              settings: RouteSettings(name: t.sync.lanDevicesTitle),
+              builder: (_) => const LanDevicesScreen(),
+            ),
+          ),
+        );
       case 'self_hosted_login':
         AppSessionController? appSession;
         TtplaySessionBinder? ttplayBinder;
@@ -1433,9 +1441,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                             ),
                             const SizedBox(height: 16),
                             FilledButton.icon(
-                              onPressed: () => Navigator.of(
-                                context,
-                              ).push(MaterialPageRoute<void>(builder: (_) => const MountEditScreen.fromHome())),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  settings: RouteSettings(name: t.storage.addMount),
+                                  builder: (_) => const MountEditScreen.fromHome(),
+                                ),
+                              ),
                               style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
                               icon: const AppIcon(Symbols.add_rounded),
                               label: Text(t.storage.addMount),
@@ -2034,6 +2045,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       Navigator.push(
         context,
         MaterialPageRoute(
+          settings: RouteSettings(name: continueWatchingHub.title),
           builder: (_) => HubDetailScreen(
             hub: continueWatchingHub,
             loadItems: _discover.loadAllContinueWatching,

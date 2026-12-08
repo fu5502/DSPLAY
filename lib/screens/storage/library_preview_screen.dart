@@ -104,6 +104,7 @@ class _TitleList extends StatelessWidget {
                 unawaited(
                   navigator.pushReplacement(
                     MaterialPageRoute<void>(
+                      settings: RouteSettings(name: t.storage.scanResults),
                       builder: (_) => LibraryPreviewScreen(initialTab: DefaultTabController.of(context).index),
                     ),
                   ),

@@ -176,6 +176,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
       if (!btnContext.mounted) return;
       await Navigator.of(btnContext).push(
         MaterialPageRoute<void>(
+          settings: RouteSettings(name: t.companionRemote.title),
           builder: (_) => RemoteControlScreen(initialHost: selectedHost, handoffInProgress: true),
         ),
       );

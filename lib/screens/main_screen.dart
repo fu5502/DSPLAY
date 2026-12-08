@@ -430,7 +430,8 @@ class _DesktopContentNavObserver extends NavigatorObserver {
 
   void _scheduleNotify() {
     final depth = _subRoutes.length;
-    final topTitle = _subRoutes.isEmpty ? null : _subRoutes.last.settings.name;
+    final rawName = _subRoutes.isEmpty ? null : _subRoutes.last.settings.name;
+    final topTitle = (rawName != null && rawName.isNotEmpty && !rawName.startsWith('/')) ? rawName : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       onRouteStackChanged(depth, topTitle);
     });

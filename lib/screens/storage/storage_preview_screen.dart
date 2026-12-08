@@ -12,6 +12,7 @@ import '../../storage/storage_mount.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 
 /// Bare-bones playback of one mounted file through the stream proxy: play,
 /// pause and seek. It exists to prove the storage path end to end; library
@@ -85,7 +86,7 @@ class _StoragePreviewScreenState extends State<StoragePreviewScreen> {
     return Scaffold(
       // Some platforms composite the video beneath the Flutter surface.
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: Text(widget.entry.name)),
+      appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(widget.entry.name)),
       body: Column(
         children: [
           Expanded(

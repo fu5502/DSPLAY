@@ -12,6 +12,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../storage/quark_mode_picker.dart';
 import 'ttplay_admin_guard.dart';
 
@@ -157,26 +158,41 @@ class _TtplayMountsScreenState extends State<TtplayMountsScreen> {
       return buildTvAdminBlockedScaffold(context, t.serverAdmin.mountsTitle);
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(t.serverAdmin.mountsTitle),
-        actions: [
-          IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
-          if (_mounts.isNotEmpty)
-            TextButton.icon(
-              onPressed: _scanAll,
-              icon: const AppIcon(Symbols.sync_rounded),
-              label: Text(t.serverAdmin.scanAll),
-            ),
-          IconButton(
-            tooltip: t.serverAdmin.addMount,
-            icon: const AppIcon(Symbols.add_rounded),
-            onPressed: () => _openEditor(),
-          ),
-          const SizedBox(width: 8),
-        ],
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final headerActions = <Widget>[
+      IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
+      if (_mounts.isNotEmpty)
+        TextButton.icon(
+          onPressed: _scanAll,
+          icon: const AppIcon(Symbols.sync_rounded),
+          label: Text(t.serverAdmin.scanAll),
+        ),
+      IconButton(
+        tooltip: t.serverAdmin.addMount,
+        icon: const AppIcon(Symbols.add_rounded),
+        onPressed: () => _openEditor(),
       ),
-      body: _buildBody(context),
+      const SizedBox(width: 8),
+    ];
+
+    return Scaffold(
+      appBar: inDesktopTopBar
+          ? null
+          : AppBar(
+              title: Text(t.serverAdmin.mountsTitle),
+              actions: headerActions,
+            ),
+      body: inDesktopTopBar
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: headerActions),
+                ),
+                Expanded(child: _buildBody(context)),
+              ],
+            )
+          : _buildBody(context),
     );
   }
 

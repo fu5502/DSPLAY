@@ -231,6 +231,7 @@ class _StorageBrowserScreenState extends State<StorageBrowserScreen> {
     if (category.isPlayable) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: RouteSettings(name: entry.name),
           builder: (_) => StoragePreviewScreen(mount: widget.mount, entry: entry),
         ),
       );

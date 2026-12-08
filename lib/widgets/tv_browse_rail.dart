@@ -1214,6 +1214,7 @@ class TvBrowseRailState extends State<TvBrowseRail> with TickerProviderStateMixi
     Navigator.push(
       context,
       MaterialPageRoute(
+        settings: RouteSettings(name: hub.title),
         builder: (context) => HubDetailScreen(
           hub: hub,
           loadItems: widget.loadMoreItems?.call(hub),

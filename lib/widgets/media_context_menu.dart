@@ -1096,7 +1096,10 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     if (!context.mounted) return;
     outcome.didNavigate = true;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => RemoteControlScreen(initialHost: selectedHost, handoffInProgress: true)),
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: t.companionRemote.title),
+        builder: (_) => RemoteControlScreen(initialHost: selectedHost, handoffInProgress: true),
+      ),
     );
   }
 
@@ -1173,6 +1176,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
           initialSeasonIndex: target.initialSeasonIndex,
           initialSeasonId: target.initialSeasonId,
           initialEpisodeId: target.initialEpisodeId,
+          settings: const RouteSettings(name: '剧集详情页'),
         ),
       );
     },

@@ -21,6 +21,7 @@ import '../../utils/provider_extensions.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/collapsible_text.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/music/mini_player.dart';
 import '../../widgets/music/music_detail_header.dart';
 import '../../widgets/music/music_actions.dart';
@@ -232,7 +233,10 @@ class _ArtistDetailScreenState extends BaseMediaListDetailScreen<ArtistDetailScr
   Widget build(BuildContext context) {
     return buildDetailScaffold(
       slivers: [
-        CustomAppBar(title: Text(widget.artist.displayTitle), onBackPressed: popFromAppBar),
+        if (DesktopTopBarScope.isActive(context))
+          const SliverToBoxAdapter(child: SizedBox(height: 12))
+        else
+          CustomAppBar(title: Text(widget.artist.displayTitle), onBackPressed: popFromAppBar),
         SliverToBoxAdapter(child: _buildHeader()),
         ...buildStateSlivers(),
         // Albums arrive newest-first from both backends — no client-side sort.

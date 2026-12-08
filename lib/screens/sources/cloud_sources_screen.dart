@@ -21,6 +21,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../storage/storage_folder_picker.dart';
 import '../ttplay_admin/ttplay_admin_guard.dart';
 import 'cloud_source_edit_screen.dart';
@@ -183,9 +184,12 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     final repo = _repo;
     if (repo == null || PlatformDetector.isTV()) return;
 
-    final created = await Navigator.of(
-      context,
-    ).push<CloudSource>(MaterialPageRoute<CloudSource>(builder: (_) => CloudSourceEditScreen(repo: repo)));
+    final created = await Navigator.of(context).push<CloudSource>(
+      MaterialPageRoute<CloudSource>(
+        settings: const RouteSettings(name: '添加家庭共享媒体源'),
+        builder: (_) => CloudSourceEditScreen(repo: repo),
+      ),
+    );
     if (!mounted || created == null) return;
 
     // Do NOT auto-scan on add; user manually scans mount or individual folders.
@@ -204,6 +208,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
 
     final updated = await Navigator.of(context).push<CloudSource>(
       MaterialPageRoute<CloudSource>(
+        settings: RouteSettings(name: '编辑 ${source.name}'),
         builder: (_) => CloudSourceEditScreen(repo: repo, existingSource: source),
       ),
     );
@@ -616,43 +621,41 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     final theme = Theme.of(context);
     final runner = binder?.cloudScanRunner;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('家庭共享媒体源'),
-        actions: [
-          OutlinedButton.icon(
-            onPressed: _syncingProjection ? null : () => _syncProjection(),
-            icon: const AppIcon(Symbols.sync_rounded, size: 18),
-            label: Text(_syncingProjection ? '同步中...' : '同步片库'),
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            tooltip: '刷新',
-            icon: const AppIcon(Symbols.refresh_rounded),
-            onPressed: () {
-              unawaited(maybeReadTtplayBinder(context)?.probeCloudReachability());
-              unawaited(_load());
-            },
-          ),
-          if (!isTv) ...[
-            const SizedBox(width: 4),
-            FilledButton.icon(
-              onPressed: _openAddSource,
-              icon: const AppIcon(Symbols.add_rounded, size: 18),
-              label: const Text('添加媒体源'),
-            ),
-            const SizedBox(width: 12),
-          ],
-        ],
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final headerActions = <Widget>[
+      OutlinedButton.icon(
+        onPressed: _syncingProjection ? null : () => _syncProjection(),
+        icon: const AppIcon(Symbols.sync_rounded, size: 18),
+        label: Text(_syncingProjection ? '同步中...' : '同步片库'),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null && _sources.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_error!),
+      const SizedBox(width: 6),
+      IconButton(
+        tooltip: '刷新',
+        icon: const AppIcon(Symbols.refresh_rounded),
+        onPressed: () {
+          unawaited(maybeReadTtplayBinder(context)?.probeCloudReachability());
+          unawaited(_load());
+        },
+      ),
+      if (!isTv) ...[
+        const SizedBox(width: 4),
+        FilledButton.icon(
+          onPressed: _openAddSource,
+          icon: const AppIcon(Symbols.add_rounded, size: 18),
+          label: const Text('添加媒体源'),
+        ),
+        const SizedBox(width: 12),
+      ],
+    ];
+
+    final mainBody = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _error != null && _sources.isEmpty
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_error!),
                   const SizedBox(height: 12),
                   FilledButton(onPressed: _load, child: const Text('重试')),
                 ],
@@ -701,7 +704,26 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
                   ),
                 ),
               ),
+            );
+
+    return Scaffold(
+      appBar: inDesktopTopBar
+          ? null
+          : AppBar(
+              title: const Text('家庭共享媒体源'),
+              actions: headerActions,
             ),
+      body: inDesktopTopBar
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 4, 6),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: headerActions),
+                ),
+                Expanded(child: mainBody),
+              ],
+            )
+          : mainBody,
     );
   }
 

@@ -193,7 +193,13 @@ class DownloadsScreenState extends State<DownloadsScreen>
           icon: Symbols.rule_settings_rounded,
           tooltip: t.downloads.activeSyncRules,
           debugLabel: 'downloads_sync_rules',
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncRulesScreen())),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              settings: RouteSettings(name: t.downloads.activeSyncRules),
+              builder: (_) => const SyncRulesScreen(),
+            ),
+          ),
         ),
         // Mobile mirrors the library browse options action; desktop
         // and TV expose the same options as per-tab chips instead.
@@ -401,7 +407,10 @@ class DownloadsScreenState extends State<DownloadsScreen>
                                                   onPressed: () {
                                                     Navigator.push(
                                                       context,
-                                                      MaterialPageRoute(builder: (_) => const SyncRulesScreen()),
+                                                      MaterialPageRoute(
+                                                        settings: RouteSettings(name: t.downloads.activeSyncRules),
+                                                        builder: (_) => const SyncRulesScreen(),
+                                                      ),
                                                     );
                                                   },
                                                   icon: const AppIcon(Symbols.sync_rounded, size: 16),

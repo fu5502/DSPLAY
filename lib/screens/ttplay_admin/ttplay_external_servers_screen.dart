@@ -10,6 +10,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import 'ttplay_admin_guard.dart';
 
 /// Server-authoritative management of external Emby / Jellyfin servers proxied
@@ -121,20 +122,35 @@ class _TtplayExternalServersScreenState extends State<TtplayExternalServersScree
       return buildTvAdminBlockedScaffold(context, t.serverAdmin.externalServersTitle);
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(t.serverAdmin.externalServersTitle),
-        actions: [
-          IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
-          IconButton(
-            tooltip: t.serverAdmin.addExternalServer,
-            icon: const AppIcon(Symbols.add_rounded),
-            onPressed: () => _openEditor(),
-          ),
-          const SizedBox(width: 8),
-        ],
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final headerActions = <Widget>[
+      IconButton(tooltip: t.common.refresh, icon: const AppIcon(Symbols.refresh_rounded), onPressed: _load),
+      IconButton(
+        tooltip: t.serverAdmin.addExternalServer,
+        icon: const AppIcon(Symbols.add_rounded),
+        onPressed: () => _openEditor(),
       ),
-      body: _buildBody(context),
+      const SizedBox(width: 8),
+    ];
+
+    return Scaffold(
+      appBar: inDesktopTopBar
+          ? null
+          : AppBar(
+              title: Text(t.serverAdmin.externalServersTitle),
+              actions: headerActions,
+            ),
+      body: inDesktopTopBar
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: headerActions),
+                ),
+                Expanded(child: _buildBody(context)),
+              ],
+            )
+          : _buildBody(context),
     );
   }
 

@@ -78,7 +78,12 @@ class LibraryStatusIndicator extends StatelessWidget {
     );
 
     final VoidCallback? onTap = canOpenSettings
-        ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScraperSettingsScreen()))
+        ? () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              settings: RouteSettings(name: t.storage.scraperSettings),
+              builder: (_) => const ScraperSettingsScreen(),
+            ),
+          )
         : null;
 
     if (onTap != null) {

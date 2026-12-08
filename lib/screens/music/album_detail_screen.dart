@@ -27,6 +27,7 @@ import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/background_download_warning_banner.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/download_status_icon.dart';
 import '../../widgets/media_context_menu.dart';
 import '../../widgets/music/mini_player.dart';
@@ -398,7 +399,10 @@ class _AlbumDetailScreenState extends BaseMediaListDetailScreen<AlbumDetailScree
   Widget build(BuildContext context) {
     return buildDetailScaffold(
       slivers: [
-        CustomAppBar(title: Text(widget.album.displayTitle), onBackPressed: popFromAppBar),
+        if (DesktopTopBarScope.isActive(context))
+          const SliverToBoxAdapter(child: SizedBox(height: 12))
+        else
+          CustomAppBar(title: Text(widget.album.displayTitle), onBackPressed: popFromAppBar),
         SliverToBoxAdapter(child: _buildHeader()),
         ...buildStateSlivers(),
         if (hasItems) _buildTrackList(),

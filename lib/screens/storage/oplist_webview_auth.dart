@@ -19,6 +19,7 @@ import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_mount.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import 'mount_form_widgets.dart';
 import 'storage_visuals.dart';
 
@@ -797,31 +798,25 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
   Widget build(BuildContext context) {
     final reauth = widget.expectedAccountId != null && widget.expectedAccountId!.isNotEmpty;
     final error = _error;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(reauth ? '重新授权${widget.provider.label}' : '授权登录${widget.provider.label}'),
-        actions: [
-          IconButton(
-            tooltip: '清除登录态重试',
-            onPressed: _verifying ? null : () => unawaited(_loadStartPage(clearCookies: true)),
-            icon: const AppIcon(Symbols.delete_sweep_rounded),
-          ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: _verifying ? null : () => unawaited(_controller.reload()),
-            icon: const AppIcon(Symbols.refresh_rounded),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(2),
-          child: _progress > 0 && _progress < 100
-              ? LinearProgressIndicator(value: _progress / 100, minHeight: 2)
-              : const SizedBox(height: 2),
-        ),
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final actionIcons = <Widget>[
+      IconButton(
+        tooltip: '清除登录态重试',
+        onPressed: _verifying ? null : () => unawaited(_loadStartPage(clearCookies: true)),
+        icon: const AppIcon(Symbols.delete_sweep_rounded),
       ),
-      body: Stack(
-        children: [
-          if (_initialized) wf.WebViewWidget(controller: _controller),
+      IconButton(
+        tooltip: '刷新',
+        onPressed: _verifying ? null : () => unawaited(_controller.reload()),
+        icon: const AppIcon(Symbols.refresh_rounded),
+      ),
+    ];
+    final progressBar = _progress > 0 && _progress < 100
+        ? LinearProgressIndicator(value: _progress / 100, minHeight: 2)
+        : const SizedBox(height: 2);
+    final webViewStack = Stack(
+      children: [
+        if (_initialized) wf.WebViewWidget(controller: _controller),
           if (_verifying)
             ColoredBox(
               color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.55),
@@ -873,7 +868,28 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
               ),
             ),
         ],
-      ),
+      );
+
+    return Scaffold(
+      appBar: inDesktopTopBar
+          ? null
+          : AppBar(
+              title: Text(reauth ? '重新授权${widget.provider.label}' : '授权登录${widget.provider.label}'),
+              actions: actionIcons,
+              bottom: PreferredSize(preferredSize: const Size.fromHeight(2), child: progressBar),
+            ),
+      body: inDesktopTopBar
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: actionIcons),
+                ),
+                progressBar,
+                Expanded(child: webViewStack),
+              ],
+            )
+          : webViewStack,
     );
   }
 }

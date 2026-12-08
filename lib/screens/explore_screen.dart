@@ -26,6 +26,7 @@ import '../widgets/app_icon.dart';
 import '../widgets/app_menu.dart';
 import '../widgets/catalog_source_logo.dart';
 import '../widgets/desktop_app_bar.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/hub_section.dart';
 import '../widgets/focusable_media_card.dart';
 import '../widgets/focusable_popup_menu_button.dart';
@@ -291,6 +292,9 @@ class ExploreScreenState extends State<ExploreScreen>
       );
     }
 
+    final hasDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final hasSourceSwitcher = sources.connectedSources.length >= 2 && sources.activeSource != null;
+
     // One header mode for every state. Flipping floating/pinned between the
     // loading/empty scroll view and the content scroll view swaps the
     // SliverPersistentHeader variant (a different element type), which
@@ -300,25 +304,40 @@ class ExploreScreenState extends State<ExploreScreen>
     // mutates the render tree mid-layout and asserts. Floating behaves
     // identically to pinned over the non-scrolling state widgets, so nothing
     // is lost by unifying.
-    Widget appBar() => DesktopSliverAppBar(
-      title: _buildTitle(sources),
-      pinned: false,
-      floating: true,
-      snap: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      surfaceTintColor: Colors.transparent,
-      shadowColor: Colors.transparent,
-      scrolledUnderElevation: 0,
-      actions: [
-        FocusableActionBar(
-          key: _actionBarKey,
-          onNavigateDown: searchFocusNode.requestFocus,
-          actions: [
-            FocusableAction(icon: Symbols.refresh_rounded, tooltip: t.common.refresh, onPressed: manualRefresh),
-          ],
-        ),
-      ],
-    );
+    Widget appBar() {
+      if (hasDesktopTopBar) {
+        return SliverToBoxAdapter(
+          child: hasSourceSwitcher
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _buildSourceSwitcher(sources, sources.activeSource!),
+                  ),
+                )
+              : const SizedBox(height: 8),
+        );
+      }
+      return DesktopSliverAppBar(
+        title: _buildTitle(sources),
+        pinned: false,
+        floating: true,
+        snap: true,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        actions: [
+          FocusableActionBar(
+            key: _actionBarKey,
+            onNavigateDown: searchFocusNode.requestFocus,
+            actions: [
+              FocusableAction(icon: Symbols.refresh_rounded, tooltip: t.common.refresh, onPressed: manualRefresh),
+            ],
+          ),
+        ],
+      );
+    }
 
     // The field sits in every state, so the sliver list keeps one shape and
     // search stays reachable while the rows are loading, empty, or failed.

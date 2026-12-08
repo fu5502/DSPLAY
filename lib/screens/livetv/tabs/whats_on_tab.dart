@@ -127,6 +127,7 @@ class WhatsOnTabState extends State<WhatsOnTab>
       // Show with upcoming episodes → show full schedule
       Navigator.of(context).push(
         MaterialPageRoute(
+          settings: RouteSettings(name: entry.metadata.displayTitle),
           builder: (_) => LiveTvShowScheduleScreen(
             showTitle: entry.metadata.displayTitle,
             serverId: entry.metadata.serverId!,

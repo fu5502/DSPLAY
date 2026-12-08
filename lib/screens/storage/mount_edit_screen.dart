@@ -406,7 +406,10 @@ class _MountEditScreenState extends State<MountEditScreen> {
     if (!editor.isActive) return;
     final navigator = editor.navigator!;
     if (widget._fromHome) {
-      final list = MaterialPageRoute<void>(builder: (_) => const MountsScreen());
+      final list = MaterialPageRoute<void>(
+        settings: RouteSettings(name: t.storage.title),
+        builder: (_) => const MountsScreen(),
+      );
       if (editor.isCurrent) {
         navigator.pushReplacement(list);
       } else {

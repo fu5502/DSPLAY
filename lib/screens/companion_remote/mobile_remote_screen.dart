@@ -18,6 +18,7 @@ import '../../utils/dialogs.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/companion_remote/discovery_view.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../widgets/companion_remote/remote_device_menu.dart';
 import '../../widgets/companion_remote/remote_host_catalog_view.dart';
 import '../../widgets/overlay_sheet.dart';
@@ -153,28 +154,43 @@ class _RemoteControlScreenState extends State<RemoteControlScreen> {
           final title = (provider.isConnected && deviceName != null && deviceName.isNotEmpty)
               ? t.companionRemote.controllingDevice(name: deviceName)
               : t.companionRemote.title;
+          final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+          final actions = <Widget>[
+            if (provider.isConnected || provider.onlineTrustedDevices.isNotEmpty)
+              Builder(
+                builder: (btnContext) => IconButton(
+                  icon: const AppIcon(Symbols.devices_rounded),
+                  tooltip: t.companionRemote.remoteDevices,
+                  onPressed: () => unawaited(showRemoteDevicesStatusMenu(btnContext)),
+                ),
+              ),
+            if (provider.isConnected)
+              IconButton(
+                icon: const AppIcon(Symbols.link_off_rounded),
+                tooltip: t.common.disconnect,
+                onPressed: () => unawaited(_handleDisconnect(context, provider)),
+              ),
+          ];
 
           return Scaffold(
-            appBar: AppBar(
-              title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              actions: [
-                if (provider.isConnected || provider.onlineTrustedDevices.isNotEmpty)
-                  Builder(
-                    builder: (btnContext) => IconButton(
-                      icon: const AppIcon(Symbols.devices_rounded),
-                      tooltip: t.companionRemote.remoteDevices,
-                      onPressed: () => unawaited(showRemoteDevicesStatusMenu(btnContext)),
-                    ),
+            appBar: inDesktopTopBar
+                ? null
+                : AppBar(
+                    title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    actions: actions,
                   ),
-                if (provider.isConnected)
-                  IconButton(
-                    icon: const AppIcon(Symbols.link_off_rounded),
-                    tooltip: t.common.disconnect,
-                    onPressed: () => unawaited(_handleDisconnect(context, provider)),
-                  ),
-              ],
-            ),
-            body: _buildBody(context, provider),
+            body: inDesktopTopBar
+                ? Column(
+                    children: [
+                      if (actions.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
+                          child: Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+                        ),
+                      Expanded(child: _buildBody(context, provider)),
+                    ],
+                  )
+                : _buildBody(context, provider),
           );
         },
       ),

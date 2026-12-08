@@ -15,6 +15,7 @@ import '../../utils/continuation_pagination_coordinator.dart';
 import '../../utils/music_navigation.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/desktop_app_bar.dart';
+import '../../widgets/desktop_top_bar.dart';
 import '../../focus/dpad_navigator.dart';
 import '../../focus/dpad_select_long_press_controller.dart';
 import '../../focus/input_mode_tracker.dart';
@@ -690,36 +691,75 @@ class _PlaylistDetailScreenState extends BaseMediaListDetailScreen<PlaylistDetai
     // (Focus is a RenderObject widget and cannot directly wrap a sliver)
     final needsListFocus = !_isReadOnly && items.isNotEmpty;
 
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final hasAppBarActions = getAppBarActions().isNotEmpty;
+
     Widget scrollView = CustomScrollView(
       primary: true,
       slivers: [
-        CustomAppBar(
-          title: Column(
-            crossAxisAlignment: .start,
-            children: [
-              Text(widget.playlist.title, style: const TextStyle(fontSize: 16)),
-              if (widget.playlist.smart)
-                Row(
-                  mainAxisSize: .min,
-                  children: [
-                    AppIcon(
-                      Symbols.auto_awesome_rounded,
-                      fill: 1,
-                      size: 12,
-                      color: Theme.of(context).colorScheme.primary,
+        if (inDesktopTopBar)
+          SliverToBoxAdapter(
+            child: (widget.playlist.smart || hasAppBarActions)
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+                    child: Row(
+                      children: [
+                        if (widget.playlist.smart)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(
+                                Symbols.auto_awesome_rounded,
+                                fill: 1,
+                                size: 14,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                t.playlists.smartPlaylist,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        const Spacer(),
+                        if (hasAppBarActions) ...buildFocusableAppBarActions(),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      t.playlists.smartPlaylist,
-                      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary, fontWeight: .normal),
-                    ),
-                  ],
-                ),
-            ],
+                  )
+                : const SizedBox(height: 12),
+          )
+        else
+          CustomAppBar(
+            title: Column(
+              crossAxisAlignment: .start,
+              children: [
+                Text(widget.playlist.title, style: const TextStyle(fontSize: 16)),
+                if (widget.playlist.smart)
+                  Row(
+                    mainAxisSize: .min,
+                    children: [
+                      AppIcon(
+                        Symbols.auto_awesome_rounded,
+                        fill: 1,
+                        size: 12,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        t.playlists.smartPlaylist,
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary, fontWeight: .normal),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            actions: buildFocusableAppBarActions(),
+            onBackPressed: popFromAppBar,
           ),
-          actions: buildFocusableAppBarActions(),
-          onBackPressed: popFromAppBar,
-        ),
         ...buildStateSlivers(),
         if (items.isNotEmpty) ...[
           if (_isReadOnly)

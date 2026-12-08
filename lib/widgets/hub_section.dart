@@ -458,6 +458,7 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     Navigator.push(
       context,
       MaterialPageRoute(
+        settings: RouteSettings(name: widget.hub.title),
         builder: (context) => HubDetailScreen(
           hub: widget.hub,
           loadItems: widget.loadMoreItems,
@@ -491,6 +492,112 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     );
   }
 
+  Widget _buildHeaderTitleInkWell(
+    BuildContext context, {
+    required MonoTokens? th,
+    required bool isTv,
+    required TextStyle? titleStyle,
+    required bool includeInlineMore,
+  }) {
+    return InkWell(
+      mouseCursor: widget.hub.more ? SystemMouseCursors.click : MouseCursor.defer,
+      onTap: widget.hub.more ? () => _navigateToHubDetail(context) : null,
+      borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+      child: Padding(
+        padding: widget.inset
+            ? const EdgeInsets.symmetric(vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: th?.accentSoft ?? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(isTv ? 10 : 8),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(isTv ? 6 : 5),
+                child: AppIcon(
+                  widget.icon,
+                  fill: 1,
+                  size: isTv ? 22 : 18,
+                  color: th?.accent ?? Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            SizedBox(width: isTv ? 12 : 10),
+            Flexible(
+              child: Text(widget.hub.title, style: titleStyle, overflow: .ellipsis, maxLines: 1),
+            ),
+            if (widget.totalResults case final totalResults?) ...[
+              SizedBox(width: isTv ? 12 : 8),
+              Text(
+                t.explore.totalResults(n: totalResults),
+                maxLines: 1,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.62),
+                  fontSize: isTv ? 17 : null,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (widget.showServerName && widget.hub.serverName != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                '•',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                widget.hub.serverName!,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
+                ),
+              ),
+            ],
+            if (includeInlineMore) ...[
+              const SizedBox(width: 8),
+              AppIcon(Symbols.chevron_right_rounded, fill: 1, size: isTv ? 26 : 20),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildViewAllPill(BuildContext context, {required MonoTokens? th}) {
+    final muted = th?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    return InkWell(
+      mouseCursor: SystemMouseCursors.click,
+      onTap: () => _navigateToHubDetail(context),
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: th?.surfaceElevated ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: th?.outline ?? Theme.of(context).colorScheme.outlineVariant),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              t.common.viewAll,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: muted,
+              ),
+            ),
+            const SizedBox(width: 2),
+            AppIcon(Symbols.chevron_right_rounded, fill: 1, size: 16, color: muted),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasFocus = _hubFocusNode.hasFocus;
@@ -517,105 +624,41 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
           Padding(
             padding: widget.inset
                 ? EdgeInsets.symmetric(vertical: isTv ? 6 : 2)
-                : EdgeInsets.fromLTRB(leadingPadding - 4, isTv ? 6 : 2, 8, isTv ? 8 : 2),
-            child: ExcludeFocus(
-              child: InkWell(
-                mouseCursor: widget.hub.more ? SystemMouseCursors.click : MouseCursor.defer,
-                onTap: widget.hub.more ? () => _navigateToHubDetail(context) : null,
-                borderRadius: BorderRadius.circular(tokens(context).radiusSm),
-                child: Padding(
-                  padding: widget.inset
-                      ? const EdgeInsets.symmetric(vertical: 2)
-                      : const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: Row(
-                    mainAxisSize: .min,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: th?.accentSoft ?? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(isTv ? 10 : 8),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.all(isTv ? 6 : 5),
-                          child: AppIcon(
-                            widget.icon,
-                            fill: 1,
-                            size: isTv ? 22 : 18,
-                            color: th?.accent ?? Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: isTv ? 12 : 10),
-                      Flexible(
-                        child: Text(widget.hub.title, style: titleStyle, overflow: .ellipsis, maxLines: 1),
-                      ),
-                      if (widget.totalResults case final totalResults?) ...[
-                        SizedBox(width: isTv ? 12 : 8),
-                        Text(
-                          t.explore.totalResults(n: totalResults),
-                          maxLines: 1,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.62),
-                            fontSize: isTv ? 17 : null,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                      if (widget.showServerName && widget.hub.serverName != null) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          '•',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          widget.hub.serverName!,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ],
-                      if (widget.hub.more && !isKeyboardMode) ...[
-                        const SizedBox(width: 8),
-                        if (isDesktopNonTv)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: th?.surfaceElevated ?? Theme.of(context).colorScheme.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: th?.outline ?? Theme.of(context).colorScheme.outlineVariant,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  t.common.viewAll,
-                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: th?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                AppIcon(
-                                  Symbols.chevron_right_rounded,
-                                  fill: 1,
-                                  size: 16,
-                                  color: th?.textMuted ?? Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          AppIcon(Symbols.chevron_right_rounded, fill: 1, size: isTv ? 26 : 20),
-                      ],
-                    ],
+                : EdgeInsets.fromLTRB(
+                    leadingPadding - 4,
+                    isTv ? 6 : 2,
+                    isDesktopNonTv ? leadingPadding : 8,
+                    isTv ? 8 : 2,
                   ),
-                ),
-              ),
+            child: ExcludeFocus(
+              child: isDesktopNonTv
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _buildHeaderTitleInkWell(
+                              context,
+                              th: th,
+                              isTv: isTv,
+                              titleStyle: titleStyle,
+                              includeInlineMore: false,
+                            ),
+                          ),
+                        ),
+                        if (widget.hub.more && !isKeyboardMode) ...[
+                          const SizedBox(width: 12),
+                          _buildViewAllPill(context, th: th),
+                        ],
+                      ],
+                    )
+                  : _buildHeaderTitleInkWell(
+                      context,
+                      th: th,
+                      isTv: isTv,
+                      titleStyle: titleStyle,
+                      includeInlineMore: widget.hub.more && !isKeyboardMode,
+                    ),
             ),
           ),
 

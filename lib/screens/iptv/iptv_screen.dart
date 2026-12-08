@@ -253,7 +253,12 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
   }
 
   void _openManageSources() {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const IptvSourcesScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'IPTV 直播源'),
+        builder: (_) => const IptvSourcesScreen(),
+      ),
+    );
   }
 
   void _playChannel(IptvChannel channel, List<IptvChannel> queue, {int variantIndex = 0}) {

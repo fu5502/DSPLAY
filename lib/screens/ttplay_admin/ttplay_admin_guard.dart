@@ -9,6 +9,7 @@ import '../../ttplay/ttplay_admin_service.dart';
 import '../../ttplay/ttplay_session_binder.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 
 /// Shared access guard & provider helpers for PC/Mobile server-admin screens.
 bool canUseTtplayAdmin({required AppSessionController? session, required TtplaySessionBinder? binder}) {
@@ -63,7 +64,7 @@ String ttplayAdminErrorText(Object error) {
 
 Widget buildTvAdminBlockedScaffold(BuildContext context, String title) {
   return Scaffold(
-    appBar: AppBar(title: Text(title)),
+    appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(title)),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),

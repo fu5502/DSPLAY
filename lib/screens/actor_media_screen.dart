@@ -18,6 +18,7 @@ import '../utils/media_server_http_client.dart';
 import '../utils/provider_extensions.dart';
 import '../widgets/collapsible_text.dart';
 import '../widgets/desktop_app_bar.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/optimized_media_image.dart';
 import '../utils/media_image_helper.dart';
 import '../i18n/app_locale_utils.dart';
@@ -274,14 +275,18 @@ class _ActorMediaScreenState extends BaseMediaListDetailScreen<ActorMediaScreen>
 
   @override
   Widget build(BuildContext context) {
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
     return buildDetailScaffold(
       slivers: [
-        CustomAppBar(
-          title: Text(widget.actorName),
-          pinned: true,
-          actions: buildFocusableAppBarActions(),
-          onBackPressed: popFromAppBar,
-        ),
+        if (inDesktopTopBar)
+          const SliverToBoxAdapter(child: SizedBox(height: 12))
+        else
+          CustomAppBar(
+            title: Text(widget.actorName),
+            pinned: true,
+            actions: buildFocusableAppBarActions(),
+            onBackPressed: popFromAppBar,
+          ),
         _buildActorHeader(),
         ...buildStateSlivers(),
         if (hasItems)

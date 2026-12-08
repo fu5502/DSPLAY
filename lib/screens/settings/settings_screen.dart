@@ -346,7 +346,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           child: CustomScrollView(
             primary: false,
             slivers: [
-              ExcludeFocus(child: CustomAppBar(title: Text(t.settings.title), pinned: true)),
+              if (!DesktopTopBarScope.isActive(sheetContext))
+                ExcludeFocus(child: CustomAppBar(title: Text(t.settings.title), pinned: true)),
               SliverList(
                 delegate: SliverChildListDelegate([
                   const SizedBox(height: 8),

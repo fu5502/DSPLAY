@@ -53,6 +53,7 @@ import '../widgets/app_icon.dart';
 import '../widgets/backend_badge.dart';
 import '../widgets/cast_member_strip.dart';
 import '../widgets/collapsible_text.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/focusable_list_tile.dart';
 import '../widgets/hub_section.dart';
 import '../widgets/optimized_media_image.dart';
@@ -1618,14 +1619,15 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                     ],
                   ),
                 ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  child: DesktopAppBarHelper.buildAdjustedLeading(
-                    AppBarBackButton(style: BackButtonStyle.circular, focusNode: _backButtonFocusNode),
-                    context: hostContext,
-                  )!,
-                ),
+                if (!DesktopTopBarScope.isActive(hostContext))
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: DesktopAppBarHelper.buildAdjustedLeading(
+                      AppBarBackButton(style: BackButtonStyle.circular, focusNode: _backButtonFocusNode),
+                      context: hostContext,
+                    )!,
+                  ),
               ],
             ),
           ),

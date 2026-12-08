@@ -6,6 +6,7 @@ import '../../i18n/strings.g.dart';
 import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_mount.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/desktop_top_bar.dart';
 import 'mounts_screen.dart' show storageContentMaxWidth;
 import 'storage_visuals.dart';
 
@@ -328,7 +329,7 @@ Widget _buildReadOnlyGuardScaffold(
   final theme = Theme.of(context);
   final colors = storageThemeColors(context);
   return Scaffold(
-    appBar: AppBar(title: Text(title)),
+    appBar: DesktopTopBarScope.isActive(context) ? null : AppBar(title: Text(title)),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),

@@ -31,6 +31,7 @@ import '../widgets/app_bar_back_button.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/collapsible_text.dart';
 import '../widgets/cycling_media_backdrop.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/optimized_media_image.dart';
 import '../widgets/rasterized_gradient.dart';
 import '../i18n/strings.g.dart';
@@ -583,6 +584,7 @@ class _CollectionDetailScreenState extends BaseMediaListDetailScreen<CollectionD
   /// Transparent title bar that fades in once the header scrolls away, plus
   /// the always-visible circular back button (as on the movie/show detail).
   List<Widget> _buildChrome(BuildContext context) {
+    if (DesktopTopBarScope.isActive(context)) return const [];
     final theme = Theme.of(context);
     final statusBar = MediaQuery.paddingOf(context).top;
     return [

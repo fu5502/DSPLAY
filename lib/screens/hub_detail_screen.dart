@@ -22,6 +22,7 @@ import '../utils/provider_extensions.dart';
 import '../widgets/focusable_media_card.dart';
 import '../widgets/media_card_sliver_layout.dart';
 import '../widgets/desktop_app_bar.dart';
+import '../widgets/desktop_top_bar.dart';
 import '../widgets/loading_indicator_box.dart';
 import '../widgets/overlay_sheet.dart';
 import '../focus/focusable_action_bar.dart';
@@ -487,6 +488,9 @@ class _HubDetailScreenState extends State<HubDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final inDesktopTopBar = DesktopTopBarScope.isActive(context);
+    final appBarActions = getAppBarActions();
+
     return PrimaryScrollController(
       controller: scrollController,
       child: OverlaySheetHost(
@@ -509,12 +513,25 @@ class _HubDetailScreenState extends State<HubDetailScreen>
               primary: true,
               clipBehavior: Clip.none,
               slivers: [
-                CustomAppBar(
-                  title: Text(widget.hub.title),
-                  pinned: true,
-                  actions: buildFocusableAppBarActions(),
-                  onBackPressed: popFromAppBar,
-                ),
+                if (inDesktopTopBar)
+                  SliverToBoxAdapter(
+                    child: appBarActions.isNotEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: buildFocusableAppBarActions(),
+                            ),
+                          )
+                        : const SizedBox(height: 8),
+                  )
+                else
+                  CustomAppBar(
+                    title: Text(widget.hub.title),
+                    pinned: true,
+                    actions: buildFocusableAppBarActions(),
+                    onBackPressed: popFromAppBar,
+                  ),
                 if (_errorMessage != null)
                   SliverErrorState(message: _errorMessage!, onRetry: _loadMoreItems)
                 else if (_filteredItems.isEmpty && _isLoading)
