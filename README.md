@@ -5,17 +5,26 @@
 
 <p>
   <strong>全平台智能媒体库与全能影音播放器</strong><br />
-  <sub>Cross-platform smart media library &amp; universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media — based on <a href="https://github.com/edde746/plezy">Plezy</a>.</sub>
+  <sub>Cross-platform smart media library &amp; universal player for Plex, Jellyfin, Emby, FnMOV (飞牛影视), cloud drives, NAS, and local media — based on <a href="https://github.com/edde746/plezy">Plezy</a>.</sub>
 </p>
 
 <p>
   <a href="https://github.com/fu5502/DSPLAY">官方网站</a> ·
   <a href="#download">下载安装</a> ·
+  <a href="#ios-install">iOS 安装</a> ·
   <a href="#features">核心特性</a> ·
+  <a href="#fnmov">飞牛影视接入</a> ·
   <a href="#dsplay-links">深度链接</a> ·
   <a href="#building-from-source">源码构建</a> ·
+  <a href="#faq">常见问题</a> ·
   <a href="#based-on-plezy">二次开发声明</a> ·
   <a href="LICENSE">GPL-3.0 协议</a>
+</p>
+
+<p>
+  <a href="https://github.com/fu5502/DSPLAY/releases/latest"><img src="https://img.shields.io/github/v/release/fu5502/DSPLAY?label=release" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20TV-blue" alt="Platforms" />
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/fu5502/DSPLAY" alt="License" /></a>
 </p>
 
 <p align="center">
@@ -24,28 +33,32 @@
 
 ---
 
-**DSPLAY** 基于开源项目 [Plezy](https://github.com/edde746/plezy) 二次开发，采用 Flutter 与原生播放内核构建，并集成自托管媒体库服务端（`media_library`）与 Rust 并发流媒体引擎（`dsplay_stream`）。支持 **Plex**、**Jellyfin**、**Emby**、主流网盘（夸克、115、123、阿里云盘、百度网盘、OneDrive）、WebDAV、SMB/NAS 与本地媒体库，在桌面端、移动端与 TV 端提供一致的 4K HDR 杜比视界直放与海报墙体验。
+**DSPLAY** 基于开源项目 [Plezy](https://github.com/edde746/plezy) 二次开发，采用 Flutter 与原生播放内核构建，并集成自托管媒体库服务端（`media_library`）与 Rust 并发流媒体引擎（`dsplay_stream`）。支持 **Plex**、**Jellyfin**、**Emby**、**飞牛影视（FnMOV）**、主流网盘（夸克、115、123、阿里云盘、百度网盘、OneDrive）、WebDAV、SMB/NAS 与本地媒体库，在桌面端、移动端与 TV 端提供一致的 4K HDR 杜比视界直放与海报墙体验。
+
+本仓库在 Plezy 的基础上持续增强 **FnMOV 兼容层**（含 ISO 原盘 HLS 转码播放）、**SMB 局域网发现与共享浏览**、**桌面端画面拖窗**等能力，并按自己的发布节奏产出 Windows / Android 安装包与未签名 iOS 包，详见下文。
 
 <a id="download"></a>
 ## 下载与安装
 
 前往 [GitHub Releases](https://github.com/fu5502/DSPLAY/releases) 或 [产品主页](https://github.com/fu5502/DSPLAY/#download) 获取最新版本安装包：
 
-| 平台 | 架构 / 类型 | 下载直链（Latest Release） |
+| 平台 | 架构 / 类型 | 获取方式（Latest Release） |
 | --- | --- | --- |
-| **Windows** | 安装包 / 便携版 | [安装程序 (.exe)](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-windows-installer.exe) · [便携版 x64 (.7z)](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-windows-x64-portable.7z) · [便携版 arm64 (.7z)](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-windows-arm64-portable.7z) |
-| **macOS** | Universal (x64 / arm64) | [dsplay-macos.dmg](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-macos.dmg) |
+| **Windows** | 安装包 / 便携版 / 自更新包 | [安装程序 (.exe)](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-windows-installer.exe) · [便携版 x64 (.7z)](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-windows-x64-portable.7z) · [便携版 arm64 (.7z)](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-windows-arm64-portable.7z) · 自更新清单 [appcast.xml](https://github.com/fu5502/DSPLAY/releases/latest/download/appcast.xml) |
 | **Android / TV** | APK 分架构包 | [arm64-v8a](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-android-arm64-v8a.apk) · [armeabi-v7a](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-android-armeabi-v7a.apk) · [x86_64](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-android-x86_64.apk) |
-| **iOS / iPadOS** | 未签名包（需自签） | [dsplay-ios.ipa](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-ios.ipa) |
-| **Linux x64** | 发行版包 / 通用包 | [.deb](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-x64.deb) · [.rpm](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-x64.rpm) · [.pkg.tar.zst](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-x64.pkg.tar.zst) · [.flatpak](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-x64.flatpak) · [.AppImage](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-x64.AppImage) · [tar.gz](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-x64.tar.gz) |
-| **Linux arm64** | 发行版包 / 通用包 | [.deb](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-arm64.deb) · [.rpm](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-arm64.rpm) · [.pkg.tar.zst](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-arm64.pkg.tar.zst) · [.flatpak](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-arm64.flatpak) · [.AppImage](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-arm64.AppImage) · [tar.gz](https://github.com/fu5502/DSPLAY/releases/latest/download/dsplay-linux-arm64.tar.gz) |
+| **iOS / iPadOS** | 未签名 IPA（自签 / 企业证书） | 通过 Actions 的 iOS 构建产物获取，见 [iOS 安装说明](#ios-install) |
+| **macOS / Linux** | 源码构建 | 当前 Release 暂不附带预编译包，见[源码构建](#building-from-source) |
+
+> **发布范围说明**：每个 Release 固定发布 Windows（安装包 + 便携版 + 自更新包 + `appcast.xml`）与 Android（三种 ABI 的 APK）。iOS 由 CI 产出**未签名 IPA**，供个人 Apple ID 自签或企业证书重签安装；macOS 与 Linux 目前在源码侧保留构建支持，暂不随 Release 发布预编译包。
 
 <details>
-<summary>Linux Flatpak 与 AppImage 安装说明</summary>
+<summary>Linux Flatpak 与 AppImage 安装说明（自行构建）</summary>
+
+以下说明适用于**自行构建**出的 Linux 包；当前 Release 未附带 Linux 预编译产物。
 
 ### Linux — Flatpak
 
-通过系统包管理器安装 Flatpak 后，下载对应架构的 `.flatpak` 安装包并执行：
+通过系统包管理器安装 Flatpak 后，用构建出的 `.flatpak` 安装包执行：
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
@@ -68,24 +81,48 @@ flatpak run io.github.fu5502.dsplay
 
 ### Linux — AppImage
 
-下载对应架构的 `.AppImage` 后赋予可执行权限即可运行：
+下载或构建出对应架构的 `.AppImage` 后，赋予可执行权限即可运行：
 
 ```bash
 chmod +x dsplay-linux-x64.AppImage
 ./dsplay-linux-x64.AppImage
 ```
 
-支持通过 [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) 或 `AppImageUpdate` 从最新 Release 自动更新；若宿主环境无 FUSE，可附加 `--appimage-extract-and-run` 参数启动。
+构建出的 AppImage 可交给 [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) 管理，或用 `AppImageUpdate` 自行更新；若宿主环境无 FUSE，可附加 `--appimage-extract-and-run` 参数启动。
 
 </details>
+
+<a id="ios-install"></a>
+## iOS / iPadOS 安装（未签名 IPA）
+
+DSPLAY 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --release --no-codesign` 产出**未签名 IPA**，需要使用自己的证书重签后安装。
+
+### 获取 IPA
+
+1. 打开仓库的 [Build 工作流](https://github.com/fu5502/DSPLAY/actions/workflows/build.yml)，点击 **Run workflow**，勾选 **Build iOS**（可同时取消其它平台）。
+2. 等待 `build-ios` 任务完成后，在该次运行页面底部的 **Artifacts** 中下载 `ios-ipa`，解压得到 `dsplay-ios.ipa`。
+
+包内信息：Bundle ID `io.github.fu5502.dsplay`，最低 iOS 15.5，iPhone / iPad 通用。包内含 30 个动态 framework（Libmpv、ffmpeg 全套、Flutter、Sentry 等），重签时必须一并签名。
+
+### 签名与安装
+
+| 方式 | 有效期 / 限制 | 注意事项 |
+| --- | --- | --- |
+| 个人 Apple ID（Sideloadly / AltStore / SideStore） | 证书 7 天，最多 3 个自签 App | 到期需重签；iOS 16+ 需开启「开发者模式」并信任描述文件 |
+| 企业证书（自备 `.p12` + `.mobileprovision`） | 取决于证书本身 | 需重签全部嵌套 framework；企业分发无需开发者模式；共享证书被吊销后可用新证书以同一 Bundle ID 覆盖安装，数据一般保留 |
+
+- 安装后在「设置 → 通用 → VPN 与设备管理」中信任证书。
+- 若提示 Bundle ID 冲突，签名工具可自动修改 Bundle ID；但请**每次签名保持一致**，否则会被系统视为另一个 App，数据无法继承。
+- 自签 / 企业签名均无法使用应用内自动更新，升级时重新下载 IPA 重签即可。
 
 <a id="features"></a>
 ## 核心特性
 
 ### <img src="assets/readme_icons/browse.svg" height="20" alt="" align="center" /> 多源聚合与网盘直放
-- **主流媒体服务器**：同时连接多个 **Plex**、**Jellyfin** 与 **Emby** 服务器，跨服统一展示与搜索电影、剧集、合集与演职员
+- **主流媒体服务器**：同时连接多个 **Plex**、**Jellyfin**、**Emby** 与 **飞牛影视（FnMOV）** 服务器，跨服统一展示与搜索电影、剧集、合集与演职员
+- **FnMOV 深度兼容**：FnMOV 影视库直接进入完整「浏览」网格，`.strm` 解析真实直链，ISO 原盘走服务端 HLS 转码播放，详见 [飞牛影视接入](#fnmov)
 - **网盘 OAuth 挂载**：原生支持 **夸克网盘**（含 PC 扫码与 FN 模式）、**115 网盘**、**123 云盘**、**阿里云盘**、**百度网盘** 与 **OneDrive** 授权挂载直放
-- **局域网与本地存储**：支持 **WebDAV**、**SMB / NAS**（群晖、极空间等）与本地文件夹直读扫描
+- **局域网与本地存储**：支持 **WebDAV**、**SMB / NAS**（群晖、极空间等）与本地文件夹直读扫描；SMB 挂载支持局域网自动发现（NetBIOS 广播 + 445 端口探测）、共享列表浏览与 UNC 路径直接粘贴
 - **智能海报墙**：内置 TMDB 刮削、清晰度 / HDR / 杜比视界 / 音频规格角标、筛选排序、字母索引与随机播放
 - **跨库续播聚合**：首页「继续观看」与「下一集」自动聚合多库、多服中的同一片源，播放时可自选版本或片源
 
@@ -99,12 +136,14 @@ chmod +x dsplay-linux-x64.AppImage
 - **Rust 并发流调度**：内置 `native/dsplay_stream` 引擎，支持多线程分片并发拉流、播放需求调度与网盘直链无感自动续期
 - **双播放内核**：桌面端 / iOS / tvOS / Linux 基于 **mpv**，Android 支持 **ExoPlayer** 与 mpv 切换
 - **画质与解码**：支持 HEVC、AV1、VP9 等高码率硬解，支持 4K HDR10 与 Dolby Vision[^hdr]
+- **ISO / 蓝光原盘**：FnMOV 库中的 ISO 不再把 UDF 镜像直接交给解复用器，而是通过服务端 HLS 转码播放，可正常起播、暂停与拖动进度；首次打开需等待服务端生成播放列表
 - **字幕、弹幕与调校**：完整 ASS/SSA 样式渲染、实时字幕样式预览、在线字幕搜索[^plex]、弹幕加载、0.25x–8x 倍速、音画延迟偏移与 50%–200% 画面缩放
 - **音频与增强**：多声道音频直通[^pass]、声道限制与响度均衡、环境光效、Anime4K 等 GLSL 着色器预设[^mpv]、片头片尾跳过、画中画[^pip]、刷新率匹配[^rrm] 与外部播放器联动[^android]
 
 ### <img src="assets/readme_icons/customization.svg" height="20" alt="" align="center" /> 全平台 V3 交互体验
 - **全端覆盖**：适配 Windows（x64 / arm64）、macOS、Linux（x64 / arm64）、Android / Android TV、iOS / iPadOS / tvOS
 - **三端专属布局**：桌面端固定侧栏、面包屑顶栏与单页平铺设置中心；移动端液态玻璃浮动底栏；平板 Touch-Desktop V3 布局；TV 端完整遥控器 / 键盘 / 手柄焦点导航
+- **桌面端画面拖窗**：窗口模式下在播放画面上按住鼠标左键拖动即可移动窗口，无需按住标题栏；先按住不动仍是长按 2 倍速，控制栏显示或隐藏时都可用
 - **外观与个性化**：默认 OLED 纯黑与多套主题色（支持自定义主题编辑器）、强制桌面 TV 模式、自定义桌面快捷键[^desktop]、配置导入导出与多语言界面
 
 ### <img src="assets/readme_icons/live-tv.svg" height="20" alt="" align="center" /> IPTV、直播与 DVR
@@ -133,6 +172,38 @@ chmod +x dsplay-linux-x64.AppImage
 [^dl]: tvOS 暂不支持离线下载。
 [^desktop]: 仅桌面端支持。
 [^shelf]: 支持 Android TV / Fire TV 与 tvOS。
+
+<a id="fnmov"></a>
+## 飞牛影视（FnMOV）接入
+
+DSPLAY 原生兼容飞牛 NAS 自带的 **飞牛影视（FnMOV）** 服务端，无需安装插件，也不需要额外的转码或代理服务。
+
+### 添加服务器
+
+在「添加服务器」中选择 **Jellyfin**，填入飞牛影视的访问地址与账号密码即可。FnMOV 兼容 Jellyfin 的登录与库接口，DSPLAY 会按服务器名称自动识别并启用兼容层，之后无需手动配置。
+
+> FnMOV 兼容层按服务端名称识别（名称包含 `FnMOV` 或 `飞牛`）。如果在飞牛后台改过服务器名称，请保留这两个关键字，否则兼容层不会启用。
+
+### 支持情况
+
+| 能力 | 说明 |
+| --- | --- |
+| 登录与鉴权 | 复用 Jellyfin 登录流程；HLS 播放列表与分片按 FnMOV 要求使用裸访问令牌，客户端在单次播放内自动覆盖请求头 |
+| 库浏览 | 电影 / 剧集库正常浏览、搜索、筛选与续播；FnMOV 的「推荐」接口只返回一条「最近添加」，因此 FnMOV 库隐藏该标签并直接进入完整「浏览」网格 |
+| `.strm` 片源 | 调用 FnMOV 播放接口解析真实直链后直放 |
+| ISO 光盘镜像 | 调用 FnMOV 播放接口获取服务端转码的 HLS 播放列表，支持起播、暂停与任意拖动进度 |
+| 海报与背景图 | 使用 FnMOV 服务端提供的图片资源展示海报与背景图 |
+
+### ISO 播放说明
+
+旧版本会把整张 UDF 光盘镜像的字节直接交给播放器，解复用器会报 `mpeg: read_timestamp() failed in the middle`。现在 DSPLAY 改为向 FnMOV 请求 HLS 转码流：
+
+- 首次播放需要服务端生成播放列表，起播比普通文件慢几秒；
+- 音轨默认使用默认音轨，暂不支持在播放前切换；
+- 服务端不烧录字幕，字幕由播放器加载同目录外挂字幕；
+- 画质与 HDR 表现取决于飞牛服务端的转码能力。
+
+如果 FnMOV 播放接口解析失败，DSPLAY 会自动回落到普通 Jellyfin 播放路径，不影响其它服务器的使用。
 
 <a id="dsplay-links"></a>
 ## `dsplay://` 深度链接
@@ -189,6 +260,21 @@ flutter pub get
 scripts/codegen.sh
 flutter run
 ```
+
+### 各平台构建命令
+
+```bash
+# Windows（需 Visual Studio C++ 桌面开发工具链）
+flutter build windows --release
+
+# Android（分架构 APK）
+flutter build apk --release --split-per-abi
+
+# iOS：CI 产出的未签名 IPA 即来自这条命令
+flutter build ios --release --no-codesign
+```
+
+> 本项目依赖固定版本的 libmpv 与 Rust 流媒体引擎，CI 会在构建前按平台拉取并放置这些原生依赖。手工构建前请参考 [build.yml](.github/workflows/build.yml) 对应平台的准备步骤；Windows 便携版、自更新包与 `appcast.xml` 也在该流程中生成。
 
 <details>
 <summary>代码生成与多语言翻译（slang）</summary>
@@ -264,6 +350,53 @@ scripts/setup_hooks.sh
 python3 scripts/maestro/run_maestro.py basic
 ```
 
+</details>
+
+<a id="release"></a>
+## 版本与发布
+
+- 版本号在 `pubspec.yaml` 的 `version:` 字段递增（当前 `2.27.3+214`），客户端显示的版本来自构建时注入的 `APP_VERSION`。
+- 发布由 GitHub Actions 的 [Build 工作流](https://github.com/fu5502/DSPLAY/actions/workflows/build.yml) 完成：手动触发并传入 `release_tag`，即可构建并创建对应 Release。
+- 每个 Release 固定发布 **Android + Windows**；iOS 通过 **Build iOS** 产出未签名 IPA；macOS / Linux 任务保留在工作流中，可按需启用。
+- Windows 客户端通过 Release 中的 `appcast.xml` 与 `dsplay-windows-*-update.zip` 实现自动更新。
+
+<a id="faq"></a>
+## 常见问题
+
+<details>
+<summary>飞牛影视库的「推荐」页只显示一排、下面全是空白？</summary>
+
+FnMOV 的「推荐」接口对每个库只返回一条「最近添加」。2.27.3 起 FnMOV 影视库不再显示「推荐」标签，直接进入完整「浏览」网格；旧版本保存过「推荐」偏好的库也会自动回落到「浏览」。
+</details>
+
+<details>
+<summary>播放 ISO 报 <code>mpeg: read_timestamp() failed in the middle</code>？</summary>
+
+这是旧版本把 UDF 光盘镜像直接交给播放器的结果。2.27.3 起 FnMOV 的 ISO 改走服务端 HLS 转码，请确认客户端已升级，并检查飞牛服务端是否具备转码能力。
+</details>
+
+<details>
+<summary>ISO 起播慢、不能切换音轨？</summary>
+
+ISO 播放需要服务端先生成 HLS 播放列表，起播会比普通文件慢几秒；当前固定使用默认音轨，字幕由播放器加载同目录外挂字幕。
+</details>
+
+<details>
+<summary>FnMOV 播放提示鉴权失败（Auth Failed / <code>code -2</code>）？</summary>
+
+请先确认账号密码仍然有效、服务端版本未改动播放接口。DSPLAY 会按 FnMOV 的要求在播放请求中使用裸访问令牌；若飞牛升级后调整了鉴权方式，需要更新客户端。
+</details>
+
+<details>
+<summary>iOS 安装后无法打开，或提示「无法验证 App」？</summary>
+
+个人 Apple ID 自签的证书 7 天到期，需要在签名工具中重新签名；企业证书被吊销时同样会无法打开，用新证书以同一 Bundle ID 覆盖安装即可。详见 [iOS 安装说明](#ios-install)。
+</details>
+
+<details>
+<summary>局域网里发现不到 SMB 服务器？</summary>
+
+SMB 自动发现依赖 NetBIOS 广播与 445 端口探测，部分网络会屏蔽广播或开启 AP 隔离。此时可直接在主机地址中粘贴 `\\服务器\共享` 形式的 UNC 路径，或手动填写 IP 与共享名。
 </details>
 
 ## 参与贡献
