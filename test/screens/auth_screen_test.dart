@@ -131,8 +131,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SelfHostedLoginScreen), findsOneWidget);
-    expect(SelfHostedLoginScreen.defaultServerUrl, 'https://github.com/fu5502/DSPLAY');
-    expect(find.text('https://github.com/fu5502/DSPLAY'), findsNothing);
+    expect(SelfHostedLoginScreen.defaultServerUrl, 'https://play.ttai.net');
+    expect(find.text('https://play.ttai.net'), findsNothing);
     final serverField = tester.widget<EditableText>(find.byType(EditableText).first);
     expect(serverField.controller.text, isEmpty);
     expect(find.text(t.session.serverUrlLabel), findsNothing);

@@ -16,7 +16,7 @@ void main() {
   });
 
   test('resolveLogUploadBaseUrl defaults to hardcoded media server and trims trailing slashes', () {
-    expect(resolveLogUploadBaseUrl(), 'https://github.com/fu5502/DSPLAY');
+    expect(resolveLogUploadBaseUrl(), 'https://play.ttai.net');
 
     logUploadBaseUrlOverride = 'http://192.168.1.50:8090///';
     expect(resolveLogUploadBaseUrl(), 'http://192.168.1.50:8090');
@@ -57,7 +57,7 @@ void main() {
   });
 
   test('uploadDiagnosticText throws on HTTP error or missing id', () async {
-    logUploadBaseUrlOverride = 'https://github.com/fu5502/DSPLAY';
+    logUploadBaseUrlOverride = 'https://play.ttai.net';
 
     final errorClient = MediaServerHttpClient(
       client: MockClient((_) async => http.Response('{"code":500,"message":"boom"}', 500)),

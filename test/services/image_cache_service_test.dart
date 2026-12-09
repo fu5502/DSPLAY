@@ -196,8 +196,8 @@ void main() {
         'https://jf.example/Items/1/Images/Primary?maxWidth=300&api_key=',
       );
       expect(
-        redactArtworkUrl('https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=$token'),
-        'https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=',
+        redactArtworkUrl('https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=$token'),
+        'https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=',
       );
       expect(
         redactArtworkUrl('https://example.invalid/list?next_token=keep-me&token=$token'),
@@ -205,10 +205,10 @@ void main() {
       );
       expect(
         MediaImageHelper.serverArtworkCacheKey(
-          'https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_1',
+          'https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_1',
         ),
         MediaImageHelper.serverArtworkCacheKey(
-          'https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_2',
+          'https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_2',
         ),
       );
       expect(redactArtworkUrl('https://cdn.example/poster.jpg'), 'https://cdn.example/poster.jpg');

@@ -94,7 +94,7 @@ void main() {
 
     expect(find.byType(ScraperSettingsScreen), findsOneWidget);
     expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
-    expect(find.text('https://github.com/fu5502/DSPLAY'), findsOneWidget);
+    expect(find.text('https://play.ttai.net'), findsOneWidget);
     expect(find.text(t.storage.tmdbKey), findsNothing);
     await tester.tap(find.text(t.storage.metadataLanguage));
     await tester.pumpAndSettle();
@@ -155,7 +155,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
-    expect(find.text('https://github.com/fu5502/DSPLAY'), findsOneWidget);
+    expect(find.text('https://play.ttai.net'), findsOneWidget);
     expect(find.text('http://198.51.100.10:8080'), findsNothing);
     expect(find.text(t.storage.metadataServerTest), findsOneWidget);
     expect(find.text(t.storage.tmdbKey), findsNothing);
