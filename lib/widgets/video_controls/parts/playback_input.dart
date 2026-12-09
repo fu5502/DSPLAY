@@ -3,6 +3,10 @@ part of '../video_controls.dart';
 extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
   static const Duration _touchTapSuppressionPadding = Duration(milliseconds: 80);
 
+  /// How far a long press must move before it stops being a 2x-speed press and
+  /// becomes a window drag, in logical pixels.
+  static const double _windowDragLongPressSlop = 8;
+
   void _onRateChanged(double newRate) {
     if (!mounted) return;
     if (_isLongPressing) return;
@@ -896,6 +900,7 @@ extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
 
   /// Handle long-press start - activate 2x speed
   void _handleLongPressStart() {
+    _windowDragStarted = false;
     if (!widget.canControl || widget.isLive) return;
 
     _setControlsState(() {
@@ -906,8 +911,22 @@ extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
     unawaited(_requestRate(2.0));
   }
 
+  /// Desktop: holding the left button and then moving drags the window, so the
+  /// player can be moved without the title bar. A stationary long press keeps
+  /// its 2x-speed job; the first real movement restores the rate and hands the
+  /// drag to the window manager.
+  void _handleLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    if (_windowDragStarted || !PlatformDetector.isDesktopOS()) return;
+    if (details.offsetFromOrigin.distance < _windowDragLongPressSlop) return;
+    if (FullscreenStateManager().isFullscreen) return;
+    _windowDragStarted = true;
+    if (_isLongPressing) _handleLongPressEnd();
+    unawaited(windowManager.startDragging());
+  }
+
   /// Handle long-press end - restore original speed
   void _handleLongPressEnd() {
+    _windowDragStarted = false;
     if (!_isLongPressing) return;
     // Swallow the rate-restore emission so the stream-driven toast doesn't
     // flash as the rate snaps back to the prior value.

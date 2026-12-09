@@ -22,6 +22,7 @@ import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
+import '../../storage/smb_lan_discovery.dart';
 import '../../dsplay/dsplay_session_binder.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
@@ -35,6 +36,7 @@ import 'oauth_drive_form.dart';
 import 'quark_account_details.dart';
 import 'quark_mode_picker.dart';
 import 'quark_qr_login_dialog.dart';
+import 'smb_lan_discovery_card.dart';
 import 'storage_folder_picker.dart';
 import 'storage_visuals.dart';
 
@@ -89,6 +91,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
 
   bool _saving = false;
   String? _error;
+  Timer? _hostProbeDebounce;
+  bool _hostProbeRunning = false;
+  bool? _hostProbeReachable;
 
   final _firstFocus = FocusNode(debugLabel: 'mount-form-first');
 
@@ -146,6 +151,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
     _host = TextEditingController(text: mount?.configString(MountKeys.host) ?? '');
     _share = TextEditingController(text: mount?.configString(MountKeys.share) ?? '');
     _domain = TextEditingController(text: mount?.configString(MountKeys.domain) ?? '');
+    _host.addListener(_scheduleHostProbe);
     final parsedMode = QuarkMode.parse(mount?.configString(MountKeys.quarkMode));
     final unsupportedQuarkMode = mount?.kind == StorageKind.quark && !QuarkMode.supported.contains(parsedMode);
     _quarkMode = QuarkMode.supported.contains(parsedMode) ? parsedMode : QuarkMode.pc;
@@ -180,6 +186,8 @@ class _MountEditScreenState extends State<MountEditScreen> {
   @override
   void dispose() {
     _firstFocus.dispose();
+    _hostProbeDebounce?.cancel();
+    _host.removeListener(_scheduleHostProbe);
     for (final controller in [
       _name,
       _rootPath,
@@ -623,6 +631,52 @@ class _MountEditScreenState extends State<MountEditScreen> {
     );
   }
 
+  /// Probes a typed SMB address for an open port 445 once the user stops
+  /// typing, so a reachable server is confirmed without saving the mount.
+  void _scheduleHostProbe() {
+    _hostProbeDebounce?.cancel();
+    final host = _host.text.trim();
+    if (_kind != StorageKind.smb || host.isEmpty) {
+      if (_hostProbeReachable != null || _hostProbeRunning) {
+        setState(() {
+          _hostProbeRunning = false;
+          _hostProbeReachable = null;
+        });
+      }
+      return;
+    }
+    _hostProbeDebounce = Timer(const Duration(milliseconds: 600), () async {
+      if (!mounted || _host.text.trim() != host) return;
+      setState(() => _hostProbeRunning = true);
+      final reachable = await SmbLanDiscovery.isSmbReachable(host);
+      if (!mounted || _host.text.trim() != host) return;
+      setState(() {
+        _hostProbeRunning = false;
+        _hostProbeReachable = reachable;
+      });
+    });
+  }
+
+  Widget? _hostProbeIndicator(BuildContext context) {
+    if (_hostProbeRunning) {
+      return const Padding(
+        padding: EdgeInsets.all(12),
+        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    final reachable = _hostProbeReachable;
+    if (reachable == null) return null;
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: reachable ? t.storage.lanDeviceReachable : t.storage.lanDeviceUnreachable,
+      child: Icon(
+        reachable ? Symbols.check_circle_rounded : Symbols.error_rounded,
+        color: reachable ? colors.primary : colors.error,
+        size: 20,
+      ),
+    );
+  }
+
   Widget _credentials() {
     return Column(
       children: [
@@ -712,6 +766,10 @@ class _MountEditScreenState extends State<MountEditScreen> {
         ];
       case StorageKind.smb:
         return [
+          if (!_editing)
+            SmbLanDiscoveryCard(
+              onSelect: (host) => setState(() => _host.text = host),
+            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -721,7 +779,11 @@ class _MountEditScreenState extends State<MountEditScreen> {
                   tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
                   controller: _host,
                   focusNode: _firstFocus,
-                  decoration: _decoration(t.storage.smbHost, hint: '192.168.1.10'),
+                  decoration: _decoration(
+                    t.storage.smbHost,
+                    hint: '192.168.1.10',
+                    suffixIcon: _hostProbeIndicator(context),
+                  ),
                   autocorrect: false,
                   validator: _required,
                 ),

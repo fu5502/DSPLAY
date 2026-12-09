@@ -940,6 +940,8 @@ class PlexVideoControlsState extends State<PlexVideoControls>
   bool get _autoHidePerformanceOverlay => _settings.read(SettingsService.autoHidePerformanceOverlay);
   // Long-press 2x speed state
   bool _isLongPressing = false;
+  // Desktop long-press-drag: the press turned into a native window move.
+  bool _windowDragStarted = false;
   // Subtitle visibility toggle state
   bool _subtitlesVisible = true;
   bool _confirmedSubtitlesVisible = true;
@@ -1315,6 +1317,7 @@ class PlexVideoControlsState extends State<PlexVideoControls>
                         excludeFromSemantics: true,
                         onTap: _handleOuterTap,
                         onLongPressStart: (_) => _handleLongPressStart(),
+                        onLongPressMoveUpdate: _handleLongPressMoveUpdate,
                         onLongPressEnd: (_) => _handleLongPressEnd(),
                         onLongPressCancel: _handleLongPressCancel,
                         behavior: HitTestBehavior.opaque,
@@ -1369,6 +1372,7 @@ class PlexVideoControlsState extends State<PlexVideoControls>
                                       onTapUp: (details) =>
                                           _handleControlsOverlayTap(details, renderBoxSizeOf(context)),
                                       onLongPressStart: (_) => _handleLongPressStart(),
+                                      onLongPressMoveUpdate: _handleLongPressMoveUpdate,
                                       onLongPressEnd: (_) => _handleLongPressEnd(),
                                       onLongPressCancel: _handleLongPressCancel,
                                       behavior: HitTestBehavior.deferToChild,

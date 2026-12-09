@@ -6530,6 +6530,21 @@ class Translations$storage$en {
 	/// en: 'Share name'
 	String get smbShare => 'Share name';
 
+	/// en: 'LAN devices'
+	String get lanDevices => 'LAN devices';
+
+	/// en: 'Scanning the local network…'
+	String get lanScanning => 'Scanning the local network…';
+
+	/// en: 'No devices found — enter the address manually'
+	String get lanScanEmpty => 'No devices found — enter the address manually';
+
+	/// en: 'SMB server reachable'
+	String get lanDeviceReachable => 'SMB server reachable';
+
+	/// en: 'No SMB server answered'
+	String get lanDeviceUnreachable => 'No SMB server answered';
+
 	/// en: 'Domain (optional)'
 	String get smbDomain => 'Domain (optional)';
 
@@ -12572,6 +12587,11 @@ extension on Translations {
 			'storage.testAndSave' => 'Test and save',
 			'storage.smbHost' => 'Server',
 			'storage.smbShare' => 'Share name',
+			'storage.lanDevices' => 'LAN devices',
+			'storage.lanScanning' => 'Scanning the local network…',
+			'storage.lanScanEmpty' => 'No devices found — enter the address manually',
+			'storage.lanDeviceReachable' => 'SMB server reachable',
+			'storage.lanDeviceUnreachable' => 'No SMB server answered',
 			'storage.smbDomain' => 'Domain (optional)',
 			'storage.emptyTitle' => 'No mounts yet',
 			'storage.chooseType' => 'Choose a storage type',
@@ -12671,13 +12691,13 @@ extension on Translations {
 			'storage.unmatchedTitles' => 'Unmatched',
 			'storage.category' => 'Category',
 			'storage.kindSeries' => 'Series',
+			_ => null,
+		} ?? switch (path) {
 			'storage.unidentified' => 'Unidentified',
 			'storage.versionCount' => ({required Object n}) => '${n} versions',
 			'storage.episodeCount' => ({required Object n}) => '${n} episodes',
 			'storage.emptyShelf' => 'Nothing here yet',
 			'storage.localLibraryName' => 'Library',
-			_ => null,
-		} ?? switch (path) {
 			'storage.defaultProfileName' => 'Me',
 			'storage.sortTitle' => 'Title',
 			'storage.sortYear' => 'Year',

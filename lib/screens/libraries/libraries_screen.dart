@@ -563,10 +563,15 @@ class _LibrariesScreenState extends State<LibrariesScreen>
     await storage.saveSelectedLibraryKey(libraryGlobalKey);
     if (!mounted || _selectedLibraryGlobalKey != libraryGlobalKey) return;
 
-    // Restore saved tab by name
+    // Restore saved tab by name. FnMOV only serves a sparse recommendation
+    // feed for a library (usually a single "Recently Added" row), so its
+    // libraries open on the full grid unless the user picked a tab before.
     final savedTabName = storage.getLibraryTab(libraryGlobalKey);
     final savedType = LibraryTabType.values.where((t) => t.name == savedTabName).firstOrNull;
-    final targetTabIndex = savedType != null ? _visibleTabs.indexOf(savedType) : -1;
+    final serverName = selectedLibrary.serverName ?? '';
+    final isFnMovLibrary = serverName.toLowerCase().contains('fnmov') || serverName.contains('飞牛');
+    final defaultType = savedType ?? (isFnMovLibrary ? LibraryTabType.browse : null);
+    final targetTabIndex = defaultType != null ? _visibleTabs.indexOf(defaultType) : -1;
     if (targetTabIndex >= 0 && targetTabIndex != tabController.index) {
       // Set flag to prevent _onTabChanged from triggering focus
       _isRestoringTab = true;

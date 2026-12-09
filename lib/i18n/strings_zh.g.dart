@@ -2608,6 +2608,11 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get testAndSave => '测试并保存';
 	@override String get smbHost => '服务器';
 	@override String get smbShare => '共享名称';
+	@override String get lanDevices => '局域网设备';
+	@override String get lanScanning => '正在扫描局域网设备…';
+	@override String get lanScanEmpty => '未发现可用设备，可直接填写地址';
+	@override String get lanDeviceReachable => 'SMB 服务可连接';
+	@override String get lanDeviceUnreachable => 'SMB 服务无响应';
 	@override String get smbDomain => '域（可选）';
 	@override String get emptyTitle => '还没有挂载';
 	@override String get chooseType => '选择存储类型';
@@ -6605,6 +6610,11 @@ extension on TranslationsZh {
 			'storage.testAndSave' => '测试并保存',
 			'storage.smbHost' => '服务器',
 			'storage.smbShare' => '共享名称',
+			'storage.lanDevices' => '局域网设备',
+			'storage.lanScanning' => '正在扫描局域网设备…',
+			'storage.lanScanEmpty' => '未发现可用设备，可直接填写地址',
+			'storage.lanDeviceReachable' => 'SMB 服务可连接',
+			'storage.lanDeviceUnreachable' => 'SMB 服务无响应',
 			'storage.smbDomain' => '域（可选）',
 			'storage.emptyTitle' => '还没有挂载',
 			'storage.chooseType' => '选择存储类型',
@@ -6709,13 +6719,13 @@ extension on TranslationsZh {
 			'storage.episodeCount' => ({required Object n}) => '${n} 集',
 			'storage.emptyShelf' => '这里还没有内容',
 			'storage.localLibraryName' => '媒体库',
+			_ => null,
+		} ?? switch (path) {
 			'storage.defaultProfileName' => '我',
 			'storage.sortTitle' => '标题',
 			'storage.sortYear' => '年份',
 			'storage.sortReleaseDate' => '上映日期',
 			'storage.sortRating' => '评分',
-			_ => null,
-		} ?? switch (path) {
 			'storage.sortAddedAt' => '加入时间',
 			'storage.sortLastPlayed' => '最近播放',
 			'storage.recentlyAdded' => ({required Object shelf}) => '最近加入的${shelf}',
