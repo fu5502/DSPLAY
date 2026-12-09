@@ -2851,7 +2851,10 @@
     "hideOffline": "隐藏离线",
     "duplicateMount": "该媒体来源已存在（“${name}”），请直接编辑已有来源。",
     "addScanFolder": "添加目录",
-    "allFolders": "全部目录（扫描整盘）"
+    "allFolders": "全部目录（扫描整盘）",
+    "smbListShares": "列出共享",
+    "smbShareListEmpty": "服务器没有可用的共享文件夹",
+    "smbShareNotFoundHint": "共享名称不存在，请点击「列出共享」从服务器选择。"
   },
   "streamQuality": {
     "preferred": "首选画质",

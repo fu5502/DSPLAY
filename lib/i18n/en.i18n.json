@@ -2863,7 +2863,10 @@
     "hideOffline": "Hide offline",
     "duplicateMount": "This media source is already added as \"${name}\". Please edit the existing source instead.",
     "addScanFolder": "Add folder",
-    "allFolders": "All folders (entire storage)"
+    "allFolders": "All folders (entire storage)",
+    "smbListShares": "List shares",
+    "smbShareListEmpty": "This server exposes no folder shares",
+    "smbShareNotFoundHint": "The share does not exist. Tap “List shares” to pick one from the server."
   },
   "streamQuality": {
     "preferred": "Preferred quality",

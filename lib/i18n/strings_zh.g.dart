@@ -2766,6 +2766,9 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String duplicateMount({required Object name}) => '该媒体来源已存在（“${name}”），请直接编辑已有来源。';
 	@override String get addScanFolder => '添加目录';
 	@override String get allFolders => '全部目录（扫描整盘）';
+	@override String get smbListShares => '列出共享';
+	@override String get smbShareListEmpty => '服务器没有可用的共享文件夹';
+	@override String get smbShareNotFoundHint => '共享名称不存在，请点击「列出共享」从服务器选择。';
 }
 
 // Path: streamQuality
@@ -6773,6 +6776,9 @@ extension on TranslationsZh {
 			'storage.duplicateMount' => ({required Object name}) => '该媒体来源已存在（“${name}”），请直接编辑已有来源。',
 			'storage.addScanFolder' => '添加目录',
 			'storage.allFolders' => '全部目录（扫描整盘）',
+			'storage.smbListShares' => '列出共享',
+			'storage.smbShareListEmpty' => '服务器没有可用的共享文件夹',
+			'storage.smbShareNotFoundHint' => '共享名称不存在，请点击「列出共享」从服务器选择。',
 			'streamQuality.preferred' => '首选画质',
 			'streamQuality.localPreference' => '媒体库画质',
 			'streamQuality.noneForFile' => '这个文件暂时没有转码画质，会播放原画',

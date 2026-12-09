@@ -23,6 +23,7 @@ import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
 import '../../storage/smb_lan_discovery.dart';
+import '../../storage/smb_share_browser.dart';
 import '../../dsplay/dsplay_session_binder.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
@@ -94,6 +95,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
   Timer? _hostProbeDebounce;
   bool _hostProbeRunning = false;
   bool? _hostProbeReachable;
+  bool _listingShares = false;
+  List<String> _availableShares = const [];
+  Timer? _shareListDebounce;
 
   final _firstFocus = FocusNode(debugLabel: 'mount-form-first');
 
@@ -152,6 +156,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
     _share = TextEditingController(text: mount?.configString(MountKeys.share) ?? '');
     _domain = TextEditingController(text: mount?.configString(MountKeys.domain) ?? '');
     _host.addListener(_scheduleHostProbe);
+    _host.addListener(_scheduleShareListing);
+    _username.addListener(_scheduleShareListing);
+    _password.addListener(_scheduleShareListing);
     final parsedMode = QuarkMode.parse(mount?.configString(MountKeys.quarkMode));
     final unsupportedQuarkMode = mount?.kind == StorageKind.quark && !QuarkMode.supported.contains(parsedMode);
     _quarkMode = QuarkMode.supported.contains(parsedMode) ? parsedMode : QuarkMode.pc;
@@ -187,7 +194,11 @@ class _MountEditScreenState extends State<MountEditScreen> {
   void dispose() {
     _firstFocus.dispose();
     _hostProbeDebounce?.cancel();
+    _shareListDebounce?.cancel();
     _host.removeListener(_scheduleHostProbe);
+    _host.removeListener(_scheduleShareListing);
+    _username.removeListener(_scheduleShareListing);
+    _password.removeListener(_scheduleShareListing);
     for (final controller in [
       _name,
       _rootPath,
@@ -402,9 +413,12 @@ class _MountEditScreenState extends State<MountEditScreen> {
         }
       }
     } on StorageException catch (e) {
-      error = e.message;
+      error = e.message == 'SMB mount needs a host and a share' ? t.storage.smbFolderNeedsServer : e.message;
     } catch (e) {
       error = formatDriveUiError(e);
+    }
+    if (error != null && error.contains('STATUS_BAD_NETWORK_NAME')) {
+      error = '$error\n${t.storage.smbShareNotFoundHint}';
     }
 
     if (!mounted) return;
@@ -657,6 +671,60 @@ class _MountEditScreenState extends State<MountEditScreen> {
     });
   }
 
+  /// Lists the server's folder shares once the host and credentials are
+  /// filled, so a wrong share name can be fixed by picking one instead of
+  /// guessing again (a wrong name fails with STATUS_BAD_NETWORK_NAME).
+  Future<void> _listShares({bool silent = false}) async {
+    if (_listingShares) return;
+    final host = _host.text.trim();
+    if (host.isEmpty) {
+      if (!silent) setState(() => _error = t.storage.smbFolderNeedsServer);
+      return;
+    }
+    setState(() {
+      _listingShares = true;
+      if (!silent) _error = null;
+    });
+    String? error;
+    List<String> shares = const [];
+    try {
+      shares = await SmbShareBrowser.list(
+        host: host,
+        user: _username.text.trim().isEmpty ? null : _username.text.trim(),
+        password: _password.text.isEmpty ? null : _password.text,
+        domain: _domain.text.trim().isEmpty ? null : _domain.text.trim(),
+      );
+    } catch (e) {
+      error = formatDriveUiError(e);
+    }
+    if (!mounted) return;
+    setState(() {
+      _listingShares = false;
+      if (error != null) {
+        if (!silent) _error = error;
+      } else if (shares.isEmpty) {
+        if (!silent) _error = t.storage.smbShareListEmpty;
+      } else {
+        _availableShares = shares;
+        // A server with one share needs no second choice from the user.
+        if (shares.length == 1 && _share.text.trim().isEmpty) _share.text = shares.first;
+      }
+    });
+  }
+
+  /// Lists the shares once the host and both credentials are present, so the
+  /// list is there to pick from before the user reaches the share field.
+  /// Only the explicit button reports failures.
+  void _scheduleShareListing() {
+    _shareListDebounce?.cancel();
+    if (_kind != StorageKind.smb || _editing) return;
+    if (_share.text.trim().isNotEmpty) return;
+    if (_host.text.trim().isEmpty || _username.text.trim().isEmpty || _password.text.isEmpty) return;
+    _shareListDebounce = Timer(const Duration(milliseconds: 900), () {
+      if (mounted && !_listingShares) unawaited(_listShares(silent: true));
+    });
+  }
+
   Widget? _hostProbeIndicator(BuildContext context) {
     if (_hostProbeRunning) {
       return const Padding(
@@ -743,6 +811,32 @@ class _MountEditScreenState extends State<MountEditScreen> {
             },
           ),
           const SizedBox(height: _fieldGap),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _saving || _listingShares ? null : _listShares,
+                icon: _listingShares
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const AppIcon(Symbols.list_rounded, size: 18),
+                label: Text(t.storage.smbListShares),
+              ),
+            ],
+          ),
+          if (_availableShares.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final share in _availableShares)
+                  ActionChip(
+                    label: Text(share),
+                    onPressed: () => setState(() => _share.text = share),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: _fieldGap),
           FocusableTextFormField(
             tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,
             controller: _fallbackUrls,
@@ -804,6 +898,32 @@ class _MountEditScreenState extends State<MountEditScreen> {
               ),
             ],
           ),
+          const SizedBox(height: _fieldGap),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _saving || _listingShares ? null : _listShares,
+                icon: _listingShares
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const AppIcon(Symbols.list_rounded, size: 18),
+                label: Text(t.storage.smbListShares),
+              ),
+            ],
+          ),
+          if (_availableShares.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final share in _availableShares)
+                  ActionChip(
+                    label: Text(share),
+                    onPressed: () => setState(() => _share.text = share),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: _fieldGap),
           FocusableTextFormField(
             tvTextInputAutoOpenBehavior: TvTextInputAutoOpenBehavior.never,

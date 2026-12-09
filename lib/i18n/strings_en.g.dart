@@ -7002,6 +7002,15 @@ class Translations$storage$en {
 
 	/// en: 'All folders (entire storage)'
 	String get allFolders => 'All folders (entire storage)';
+
+	/// en: 'List shares'
+	String get smbListShares => 'List shares';
+
+	/// en: 'This server exposes no folder shares'
+	String get smbShareListEmpty => 'This server exposes no folder shares';
+
+	/// en: 'The share does not exist. Tap “List shares” to pick one from the server.'
+	String get smbShareNotFoundHint => 'The share does not exist. Tap “List shares” to pick one from the server.';
 }
 
 // Path: streamQuality
@@ -12750,6 +12759,9 @@ extension on Translations {
 			'storage.duplicateMount' => ({required Object name}) => 'This media source is already added as "${name}". Please edit the existing source instead.',
 			'storage.addScanFolder' => 'Add folder',
 			'storage.allFolders' => 'All folders (entire storage)',
+			'storage.smbListShares' => 'List shares',
+			'storage.smbShareListEmpty' => 'This server exposes no folder shares',
+			'storage.smbShareNotFoundHint' => 'The share does not exist. Tap “List shares” to pick one from the server.',
 			'streamQuality.preferred' => 'Preferred quality',
 			'streamQuality.localPreference' => 'Library quality',
 			'streamQuality.noneForFile' => 'This file has no transcoded qualities yet; it plays the original',
