@@ -16,7 +16,7 @@ const _expectedDomains = <String>{
   'github.com',
   'githubusercontent.com',
   'image.tmdb.org',
-  'io.github.fu5502',
+  'play.ttai.net',
 };
 // Reached only through a redirect from a listed domain, so no source literal
 // names them: github.com's release asset downloads land on

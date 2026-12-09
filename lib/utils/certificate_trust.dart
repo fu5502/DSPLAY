@@ -44,7 +44,7 @@ abstract final class CertificateTrust {
     // Redirect target of github.com release asset downloads, never written in source.
     'githubusercontent.com',
     'image.tmdb.org',
-    'io.github.fu5502',
+    'play.ttai.net',
   };
 
   static SecurityContext? _userAuthorities;

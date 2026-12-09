@@ -1411,7 +1411,7 @@
     "sourceCode": "开源仓库",
     "upstreamProject": "上游项目致谢",
     "upstreamProjectDescription": "基于开源项目 Plezy 二次开发，独立维护与演进",
-    "copyright": "© 2026 DSPLAY · 木易云智"
+    "copyright": "© 2026 DSPLAY"
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",

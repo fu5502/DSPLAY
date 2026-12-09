@@ -580,7 +580,8 @@ class LibraryDocumentCatalog {
       final matched = <({QueryRow row, double score, int index})>[];
       for (var i = 0; i < allRows.length; i++) {
         final r = allRows[i];
-        final wk = r.read<String>('wk');
+        // A pending title matched by a search has no work key yet.
+        final wk = r.readNullable<String>('wk') ?? '';
         final title = r.readNullable<String>('_c_title') ?? DeterministicKeys.parseNfoWorkKey(wk)?.title ?? wk;
         final score = scoreCatalogEntryForSearch(
           rawSearch,

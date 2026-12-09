@@ -280,7 +280,7 @@ void main() {
     expect(catalogChanges, 1);
   });
 
-  for (final origin in [null, 'http://198.51.100.10:8080', 'https://github.com/fu5502/DSPLAY']) {
+  for (final origin in [null, 'http://198.51.100.10:8080', 'https://play.ttai.net']) {
     test('scan requests go to the official host for account origin $origin', () async {
       final session = origin == null
           ? null
@@ -298,9 +298,9 @@ void main() {
         () => runner.scrapePending(),
         createHttpClient: (_) => _CaptureMetadataRequests(inner, metadataServer.port, requests),
       );
-      final signedInOnOfficial = origin == 'https://github.com/fu5502/DSPLAY';
+      final signedInOnOfficial = origin == 'https://play.ttai.net';
       expect(requests, isNotEmpty);
-      expect(requests.map((u) => u.origin), everyElement('https://github.com/fu5502/DSPLAY'));
+      expect(requests.map((u) => u.origin), everyElement('https://play.ttai.net'));
       expect(
         requests.map((u) => u.path),
         contains(signedInOnOfficial ? '/api/v1/metadata/search' : '/api/v1/public/metadata/search'),

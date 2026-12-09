@@ -125,7 +125,7 @@ sequenceDiagram
 目前代码库中官方服务地址分散于多处环境变量定义：
 - `PLEZY_OFFICIAL_METADATA_URL`（[server_metadata_provider.dart](../lib/library/scrapers/server_metadata_provider.dart#L120-L123)）
 - `DSPLAY_RELAY_BASE_URL`（[dsplay_server.dart](../lib/services/dsplay_server.dart#L4)）
-- `DSPLAY_LOG_UPLOAD_URL`（[log_upload_service.dart](../lib/services/log_upload_service.dart#L11-L14)，当前默认 `'https://github.com/fu5502/DSPLAY'`）
+- `DSPLAY_LOG_UPLOAD_URL`（[log_upload_service.dart](../lib/services/log_upload_service.dart#L11-L14)，当前默认 `'https://play.ttai.net'`）
 
 后续需抽象统一的 `BuiltinServerConfig`（位于 `lib/session/builtin_server_config.dart`）：
 
@@ -133,7 +133,7 @@ sequenceDiagram
    1. `--dart-define=DSPLAY_OFFICIAL_BASE_URL=...`（推荐统一编译参数）
    2. 兼容回退 `PLEZY_OFFICIAL_METADATA_URL`
    3. 兼容回退 `DSPLAY_RELAY_BASE_URL`
-   4. 最终默认回落值（默认使用官方服务地址 `https://github.com/fu5502/DSPLAY`，后续变更域名仅需修改此处一处）。
+   4. 最终默认回落值（默认使用官方服务地址 `https://play.ttai.net`，后续变更域名仅需修改此处一处）。
 2. **同源比较规范（`isSameServerOrigin(a, b)`）**：
    - 使用 `SelfHostedSession.normalizeServerUrl` 归一化，解析为 `Uri`；
    - 比较小写的 `scheme`、小写的 `host`、标准化端口（`http` 默认 `80`，`https` 默认 `443`）与去掉末尾 `/` 的 `path`；

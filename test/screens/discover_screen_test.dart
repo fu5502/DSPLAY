@@ -116,7 +116,8 @@ void main() {
     expect(find.text('/movies'), findsOneWidget);
     await tester.tap(find.byTooltip(t.common.options));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(t.storage.fullUpdate));
+    // The settings row and the popup menu item both carry the label; the menu is last.
+    await tester.tap(find.text(t.storage.fullUpdate).last);
     await tester.pumpAndSettle();
     expect(find.text(t.storage.fullUpdateMessage), findsOneWidget);
     await tester.tap(find.text(t.common.cancel));
@@ -917,7 +918,8 @@ void main() {
         await tester.pump();
         expect(downloads.items, isEmpty);
         expect(find.byType(Dialog), findsNothing);
-        await tester.tap(find.text(t.discover.minutesLeft(minutes: 16)));
+        // The hero control and the progress badge can both show it; the hero is first.
+        await tester.tap(find.text(t.discover.minutesLeft(minutes: 16)).first);
         await tester.pump();
         expect(downloads.items, [episodes.first.globalKey]);
       }

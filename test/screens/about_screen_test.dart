@@ -45,8 +45,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Based on Plezy · GPL-3.0'), findsOneWidget);
-    expect(find.text('Official Website'), findsOneWidget);
-    expect(find.text('play.io.github.fu5502'), findsOneWidget);
+    expect(find.text('TTPlay'), findsOneWidget);
+    expect(find.text('github.com/ttainet/TTPlay'), findsOneWidget);
     expect(find.text('Source Code'), findsOneWidget);
     expect(find.text('github.com/fu5502/DSPLAY'), findsOneWidget);
     expect(find.text('Based on Plezy'), findsOneWidget);
@@ -72,11 +72,11 @@ void main() {
     expect(find.text('版本 2.26.47'), findsOneWidget);
     expect(find.text('全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源'), findsOneWidget);
     expect(find.text('基于 Plezy 二次开发 · GPL-3.0'), findsOneWidget);
-    expect(find.text('官方网站'), findsOneWidget);
+    expect(find.text('TTPlay'), findsOneWidget);
     expect(find.text('开源仓库'), findsOneWidget);
     expect(find.text('上游项目致谢'), findsOneWidget);
     expect(find.text('开源许可证'), findsOneWidget);
-    expect(find.text('© 2026 DSPLAY · 木易云智'), findsOneWidget);
+    expect(find.text('© 2026 DSPLAY'), findsOneWidget);
   });
 
   testWidgets('tapping Open Source Licenses navigates to LicensesScreen', (tester) async {

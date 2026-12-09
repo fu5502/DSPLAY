@@ -1487,7 +1487,7 @@ class Translations$about$zh extends Translations$about$en {
 	@override String get sourceCode => '开源仓库';
 	@override String get upstreamProject => '上游项目致谢';
 	@override String get upstreamProjectDescription => '基于开源项目 Plezy 二次开发，独立维护与演进';
-	@override String get copyright => '© 2026 DSPLAY · 木易云智';
+	@override String get copyright => '© 2026 DSPLAY';
 }
 
 // Path: serverSelection
@@ -5451,7 +5451,7 @@ extension on TranslationsZh {
 			'about.sourceCode' => '开源仓库',
 			'about.upstreamProject' => '上游项目致谢',
 			'about.upstreamProjectDescription' => '基于开源项目 Plezy 二次开发，独立维护与演进',
-			'about.copyright' => '© 2026 DSPLAY · 木易云智',
+			'about.copyright' => '© 2026 DSPLAY',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => '未找到 ${username}（${email}）的服务器',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => '无法加载服务器：${error}',
 			'serverSelection.noValidServers' => '此账号下未找到可用的服务器',

@@ -13,9 +13,9 @@ import '../../widgets/settings_section.dart';
 import 'licenses_screen.dart';
 
 const String _gitCommit = String.fromEnvironment('GIT_COMMIT');
-const String _websiteUrl = 'https://github.com/fu5502/DSPLAY';
 const String _repoUrl = 'https://github.com/fu5502/DSPLAY';
 const String _upstreamUrl = 'https://github.com/edde746/plezy';
+const String _ttplayUrl = 'https://github.com/ttainet/TTPlay';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key, this.embedded = false});
@@ -115,13 +115,6 @@ class _AboutScreenState extends State<AboutScreen> {
             margin: EdgeInsets.zero,
             children: [
               FocusableListTile(
-                leading: const AppIcon(Symbols.language_rounded, fill: 1),
-                title: Text(t.about.website),
-                subtitle: const Text('play.io.github.fu5502'),
-                trailing: const AppIcon(Symbols.open_in_new_rounded, fill: 1),
-                onTap: () => _launchExternalUrl(_websiteUrl),
-              ),
-              FocusableListTile(
                 leading: const AppIcon(Symbols.code_rounded, fill: 1),
                 title: Text(t.about.sourceCode),
                 subtitle: const Text('github.com/fu5502/DSPLAY'),
@@ -134,6 +127,13 @@ class _AboutScreenState extends State<AboutScreen> {
                 subtitle: Text(t.about.upstreamProjectDescription),
                 trailing: const AppIcon(Symbols.open_in_new_rounded, fill: 1),
                 onTap: () => _launchExternalUrl(_upstreamUrl),
+              ),
+              FocusableListTile(
+                leading: const AppIcon(Symbols.history_rounded, fill: 1),
+                title: const Text('TTPlay'),
+                subtitle: const Text('github.com/ttainet/TTPlay'),
+                trailing: const AppIcon(Symbols.open_in_new_rounded, fill: 1),
+                onTap: () => _launchExternalUrl(_ttplayUrl),
               ),
               FocusableListTile(
                 leading: const AppIcon(Symbols.description_rounded, fill: 1),

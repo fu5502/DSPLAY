@@ -23,17 +23,17 @@ const INFO_DOCS: Record<InfoDocKey, { title: string; content: string }> = {
   terms: {
     title: '用户协议（示例占位）',
     content:
-      '欢迎使用木易云智提供的 DSPLAY 智能媒体库与播放器服务。\n\n本软件仅作为个人私有媒体库管理与本地/网络视频播放工具使用，不提供任何影视资源内容。请确保您所挂载或播放的媒体文件符合当地法律法规及版权要求。（正式条款后续补充更新）',
+      '欢迎使用DSPLAY提供的 DSPLAY 智能媒体库与播放器服务。\n\n本软件仅作为个人私有媒体库管理与本地/网络视频播放工具使用，不提供任何影视资源内容。请确保您所挂载或播放的媒体文件符合当地法律法规及版权要求。（正式条款后续补充更新）',
   },
   privacy: {
     title: '隐私政策（示例占位）',
     content:
-      '木易云智高度重视您的个人隐私与数据安全。\n\n您的媒体库索引、网盘授权凭证及播放记录均存储于您所连接的媒体服务器中，不会向无关第三方出售或共享您的个人信息。（正式隐私条款后续补充更新）',
+      'DSPLAY高度重视您的个人隐私与数据安全。\n\n您的媒体库索引、网盘授权凭证及播放记录均存储于您所连接的媒体服务器中，不会向无关第三方出售或共享您的个人信息。（正式隐私条款后续补充更新）',
   },
   contact: {
     title: '联系与商务合作',
     content:
-      '运营主体：木易云智\n官方网站：https://www.io.github.fu5502\n产品主页：https://github.com/fu5502/DSPLAY\n联系邮箱：support@io.github.fu5502（临时占位邮箱，后续可随时修改）\n开源仓库：https://github.com/fu5502/DSPLAY',
+      '运营主体：DSPLAY\n官方网站：https://github.com/fu5502/DSPLAY\n产品主页：https://github.com/fu5502/DSPLAY\n\n开源仓库：https://github.com/fu5502/DSPLAY',
   },
 };
 
@@ -320,17 +320,17 @@ export const HomePage: React.FC = () => {
                 </a>
                 <a
                   className="hp-social-icon"
-                  href="https://www.io.github.fu5502"
+                  href="https://github.com/fu5502/DSPLAY"
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="木易云智官网"
+                  title="DSPLAY官网"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm6.93 9h-3.17a15.3 15.3 0 0 0-1.1-5A8.03 8.03 0 0 1 18.93 11ZM12 4.07c.83 1.2 1.5 3.12 1.76 6.93h-3.52C10.5 7.19 11.17 5.27 12 4.07ZM9.34 6a15.3 15.3 0 0 0-1.1 5H5.07A8.03 8.03 0 0 1 9.34 6ZM5.07 13h3.17a15.3 15.3 0 0 0 1.1 5A8.03 8.03 0 0 1 5.07 13ZM12 19.93c-.83-1.2-1.5-3.12-1.76-6.93h3.52c-.26 3.81-.93 5.73-1.76 6.93ZM14.66 18a15.3 15.3 0 0 0 1.1-5h3.17a8.03 8.03 0 0 1-4.27 5Z" />
                   </svg>
                 </a>
               </div>
-              <div className="hp-footer-email">邮箱：support@io.github.fu5502</div>
+              
             </div>
 
             <div className="hp-footer-col">
@@ -357,21 +357,21 @@ export const HomePage: React.FC = () => {
               <ul>
                 <li><button type="button" onClick={() => setActiveDoc('terms')}>用户协议</button></li>
                 <li><button type="button" onClick={() => setActiveDoc('privacy')}>隐私政策</button></li>
-                <li><a href="https://www.io.github.fu5502" target="_blank" rel="noopener noreferrer">关于木易云智</a></li>
+                <li><a href="https://github.com/fu5502/DSPLAY" target="_blank" rel="noopener noreferrer">关于DSPLAY</a></li>
               </ul>
             </div>
           </div>
 
           <div className="hp-footer-bottom">
-            <a className="hp-corp-badge" href="https://www.io.github.fu5502" target="_blank" rel="noopener noreferrer">
-              <span>木易云智</span>
+            <a className="hp-corp-badge" href="https://github.com/fu5502/DSPLAY" target="_blank" rel="noopener noreferrer">
+              <span>DSPLAY</span>
               <span className="hp-corp-divider" />
               <span className="hp-corp-sub">DSPLAY</span>
             </a>
 
             <div className="hp-footer-legal">
               <div className="hp-footer-legal-links">
-                <a href="https://www.io.github.fu5502" target="_blank" rel="noopener noreferrer">公司简介</a>
+                <a href="https://github.com/fu5502/DSPLAY" target="_blank" rel="noopener noreferrer">公司简介</a>
                 <span>-</span>
                 <button type="button" onClick={() => setActiveDoc('contact')}>客户服务</button>
                 <span>-</span>
@@ -386,7 +386,7 @@ export const HomePage: React.FC = () => {
                 <a href="https://github.com/fu5502/DSPLAY" target="_blank" rel="noopener noreferrer">GitHub 开源</a>
               </div>
               <div>
-                木易云智版权所有 © 2026{' '}
+                DSPLAY版权所有 © 2026{' '}
                 <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" style={{ marginLeft: 10 }}>
                   鄂ICP备2026071187号-1
                 </a>
