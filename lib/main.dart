@@ -1798,6 +1798,9 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       scrape: _libraryScrapeRunner.scrapePending,
     );
     _mountManager.onReachabilityChanged = _libraryScanService.notifyLibraryChanged;
+    // A mount deleted by an older build left its sources in the media
+    // documents; sweep them once the library services are up.
+    unawaited(_sweepRemovedMountLibrary());
 
     _lanIdentityStore = LanIdentityStore(_appDatabase);
     _lanPairingService = LanPairingService(
@@ -2008,6 +2011,25 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     _iptvProvider.dispose();
     _appSessionController.dispose();
     await _appDatabase.close();
+  }
+
+  /// Drops library sources whose mount no longer exists.
+  ///
+  /// Removing a mount now sweeps its sources as part of the deletion; this
+  /// repairs libraries written before that and any source that outlived its
+  /// mount, so the removed share stops appearing in the library on the next
+  /// launch instead of waiting for a scan.
+  Future<void> _sweepRemovedMountLibrary() async {
+    try {
+      final changed = await _libraryRepository.pruneOrphanMountSources();
+      if (changed == 0) return;
+      await _libraryRepository.pruneEmptyTitles();
+      if (!mounted) return;
+      _libraryScanService.notifyCatalogMutated();
+      appLogger.i('Removed-mount sweep dropped sources from $changed library document(s)');
+    } catch (error, stackTrace) {
+      appLogger.w('Removed-mount sweep failed', error: error, stackTrace: stackTrace);
+    }
   }
 
   @override

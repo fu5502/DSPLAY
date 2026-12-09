@@ -304,3 +304,77 @@ extension _DatabaseStorage on AppDatabase {
     await customStatement('CREATE TABLE scan.${context.identifier(table.actualTableName)} (${definitions.join(', ')})');
   }
 }
+
+/// Library maintenance that has to see the catalog, the scan cache and the
+/// account's mount ownership together.
+extension LibraryStoreMaintenance on AppDatabase {
+  /// Drops media-document sources that point at mounts which no longer exist.
+  ///
+  /// Deleting a mount takes its scanned files, source bindings and scan state
+  /// with it, but a media document keeps its own copy of each source in
+  /// `overlay`, and the scanner's unacknowledged edit for those files in
+  /// `pending`. Left behind, the library keeps listing a share that is gone —
+  /// its documents still match the catalog's visibility rule.
+  ///
+  /// Drops those entries, marks the affected documents dirty so the account
+  /// receives the removal through the same path a scan edit uses, and returns
+  /// how many documents changed. A source owned by a member range is kept.
+  Future<int> pruneOrphanLibrarySources() async {
+    return transaction(() async {
+      final orphanSources = await customSelect(
+        '''SELECT d.id AS doc,j.fullkey AS path FROM library_items d,json_tree(d.document) j
+          WHERE j.key='mount'
+            AND j.value NOT IN (SELECT id FROM mounts)
+            AND j.value NOT IN (SELECT local_id FROM member_mount_owners WHERE local_id IS NOT NULL)''',
+      ).get();
+      // A staged edit belongs to a local file row; without that row it can
+      // only describe a source that no longer exists.
+      final staleEdits = await customSelect(
+        '''SELECT d.id AS doc,j.key AS key FROM library_items d,json_each(d.pending) j
+          WHERE j.key GLOB '[0-9]*'
+            AND CAST(j.key AS INTEGER) NOT IN (SELECT id FROM scan.library_files)''',
+      ).get();
+      if (orphanSources.isEmpty && staleEdits.isEmpty) return 0;
+
+      final overwritten = <int, List<String>>{};
+      final edits = <int, List<String>>{};
+      for (final row in orphanSources) {
+        final path = row.read<String>('path');
+        // `$.sources."<fid>".mount` or `$.seasons."<n>"."<e>"."<fid>".mount`
+        // names the source entry to remove: everything before `.mount`.
+        if (!path.endsWith('.mount')) continue;
+        overwritten.putIfAbsent(row.read<int>('doc'), () => []).add(path.substring(0, path.length - '.mount'.length));
+      }
+      for (final row in staleEdits) {
+        edits.putIfAbsent(row.read<int>('doc'), () => []).add(row.read<String>('key'));
+      }
+
+      var changed = 0;
+      for (final doc in {...overwritten.keys, ...edits.keys}) {
+        final sets = <String>[];
+        final variables = <Variable<Object>>[];
+        final paths = overwritten[doc];
+        if (paths != null) {
+          // JSON null in the overlay shadows the entry out of the merged
+          // document (json_patch treats it as a deletion).
+          sets.add('overlay=json_set(overlay,${List.filled(paths.length, '?,NULL').join(',')})');
+          variables.addAll(paths.map(Variable.withString));
+        }
+        final removed = edits[doc];
+        if (removed != null) {
+          sets.add('pending=json_remove(pending,${List.filled(removed.length, '?').join(',')})');
+          variables.addAll(removed.map((key) => Variable.withString('\$."$key"')));
+        }
+        // The same dirty flag a scan stage sets: the account learns about the
+        // removal on the next sync rather than keeping the source forever.
+        sets.add('sync_mark=hex(randomblob(16))');
+        await customUpdate(
+          'UPDATE library_items SET ${sets.join(',')} WHERE id=?',
+          variables: [...variables, Variable.withInt(doc)],
+        );
+        changed++;
+      }
+      return changed;
+    });
+  }
+}

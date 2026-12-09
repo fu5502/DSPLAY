@@ -1756,6 +1756,13 @@ class LibraryRepository {
     )..where((t) => t.id.equals(fileId))).write(LibraryFilesCompanion(matchState: Value(state)));
   }
 
+  /// Drops media-document sources that point at mounts which no longer
+  /// exist, along with the scanner edits staged for their files. A mount's
+  /// own rows go when it is removed; the documents keep their own copy of
+  /// the sources, which would otherwise keep the share in the library.
+  /// Returns how many documents changed.
+  Future<int> pruneOrphanMountSources() => _db.pruneOrphanLibrarySources();
+
   /// Deletes movies and episodes that no video points at any more, then the
   /// seasons and shows left without children. A lock only keeps a re-scrape
   /// from overwriting the user's match; a locked title whose files are all

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -813,5 +815,85 @@ void main() {
     repo.hiddenMountIds = () => {'m_hidden'};
     final filteredCw = await repo.continueWatching(limit: 10);
     expect(filteredCw.map((v) => v.item.title).toList(), ['Visible Movie', 'B S1E1', 'S1E2']);
+  });
+
+  group('pruneOrphanMountSources', () {
+    Future<void> addDocument(
+      String mediaId, {
+      required Map<String, dynamic> sources,
+      Map<String, dynamic> pending = const {},
+    }) async {
+      await db.customStatement(
+        'INSERT INTO library_items(scope,media_id,overlay,pending) VALUES(?,?,?,?)',
+        [
+          'guest',
+          mediaId,
+          jsonEncode({'media_id': mediaId, 'library_type': 'movie', 'sources': sources}),
+          jsonEncode(pending),
+        ],
+      );
+    }
+
+    test('drops a removed mount\'s source and staged edit, keeps live ones', () async {
+      final live = await addVideo('/movies/live.mkv');
+      await addDocument(
+        'tmdb:movie:1',
+        sources: {
+          'local:$live': {'mount': 'm1', 'path': '/movies/live.mkv'},
+          'local:9001': {'mount': 'gone', 'path': '/gone.mkv'},
+        },
+        pending: {
+          '$live': {'path': '/movies/live.mkv'},
+          '9001': {'path': '/gone.mkv'},
+        },
+      );
+
+      expect(await repo.pruneOrphanMountSources(), 1);
+
+      final row = await db
+          .customSelect("SELECT document,pending,sync_mark FROM library_items WHERE media_id='tmdb:movie:1'")
+          .getSingle();
+      // The removed source is shadowed out of the merged document, which is
+      // what the catalog's visibility rule reads.
+      final document = jsonDecode(row.read<String>('document')) as Map<String, dynamic>;
+      expect((document['sources'] as Map).keys, ['local:$live']);
+      final pending = jsonDecode(row.read<String>('pending')) as Map<String, dynamic>;
+      expect(pending.keys, ['$live']);
+      // The account learns about the removal through the same dirty flag a
+      // scan stage sets.
+      expect(row.read<String?>('sync_mark'), isNotNull);
+    });
+
+    test('keeps a source that belongs to a mirrored member mount', () async {
+      await db
+          .into(db.mounts)
+          .insert(
+            MountsCompanion.insert(
+              id: 'member:range-1',
+              kind: 'local',
+              displayName: 'Member share',
+              configJson: '{}',
+              createdAt: 1,
+            ),
+          );
+      await db.customStatement('INSERT INTO member_mount_owners(local_id,scope) VALUES(?,?)', [
+        'member:range-1',
+        'guest',
+      ]);
+      await addDocument('tmdb:movie:2', sources: {
+        'remote:1': {'mount': 'member:range-1', 'path': '/remote.mkv'},
+      });
+
+      expect(await repo.pruneOrphanMountSources(), 0);
+    });
+
+    test('leaves a library whose sources all resolve untouched', () async {
+      final live = await addVideo('/movies/live.mkv');
+      await addDocument('tmdb:movie:3', sources: {
+        'local:$live': {'mount': 'm1', 'path': '/movies/live.mkv'},
+      });
+
+      expect(await repo.pruneOrphanMountSources(), 0);
+    });
   });
 }

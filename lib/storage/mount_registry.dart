@@ -231,6 +231,10 @@ class MountRegistry {
 
   Future<void> remove(String id) async {
     await (_db.delete(_db.mounts)..where((t) => t.id.equals(id))).go();
+    // The mount's files and bindings went with its row; the media documents
+    // keep their own copies of the sources, so sweep them too. A crash
+    // between the two steps is repaired by the same sweep on next launch.
+    await _db.pruneOrphanLibrarySources();
   }
 
   Future<List<StorageMount>> _decodeAll(List<MountRow> rows) async {
