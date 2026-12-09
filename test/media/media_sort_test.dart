@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_sort.dart';
+import 'package:dsplay/media/media_sort.dart';
 
 void main() {
   group('MediaSort.getSortKey', () {

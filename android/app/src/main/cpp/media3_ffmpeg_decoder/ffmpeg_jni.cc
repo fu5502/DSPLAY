@@ -444,9 +444,9 @@ static int decodePacket(
     const int outputSampleCapacity = swr_get_out_samples(resampleState->context, sampleCount);
     int outputByteCapacity;
     int requiredOutputSize;
-    if (!ttplay::ffmpeg::CheckedAudioByteCount(
+    if (!dsplay::ffmpeg::CheckedAudioByteCount(
             outputSampleCapacity, channelCount, bytesPerSample, &outputByteCapacity) ||
-        !ttplay::ffmpeg::CheckedAddByteCount(outSize, outputByteCapacity, &requiredOutputSize)) {
+        !dsplay::ffmpeg::CheckedAddByteCount(outSize, outputByteCapacity, &requiredOutputSize)) {
       LOGE("Decoded audio output size is invalid or too large.");
       av_frame_free(&frame);
       return AUDIO_DECODER_ERROR_INVALID_DATA;
@@ -477,9 +477,9 @@ static int decodePacket(
 
     int writtenByteCount;
     int nextOutSize;
-    if (!ttplay::ffmpeg::CheckedAudioByteCount(result, channelCount, bytesPerSample, &writtenByteCount) ||
+    if (!dsplay::ffmpeg::CheckedAudioByteCount(result, channelCount, bytesPerSample, &writtenByteCount) ||
         writtenByteCount > outputByteCapacity ||
-        !ttplay::ffmpeg::CheckedAddByteCount(outSize, writtenByteCount, &nextOutSize)) {
+        !dsplay::ffmpeg::CheckedAddByteCount(outSize, writtenByteCount, &nextOutSize)) {
       LOGE("Resampler returned an invalid output sample count.");
       return AUDIO_DECODER_ERROR_INVALID_DATA;
     }

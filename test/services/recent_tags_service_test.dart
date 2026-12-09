@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/recent_tags_service.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/services/recent_tags_service.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/prefs.dart';
 

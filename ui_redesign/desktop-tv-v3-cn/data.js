@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TTPlay Desktop & TV UI Redesign (v3 CN) — Icons, Shared Domain Data & 26 Pages
+   DSPLAY Desktop & TV UI Redesign (v3 CN) — Icons, Shared Domain Data & 26 Pages
    ========================================================================== */
 (function () {
   window.TTWideProto = window.TTWideProto || {};
@@ -98,7 +98,7 @@
   };
 
   const BRAND = {
-    ttplay: '../../assets/ttplay_icon.png',
+    dsplay: '../../assets/dsplay_icon.png',
     defaultAvatar: '../../assets/default_user_avatar.png',
     emby: '../../assets/emby_icon.svg',
     jellyfin: '../../assets/jellyfin_icon.svg',
@@ -639,7 +639,7 @@
       ],
       improvements: [
         '严格保持原版全部按钮排列与弹窗触发路径不变（顶栏 📌 置顶 + 时钟；底栏 ⏮ ⏪ ↺ ⏸ ↻ ⏩ ⏭ + 结束时间；右下 🔊 + 弹幕胶囊 + CC + ⚙ + ⛶）。',
-        '仅升级视觉皮肤：进度条、音量条、弹幕激活态、居中 OverlaySheet 开关与选中勾选全部采用 TTPlay 暖珊瑚橙与细腻毛玻璃质感。'
+        '仅升级视觉皮肤：进度条、音量条、弹幕激活态、居中 OverlaySheet 开关与选中勾选全部采用 DSPLAY 暖珊瑚橙与细腻毛玻璃质感。'
       ],
       interactions: [
         '点击右下角「弹幕调参」「CC（音频和字幕）」「⚙（播放设置）」分别打开对应原版居中 OverlaySheet；点击弹幕图标或暂停键实时切换。'
@@ -719,7 +719,7 @@
       groupName: '四 · 直播、搜索、下载与挂载',
       shortTitle: '存储挂载与外部服务器',
       title: '桌面端统一片源管理（网盘 / NAS / Emby / 刮削）',
-      codeFile: 'lib/screens/storage/mounts_screen.dart · ttplay_external_servers_screen.dart',
+      codeFile: 'lib/screens/storage/mounts_screen.dart · dsplay_external_servers_screen.dart',
       beforeImg: '../atlas/captures/desktop-storage-mounts.webp',
       shell: 'desktop',
       navId: 'd-mounts',
@@ -803,7 +803,7 @@
         '现版扫码卡片仅占右上角一块普通黑矩形，三米外看不清提示步骤，按钮焦点轮廓不明显。'
       ],
       improvements: [
-        '全屏电影氛围背景 + 居中高亮扫码卡：左侧三步图文指导（「打开手机 TTPlay → 点右上角扫一扫 → 手机确认授权」），右侧带橙色扫描光束动画的超大高对比度二维码。',
+        '全屏电影氛围背景 + 居中高亮扫码卡：左侧三步图文指导（「打开手机 DSPLAY → 点右上角扫一扫 → 手机确认授权」），右侧带橙色扫描光束动画的超大高对比度二维码。',
         '下方按钮具备醒目 10-foot 暖橙焦点发光框，方向键可直接在「模拟手机扫码授权 / 账号密码 / 本地试用」间切换。'
       ],
       interactions: [

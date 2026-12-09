@@ -3,12 +3,12 @@ import 'dart:ui';
 
 import 'package:flutter/painting.dart' show ImageProvider, MemoryImage;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/services/jellyfin_trickplay_service.dart';
-import 'package:ttplay/services/scrub_preview_source.dart';
-import 'package:ttplay/utils/device_identity.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/services/jellyfin_trickplay_service.dart';
+import 'package:dsplay/services/scrub_preview_source.dart';
+import 'package:dsplay/utils/device_identity.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 

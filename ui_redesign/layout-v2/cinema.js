@@ -19,7 +19,7 @@
  const clean=a=>(a||[]).map(s=>String(s));
  const txt=v=>escape(v);
  const pict=(path,cl='')=>'<img class="'+cl+'" src="'+asset(path)+'" alt="" draggable="false">';
- const mark=()=>'<span class="v-brand">'+pict('../../assets/ttplay_icon.png')+'<b>TTPlay</b></span>';
+ const mark=()=>'<span class="v-brand">'+pict('../../assets/dsplay_icon.png')+'<b>DSPLAY</b></span>';
  const route=(id,content,cl='',film='')=>'<button class="'+cl+'" data-page="'+txt(id)+'"'+(film?' data-film="'+txt(film)+'"':'')+'>'+content+'</button>';
  const simple=(content,cl='')=>'<span class="'+cl+'">'+content+'</span>';
  function photo(t,i=0){const f=films.find(m=>t&&String(t).includes(m.title));if(f)return f.pic;const n=oldFilms.findIndex(m=>t&&String(t).includes(m));return n<0?'art/'+oldPics[(i+2)%oldPics.length]+'.webp':'art/'+oldPics[n]+'.webp'}

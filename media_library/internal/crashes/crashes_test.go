@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func openCrashTestStore(t *testing.T) *db.Store {
@@ -49,7 +49,7 @@ func makeEnvelope(eventID string, eventJSON string, extraItems ...string) []byte
 
 // buildSyntheticELFWithDWARF builds a minimal valid 64-bit little-endian ELF AArch64 binary
 // containing .note.gnu.build-id and DWARF v4 debug sections mapping PC [0x1010, 0x1040)
-// to "PlayerController.openStream" at "package:ttplay/screens/player_screen.dart:42".
+// to "PlayerController.openStream" at "package:dsplay/screens/player_screen.dart:42".
 func buildSyntheticELFWithDWARF(buildID [16]byte) []byte {
 	var body bytes.Buffer
 
@@ -125,7 +125,7 @@ func buildSyntheticELFWithDWARF(buildID [16]byte) []byte {
 	lineHdr.WriteByte(13)                                 // opcode_base = 13
 	lineHdr.Write([]byte{0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1})
 	lineHdr.WriteByte(0) // include_directories empty
-	lineHdr.WriteString("package:ttplay/screens/player_screen.dart\x00")
+	lineHdr.WriteString("package:dsplay/screens/player_screen.dart\x00")
 	lineHdr.Write([]byte{0, 0, 0}) // dir=0, mtime=0, size=0
 	lineHdr.WriteByte(0)           // end file_names
 
@@ -249,7 +249,7 @@ func TestEnvelopeParsingAndEventStorage(t *testing.T) {
 		"timestamp":1796479200.5,
 		"level":"fatal",
 		"platform":"native",
-		"release":"ttplay@2.26.45+abcdef1",
+		"release":"dsplay@2.26.45+abcdef1",
 		"dist":"github-windows-x64",
 		"environment":"production",
 		"tags":[["is_tv","true"],["android_exit.reason","native_crash"]],
@@ -307,7 +307,7 @@ func TestELFDWARFSymbolicationAndLateResymbolication(t *testing.T) {
 		"timestamp":"2026-12-05T14:10:00Z",
 		"level":"error",
 		"platform":"dart",
-		"release":"ttplay@2.26.45+92b2f6a",
+		"release":"dsplay@2.26.45+92b2f6a",
 		"dist":"github-android-apk",
 		"contexts":{"os":{"name":"Android","version":"14"},"device":{"brand":"Xiaomi","model":"MiTV"}},
 		"debug_meta":{"images":[{"type":"elf","debug_id":%q,"code_id":%q,"image_addr":"0x7000000000","image_size":16384,"arch":"arm64"}]},
@@ -330,7 +330,7 @@ func TestELFDWARFSymbolicationAndLateResymbolication(t *testing.T) {
 
 	// 2. Upload ELF symbol file + Dart obfuscation map -> triggers automatic re-symbolication!
 	symRec, resymCount, err := svc.UploadSymbol(SymbolUploadInput{
-		Release:  "ttplay@2.26.45+92b2f6a",
+		Release:  "dsplay@2.26.45+92b2f6a",
 		Dist:     "github-android-apk",
 		Platform: "android",
 		Filename: "app.android-arm64.symbols",
@@ -347,7 +347,7 @@ func TestELFDWARFSymbolicationAndLateResymbolication(t *testing.T) {
 	}
 
 	_, _, err = svc.UploadSymbol(SymbolUploadInput{
-		Release:  "ttplay@2.26.45+92b2f6a",
+		Release:  "dsplay@2.26.45+92b2f6a",
 		Dist:     "github-android-apk",
 		Platform: "android",
 		Filename: "obfuscation.map.json",
@@ -365,7 +365,7 @@ func TestELFDWARFSymbolicationAndLateResymbolication(t *testing.T) {
 		t.Fatalf("expected event to be marked symbolicated")
 	}
 	f := after.Parsed.Exceptions[0].Frames[0]
-	if f.Function != "PlayerController.openStream" || f.Filename != "package:ttplay/screens/player_screen.dart" || f.LineNo != 42 || !f.InApp {
+	if f.Function != "PlayerController.openStream" || f.Filename != "package:dsplay/screens/player_screen.dart" || f.LineNo != 42 || !f.InApp {
 		t.Fatalf("unexpected symbolized frame: %+v", f)
 	}
 	if after.Title != "PlayerStateException" {

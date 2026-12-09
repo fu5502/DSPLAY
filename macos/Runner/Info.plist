@@ -24,10 +24,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.ttai.ttplay</string>
+			<string>io.github.fu5502.dsplay</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>ttplay</string>
+				<string>dsplay</string>
 				<string>plezy</string>
 			</array>
 		</dict>
@@ -63,7 +63,7 @@
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://cdn.jsdelivr.net/gh/ttainet/TTPlay@appcast/appcast.xml</string>
+	<string>https://cdn.jsdelivr.net/gh/fu5502/DSPLAY@appcast/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>q7t6eu1txRrqv1PeWDCRV95rFxnmD/D3GZWbUPMwUyU=</string>
 </dict>

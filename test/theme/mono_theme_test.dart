@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/providers/theme_provider.dart';
-import 'package:ttplay/services/settings_service.dart' as settings;
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/theme/mono_tokens.dart';
-import 'package:ttplay/widgets/pill_input_decoration.dart';
+import 'package:dsplay/providers/theme_provider.dart';
+import 'package:dsplay/services/settings_service.dart' as settings;
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/theme/mono_tokens.dart';
+import 'package:dsplay/widgets/pill_input_decoration.dart';
 
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();

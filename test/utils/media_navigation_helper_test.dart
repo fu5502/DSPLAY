@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
+import 'package:dsplay/media/media_backend.dart';
 
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/media_navigation_helper.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/media_navigation_helper.dart';
 import '../test_helpers/media_items.dart';
 
 void main() {

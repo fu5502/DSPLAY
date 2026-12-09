@@ -1,6 +1,6 @@
 # 夸克网盘播放并发机制、斐讯 N1 瓶颈分析与优化路线备忘
 
-> **文档目的**：汇总当前现象、夸克官方 PC 客户端（`libu3player.dll`）逆向实证、TTPlay 现状对比、斐讯 N1 硬件/系统特性及 `2.26.21` 诊断日志归因方法，待收到 N1 一手实测日志后直接拍板落地优化方案。
+> **文档目的**：汇总当前现象、夸克官方 PC 客户端（`libu3player.dll`）逆向实证、DSPLAY 现状对比、斐讯 N1 硬件/系统特性及 `2.26.21` 诊断日志归因方法，待收到 N1 一手实测日志后直接拍板落地优化方案。
 
 ---
 
@@ -43,15 +43,15 @@
 
 ---
 
-## 3. 夸克原版 vs TTPlay 当前实现逐项对照
+## 3. 夸克原版 vs DSPLAY 当前实现逐项对照
 
-| 对比维度 | 夸克官方（`libu3player.dll`） | TTPlay 当前实现 | 关键差异与体感影响 |
+| 对比维度 | 夸克官方（`libu3player.dll`） | DSPLAY 当前实现 | 关键差异与体感影响 |
 | :--- | :--- | :--- | :--- |
-| **连接数启停策略** | 初始 **1** 线；按吞吐与缓冲水位在 **1~5** 间动态算，**达标自动回落 1 线** | 首块读满 `512 KiB` 后**无条件拉满**（Android **4** 线 / PC **6** 线，见 [playback_prefetch_cache.dart](../lib/storage/playback_prefetch_cache.dart#L47-L53)） | 单线本来就够跑 6 MB/s 时，官方会留在 1 线；TTPlay 却强行开 4–6 线抢连接与 CPU |
+| **连接数启停策略** | 初始 **1** 线；按吞吐与缓冲水位在 **1~5** 间动态算，**达标自动回落 1 线** | 首块读满 `512 KiB` 后**无条件拉满**（Android **4** 线 / PC **6** 线，见 [playback_prefetch_cache.dart](../lib/storage/playback_prefetch_cache.dart#L47-L53)） | 单线本来就够跑 6 MB/s 时，官方会留在 1 线；DSPLAY 却强行开 4–6 线抢连接与 CPU |
 | **分块粒度** | 动态大块：`ceil(窗口字节 / N)`，通常**十几～几十 MB** 连续拉流 | **写死固定 `chunkSize = 1 MiB`**（[playback_prefetch_cache.dart](../lib/storage/playback_prefetch_cache.dart#L45)） | 6 MB/s 下每秒发 **6 个**新 Range 请求，每次都要重付建连/TTFB 甚至重复 302 跳转（[L871](../lib/storage/playback_prefetch_cache.dart#L871)），TCP 刚爬坡就结束 |
 | **缓存窗口** | 按 `60s` 时长（封顶 `120s`）动态换算字节 | 固定总字节预算：Android `16 MiB` / PC `32 MiB` | 对超高码率 4K 原盘，16 MiB 仅够约 2 秒缓冲窗口 |
 | **扩线与防尾块拖慢** | 扩线用 `setSoftRangeEnd` 保住热连接；尾块慢用**空闲二分劈半**抢前半/后半 | 无动态劈半；仅 3 秒未进度后发一条 `hedge` 对冲同一 `1 MiB` 块 | 短请求高频并发叠加对冲，容易加剧源站竞争与内存抖动 |
-| **限速感知与回退** | 实时按 `perConn` 历史速度与失败次数回落单线 | **仅收到 `HTTP 429` 时并发减半**（[L890-L900](../lib/storage/playback_prefetch_cache.dart#L890-L900)） | 若 CDN 采用静默压低单线速度（不返 429），TTPlay 无法感知并回退 |
+| **限速感知与回退** | 实时按 `perConn` 历史速度与失败次数回落单线 | **仅收到 `HTTP 429` 时并发减半**（[L890-L900](../lib/storage/playback_prefetch_cache.dart#L890-L900)） | 若 CDN 采用静默压低单线速度（不返 429），DSPLAY 无法感知并回退 |
 | **会员分级** | 读 `user_type`，仅 `SUPER_VIP\|Z_VIP` 开放多线 | [quark_storage_driver.dart](../lib/storage/drivers/quark_storage_driver.dart#L382-L395) 播发通道未按会员等级调整，默认统一上限 | 非高等级会员强开多线更易触发隐性降速 |
 | **运行线程 / 进程** | C++ 原生引擎直连 + 直喂解码器，零本地代理 | `StreamProxy` + `PlaybackPrefetchCache` 由 [MountManager](../lib/storage/mount_manager.dart#L31-L35) 持有，**全在 Flutter 主 UI Isolate 单线程跑** | 多路 TLS 加解密、`1 MiB` `Uint8List` 分配/GC、loopback Socket 写回与 UI 渲染全挤在 1 个核 |
 | **界面速度显示口径** | 内部直读 | [player_prompt_overlays.dart](../lib/screens/video_player/widgets/player_prompt_overlays.dart#L201-L208) 读取播放器 `cache-speed` | 是**合并按序交付给播放器的总速**（正常约等于总速；遇 chunk 0 队头阻塞会偏低，命中预取缓存瞬间会虚高） |
@@ -68,12 +68,12 @@
   2. **2 GB 内存吃紧**：Android TV + Flutter + 解码缓冲 + 16 MiB 预取缓存池 + Dart GC 频繁触发，易抖动。
   3. **非硬解场景直接崩掉**：AV1（S905D 无硬解）、复杂 ASS 字幕或 MPV 退化软解（`hwdec=no`）时，即使网速 6 MB/s 仍会卡顿掉帧。
 
-### 4.2 N1 精简 TV 系统备忘（TTPlay 要求 `minSdk = 25`）
+### 4.2 N1 精简 TV 系统备忘（DSPLAY 要求 `minSdk = 25`）
 - **Android 7.1.2 精简版（最稳最省内存，首选）**：
   - **Webpad 官改（W大）** / **YYF 无语音精简版** / 恩山养老精简版：满足 `minSdk = 25`，后台最少、驱动最稳（千兆网口/蓝牙/遥控/硬解）。可用 ADB 禁用冗余服务 + 配极简桌面。
 - **Android 9 ATV 精简版**：
   - 需找**标明 N1 专用适配**的包（如 N1 适配版 SlimBOX / 恩山 ATV9 精简），网络栈和 MediaCodec 更新，但内存占用显著高于 7.1.2。
-- **CoreELEC**：纯 Kodi 系统，不能跑 Android APK（无法装 TTPlay），仅适合纯 NAS 本地观影。
+- **CoreELEC**：纯 Kodi 系统，不能跑 Android APK（无法装 DSPLAY），仅适合纯 NAS 本地观影。
 
 ---
 
@@ -112,7 +112,7 @@
    - 当决策为“单线足够”且链接无需代理特殊重写时，直接把带过期续期兜底的 CDN 直链 + `User-Agent`/`Cookie`/`Referer` 交给 MPV / ExoPlayer 原生 C/OkHttp 网络层拉流，**彻底省掉 loopback 二次转发和 Dart 堆拷贝**（对 S905D 这类弱盒单线极限吞吐最友好）。
 
 3. **方案 C（若方案 A 在 N1 上仍触顶再启用）：跨平台 Rust 原生代理库**
-   - 用 Rust（`tokio` + `hyper` + `rustls`/原生根证书）实现多核异步代理，复用仓库已在 [android/app/build.gradle.kts](../android/app/build.gradle.kts#L208-L230) 跑通的 `TTPlay-deps` 预编译分发机制（类似 `libdovi`），通过极简 Dart FFI 接口暴露 `start`/`register`/`refresh_link`。
+   - 用 Rust（`tokio` + `hyper` + `rustls`/原生根证书）实现多核异步代理，复用仓库已在 [android/app/build.gradle.kts](../android/app/build.gradle.kts#L208-L230) 跑通的 `DSPLAY-deps` 预编译分发机制（类似 `libdovi`），通过极简 Dart FFI 接口暴露 `start`/`register`/`refresh_link`。
 
 4. **方案 D（不推荐）：手写跨平台 C++ 代理**
    - 需在 5 个平台编排 `libcurl + OpenSSL/BoringSSL`、根证书和异步网络框架，维护与崩溃排查成本显著高于 Rust 且无额外收益。

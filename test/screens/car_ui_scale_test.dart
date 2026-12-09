@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/main.dart' as app;
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/utils/snackbar_helper.dart';
-import 'package:ttplay/widgets/focusable_list_tile.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/main.dart' as app;
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/utils/snackbar_helper.dart';
+import 'package:dsplay/widgets/focusable_list_tile.dart';
 
 import '../test_helpers/prefs.dart';
 import '../test_helpers/theme.dart';

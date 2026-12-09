@@ -5,24 +5,24 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/media/artist_discography.dart';
-import 'package:ttplay/media/library_query.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_playlist.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/subtitle_preference.dart';
-import 'package:ttplay/utils/device_identity.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:ttplay/services/video_decode_capabilities.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/media/artist_discography.dart';
+import 'package:dsplay/media/library_query.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_playlist.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/subtitle_preference.dart';
+import 'package:dsplay/utils/device_identity.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
+import 'package:dsplay/services/video_decode_capabilities.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/http_fixtures.dart';
@@ -3393,7 +3393,7 @@ void main() {
       final auth = headers['Authorization'];
       expect(auth, isNotNull);
       expect(auth, startsWith('MediaBrowser '));
-      expect(auth, contains('Client="TTPlay%20Test"'));
+      expect(auth, contains('Client="DSPLAY%20Test"'));
       expect(auth, contains('Device="Test"'));
       expect(auth, contains('DeviceId="dev-xyz"'));
       expect(auth, contains(RegExp(r'Version="[^"]+"')));
@@ -3430,7 +3430,7 @@ void main() {
       addTearDown(scoped.close);
 
       final auth = scoped.defaultHeadersForTesting['Authorization'];
-      expect(auth, contains('Client="TTPlay%20Android%20TV"'));
+      expect(auth, contains('Client="DSPLAY%20Android%20TV"'));
       expect(auth, contains('Device="Living%20Room%20Shield"'));
     });
 
@@ -3441,7 +3441,7 @@ void main() {
       addTearDown(scoped.close);
 
       final auth = scoped.defaultHeadersForTesting['Authorization'];
-      expect(auth, contains('Client="TTPlay%20tvOS"'));
+      expect(auth, contains('Client="DSPLAY%20tvOS"'));
       expect(auth, contains('Device="Apple%20TV"'));
     });
 

@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/services/online_subtitle_store.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/services/online_subtitle_store.dart';
 
 void main() {
   group('OnlineSubtitleStore', () {
@@ -14,7 +14,7 @@ void main() {
 
     setUp(() async {
       db = AppDatabase.forTesting(NativeDatabase.memory());
-      tempRoot = await Directory.systemTemp.createTemp('ttplay_online_sub_test_');
+      tempRoot = await Directory.systemTemp.createTemp('dsplay_online_sub_test_');
       store = OnlineSubtitleStore(db, rootDirResolver: () async => tempRoot);
     });
 

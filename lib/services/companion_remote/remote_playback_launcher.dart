@@ -209,7 +209,7 @@ Future<ResolvedRemoteTarget?> resolveRemoteMediaTargetLocally({
     }
   }
 
-  // Priority 3: Shared server item (local-library, ttplay-server, ttplay-ext, Plex, Jellyfin)
+  // Priority 3: Shared server item (local-library, dsplay-server, dsplay-ext, Plex, Jellyfin)
   if (target.remoteServerId != null && target.remoteItemId != null) {
     final client =
         remoteClientLookup?.call(target.remoteServerId!) ??

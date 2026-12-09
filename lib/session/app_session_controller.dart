@@ -104,7 +104,7 @@ class AppSessionController extends ChangeNotifier {
             headers: {
               'authorization': 'Bearer ${member.accessToken}',
               'if-none-match': ?_profileTag,
-              'x-ttplay-client': 'plezy/client/1',
+              'x-dsplay-client': 'plezy/client/1',
             },
           )
           .timeout(const Duration(seconds: 6));
@@ -253,7 +253,7 @@ class AppSessionController extends ChangeNotifier {
       final resp = await _httpClient
           .post(
             Uri.parse('$normalized/api/v1/auth/login'),
-            headers: const {'content-type': 'application/json', 'x-ttplay-client': 'plezy/client/1'},
+            headers: const {'content-type': 'application/json', 'x-dsplay-client': 'plezy/client/1'},
             body: jsonEncode({
               'username': username.trim(),
               'password': password,
@@ -365,7 +365,7 @@ class AppSessionController extends ChangeNotifier {
       final resp = await _httpClient
           .post(
             Uri.parse('$normalized/api/v1/auth/register'),
-            headers: const {'content-type': 'application/json', 'x-ttplay-client': 'plezy/client/1'},
+            headers: const {'content-type': 'application/json', 'x-dsplay-client': 'plezy/client/1'},
             body: jsonEncode({
               'username': username.trim(),
               if (email != null && email.trim().isNotEmpty) 'email': email.trim(),

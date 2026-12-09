@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/gamepad_service.dart';
+import 'package:dsplay/services/gamepad_service.dart';
 import 'package:universal_gamepad/universal_gamepad.dart';
 
 void main() {

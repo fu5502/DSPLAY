@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.19)
-project(ttplay LANGUAGES CXX)
+project(dsplay LANGUAGES CXX)
 
 # libmpv comes from our unified build repository
 # (https://github.com/edde746/mpv-build), which publishes per-commit,
@@ -99,7 +99,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(simdutf)
 
-set(BINARY_NAME "ttplay")
+set(BINARY_NAME "dsplay")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -277,9 +277,9 @@ install(FILES "${VULKAN_RT_DIR}/vulkan-1.dll" "${VULKAN_RT_DIR}/VulkanRT-License
   COMPONENT Runtime)
 
 # Bundle the optional Rust native streaming engine when built locally.
-set(TTPLAY_STREAM_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../native/ttplay_stream/target/release/ttplay_stream.dll")
-if(EXISTS "${TTPLAY_STREAM_DLL}")
-  install(FILES "${TTPLAY_STREAM_DLL}"
+set(DSPLAY_STREAM_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../native/dsplay_stream/target/release/dsplay_stream.dll")
+if(EXISTS "${DSPLAY_STREAM_DLL}")
+  install(FILES "${DSPLAY_STREAM_DLL}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()

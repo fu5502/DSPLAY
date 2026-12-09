@@ -4,17 +4,17 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/i18n/app_locale_utils.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/seerr/seerr_media.dart';
-import 'package:ttplay/models/seerr/seerr_page.dart';
-import 'package:ttplay/models/seerr/seerr_request.dart';
-import 'package:ttplay/models/seerr/seerr_session.dart';
-import 'package:ttplay/services/seerr/seerr_auth_service.dart';
-import 'package:ttplay/services/seerr/seerr_client.dart';
-import 'package:ttplay/services/seerr/seerr_constants.dart';
-import 'package:ttplay/services/seerr/seerr_exceptions.dart';
-import 'package:ttplay/services/seerr/seerr_http_client.dart';
+import 'package:dsplay/i18n/app_locale_utils.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/seerr/seerr_media.dart';
+import 'package:dsplay/models/seerr/seerr_page.dart';
+import 'package:dsplay/models/seerr/seerr_request.dart';
+import 'package:dsplay/models/seerr/seerr_session.dart';
+import 'package:dsplay/services/seerr/seerr_auth_service.dart';
+import 'package:dsplay/services/seerr/seerr_client.dart';
+import 'package:dsplay/services/seerr/seerr_constants.dart';
+import 'package:dsplay/services/seerr/seerr_exceptions.dart';
+import 'package:dsplay/services/seerr/seerr_http_client.dart';
 
 SeerrSession _session({
   SeerrAuthMethod method = SeerrAuthMethod.jellyfin,

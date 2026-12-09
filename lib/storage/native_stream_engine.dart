@@ -60,39 +60,39 @@ class NativeStreamStatus {
   final int cacheBytes;
 }
 
-/// FFI bridge to the cross-platform Rust streaming data plane (`ttplay_stream`).
+/// FFI bridge to the cross-platform Rust streaming data plane (`dsplay_stream`).
 ///
 /// Owns a local `127.0.0.1` HTTP Range server running on multi-threaded Tokio
 /// workers while delegating drive-specific link refreshes back to Dart.
 class NativeStreamEngine {
   NativeStreamEngine._(DynamicLibrary lib, {this.statsLogInterval = const Duration(seconds: 15)})
-    : _portFn = lib.lookupFunction<_PortNative, _PortDart>('ttplay_engine_port'),
-      _registerFn = lib.lookupFunction<_RegisterNative, _RegisterDart>('ttplay_engine_register_stream'),
-      _updateLinkFn = lib.lookupFunction<_UpdateLinkNative, _UpdateLinkDart>('ttplay_engine_update_link'),
-      _updateDemandFn = lib.lookupFunction<_UpdateDemandNative, _UpdateDemandDart>('ttplay_engine_update_demand'),
-      _unregisterFn = lib.lookupFunction<_UnregisterNative, _UnregisterDart>('ttplay_engine_unregister_stream'),
-      _pollStatsFn = lib.lookupFunction<_PollStatsNative, _PollStatsDart>('ttplay_engine_poll_stats'),
-      _peekStatusFn = lib.lookupFunction<_PeekStatusNative, _PeekStatusDart>('ttplay_engine_peek_status'),
-      _stopFn = lib.lookupFunction<_StopNative, _StopDart>('ttplay_engine_stop'),
-      _stringFreeFn = lib.lookupFunction<_StringFreeNative, _StringFreeDart>('ttplay_string_free'),
-      _bytesAllocFn = lib.lookupFunction<_BytesAllocNative, _BytesAllocDart>('ttplay_bytes_alloc'),
-      _bytesFreeFn = lib.lookupFunction<_BytesFreeNative, _BytesFreeDart>('ttplay_bytes_free') {
-    final startFn = lib.lookupFunction<_StartNative, _StartDart>('ttplay_engine_start');
+    : _portFn = lib.lookupFunction<_PortNative, _PortDart>('dsplay_engine_port'),
+      _registerFn = lib.lookupFunction<_RegisterNative, _RegisterDart>('dsplay_engine_register_stream'),
+      _updateLinkFn = lib.lookupFunction<_UpdateLinkNative, _UpdateLinkDart>('dsplay_engine_update_link'),
+      _updateDemandFn = lib.lookupFunction<_UpdateDemandNative, _UpdateDemandDart>('dsplay_engine_update_demand'),
+      _unregisterFn = lib.lookupFunction<_UnregisterNative, _UnregisterDart>('dsplay_engine_unregister_stream'),
+      _pollStatsFn = lib.lookupFunction<_PollStatsNative, _PollStatsDart>('dsplay_engine_poll_stats'),
+      _peekStatusFn = lib.lookupFunction<_PeekStatusNative, _PeekStatusDart>('dsplay_engine_peek_status'),
+      _stopFn = lib.lookupFunction<_StopNative, _StopDart>('dsplay_engine_stop'),
+      _stringFreeFn = lib.lookupFunction<_StringFreeNative, _StringFreeDart>('dsplay_string_free'),
+      _bytesAllocFn = lib.lookupFunction<_BytesAllocNative, _BytesAllocDart>('dsplay_bytes_alloc'),
+      _bytesFreeFn = lib.lookupFunction<_BytesFreeNative, _BytesFreeDart>('dsplay_bytes_free') {
+    final startFn = lib.lookupFunction<_StartNative, _StartDart>('dsplay_engine_start');
     _refreshCallable = NativeCallable<_RefreshNativeFn>.listener(_onRefreshSignal);
     _engine = startFn(_refreshCallable.nativeFunction);
     if (_engine == nullptr) {
       _refreshCallable.close();
-      throw StateError('ttplay_engine_start returned null');
+      throw StateError('dsplay_engine_start returned null');
     }
     port = _portFn(_engine);
     if (port == 0) {
       _stopFn(_engine);
       _refreshCallable.close();
-      throw StateError('ttplay_engine_port returned 0');
+      throw StateError('dsplay_engine_port returned 0');
     }
   }
 
-  /// Loads `ttplay_stream` and starts its background runtime.
+  /// Loads `dsplay_stream` and starts its background runtime.
   /// Throws a [StateError] if the native library cannot be loaded or started.
   static NativeStreamEngine create({
     String? libraryPathOverride,
@@ -101,7 +101,7 @@ class NativeStreamEngine {
     final candidates = _candidatePaths(libraryPathOverride: libraryPathOverride);
     final lib = _openLibrary(candidates);
     if (lib == null) {
-      throw StateError('Failed to load ttplay_stream native library (tried: ${candidates.join(', ')})');
+      throw StateError('Failed to load dsplay_stream native library (tried: ${candidates.join(', ')})');
     }
     return NativeStreamEngine._(lib, statsLogInterval: statsLogInterval);
   }
@@ -129,27 +129,27 @@ class NativeStreamEngine {
     final cwd = Directory.current.path;
     if (Platform.isWindows) {
       return [
-        '$exeDir\\ttplay_stream.dll',
-        'ttplay_stream.dll',
-        '$cwd\\native\\ttplay_stream\\target\\release\\ttplay_stream.dll',
-        '$cwd\\native\\ttplay_stream\\target\\debug\\ttplay_stream.dll',
+        '$exeDir\\dsplay_stream.dll',
+        'dsplay_stream.dll',
+        '$cwd\\native\\dsplay_stream\\target\\release\\dsplay_stream.dll',
+        '$cwd\\native\\dsplay_stream\\target\\debug\\dsplay_stream.dll',
       ];
     }
     if (Platform.isAndroid) {
-      return ['libttplay_stream.so'];
+      return ['libdsplay_stream.so'];
     }
     if (Platform.isLinux) {
       return [
-        '$exeDir/lib/libttplay_stream.so',
-        'libttplay_stream.so',
-        '$cwd/native/ttplay_stream/target/release/libttplay_stream.so',
+        '$exeDir/lib/libdsplay_stream.so',
+        'libdsplay_stream.so',
+        '$cwd/native/dsplay_stream/target/release/libdsplay_stream.so',
       ];
     }
     if (Platform.isMacOS) {
       return [
-        '$exeDir/../Frameworks/libttplay_stream.dylib',
-        'libttplay_stream.dylib',
-        '$cwd/native/ttplay_stream/target/release/libttplay_stream.dylib',
+        '$exeDir/../Frameworks/libdsplay_stream.dylib',
+        'libdsplay_stream.dylib',
+        '$cwd/native/dsplay_stream/target/release/libdsplay_stream.dylib',
       ];
     }
     return const [];
@@ -195,7 +195,7 @@ class NativeStreamEngine {
     });
     final rc = _withUtf8(payload, (ptr) => _registerFn(_engine, ptr));
     if (rc != 0) {
-      throw StateError('ttplay_engine_register_stream failed with code $rc');
+      throw StateError('dsplay_engine_register_stream failed with code $rc');
     }
     _refreshHandlers[token] = onRefresh;
     _ensureStatsTimer();

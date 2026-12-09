@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/companion_remote/remote_command.dart';
-import 'package:ttplay/models/companion_remote/remote_playback_models.dart';
-import 'package:ttplay/models/companion_remote/remote_session.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/screens/companion_remote/mobile_remote_screen.dart';
-import 'package:ttplay/theme/mono_theme.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/companion_remote/remote_command.dart';
+import 'package:dsplay/models/companion_remote/remote_playback_models.dart';
+import 'package:dsplay/models/companion_remote/remote_session.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/screens/companion_remote/mobile_remote_screen.dart';
+import 'package:dsplay/theme/mono_theme.dart';
 import 'package:provider/provider.dart';
 
 /// Drives the screen through session states without a peer connection.

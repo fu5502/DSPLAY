@@ -1,4 +1,4 @@
-appId: com.ttai.ttplay
+appId: io.github.fu5502.dsplay
 ---
 - runFlow: ensure_onboarded.yaml
 - tapOn: "(?s)^Search.*"

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/models/livetv_channel.dart';
-import 'package:ttplay/utils/live_tv_grouping.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/models/livetv_channel.dart';
+import 'package:dsplay/utils/live_tv_grouping.dart';
 
 LiveTvChannel _channel({
   required String key,

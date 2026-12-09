@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"ttplay/media_library/internal/keyring"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/keyring"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 const AccountDeletionGracePeriod = 7 * 24 * time.Hour

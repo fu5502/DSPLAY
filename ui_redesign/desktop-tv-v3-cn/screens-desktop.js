@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TTPlay Desktop UI Redesign (v3 CN) — 14 Desktop Screens (1280x760)
+   DSPLAY Desktop UI Redesign (v3 CN) — 14 Desktop Screens (1280x760)
    ========================================================================== */
 (function () {
   const P = window.TTWideProto;
@@ -77,8 +77,8 @@
         '<aside class="d-rail">' +
           '<div class="d-rail-head">' +
             '<div class="d-brand-row">' +
-              '<img class="d-brand-ico" src="' + BRAND.ttplay + '" alt="TTPlay">' +
-              '<span class="d-brand-name">TTPlay</span>' +
+              '<img class="d-brand-ico" src="' + BRAND.dsplay + '" alt="DSPLAY">' +
+              '<span class="d-brand-name">DSPLAY</span>' +
             '</div>' +
             '<button class="d-icon-btn sm" title="' + (collapsed ? '展开侧栏' : '收起侧栏') + '" aria-label="' + (collapsed ? '展开侧栏' : '收起侧栏') + '" data-action="toggle" data-key="dSidebarCollapsed">' + ico('sidebar', 15) + '</button>' +
           '</div>' +
@@ -146,7 +146,7 @@
         '<div class="d-auth-scrim"></div>' +
         '<div class="d-auth-grid">' +
           '<div class="d-auth-hero">' +
-            '<div class="d-auth-brand"><img src="' + BRAND.ttplay + '" alt=""><span>TTPlay Desktop</span></div>' +
+            '<div class="d-auth-brand"><img src="' + BRAND.dsplay + '" alt=""><span>DSPLAY Desktop</span></div>' +
             '<h1>私人影院，大屏与桌面无缝接力</h1>' +
             '<p>连接夸克、阿里云盘、115、本地 NAS 与 Emby / Jellyfin，自动生成中文电影海报墙并同步进度、弹幕与字幕偏好。</p>' +
             '<div class="d-auth-badges">' +
@@ -165,14 +165,14 @@
                     '<img src="' + ART.qr + '" alt="二维码">' +
                     '<div class="scan-beam"></div>' +
                   '</div>' +
-                  '<div class="d-qr-title">打开手机 TTPlay → 点击右上角「扫一扫」</div>' +
+                  '<div class="d-qr-title">打开手机 DSPLAY → 点击右上角「扫一扫」</div>' +
                   '<div class="d-qr-sub">二维码有效期 03:48 · 扫码后自动恢复云端片源与观看进度</div>' +
                   '<button class="btn-primary" style="margin-top:16px;" data-action="doLogin">' + ico('scan', 16) + '<span>模拟手机扫码并登录进入</span></button>' +
                 '</div>'
               : '<div>' +
-                  '<div class="d-node-pill"><i class="dot-good"></i><span>同步节点：https://play.ttai.net</span><button class="tool-pill" data-action="toast" data-msg="支持填写自建服务端 URL">切换</button></div>' +
+                  '<div class="d-node-pill"><i class="dot-good"></i><span>同步节点：https://github.com/fu5502/DSPLAY</span><button class="tool-pill" data-action="toast" data-msg="支持填写自建服务端 URL">切换</button></div>' +
                   '<div style="margin-bottom:12px;"><label class="cn-field-label" for="d-auth-user">用户名 / 邮箱</label><input id="d-auth-user" class="cn-input" value="lin"></div>' +
-                  '<div style="margin-bottom:16px;"><label class="cn-field-label" for="d-auth-pwd">密码</label><input id="d-auth-pwd" class="cn-input" type="password" value="ttplay2026"></div>' +
+                  '<div style="margin-bottom:16px;"><label class="cn-field-label" for="d-auth-pwd">密码</label><input id="d-auth-pwd" class="cn-input" type="password" value="dsplay2026"></div>' +
                   '<button class="btn-primary" data-action="doLogin">登录并同步媒体库</button>' +
                 '</div>') +
             '<button class="btn-secondary" style="margin-top:10px;" data-action="enterLocal">跳过登录，直接进入本机媒体库</button>' +
@@ -1106,7 +1106,7 @@
                         '<strong style="font-size:15.5px;">' + (state.loggedIn ? '小林 (lin)' : '当前为本地免登录模式') + '</strong>' +
                         '<span class="sync-pill' + (state.syncing ? ' syncing' : '') + '" style="font-size:11px;">' + (state.syncing ? '正在同步…' : (state.loggedIn ? '已同步 · 4 个媒体库' : '离线模式')) + '</span>' +
                       '</div>' +
-                      '<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">同步节点：https://play.ttai.net · 已对齐 328 部影片</div>' +
+                      '<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">同步节点：https://github.com/fu5502/DSPLAY · 已对齐 328 部影片</div>' +
                     '</div>' +
                   '</div>' +
                   '<button class="tool-pill active' + (state.syncing ? ' is-syncing' : '') + '"' + (state.syncing ? ' disabled' : '') + ' data-action="triggerSync">' + ico('refresh', 14) + '<span>' + (state.syncing ? '同步中…' : '立即同步') + '</span></button>' +
@@ -1314,7 +1314,7 @@
         rows: [
           {
             title: '本机离线缓存目录',
-            sub: 'C:\\Users\\lin\\AppData\\Roaming\\TTPlay\\downloads',
+            sub: 'C:\\Users\\lin\\AppData\\Roaming\\DSPLAY\\downloads',
             monoSub: true,
             keywords: '下载 目录 离线 缓存 路径',
             ctrl:
@@ -1324,7 +1324,7 @@
               '</div>'
           },
           {
-            title: '允许手机 TTPlay 局域网遥控本桌面端',
+            title: '允许手机 DSPLAY 局域网遥控本桌面端',
             sub: '端口 19820 就绪，手机可随时推片与控播（设备名：书房 Windows 主机）',
             keywords: '局域网 遥控 手机 投屏 dlna 设备名称',
             toggleKey: 'remoteHostOn',
@@ -1356,7 +1356,7 @@
           },
           {
             title: '版本更新与运行日志',
-            sub: 'TTPlay 桌面端 v2.26.46 · Windows x64 Release',
+            sub: 'DSPLAY 桌面端 v2.26.46 · Windows x64 Release',
             keywords: '更新 检查 版本 日志 诊断 关于',
             ctrl:
               '<div style="display:flex;gap:6px;">' +

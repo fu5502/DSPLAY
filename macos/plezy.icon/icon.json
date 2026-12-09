@@ -24,8 +24,8 @@
           ],
           "glass" : true,
           "hidden" : false,
-          "image-name" : "ttplay-ribbon.png",
-          "name" : "ttplay-ribbon",
+          "image-name" : "dsplay-ribbon.png",
+          "name" : "dsplay-ribbon",
           "position" : {
             "scale" : 1,
             "translation-in-points" : [

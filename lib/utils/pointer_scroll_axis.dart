@@ -57,7 +57,7 @@ mixin PointerScrollAxisLock on GestureBinding {
 
 /// The app's binding: installs [PointerScrollAxisLock], [SemanticsTreeGate] and
 /// [MemoryPressureBreadcrumbs].
-class TTPlayWidgetsBinding extends WidgetsFlutterBinding
+class DSPLAYWidgetsBinding extends WidgetsFlutterBinding
     with PointerScrollAxisLock, SemanticsTreeGate, MemoryPressureBreadcrumbs {
   static bool _initialized = false;
 
@@ -65,7 +65,7 @@ class TTPlayWidgetsBinding extends WidgetsFlutterBinding
   /// [WidgetsFlutterBinding.ensureInitialized].
   static WidgetsBinding ensureInitialized() {
     if (!_initialized) {
-      TTPlayWidgetsBinding();
+      DSPLAYWidgetsBinding();
       _initialized = true;
     }
     return WidgetsBinding.instance;

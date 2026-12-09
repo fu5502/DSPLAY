@@ -1,4 +1,4 @@
-"""生成可直接打开的 TTPlay 多方案布局评审 HTML。"""
+"""生成可直接打开的 DSPLAY 多方案布局评审 HTML。"""
 import base64
 import json
 import re
@@ -10,7 +10,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 ATLAS = HERE.parent / "atlas"
 REPO = HERE.parent.parent
-DEST = HERE.parent / "TTPlay-多方案布局评审.html"
+DEST = HERE.parent / "DSPLAY-多方案布局评审.html"
 assets = {}
 
 
@@ -36,14 +36,14 @@ for path in sorted((ATLAS / "art").iterdir()):
         include(path, "art/" + path.name)
 for path in sorted((HERE.parent / "mobile-tv-login").glob("*.png")):
     include(path, "ref/" + path.name, photographic_reference=True)
-for name in ["login-glacier.webp", "ttplay_icon.png"]:
+for name in ["login-glacier.webp", "dsplay_icon.png"]:
     include(REPO / "assets" / name, "../../assets/" + name)
 
 html = (HERE / "index.html").read_text(encoding="utf-8")
 html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', lambda m: "<style>\n" + (HERE / m[1]).read_text(encoding="utf-8") + "\n</style>", html)
 scripts = re.findall(r'<script defer src="([^"]+)"></script>', html)
 html = re.sub(r'<script defer src="([^"]+)"></script>', "", html)
-html = html.replace('="../../assets/ttplay_icon.png"', '="' + assets["../../assets/ttplay_icon.png"] + '"')
+html = html.replace('="../../assets/dsplay_icon.png"', '="' + assets["../../assets/dsplay_icon.png"] + '"')
 code = ['window.layoutRepoRoot="../";window.atlasAssets=' + json.dumps(assets, separators=(",", ":")) + ";"]
 code.extend((HERE / file).read_text(encoding="utf-8") for file in scripts)
 inline = "".join("<script>\n" + source.replace("</script", "<\\/script") + "\n</script>" for source in code)

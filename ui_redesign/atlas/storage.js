@@ -1,4 +1,4 @@
-/* TTPlay 四端图册 · 挂载、识别与直播。节目、账号、设备、地址及统计均为演示数据。 */
+/* DSPLAY 四端图册 · 挂载、识别与直播。节目、账号、设备、地址及统计均为演示数据。 */
 (() => {
   const all = ['phone', 'tablet', 'desktop', 'tv'];
   const editors = ['phone', 'tablet', 'desktop'];
@@ -21,9 +21,9 @@
   const mountEdit = 'storage/mount_edit_screen.dart';
   const cloudList = 'sources/cloud_sources_screen.dart';
   const cloudEdit = 'sources/cloud_source_edit_screen.dart';
-  const serverMounts = 'ttplay_admin/ttplay_mounts_screen.dart';
-  const external = 'ttplay_admin/ttplay_external_servers_screen.dart';
-  const itemEditor = 'ttplay_admin/ttplay_item_admin_dialogs.dart';
+  const serverMounts = 'dsplay_admin/dsplay_mounts_screen.dart';
+  const external = 'dsplay_admin/dsplay_external_servers_screen.dart';
+  const itemEditor = 'dsplay_admin/dsplay_item_admin_dialogs.dart';
   const iptvSource = 'iptv/iptv_sources_screen.dart';
   const iptvChannel = 'iptv/iptv_screen.dart';
 
@@ -82,8 +82,8 @@
     {title:'停止这次片库更新？', rows:[['当前任务','家庭 NAS · 全盘扫描'],['停止后','已保存的更新会保留']], actions:['继续更新','停止更新']},
     '将继续和停止写成完整动作，分别说明正在停止的任务与已保存部分。');
   page('storage-metadata-service', metadata, '客户端刮削设置', 'storage/scraper_settings_screen.dart', 'settings',
-    {title:'刮削设置', rows:[['官方元数据服务','TTPlay 官方通用元数据服务'],['已启用的数据源','TMDB · 豆瓣 · Bangumi'],['元数据语言','zh-CN']], actions:['测试元数据服务']},
-    {title:'影片资料与语言', rows:[['资料语言','简体中文（zh-CN）'],['元数据服务','TTPlay 官方服务'],['可用资料源','TMDB、豆瓣、Bangumi']], actions:['测试服务连接']},
+    {title:'刮削设置', rows:[['官方元数据服务','DSPLAY 官方通用元数据服务'],['已启用的数据源','TMDB · 豆瓣 · Bangumi'],['元数据语言','zh-CN']], actions:['测试元数据服务']},
+    {title:'影片资料与语言', rows:[['资料语言','简体中文（zh-CN）'],['元数据服务','DSPLAY 官方服务'],['可用资料源','TMDB、豆瓣、Bangumi']], actions:['测试服务连接']},
     '用中文语言名称展示可调偏好，服务检测回执紧贴测试按钮。');
   page('storage-manual-match', metadata, '本地条目手动匹配', 'storage/manual_match_dialog.dart', 'search',
     {title:'手动匹配', hint:'/电影/山野来信.2024.mkv', fields:[['标题','山野来信'],['年份','2024']], tabs:['电影','剧集'], rows:[['山野来信（2024）','TMDB · Letters from the Hills'],['山野来信（2018）','TMDB · 另一作品']], actions:['取消']},
@@ -176,7 +176,7 @@
     {title:'从哪里开始看？', rows:[['从节目开头','回看已播出的 12 分钟'],['直接看直播','从当前画面开始']]},
     '仅在直播会话具有可回看片段且需要选择时出现，两个选项用日常说法说明起点。');
 
-  page('server-scraper', management, '服务端刮削与元数据', 'ttplay_admin/ttplay_scraper_settings_screen.dart', 'settings',
+  page('server-scraper', management, '服务端刮削与元数据', 'dsplay_admin/dsplay_scraper_settings_screen.dart', 'settings',
     {title:'服务端刮削与元数据', sections:['服务器任务状态','TMDB 与核心刮削配置','扩展与兜底数据源'], rows:[['正在扫描 1 · 待刮削 12','未匹配 3'],['TMDB API Key','已配置'],['首选语言','zh-CN'],['扩展数据源','Bangumi、豆瓣、AniList、IMDb、TVDB']], actions:['全部扫描','重试未匹配项','保存']},
     {title:'服务器影片资料', tabs:['任务','识别设置','资料源'], rows:[['扫描中','家庭影片 · 1 个任务'],['等待补全资料','12 项待刮削 · 3 项需重新匹配'],['元数据来源','TMDB 优先，按设置尝试其他来源'],['扫描策略','目录监听与定时任务']], actions:['重试未匹配','保存服务器设置']},
     '在服务器待处理片库中进入。把运行中任务与持久配置拆成可切换区域，保留各资料源单独测试与密钥状态。',editors);
@@ -192,7 +192,7 @@
     {title:'取消匹配',hint:'确认将此条目退回至服务器未匹配队列？',actions:['取消','确认']},
     {title:'将《山野来信》退回未匹配？', rows:[['变更','移除当前作品关联'],['下一步','在服务器未匹配列表中重新选择作品']],actions:['保留匹配','退回未匹配']},
     '对自建服务器的电影或剧集显示；确认时展示目标队列与作品名。',editors);
-  page('server-tv-restricted', management, '电视端管理访问提示', 'ttplay_admin/ttplay_admin_guard.dart', 'overlay',
+  page('server-tv-restricted', management, '电视端管理访问提示', 'dsplay_admin/dsplay_admin_guard.dart', 'overlay',
     {title:'服务端刮削与元数据',hint:'服务器管理功能仅支持电脑端与手机端。'},
     {title:'请在手机或电脑上管理',rows:[['要编辑的设置','服务器刮削与元数据'],['当前设备','客厅电视']],actions:['返回片库']},
     '此为进入受限管理页时的提示状态。电视端保留返回路径，管理表单仅列在支持的设备中。',['tv']);
@@ -259,7 +259,7 @@
     '服务端挂载保留弹层，突出授权对象；二维码失效后可重试。',editors);
   page('server-external',retained,'服务端代理的外部媒体库',external,'list',
     {title:'外部 Emby / Jellyfin',rows:[['家庭 Emby','https://emby.example · 家庭账号'],['书房 Jellyfin','https://jellyfin.example · API Key']],actions:['添加外部服务器','编辑','移除']},
-    {title:'服务器代理的媒体库',rows:[['家庭 Emby','启用 · 用户名密码登录'],['书房 Jellyfin','启用 · API Key']],actions:['添加外部服务器'],hint:'由 TTPlay 服务器连接外部媒体库。'},
+    {title:'服务器代理的媒体库',rows:[['家庭 Emby','启用 · 用户名密码登录'],['书房 Jellyfin','启用 · API Key']],actions:['添加外部服务器'],hint:'由 DSPLAY 服务器连接外部媒体库。'},
     '代码保留此页，当前主界面未找到入口。明确与本机直连的 Emby／Jellyfin 连接所处位置不同。',editors);
   page('server-external-edit',retained,'配置外部服务器代理',external,'form',
     {title:'编辑外部服务器',fields:[['服务器类型','Jellyfin'],['服务器地址','https://jellyfin.example'],['认证方式','API Key 密钥'],['用户 ID','可选'],['信任自签名 HTTPS 证书','关闭']],actions:['测试连接','保存']},

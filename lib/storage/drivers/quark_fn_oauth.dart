@@ -12,7 +12,7 @@ import '../storage_driver.dart';
 import 'oauth_drive_grant.dart';
 
 const String quarkFnOAuthBase = 'https://oauth.fnnas.com/api/v1/oauth';
-const String quarkFnCallbackUrl = 'https://ttplay.local/oauth/quark-fn/callback';
+const String quarkFnCallbackUrl = 'https://dsplay.local/oauth/quark-fn/callback';
 const String _quarkUserInfoEndpoint = 'https://open-api-drive.quark.cn/open/v1/user/info';
 const Duration _quarkFnTimeout = Duration(seconds: 20);
 const Uuid _quarkFnUuid = Uuid();

@@ -1,12 +1,12 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library/scrapers/tmdb_image_url.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/library/scrapers/tmdb_image_url.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_item_merge.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_version.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_item_merge.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_version.dart';
 import '../test_helpers/media_items.dart';
 
 void main() {

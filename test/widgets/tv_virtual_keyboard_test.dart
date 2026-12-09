@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/focus/dpad_navigator.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/tv_virtual_keyboard.dart';
+import 'package:dsplay/focus/dpad_navigator.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/tv_virtual_keyboard.dart';
 
 void main() {
   tearDown(() {

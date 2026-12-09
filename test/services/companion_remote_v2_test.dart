@@ -6,40 +6,40 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/library_repository.dart' hide LibraryPage, LibraryQuery;
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/library_query.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/media/media_hub.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/companion_remote/remote_command.dart';
-import 'package:ttplay/models/companion_remote/remote_playback_models.dart';
-import 'package:ttplay/models/companion_remote/remote_session.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/screens/companion_remote/mobile_remote_screen.dart';
-import 'package:ttplay/services/companion_remote/companion_remote_peer_service.dart';
-import 'package:ttplay/services/companion_remote/lan_discovery_service.dart';
-import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
-import 'package:ttplay/services/companion_remote/lan_pairing_service.dart';
-import 'package:ttplay/services/companion_remote/remote_auth_context.dart';
-import 'package:ttplay/services/companion_remote/remote_host_catalog_handler.dart';
-import 'package:ttplay/services/companion_remote/remote_playback_launcher.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/ttplay/ttplay_server_client.dart';
-import 'package:ttplay/utils/media_server_http_client.dart' show AbortController;
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/library_repository.dart' hide LibraryPage, LibraryQuery;
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/library_query.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/media/media_hub.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/companion_remote/remote_command.dart';
+import 'package:dsplay/models/companion_remote/remote_playback_models.dart';
+import 'package:dsplay/models/companion_remote/remote_session.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/screens/companion_remote/mobile_remote_screen.dart';
+import 'package:dsplay/services/companion_remote/companion_remote_peer_service.dart';
+import 'package:dsplay/services/companion_remote/lan_discovery_service.dart';
+import 'package:dsplay/services/companion_remote/lan_identity_store.dart';
+import 'package:dsplay/services/companion_remote/lan_pairing_service.dart';
+import 'package:dsplay/services/companion_remote/remote_auth_context.dart';
+import 'package:dsplay/services/companion_remote/remote_host_catalog_handler.dart';
+import 'package:dsplay/services/companion_remote/remote_playback_launcher.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/dsplay/dsplay_server_client.dart';
+import 'package:dsplay/utils/media_server_http_client.dart' show AbortController;
 import 'package:provider/provider.dart';
 
 import '../test_helpers/media_items.dart';
@@ -330,7 +330,7 @@ void main() {
       }
 
       const item = RemoteCatalogItem(
-        serverId: 'ttplay-server',
+        serverId: 'dsplay-server',
         serverName: 'Home NAS',
         itemId: '42',
         kind: 'show',
@@ -343,7 +343,7 @@ void main() {
       expect(item.isContainer, isTrue);
 
       final roundItem = RemoteCatalogItem.fromJson(item.toJson());
-      expect(roundItem.serverId, 'ttplay-server');
+      expect(roundItem.serverId, 'dsplay-server');
       expect(roundItem.serverName, 'Home NAS');
       expect(roundItem.itemId, '42');
       expect(roundItem.kind, 'show');
@@ -352,7 +352,7 @@ void main() {
       expect(roundItem.watched, isTrue);
 
       final target = roundItem.toRemoteMediaTarget();
-      expect(target.remoteServerId, 'ttplay-server');
+      expect(target.remoteServerId, 'dsplay-server');
       expect(target.remoteItemId, '42');
       expect(target.kind, 'show');
       expect(target.posterUrl, item.thumbUrl);
@@ -363,7 +363,7 @@ void main() {
         ],
         libraries: const [
           RemoteCatalogLibrary(
-            serverId: 'ttplay-server',
+            serverId: 'dsplay-server',
             serverName: 'Home NAS',
             libraryId: 'movie',
             title: 'Movies',
@@ -381,7 +381,7 @@ void main() {
       expect(RemoteHostSearchResponse.fromJson(search.toJson()).items.first.itemId, '42');
 
       final children = RemoteHostChildrenResponse(
-        serverId: 'ttplay-server',
+        serverId: 'dsplay-server',
         itemId: '42',
         title: 'Severance',
         items: [item.copyWithLike()],
@@ -395,7 +395,7 @@ void main() {
   group('resolveRemoteReachablePosterUrl', () {
     test('accepts LAN/HTTPS reachable URLs and rejects loopback or local paths', () {
       final lanClient = _FakeCatalogClient(
-        id: 'ttplay-server',
+        id: 'dsplay-server',
         name: 'NAS',
         thumbnailResolver: (p) => 'http://192.168.1.88:8080/api/v1/artwork/remote?src=$p&token=abc',
       );
@@ -405,7 +405,7 @@ void main() {
         thumbnailResolver: (p) => p == '/tmdb.jpg' ? 'https://image.tmdb.org/t/p/w342/tmdb.jpg' : (p ?? ''),
       );
       final loopbackClient = _FakeCatalogClient(
-        id: 'ttplay-server',
+        id: 'dsplay-server',
         name: 'Loopback',
         thumbnailResolver: (p) => 'http://127.0.0.1:8080/api/v1/artwork/remote?src=$p',
       );
@@ -438,7 +438,7 @@ void main() {
   group('RemoteHostCatalogHandler', () {
     test('aggregates search across online servers, tolerates failures, ranks exact match first', () async {
       final selfHostedClient = _FakeCatalogClient(
-        id: TtplayServerClient.primaryServerId,
+        id: DSPLAYServerClient.primaryServerId,
         name: 'SelfHosted',
         thumbnailResolver: (p) => p == null ? '' : 'http://192.168.1.50:8080/art$p',
         searchResults: [
@@ -449,19 +449,19 @@ void main() {
             title: 'Beyond Dune',
             year: 2020,
             thumbPath: '/beyond.jpg',
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
           ),
           testMediaItem(
             id: '11',
             backend: MediaBackend.jellyfin,
             kind: MediaKind.artist,
             title: 'Dune Artist',
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
           ),
         ],
       );
       final extClient = _FakeCatalogClient(
-        id: 'ttplay-ext:1',
+        id: 'dsplay-ext:1',
         name: 'Emby Box',
         searchResults: [
           testMediaItem(
@@ -470,11 +470,11 @@ void main() {
             kind: MediaKind.movie,
             title: 'Dune',
             year: 2021,
-            serverId: 'ttplay-ext:1',
+            serverId: 'dsplay-ext:1',
           ),
         ],
       );
-      final failingClient = _FakeCatalogClient(id: 'ttplay-ext:2', name: 'Broken', throwOnSearch: true);
+      final failingClient = _FakeCatalogClient(id: 'dsplay-ext:2', name: 'Broken', throwOnSearch: true);
 
       final env = testMultiServer(clients: [selfHostedClient, extClient, failingClient]);
       final handler = RemoteHostCatalogHandler(env.manager);
@@ -492,7 +492,7 @@ void main() {
         kind: MediaKind.movie,
         title: 'Inception',
         viewOffsetMs: 90000,
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final recentShow = testMediaItem(
         id: 's1',
@@ -500,18 +500,18 @@ void main() {
         kind: MediaKind.show,
         title: 'Dark',
         year: 2017,
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final extMovie = testMediaItem(
         id: 'em-1',
         backend: MediaBackend.emby,
         kind: MediaKind.movie,
         title: 'Blade Runner',
-        serverId: 'ttplay-ext:1',
+        serverId: 'dsplay-ext:1',
       );
 
       final primary = _FakeCatalogClient(
-        id: TtplayServerClient.primaryServerId,
+        id: DSPLAYServerClient.primaryServerId,
         name: 'Primary',
         libraries: [
           const MediaLibrary(
@@ -519,14 +519,14 @@ void main() {
             backend: MediaBackend.jellyfin,
             title: 'Movies',
             kind: MediaKind.movie,
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
           ),
           const MediaLibrary(
             id: 'lib-music',
             backend: MediaBackend.jellyfin,
             title: 'Music',
             kind: MediaKind.artist,
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
           ),
           const MediaLibrary(
             id: 'lib-hidden',
@@ -534,7 +534,7 @@ void main() {
             title: 'Secret',
             kind: MediaKind.movie,
             hidden: true,
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
           ),
         ],
         continueWatching: [cwItem],
@@ -544,13 +544,13 @@ void main() {
             title: 'Recently Added',
             type: 'mixed',
             items: [recentShow],
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
           ),
         ],
       );
 
       final extWithEmptyHubs = _FakeCatalogClient(
-        id: 'ttplay-ext:1',
+        id: 'dsplay-ext:1',
         name: 'Emby Fallback',
         libraries: const [
           MediaLibrary(
@@ -558,7 +558,7 @@ void main() {
             backend: MediaBackend.emby,
             title: 'Emby Movies',
             kind: MediaKind.movie,
-            serverId: 'ttplay-ext:1',
+            serverId: 'dsplay-ext:1',
           ),
         ],
         globalHubs: const [],
@@ -576,7 +576,7 @@ void main() {
               index: 1,
               parentId: 's1',
               parentTitle: 'Dark',
-              serverId: 'ttplay-ext:1',
+              serverId: 'dsplay-ext:1',
             ),
           ],
         },
@@ -589,20 +589,20 @@ void main() {
       expect(home.libraries.map((l) => l.libraryId).toList(), ['lib-movie', 'ext-movies']);
       expect(home.hubs.map((h) => h.id).toList(), [
         'continue_watching',
-        'ttplay-server:recent',
-        'ttplay-ext:1:lib:ext-movies',
+        'dsplay-server:recent',
+        'dsplay-ext:1:lib:ext-movies',
       ]);
       expect(home.hubs.last.items.single.title, 'Blade Runner');
 
       final libChildren = await handler.browseItemChildren(
-        serverId: 'ttplay-ext:1',
+        serverId: 'dsplay-ext:1',
         itemId: 'ext-movies',
         kind: 'library',
       );
       expect(libChildren.title, 'Emby Movies');
       expect(libChildren.items.single.title, 'Blade Runner');
 
-      final showChildren = await handler.browseItemChildren(serverId: 'ttplay-ext:1', itemId: 's1', kind: 'show');
+      final showChildren = await handler.browseItemChildren(serverId: 'dsplay-ext:1', itemId: 's1', kind: 'show');
       expect(showChildren.items.single.kind, 'season');
 
       final missing = await handler.browseItemChildren(serverId: 'missing-srv', itemId: '1');
@@ -627,7 +627,7 @@ void main() {
         backend: MediaBackend.jellyfin,
         kind: MediaKind.show,
         title: 'Show One',
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final epOnDeck = testMediaItem(
         id: 'ep-on-deck',
@@ -637,14 +637,14 @@ void main() {
         parentIndex: 1,
         index: 2,
         grandparentTitle: 'Show One',
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final show2 = testMediaItem(
         id: 'show-2',
         backend: MediaBackend.jellyfin,
         kind: MediaKind.show,
         title: 'Show Two',
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final epWatched = testMediaItem(
         id: 'ep-w',
@@ -652,7 +652,7 @@ void main() {
         kind: MediaKind.episode,
         title: 'Watched',
         viewCount: 1,
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final epUnwatched = testMediaItem(
         id: 'ep-u',
@@ -660,7 +660,7 @@ void main() {
         kind: MediaKind.episode,
         title: 'Next Unwatched',
         viewCount: 0,
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
       final season1 = testMediaItem(
         id: 'season-1',
@@ -668,11 +668,11 @@ void main() {
         kind: MediaKind.season,
         title: 'Season 1',
         index: 1,
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
       );
 
       final client = _FakeCatalogClient(
-        id: TtplayServerClient.primaryServerId,
+        id: DSPLAYServerClient.primaryServerId,
         name: 'NAS',
         itemsById: {'show-1': show1, 'show-2': show2, 'season-1': season1},
         onDeckById: {'show-1': epOnDeck},
@@ -688,7 +688,7 @@ void main() {
         target: const RemoteMediaTarget(
           kind: 'show',
           title: 'Show One',
-          remoteServerId: TtplayServerClient.primaryServerId,
+          remoteServerId: DSPLAYServerClient.primaryServerId,
           remoteItemId: 'show-1',
         ),
         db: db,
@@ -701,7 +701,7 @@ void main() {
         target: const RemoteMediaTarget(
           kind: 'show',
           title: 'Show Two',
-          remoteServerId: TtplayServerClient.primaryServerId,
+          remoteServerId: DSPLAYServerClient.primaryServerId,
           remoteItemId: 'show-2',
         ),
         db: db,
@@ -714,7 +714,7 @@ void main() {
         target: const RemoteMediaTarget(
           kind: 'season',
           title: 'Season 1',
-          remoteServerId: TtplayServerClient.primaryServerId,
+          remoteServerId: DSPLAYServerClient.primaryServerId,
           remoteItemId: 'season-1',
         ),
         db: db,
@@ -752,7 +752,7 @@ void main() {
           title: 'Dune',
           year: 2021,
           thumbPath: '/dune.jpg',
-          serverId: TtplayServerClient.primaryServerId,
+          serverId: DSPLAYServerClient.primaryServerId,
           serverName: 'NAS',
         );
         final hostShow = MediaItem.jellyfin(
@@ -761,7 +761,7 @@ void main() {
           kind: MediaKind.show,
           title: 'Dune: Prophecy',
           year: 2024,
-          serverId: TtplayServerClient.primaryServerId,
+          serverId: DSPLAYServerClient.primaryServerId,
           serverName: 'NAS',
         );
         final hostEpisode = MediaItem.jellyfin(
@@ -772,12 +772,12 @@ void main() {
           parentIndex: 1,
           index: 1,
           grandparentTitle: 'Dune: Prophecy',
-          serverId: TtplayServerClient.primaryServerId,
+          serverId: DSPLAYServerClient.primaryServerId,
           serverName: 'NAS',
         );
 
         final fakeClient = _FakeCatalogClient(
-          id: TtplayServerClient.primaryServerId,
+          id: DSPLAYServerClient.primaryServerId,
           name: 'NAS',
           thumbnailResolver: (p) => p == null ? '' : 'http://192.168.1.99:8080/api/v1/artwork/remote?src=$p&token=t',
           libraries: const [
@@ -786,7 +786,7 @@ void main() {
               backend: MediaBackend.jellyfin,
               title: 'Movies',
               kind: MediaKind.movie,
-              serverId: TtplayServerClient.primaryServerId,
+              serverId: DSPLAYServerClient.primaryServerId,
             ),
           ],
           continueWatching: [hostMovie],
@@ -859,7 +859,7 @@ void main() {
         expect(search.items.first.thumbUrl, 'http://192.168.1.99:8080/api/v1/artwork/remote?src=/dune.jpg&token=t');
 
         final children = await phone.remote.fetchHostItemChildren(
-          serverId: TtplayServerClient.primaryServerId,
+          serverId: DSPLAYServerClient.primaryServerId,
           itemId: 'show-77',
           kind: 'show',
         );
@@ -867,7 +867,7 @@ void main() {
 
         phone.remote.playHostCatalogItem(search.items.first);
         await playCompleter.future.timeout(const Duration(seconds: 5));
-        expect(playTargets.single.remoteServerId, TtplayServerClient.primaryServerId);
+        expect(playTargets.single.remoteServerId, DSPLAYServerClient.primaryServerId);
         expect(playTargets.single.remoteItemId, 'movie-99');
 
         final deadline = DateTime.now().add(const Duration(seconds: 5));
@@ -887,7 +887,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       const showItem = RemoteCatalogItem(
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
         serverName: 'Home NAS',
         itemId: 'show-1',
         kind: 'show',
@@ -895,7 +895,7 @@ void main() {
         subtitle: '2022',
       );
       const episodeItem = RemoteCatalogItem(
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
         serverName: 'Home NAS',
         itemId: 'ep-101',
         kind: 'episode',
@@ -905,7 +905,7 @@ void main() {
         episodeNumber: 1,
       );
       const searchMovie = RemoteCatalogItem(
-        serverId: TtplayServerClient.primaryServerId,
+        serverId: DSPLAYServerClient.primaryServerId,
         serverName: 'Home NAS',
         itemId: 'movie-2',
         kind: 'movie',
@@ -918,7 +918,7 @@ void main() {
         homeResponse: const RemoteHostHomeResponse(
           libraries: [
             RemoteCatalogLibrary(
-              serverId: TtplayServerClient.primaryServerId,
+              serverId: DSPLAYServerClient.primaryServerId,
               serverName: 'Home NAS',
               libraryId: 'shows',
               title: 'Shows',
@@ -936,14 +936,14 @@ void main() {
         childrenHandler: (serverId, itemId, kind) async {
           if (itemId == 'show-1') {
             return const RemoteHostChildrenResponse(
-              serverId: TtplayServerClient.primaryServerId,
+              serverId: DSPLAYServerClient.primaryServerId,
               itemId: 'show-1',
               title: 'Severance',
               items: [episodeItem],
             );
           }
           return const RemoteHostChildrenResponse(
-            serverId: TtplayServerClient.primaryServerId,
+            serverId: DSPLAYServerClient.primaryServerId,
             itemId: 'shows',
             title: 'Shows',
             items: [showItem],

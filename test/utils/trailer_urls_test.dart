@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/utils/trailer_urls.dart';
+import 'package:dsplay/utils/trailer_urls.dart';
 
 void main() {
   group('youTubeVideoId', () {

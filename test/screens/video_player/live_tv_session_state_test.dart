@@ -1,11 +1,11 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/live_tv_support.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/models/livetv_capture_buffer.dart';
-import 'package:ttplay/mpv/player/player_streams.dart';
-import 'package:ttplay/screens/video_player/live_tv_session_state.dart';
-import 'package:ttplay/services/live_seek_accumulator.dart';
+import 'package:dsplay/media/live_tv_support.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/models/livetv_capture_buffer.dart';
+import 'package:dsplay/mpv/player/player_streams.dart';
+import 'package:dsplay/screens/video_player/live_tv_session_state.dart';
+import 'package:dsplay/services/live_seek_accumulator.dart';
 
 MediaSubtitleTrack _track({required int id, int? index, String? languageCode}) =>
     MediaSubtitleTrack(id: id, index: index, languageCode: languageCode, selected: false, forced: false);

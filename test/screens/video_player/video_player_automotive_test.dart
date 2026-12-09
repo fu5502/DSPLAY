@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:os_media_controls/os_media_controls.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/driver_distraction.dart';
-import 'package:ttplay/services/media_control_router.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/driver_distraction.dart';
+import 'package:dsplay/services/media_control_router.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 void main() {
   setUp(TvDetectionService.debugReset);

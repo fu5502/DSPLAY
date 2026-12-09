@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/dpad_navigator.dart';
-import 'package:ttplay/focus/focusable_text_field.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/widgets/overlay_sheet.dart';
-import 'package:ttplay/widgets/video_controls/video_controls.dart';
+import 'package:dsplay/focus/dpad_navigator.dart';
+import 'package:dsplay/focus/focusable_text_field.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/widgets/overlay_sheet.dart';
+import 'package:dsplay/widgets/video_controls/video_controls.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -260,8 +260,8 @@ void main() {
     addTearDown(sheetButtonFocusNode.dispose);
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       // Never completes: the screen stays on its initialization surface, so no
       // real player is needed and the chrome is not presented — the state in
       // which a leaked Back goes straight to exitPlayer.

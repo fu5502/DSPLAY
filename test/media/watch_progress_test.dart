@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/watch_progress.dart';
+import 'package:dsplay/media/watch_progress.dart';
 
 void main() {
   group('isWatchedProgress', () {

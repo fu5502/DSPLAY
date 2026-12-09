@@ -1,9 +1,9 @@
 import 'dart:ui' show Color, Size;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/danmaku/danmaku_controller.dart';
-import 'package:ttplay/services/danmaku/danmaku_models.dart';
-import 'package:ttplay/widgets/danmaku/danmaku_engine.dart';
+import 'package:dsplay/services/danmaku/danmaku_controller.dart';
+import 'package:dsplay/services/danmaku/danmaku_models.dart';
+import 'package:dsplay/widgets/danmaku/danmaku_engine.dart';
 
 void main() {
   group('processDanmakuComments', () {

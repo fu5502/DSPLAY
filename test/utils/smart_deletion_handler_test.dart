@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/services/download_manager_service.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
-import 'package:ttplay/utils/smart_deletion_handler.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/services/download_manager_service.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
+import 'package:dsplay/utils/smart_deletion_handler.dart';
 import 'package:provider/provider.dart';
 
 void main() {

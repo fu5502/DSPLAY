@@ -18,7 +18,7 @@ class AccountQrLogin {
   final SimpleKeyPair _pair;
 
   String get code => Uri(
-    scheme: 'ttplay',
+    scheme: 'dsplay',
     host: 'account-login',
     path: '/$id',
     fragment: base64UrlEncode(base64Decode(_public)),
@@ -53,7 +53,7 @@ class AccountQrLogin {
     final derived = await Hkdf(
       hmac: Hmac.sha256(),
       outputLength: 32,
-    ).deriveKey(secretKey: secret, nonce: utf8.encode(id), info: utf8.encode('ttplay:account-qr:v1'));
+    ).deriveKey(secretKey: secret, nonce: utf8.encode(id), info: utf8.encode('dsplay:account-qr:v1'));
     return Uint8List.fromList(await derived.extractBytes());
   }
 
@@ -61,12 +61,12 @@ class AccountQrLogin {
   static Future<AccountQrTarget> inspect(CloudApiClient api, String code) async {
     final uri = Uri.tryParse(code.trim());
     if (uri == null ||
-        uri.scheme != 'ttplay' ||
+        uri.scheme != 'dsplay' ||
         uri.host != 'account-login' ||
         uri.pathSegments.length != 1 ||
         !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(uri.pathSegments.single) ||
         !uri.hasFragment) {
-      throw const FormatException('请扫描 TTPlay 登录页上的二维码。');
+      throw const FormatException('请扫描 DSPLAY 登录页上的二维码。');
     }
     final id = uri.pathSegments.single;
     final pub = base64Encode(base64Url.decode(uri.fragment));

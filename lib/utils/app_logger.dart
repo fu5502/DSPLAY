@@ -127,7 +127,7 @@ bool get debugLoggingEnabled => _productionFilter.isEnabledFor(Level.debug);
 ///
 /// Usage:
 /// ```dart
-/// import 'package:ttplay/utils/app_logger.dart';
+/// import 'package:dsplay/utils/app_logger.dart';
 ///
 /// appLogger.d('Debug message');
 /// appLogger.i('Info message');

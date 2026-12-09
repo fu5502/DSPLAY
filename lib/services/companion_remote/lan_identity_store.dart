@@ -143,7 +143,7 @@ class LanIdentityStore {
     if (Platform.isMacOS) return 'Mac';
     if (Platform.isWindows) return 'Windows PC';
     if (Platform.isLinux) return 'Linux PC';
-    return 'TTPlay Device';
+    return 'DSPLAY Device';
   }
 
   Future<void> setDeviceName(String name) async {

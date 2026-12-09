@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"ttplay/media_library/internal/drive"
+	"io.github.fu5502/media_library/internal/drive"
 )
 
 type driveTransport func(*http.Request) (*http.Response, error)
@@ -48,7 +48,7 @@ func TestStatelessDriveOAuthAndRefresh(t *testing.T) {
 				return out, rec.Body.String()
 			}
 			authorize := "/api/v1/drive/oauth/" + tc.p
-			config := body{"origin": "https://ttplay.example", "client_id": "test-client", "secret": "test-secret"}
+			config := body{"origin": "https://dsplay.example", "client_id": "test-client", "secret": "test-secret"}
 			if tc.p == drive.FN {
 				delete(config, "client_id")
 				delete(config, "secret")
@@ -65,7 +65,7 @@ func TestStatelessDriveOAuthAndRefresh(t *testing.T) {
 				switch path {
 				case "/api/v1/oauth/getAuthUrl":
 					var v body
-					if err := json.NewDecoder(r.Body).Decode(&v); err != nil || v["trimAppId"] != drive.DefaultFNApp || v["redirectUrlToFrontend"] != "https://ttplay.example"+authorize+"/callback" {
+					if err := json.NewDecoder(r.Body).Decode(&v); err != nil || v["trimAppId"] != drive.DefaultFNApp || v["redirectUrlToFrontend"] != "https://dsplay.example"+authorize+"/callback" {
 						t.Fatal("incorrect FN grant request")
 					}
 					response = `{"code":0,"data":{"authUrlWithNonce":"https://pan.quark.cn/auth?state=test--trimNonce__fixture-nonce"}}`
@@ -118,7 +118,7 @@ func TestStatelessDriveOAuthAndRefresh(t *testing.T) {
 							t.Fatal("unexpected FN token parameters")
 						}
 					} else {
-						if exchanges == 0 && (fields["code"] != "example" || fields["client_secret"] != "test-secret" || fields["redirect_uri"] != "https://ttplay.example"+authorize+"/callback") {
+						if exchanges == 0 && (fields["code"] != "example" || fields["client_secret"] != "test-secret" || fields["redirect_uri"] != "https://dsplay.example"+authorize+"/callback") {
 							t.Fatal("incorrect authorization code request")
 						}
 						if exchanges == 0 && tc.p == drive.One && len(fields["code_verifier"]) < 43 {

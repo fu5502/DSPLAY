@@ -61,7 +61,7 @@ func NewFromKey(masterKey []byte) (*Vault, error) {
 	copy(mk, masterKey)
 
 	sk := make([]byte, 32)
-	reader := hkdf.New(sha256.New, mk, nil, []byte("ttplay-media-stream-token-v1"))
+	reader := hkdf.New(sha256.New, mk, nil, []byte("dsplay-media-stream-token-v1"))
 	if _, err := io.ReadFull(reader, sk); err != nil {
 		return nil, fmt.Errorf("derive stream key: %w", err)
 	}

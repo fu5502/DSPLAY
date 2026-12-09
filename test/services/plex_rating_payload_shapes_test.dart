@@ -7,9 +7,9 @@
 // `includeGuids=1` demonstrably does add `Guid[]`. That asymmetry is why the
 // dashboard shows fewer scores than the detail screen, and this suite pins it.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/services/plex_mappers.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/services/plex_mappers.dart';
 
 const _serverId = 'plex-machine-1';
 

@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/screens/libraries/tabs/base_library_tab.dart';
-import 'package:ttplay/screens/libraries/state_messages.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/library_change_event.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/utils/library_content_notifier.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/screens/libraries/tabs/base_library_tab.dart';
+import 'package:dsplay/screens/libraries/state_messages.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/library_change_event.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/utils/library_content_notifier.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/prefs.dart';

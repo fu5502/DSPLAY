@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 func mustLoginReadyAdmin(t *testing.T, srv *Server) string {

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/tvos_database_recovery_store.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/main.dart';
-import 'package:ttplay/screens/auth_screen.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/database/tvos_database_recovery_store.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/main.dart';
+import 'package:dsplay/screens/auth_screen.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
 
 import '../test_helpers/prefs.dart';
 

@@ -10,16 +10,16 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logger/logger.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:ttplay/focus/focusable_action_bar.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/screens/settings/logs_screen.dart';
-import 'package:ttplay/services/log_upload_service.dart';
-import 'package:ttplay/services/startup_diagnostics.dart';
-import 'package:ttplay/utils/app_logger.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/app_bar_back_button.dart';
+import 'package:dsplay/focus/focusable_action_bar.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/screens/settings/logs_screen.dart';
+import 'package:dsplay/services/log_upload_service.dart';
+import 'package:dsplay/services/startup_diagnostics.dart';
+import 'package:dsplay/utils/app_logger.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/app_bar_back_button.dart';
 
 void main() {
   setUpAll(() {
@@ -57,12 +57,12 @@ void main() {
     String? uploadedBody;
     http.Request? uploadedRequest;
     String? clipboardText;
-    logUploadBaseUrlOverride = 'https://relay.ttplay.test';
+    logUploadBaseUrlOverride = 'https://relay.dsplay.test';
     addTearDown(() => logUploadBaseUrlOverride = null);
 
     PackageInfo.setMockInitialValues(
-      appName: 'TTPlay',
-      packageName: 'com.ttai.ttplay.test',
+      appName: 'DSPLAY',
+      packageName: 'io.github.fu5502.dsplay.test',
       version: '1.2.3',
       buildNumber: '45',
       buildSignature: '',
@@ -143,7 +143,7 @@ void main() {
     expect(find.text(capability, findRichText: true), findsOneWidget);
     expect(utf8.encode(uploadedBody!).length, lessThanOrEqualTo(maxLogUploadBytes));
     expect(uploadedRequest!.method, 'POST');
-    expect(uploadedRequest!.url, Uri.parse('https://relay.ttplay.test/logs'));
+    expect(uploadedRequest!.url, Uri.parse('https://relay.dsplay.test/logs'));
     final contentType = uploadedRequest!.headers.entries
         .singleWhere((entry) => entry.key.toLowerCase() == 'content-type')
         .value;
@@ -173,8 +173,8 @@ void main() {
 
     Future<void> pumpLogs(WidgetTester tester) async {
       PackageInfo.setMockInitialValues(
-        appName: 'TTPlay',
-        packageName: 'com.ttai.ttplay.test',
+        appName: 'DSPLAY',
+        packageName: 'io.github.fu5502.dsplay.test',
         version: '2.11.0',
         buildNumber: '124',
         buildSignature: '',
@@ -239,8 +239,8 @@ void main() {
 
     setUp(() {
       PackageInfo.setMockInitialValues(
-        appName: 'TTPlay',
-        packageName: 'com.ttai.ttplay.test',
+        appName: 'DSPLAY',
+        packageName: 'io.github.fu5502.dsplay.test',
         version: '1.2.3',
         buildNumber: '45',
         buildSignature: '',
@@ -442,7 +442,7 @@ void main() {
       await tester.pump();
 
       expect(clipboardText, isNotNull);
-      expect(clipboardText, startsWith('TTPlay'));
+      expect(clipboardText, startsWith('DSPLAY'));
       expect(clipboardText, matches(RegExp(r'---\n\[')));
       expect(clipboardText, matches(RegExp(r'newer-row\n\[')));
       expect(clipboardText, endsWith('older-row'));
@@ -465,7 +465,7 @@ void main() {
 
       await pumpLogs(tester);
       await pumpSelectionRegistration(tester);
-      final header = find.textContaining('TTPlay', findRichText: true);
+      final header = find.textContaining('DSPLAY', findRichText: true);
       final newerRow = find.textContaining('newer-row', findRichText: true);
       final gesture = await tester.startGesture(
         tester.getTopLeft(header) + const Offset(1, 6),
@@ -503,8 +503,8 @@ void main() {
       await TvDetectionService.getInstance(forceTv: true);
       TvDetectionService.setForceTVSync(true);
       PackageInfo.setMockInitialValues(
-        appName: 'TTPlay',
-        packageName: 'com.ttai.ttplay.test',
+        appName: 'DSPLAY',
+        packageName: 'io.github.fu5502.dsplay.test',
         version: '1.2.3',
         buildNumber: '45',
         buildSignature: '',

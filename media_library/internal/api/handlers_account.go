@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"ttplay/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/account"
 )
 
 type recoveryWrapBody struct {

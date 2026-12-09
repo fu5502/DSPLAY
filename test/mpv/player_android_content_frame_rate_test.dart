@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/models.dart';
-import 'package:ttplay/mpv/player/platform/player_android.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/mpv/models.dart';
+import 'package:dsplay/mpv/player/platform/player_android.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/mock_player_channels.dart';
 import '../test_helpers/prefs.dart';
@@ -20,8 +20,8 @@ import '../test_helpers/prefs.dart';
 Future<MethodCall> _captureOpen({required Future<void> Function(PlayerAndroid player) configure}) async {
   late MethodCall open;
   await withMockPlayerChannels(
-    methodChannelName: 'com.ttai.ttplay/exo_player',
-    eventChannelName: 'com.ttai.ttplay/exo_player/events',
+    methodChannelName: 'io.github.fu5502.dsplay/exo_player',
+    eventChannelName: 'io.github.fu5502.dsplay/exo_player/events',
     methodHandler: (call) async {
       if (call.method == 'open') open = call;
       return call.method == 'initialize' ? true : null;

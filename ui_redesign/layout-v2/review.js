@@ -76,7 +76,7 @@
   el('coverage').textContent=devices[device]+'端 · '+pages.filter(a=>a.devices.includes(device)).length+' 个页面与状态';
   el('board').className=compare?'compare':mode==='all'||flow?'':'solo';
   el('board').innerHTML=flow?flowCards():(compare?['current',mode.slice(-1)]:mode==='all'?letters:[mode]).map(v=>card(p,device,v)).join('');
-  sources();fit();document.title='TTPlay · '+p.title+' · '+devices[device]+'现有布局微调';
+  sources();fit();document.title='DSPLAY · '+p.title+' · '+devices[device]+'现有布局微调';
  }
  function directory(){
   const q=el('query').value.trim().toLowerCase();

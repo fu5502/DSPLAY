@@ -4,11 +4,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/video_volume_controller.dart';
-import 'package:ttplay/widgets/video_controls/widgets/volume_control.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/video_volume_controller.dart';
+import 'package:dsplay/widgets/video_controls/widgets/volume_control.dart';
 
 import '../test_helpers/player_streams.dart';
 import '../test_helpers/prefs.dart';

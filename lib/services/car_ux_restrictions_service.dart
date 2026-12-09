@@ -32,7 +32,7 @@ class CarUxRestrictionsService {
   static final CarUxRestrictionsService instance = CarUxRestrictionsService._();
 
   @visibleForTesting
-  static const MethodChannel channel = MethodChannel('com.ttai.ttplay/car_restrictions');
+  static const MethodChannel channel = MethodChannel('io.github.fu5502.dsplay/car_restrictions');
 
   static CarUxRestrictionState? _debugOverride;
 

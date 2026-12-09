@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/drivers/oplist_oauth.dart';
-import 'package:ttplay/storage/oauth_drive_provider.dart';
-import 'package:ttplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/drivers/oplist_oauth.dart';
+import 'package:dsplay/storage/oauth_drive_provider.dart';
+import 'package:dsplay/storage/storage_driver.dart';
 
 String _makeJwt({required int exp, int? iat}) {
   final header = base64Url.encode(utf8.encode('{"alg":"RS256","typ":"JWT"}')).replaceAll('=', '');
@@ -18,7 +18,7 @@ String _makeJwt({required int exp, int? iat}) {
 void main() {
   test('OpenList URL builders produce expected paths and queries', () {
     final spec = oplistSpecFor(OAuthDriveProvider.aliyun)!;
-    expect(buildOplistBootstrapUri('https://api.oplist.org/').toString(), 'https://api.oplist.org/?__ttplay_auth=1');
+    expect(buildOplistBootstrapUri('https://api.oplist.org/').toString(), 'https://api.oplist.org/?__dsplay_auth=1');
     expect(
       buildOplistRequestsPath(spec),
       '/alicloud/requests?driver_txt=alicloud_go&server_use=true&client_uid=&client_key=',
@@ -34,7 +34,7 @@ void main() {
     expect(tryExtractOplistCallbackFragment('https://api.oplist.org/#abc123', origin), 'abc123');
     expect(tryExtractOplistCallbackFragment('https://api.oplist.org/index.html#abc123', origin), 'abc123');
     expect(tryExtractOplistCallbackFragment('https://api.oplist.org/alicloud/callback?code=xyz', origin), isNull);
-    expect(tryExtractOplistCallbackFragment('https://api.oplist.org/?__ttplay_auth=1', origin), isNull);
+    expect(tryExtractOplistCallbackFragment('https://api.oplist.org/?__dsplay_auth=1', origin), isNull);
     expect(tryExtractOplistCallbackFragment('https://api.oplist.org/#', origin), isNull);
     expect(tryExtractOplistCallbackFragment('https://evil.api.oplist.org/#abc123', origin), isNull);
     expect(tryExtractOplistCallbackFragment('http://api.oplist.org/#abc123', origin), isNull);
@@ -231,7 +231,7 @@ void main() {
       expect(req.method, 'GET');
       expect(req.url.toString(), 'https://proapi.115.com/open/user/info');
       expect(req.headers['Authorization'], 'Bearer acc-115');
-      expect(req.headers['User-Agent'], 'TTPlay/1.0');
+      expect(req.headers['User-Agent'], 'DSPLAY/1.0');
       return http.Response(
         jsonEncode({
           'state': true,

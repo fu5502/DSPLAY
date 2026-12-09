@@ -140,17 +140,17 @@ class WindowsLauncherLayout {
   }
 
   static bool _hasLauncherRootMarker(Directory dir) {
-    return File(path.join(dir.path, 'ttplay.exe')).existsSync() ||
+    return File(path.join(dir.path, 'dsplay.exe')).existsSync() ||
         File(path.join(dir.path, LauncherManifest.fileName)).existsSync() ||
         File(path.join(dir.path, 'unins000.exe')).existsSync() ||
         File(path.join(dir.path, '.winget')).existsSync();
   }
 
   /// Resolve the launcher install root when running inside `app/`, `app-<version>/`,
-  /// or via `TTPLAY_INSTALL_ROOT`. Returns `null` for legacy flat installs.
+  /// or via `DSPLAY_INSTALL_ROOT`. Returns `null` for legacy flat installs.
   static Directory? resolveInstallRoot({String? executablePath, Map<String, String>? environment}) {
     final env = environment ?? Platform.environment;
-    final envRoot = env['TTPLAY_INSTALL_ROOT']?.trim();
+    final envRoot = env['DSPLAY_INSTALL_ROOT']?.trim();
     if (envRoot != null && envRoot.isNotEmpty) {
       final dir = Directory(envRoot);
       if (dir.existsSync()) return dir;
@@ -203,7 +203,7 @@ class WindowsLauncherLayout {
 
   static bool isDirectoryWritable(Directory dir) {
     if (!dir.existsSync()) return false;
-    final probe = File(path.join(dir.path, '.ttplay-write-probe-$pid.tmp'));
+    final probe = File(path.join(dir.path, '.dsplay-write-probe-$pid.tmp'));
     try {
       probe.writeAsStringSync('', flush: true);
       probe.deleteSync();
@@ -257,9 +257,9 @@ typedef DetachedProcessStarter =
 
 class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   static const List<String> defaultRequiredBundleFiles = [
-    'ttplay.exe',
+    'dsplay.exe',
     'flutter_windows.dll',
-    'ttplay_stream.dll',
+    'dsplay_stream.dll',
     'libmpv-2.dll',
     'data/app.so',
   ];
@@ -301,7 +301,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
     if (isWinget) return false;
     final root = _installRoot;
     if (root == null || !root.existsSync()) return false;
-    if (!File(path.join(root.path, 'ttplay.exe')).existsSync()) return false;
+    if (!File(path.join(root.path, 'dsplay.exe')).existsSync()) return false;
     return WindowsLauncherLayout.isDirectoryWritable(root);
   }
 
@@ -309,7 +309,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   DesktopUpdateAsset? selectAsset(List<dynamic>? rawAssets) {
     if (rawAssets == null || rawAssets.isEmpty) return null;
     final arch = _arch.toLowerCase();
-    final expectedName = 'ttplay-windows-$arch-update.zip';
+    final expectedName = 'dsplay-windows-$arch-update.zip';
 
     for (final raw in rawAssets) {
       if (raw is! Map) continue;
@@ -355,13 +355,13 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
     final exeDir = exePath.isEmpty ? null : File(exePath).parent;
     final exeDirName = exeDir == null ? '' : path.basename(exeDir.path);
     final inRoot = exeDir != null && path.equals(path.canonicalize(exeDir.parent.path), path.canonicalize(root.path));
-    final fixedAppExe = File(path.join(root.path, 'app', 'ttplay.exe'));
+    final fixedAppExe = File(path.join(root.path, 'app', 'dsplay.exe'));
     final runningInFixedApp = inRoot && exeDirName == 'app';
     final runningInLegacyCurrent = inRoot && exeDirName == 'app-$currentVersion';
     final useFixedAppLayout = runningInFixedApp || (!runningInLegacyCurrent && fixedAppExe.existsSync());
 
     final env = environmentOverride ?? Platform.environment;
-    final swapDeferred = env['TTPLAY_UPDATE_SWAP_DEFERRED']?.trim();
+    final swapDeferred = env['DSPLAY_UPDATE_SWAP_DEFERRED']?.trim();
     if (swapDeferred != null && swapDeferred.isNotEmpty) {
       appLogger.w('Windows launcher deferred update swap ($swapDeferred); running $currentVersion');
     }
@@ -417,7 +417,7 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
             appLogger.w('Failed to remove obsolete directory $name', error: error);
           }
         } else if (entity is File) {
-          if (!name.startsWith('ttplay.exe.old.') && !name.startsWith('ttplay.exe.new.')) continue;
+          if (!name.startsWith('dsplay.exe.old.') && !name.startsWith('dsplay.exe.new.')) continue;
           try {
             await entity.delete();
             cleanedCount++;
@@ -442,12 +442,12 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   Future<void> _refreshOuterLauncherIfBundled(Directory root, Directory? exeDirInRoot) async {
     try {
       final candidate = exeDirInRoot != null
-          ? File(path.join(exeDirInRoot.path, 'ttplay_launcher.exe'))
-          : File(path.join(root.path, 'app', 'ttplay_launcher.exe'));
+          ? File(path.join(exeDirInRoot.path, 'dsplay_launcher.exe'))
+          : File(path.join(root.path, 'app', 'dsplay_launcher.exe'));
       if (!await candidate.exists()) return;
       if (await candidate.length() <= 0) return;
 
-      final outerLauncher = File(path.join(root.path, 'ttplay.exe'));
+      final outerLauncher = File(path.join(root.path, 'dsplay.exe'));
       if (!await outerLauncher.exists()) return;
 
       final bundledDigest = (await sha256.bind(candidate.openRead()).first).toString();
@@ -455,8 +455,8 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
       if (bundledDigest == outerDigest) return;
 
       final suffix = currentPidOverride ?? pid;
-      final newFile = File(path.join(root.path, 'ttplay.exe.new.$suffix'));
-      final oldFile = File(path.join(root.path, 'ttplay.exe.old.$suffix'));
+      final newFile = File(path.join(root.path, 'dsplay.exe.new.$suffix'));
+      final oldFile = File(path.join(root.path, 'dsplay.exe.old.$suffix'));
       if (await newFile.exists()) await newFile.delete();
       if (await oldFile.exists()) await oldFile.delete();
 
@@ -585,13 +585,13 @@ class WindowsLauncherUpdateDriver implements DesktopUpdateDriver {
   Future<bool> restartToApplyUpdate({required Future<void> Function() onBeforeExit}) async {
     final root = _installRoot;
     if (root == null) return false;
-    final launcherExe = File(path.join(root.path, 'ttplay.exe'));
+    final launcherExe = File(path.join(root.path, 'dsplay.exe'));
     if (!await launcherExe.exists()) return false;
     final staged = await findAlreadyStagedVersion();
     if (staged == null) return false;
 
     final waitPid = currentPidOverride ?? pid;
-    final args = ['--ttplay-wait-pid=$waitPid'];
+    final args = ['--dsplay-wait-pid=$waitPid'];
 
     final starter =
         processStarterOverride ??

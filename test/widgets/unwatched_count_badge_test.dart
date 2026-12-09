@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/widgets/unwatched_count_badge.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/widgets/unwatched_count_badge.dart';
 
 void main() {
   Future<void> pumpBadge(WidgetTester tester, int count) {

@@ -1,12 +1,12 @@
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/models/plex/plex_config.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/services/plex_client.dart';
-import 'package:ttplay/utils/active_client_scope.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/models/plex/plex_config.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/services/plex_client.dart';
+import 'package:dsplay/utils/active_client_scope.dart';
 
 /// A MediaBrowser-family connection fixture. Defaults to the Jellyfin dialect;
 /// pass `dialect: MediaBrowserDialect.emby` (or use [testEmbyConnection]) to

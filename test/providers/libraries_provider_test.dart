@@ -1,18 +1,18 @@
 import 'dart:async';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/library_change_event.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/library_change_event.dart';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/services/data_aggregation_service.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/storage_service.dart';
-import 'package:ttplay/utils/library_content_notifier.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/services/data_aggregation_service.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/storage_service.dart';
+import 'package:dsplay/utils/library_content_notifier.dart';
 
 import '../test_helpers/media_items.dart';
 import '../test_helpers/multi_server_fixtures.dart';

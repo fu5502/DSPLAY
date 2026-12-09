@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_part.dart';
-import 'package:ttplay/media/media_part_timeline.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/screens/video_player/media_reload_outcome.dart';
-import 'package:ttplay/screens/video_player/playback_transition_gate.dart';
-import 'package:ttplay/screens/video_player/spurious_eof_recovery.dart';
-import 'package:ttplay/screens/video_player/wakelock_controller.dart';
+import 'package:dsplay/media/media_part.dart';
+import 'package:dsplay/media/media_part_timeline.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/screens/video_player/media_reload_outcome.dart';
+import 'package:dsplay/screens/video_player/playback_transition_gate.dart';
+import 'package:dsplay/screens/video_player/spurious_eof_recovery.dart';
+import 'package:dsplay/screens/video_player/wakelock_controller.dart';
 
 import '../../test_helpers/media_items.dart';
 import '../../test_helpers/watch_together_fakes.dart';

@@ -88,12 +88,12 @@ import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
 import 'storage/desktop_sources_hub_screen.dart';
-import 'ttplay_admin/ttplay_admin_guard.dart';
+import 'dsplay_admin/dsplay_admin_guard.dart';
 import 'profile/profile_switch_screen.dart';
 import 'video_player_screen.dart';
 import '../library/library_scan_service.dart';
 import '../library/local_library_client.dart';
-import '../ttplay/ttplay_server_client.dart';
+import '../dsplay/dsplay_server_client.dart';
 import '../utils/global_key_utils.dart';
 import 'phone/phone_library_screen.dart';
 import 'phone/phone_servers_screen.dart';
@@ -1981,7 +1981,7 @@ class _MainScreenState extends State<MainScreen>
   Future<void> _openDesktopAccount(BuildContext context) async {
     final session = maybeReadAppSession(context);
     if (session != null && session.selfHostedSession == null) {
-      final binder = maybeReadTtplayBinder(context);
+      final binder = maybeReadDSPLAYBinder(context);
       final signedIn = await openAccountLogin(context);
       if (signedIn == true || session.selfHostedSession != null) {
         await binder?.syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
@@ -2223,7 +2223,7 @@ class _MainScreenState extends State<MainScreen>
       final isPrimary =
           serverId == null ||
           serverId == LocalLibraryClient.localServerId ||
-          serverId == TtplayServerClient.primaryServerId;
+          serverId == DSPLAYServerClient.primaryServerId;
       if (isPrimary) {
         _selectedLibraryGlobalKey = libraryGlobalKey;
         _selectTab(NavigationTabId.discover);

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"ttplay/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/account"
 )
 
 // Records are immutable at a revision. Replacing an entity gives it a new

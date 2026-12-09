@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/display_mode_service.dart';
-import 'package:ttplay/services/fullscreen_state_manager.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/app_logger.dart';
+import 'package:dsplay/services/display_mode_service.dart';
+import 'package:dsplay/services/fullscreen_state_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/app_logger.dart';
 
 import '../test_helpers/prefs.dart';
 

@@ -34,7 +34,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { bootstrap, admin, logout } = useApp();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const serverTitle = bootstrap?.server_name || 'TTPlay Media';
+  const serverTitle = bootstrap?.server_name || 'DSPLAY Media';
   const routeMeta = ROUTE_TITLES[location.pathname] || ROUTE_TITLES['/admin'];
 
   return (

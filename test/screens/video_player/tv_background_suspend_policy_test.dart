@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/live_tv_support.dart';
-import 'package:ttplay/screens/video_player/tv_background_suspend_policy.dart';
+import 'package:dsplay/media/live_tv_support.dart';
+import 'package:dsplay/screens/video_player/tv_background_suspend_policy.dart';
 
 void main() {
   test('Android TV VOD releases the player after the background grace period', () {

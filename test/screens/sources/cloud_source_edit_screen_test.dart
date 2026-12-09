@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/library_cloud/source_repository.dart';
-import 'package:ttplay/screens/sources/cloud_source_edit_screen.dart';
+import 'package:dsplay/library_cloud/source_repository.dart';
+import 'package:dsplay/screens/sources/cloud_source_edit_screen.dart';
 
 const _source = CloudSource(id: 'library', kind: 'emby', name: 'Library', identityKey: 'library', status: 'active');
 

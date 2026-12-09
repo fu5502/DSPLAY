@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/library_first_character.dart';
-import 'package:ttplay/screens/libraries/alpha_jump_helper.dart';
+import 'package:dsplay/media/library_first_character.dart';
+import 'package:dsplay/screens/libraries/alpha_jump_helper.dart';
 
 void main() {
   const characters = [

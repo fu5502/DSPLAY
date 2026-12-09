@@ -5,14 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/dialogs.dart';
-import 'package:ttplay/widgets/dialog_action_button.dart';
-import 'package:ttplay/widgets/focusable_filter_chip.dart';
-import 'package:ttplay/widgets/focusable_list_tile.dart';
-import 'package:ttplay/widgets/tag_edit_dialog.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/dialogs.dart';
+import 'package:dsplay/widgets/dialog_action_button.dart';
+import 'package:dsplay/widgets/focusable_filter_chip.dart';
+import 'package:dsplay/widgets/focusable_list_tile.dart';
+import 'package:dsplay/widgets/tag_edit_dialog.dart';
 
 import '../test_helpers/prefs.dart';
 

@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/main.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/prefs_recovery.dart';
-import 'package:ttplay/services/seerr/seerr_session_store.dart';
-import 'package:ttplay/services/sensitive_prefs.dart';
-import 'package:ttplay/services/startup_diagnostics.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/storage_service.dart';
-import 'package:ttplay/services/trackers/tracker_account_store.dart';
-import 'package:ttplay/services/trackers/tracker_constants.dart';
+import 'package:dsplay/main.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/prefs_recovery.dart';
+import 'package:dsplay/services/seerr/seerr_session_store.dart';
+import 'package:dsplay/services/sensitive_prefs.dart';
+import 'package:dsplay/services/startup_diagnostics.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/storage_service.dart';
+import 'package:dsplay/services/trackers/tracker_account_store.dart';
+import 'package:dsplay/services/trackers/tracker_constants.dart';
 
 import '../test_helpers/prefs.dart';
 

@@ -8,26 +8,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scan_service.dart';
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/screens/storage/mount_edit_screen.dart';
-import 'package:ttplay/screens/storage/mounts_screen.dart';
-import 'package:ttplay/screens/storage/quark_mode_picker.dart';
-import 'package:ttplay/screens/storage/quark_qr_login_dialog.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/drivers/quark_pc_session.dart';
-import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/theme/mono_tokens.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scan_service.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/screens/storage/mount_edit_screen.dart';
+import 'package:dsplay/screens/storage/mounts_screen.dart';
+import 'package:dsplay/screens/storage/quark_mode_picker.dart';
+import 'package:dsplay/screens/storage/quark_qr_login_dialog.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/drivers/quark_pc_session.dart';
+import 'package:dsplay/storage/drivers/quark_storage_driver.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/theme/mono_tokens.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/prefs.dart';
@@ -248,8 +248,8 @@ void main() {
     expect(find.text('飞牛 FN 授权'), findsOneWidget);
     expect(find.text(t.storage.quarkModePc), findsOneWidget);
     expect(find.text(t.storage.quarkModeWeb), findsNothing);
-    // Desktop Quark defaults to FN WebView OAuth (no TTPlay login required).
-    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    // Desktop Quark defaults to FN WebView OAuth (no DSPLAY login required).
+    expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
     expect(find.text('授权登录'), findsOneWidget);
 
     await tester.tap(find.text(t.storage.quarkModePc));
@@ -259,7 +259,7 @@ void main() {
 
     await tester.tap(find.text('飞牛 FN 授权'));
     await tester.pumpAndSettle();
-    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
     expect(find.text('授权登录'), findsOneWidget);
 
     const legacyWebMount = StorageMount(

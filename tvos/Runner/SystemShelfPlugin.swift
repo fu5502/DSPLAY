@@ -266,10 +266,10 @@ import TVServices
 
   final class SystemShelfPlugin: NSObject, FlutterPlugin {
     static let schemaVersion = 3
-    static let appGroupIdentifier = "group.com.ttai.ttplay"
+    static let appGroupIdentifier = "group.io.github.fu5502.dsplay"
     static let cacheDataKey = "PlezySystemShelfCacheData"
     static let sourcesKey = "PlezySystemShelfSources"
-    static let tokenKeychainService = "com.ttai.ttplay.systemshelf.tokens"
+    static let tokenKeychainService = "io.github.fu5502.dsplay.systemshelf.tokens"
     static let artworkDirectoryName = "SystemShelfArtwork"
     private static let maxItems = 20
     /// English fallback for caches written before the localized title existed.
@@ -289,7 +289,7 @@ import TVServices
     }
 
     static func register(with registrar: FlutterPluginRegistrar) {
-      let channel = FlutterMethodChannel(name: "com.ttai.ttplay/system_shelf", binaryMessenger: registrar.messenger())
+      let channel = FlutterMethodChannel(name: "io.github.fu5502.dsplay/system_shelf", binaryMessenger: registrar.messenger())
       let engineEpoch = mutationQueue.sync {
         mutationState.beginEngineSession()
       }

@@ -11,7 +11,7 @@ class DlnaSsdpServer {
   DlnaSsdpServer({
     required this.udn,
     required this.httpPort,
-    this.serverHeader = 'Android/14 UPnP/1.0 TTPlay/1.0',
+    this.serverHeader = 'Android/14 UPnP/1.0 DSPLAY/1.0',
     this.maxAgeSeconds = 1800,
   });
 

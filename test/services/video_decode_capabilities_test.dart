@@ -1,15 +1,15 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/video_decode_capabilities.dart';
-import 'package:ttplay/utils/device_channel.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/video_decode_capabilities.dart';
+import 'package:dsplay/utils/device_channel.dart';
 
 import '../test_helpers/prefs.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
-  /// Answers `com.ttai.ttplay/device` with [reply] and records each call. A null
+  /// Answers `io.github.fu5502.dsplay/device` with [reply] and records each call. A null
   /// [reply] leaves the method unimplemented, which is what desktop and a
   /// stale native build look like.
   List<String> stubProbe(Object? reply) {

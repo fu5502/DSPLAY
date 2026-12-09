@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/models.dart';
-import 'package:ttplay/mpv/player/player.dart';
-import 'package:ttplay/services/preferred_audio_device.dart';
+import 'package:dsplay/mpv/models.dart';
+import 'package:dsplay/mpv/player/player.dart';
+import 'package:dsplay/services/preferred_audio_device.dart';
 
 /// mpv answers a string read of a node property with JSON, which is what the
 /// native getProperty bridges hand back.

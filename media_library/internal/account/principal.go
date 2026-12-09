@@ -1,6 +1,6 @@
 package account
 
-import "ttplay/media_library/internal/db"
+import "io.github.fu5502/media_library/internal/db"
 
 type Principal struct {
  AccountID string `json:"account_id"`

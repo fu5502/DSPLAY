@@ -7,10 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
-import 'package:ttplay/utils/app_logger.dart';
-import 'package:ttplay/utils/app_version.dart' as app_version;
-import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/utils/app_logger.dart';
+import 'package:dsplay/utils/app_version.dart' as app_version;
+import 'package:dsplay/utils/media_server_http_client.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 import 'base_shared_preferences_service.dart';
 import 'desktop_update_platform.dart';
 
@@ -40,9 +40,9 @@ enum AndroidInstallResult { launched, permissionRequired }
 /// delegates to Sparkle via auto_updater for native update dialogs and in-app installs.
 /// On all other configurations: uses GitHub Releases API check (and launcher self-update on Windows).
 class UpdateService {
-  static const String _githubRepo = 'ttainet/TTPlay';
-  static const String _feedUrl = 'https://cdn.jsdelivr.net/gh/ttainet/TTPlay@appcast/appcast.xml';
-  static const MethodChannel _apkInstallerChannel = MethodChannel('com.ttai.ttplay/apk_installer');
+  static const String _githubRepo = 'fu5502/DSPLAY';
+  static const String _feedUrl = 'https://cdn.jsdelivr.net/gh/fu5502/DSPLAY@appcast/appcast.xml';
+  static const MethodChannel _apkInstallerChannel = MethodChannel('io.github.fu5502.dsplay/apk_installer');
   static const List<String> _knownAndroidAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'];
 
   static const String _keySkippedVersion = 'update_skipped_version';
@@ -420,7 +420,7 @@ class UpdateService {
     MediaServerHttpClient? client,
     Directory? tempDirOverride,
   }) {
-    final fileName = 'ttplay_${_sanitizeFileNameSegment(version)}_${_sanitizeFileNameSegment(asset.name)}';
+    final fileName = 'dsplay_${_sanitizeFileNameSegment(version)}_${_sanitizeFileNameSegment(asset.name)}';
     return downloadUpdateAssetFile(
       url: asset.downloadUrl,
       fileName: fileName,
@@ -442,7 +442,7 @@ class UpdateService {
     MediaServerHttpClient? client,
     Directory? tempDirOverride,
   }) {
-    final fileName = 'ttplay_${_sanitizeFileNameSegment(version)}_${_sanitizeFileNameSegment(asset.name)}';
+    final fileName = 'dsplay_${_sanitizeFileNameSegment(version)}_${_sanitizeFileNameSegment(asset.name)}';
     return downloadUpdateAssetFile(
       url: asset.downloadUrl,
       fileName: fileName,

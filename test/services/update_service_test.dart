@@ -6,11 +6,11 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/update_service.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/update_service.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -20,7 +20,7 @@ void main() {
   setUp(resetSharedPreferencesForTest);
   PackageInfo.setMockInitialValues(
     appName: 'Plezy',
-    packageName: 'com.ttai.ttplay.test',
+    packageName: 'io.github.fu5502.dsplay.test',
     version: '1.0.0',
     buildNumber: '1',
     buildSignature: '',
@@ -96,7 +96,7 @@ void main() {
     );
   });
 
-  test('queries ttainet/TTPlay GitHub latest release and returns parsed update info', () async {
+  test('queries fu5502/DSPLAY GitHub latest release and returns parsed update info', () async {
     Uri? requestedUri;
     final client = MediaServerHttpClient(
       client: MockClient((request) async {
@@ -104,15 +104,15 @@ void main() {
         return http.Response(
           jsonEncode({
             'tag_name': 'v2.0.0',
-            'html_url': 'https://github.com/ttainet/TTPlay/releases/tag/v2.0.0',
-            'name': 'TTPlay v2.0.0',
+            'html_url': 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0',
+            'name': 'DSPLAY v2.0.0',
             'body': 'Release notes',
             'published_at': '2026-11-23T00:00:00Z',
             'assets': [
               {
-                'name': 'ttplay-android-arm64-v8a.apk',
+                'name': 'dsplay-android-arm64-v8a.apk',
                 'browser_download_url':
-                    'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+                    'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
                 'size': 123456,
                 'digest': 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
               },
@@ -131,43 +131,43 @@ void main() {
       throwOnFailure: true,
     );
 
-    expect(requestedUri.toString(), 'https://api.github.com/repos/ttainet/TTPlay/releases/latest');
+    expect(requestedUri.toString(), 'https://api.github.com/repos/fu5502/DSPLAY/releases/latest');
     expect(result, isNotNull);
     expect(result!['hasUpdate'], isTrue);
     expect(result['currentVersion'], '1.0.0');
     expect(result['latestVersion'], '2.0.0');
-    expect(result['releaseUrl'], 'https://github.com/ttainet/TTPlay/releases/tag/v2.0.0');
-    expect(result['releaseName'], 'TTPlay v2.0.0');
-    expect((result['assets'] as List).single['name'], 'ttplay-android-arm64-v8a.apk');
+    expect(result['releaseUrl'], 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0');
+    expect(result['releaseName'], 'DSPLAY v2.0.0');
+    expect((result['assets'] as List).single['name'], 'dsplay-android-arm64-v8a.apk');
   });
 
   group('selectAndroidAsset', () {
     test('prefers raw .apk over .tar.gz for the top supported ABI', () {
       final assets = [
         {
-          'name': 'ttplay-android-arm64-v8a.tar.gz',
+          'name': 'dsplay-android-arm64-v8a.tar.gz',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.tar.gz',
           'size': 100,
         },
         {
-          'name': 'ttplay-android-arm64-v8a.apk',
+          'name': 'dsplay-android-arm64-v8a.apk',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
           'size': 200,
           'digest': 'sha256:0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef',
         },
         {
-          'name': 'ttplay-android-armeabi-v7a.apk',
+          'name': 'dsplay-android-armeabi-v7a.apk',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-armeabi-v7a.apk',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-armeabi-v7a.apk',
           'size': 150,
         },
       ];
 
       final selected = UpdateService.selectAndroidAsset(assets, ['arm64-v8a', 'armeabi-v7a']);
       expect(selected, isNotNull);
-      expect(selected!.name, 'ttplay-android-arm64-v8a.apk');
+      expect(selected!.name, 'dsplay-android-arm64-v8a.apk');
       expect(selected.isTarGz, isFalse);
       expect(selected.size, 200);
       expect(selected.sha256, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
@@ -176,56 +176,56 @@ void main() {
     test('prefers primary ABI .tar.gz over secondary ABI .apk', () {
       final assets = [
         {
-          'name': 'ttplay-android-arm64-v8a.tar.gz',
+          'name': 'dsplay-android-arm64-v8a.tar.gz',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.tar.gz',
           'size': 100,
         },
         {
-          'name': 'ttplay-android-armeabi-v7a.apk',
+          'name': 'dsplay-android-armeabi-v7a.apk',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-armeabi-v7a.apk',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-armeabi-v7a.apk',
           'size': 150,
         },
       ];
 
       final selected = UpdateService.selectAndroidAsset(assets, ['arm64-v8a', 'armeabi-v7a']);
       expect(selected, isNotNull);
-      expect(selected!.name, 'ttplay-android-arm64-v8a.tar.gz');
+      expect(selected!.name, 'dsplay-android-arm64-v8a.tar.gz');
       expect(selected.isTarGz, isTrue);
     });
 
     test('does not confuse x86 with x86_64 and falls back to universal .apk', () {
       final assets = [
         {
-          'name': 'ttplay-android-x86_64.apk',
+          'name': 'dsplay-android-x86_64.apk',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-x86_64.apk',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-x86_64.apk',
           'size': 180,
         },
         {
-          'name': 'ttplay-android-universal.apk',
+          'name': 'dsplay-android-universal.apk',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-universal.apk',
+              'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-universal.apk',
           'size': 300,
         },
       ];
 
       final selected = UpdateService.selectAndroidAsset(assets, ['x86']);
       expect(selected, isNotNull);
-      expect(selected!.name, 'ttplay-android-universal.apk');
+      expect(selected!.name, 'dsplay-android-universal.apk');
     });
 
     test('returns null when no matching HTTPS Android asset exists', () {
       final assets = [
         {
-          'name': 'ttplay-macos.dmg',
-          'browser_download_url': 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-macos.dmg',
+          'name': 'dsplay-macos.dmg',
+          'browser_download_url': 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-macos.dmg',
           'size': 1000,
         },
         {
-          'name': 'ttplay-android-arm64-v8a.apk',
-          'browser_download_url': 'http://insecure.example/ttplay.apk',
+          'name': 'dsplay-android-arm64-v8a.apk',
+          'browser_download_url': 'http://insecure.example/dsplay.apk',
           'size': 1000,
         },
       ];
@@ -254,8 +254,8 @@ void main() {
 
       final progressEvents = <(int, int?)>[];
       final asset = AndroidUpdateAsset(
-        name: 'ttplay-android-arm64-v8a.apk',
-        downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+        name: 'dsplay-android-arm64-v8a.apk',
+        downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
         size: payload.length,
         isTarGz: false,
       );
@@ -286,8 +286,8 @@ void main() {
       addTearDown(client.close);
 
       const asset = AndroidUpdateAsset(
-        name: 'ttplay-android-arm64-v8a.apk',
-        downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+        name: 'dsplay-android-arm64-v8a.apk',
+        downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
         size: 512,
         isTarGz: false,
       );
@@ -315,8 +315,8 @@ void main() {
       addTearDown(client.close);
 
       final goodAsset = AndroidUpdateAsset(
-        name: 'ttplay-android-arm64-v8a.apk',
-        downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+        name: 'dsplay-android-arm64-v8a.apk',
+        downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
         size: payload.length,
         sha256: expectedHex,
         isTarGz: false,
@@ -330,8 +330,8 @@ void main() {
       expect(File(okPath).existsSync(), isTrue);
 
       final badAsset = AndroidUpdateAsset(
-        name: 'ttplay-android-arm64-v8a.apk',
-        downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+        name: 'dsplay-android-arm64-v8a.apk',
+        downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
         size: payload.length,
         sha256: '0' * 64,
         isTarGz: false,
@@ -381,8 +381,8 @@ void main() {
       });
 
       const asset = AndroidUpdateAsset(
-        name: 'ttplay-android-arm64-v8a.apk',
-        downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+        name: 'dsplay-android-arm64-v8a.apk',
+        downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
         size: 2048,
         isTarGz: false,
       );

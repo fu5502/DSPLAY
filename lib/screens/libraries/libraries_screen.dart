@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import '../../focus/focusable_action_bar.dart';
 import '../../focus/dpad_navigator.dart';
 import '../../focus/input_mode_tracker.dart';
 import '../../library/local_library_client.dart';
-import '../../ttplay/ttplay_server_client.dart';
+import '../../dsplay/dsplay_server_client.dart';
 import '../../mixins/tab_navigation_mixin.dart';
 import '../../mixins/tab_visibility_aware.dart';
 import '../../storage/mount_manager.dart';
@@ -49,10 +49,10 @@ import 'tabs/base_library_tab.dart';
 enum LibraryTabType { recommended, browse, collections, playlists, genres }
 
 bool _isPendingLibrary(MediaLibrary library) =>
-    LocalLibraryClient.isPendingLibrary(library) || TtplayServerClient.isPendingLibrary(library);
+    LocalLibraryClient.isPendingLibrary(library) || DSPLAYServerClient.isPendingLibrary(library);
 
 bool _isPendingGlobalKey(String? key) =>
-    key == LocalLibraryClient.pendingLibraryGlobalKey || key == TtplayServerClient.pendingLibraryGlobalKey;
+    key == LocalLibraryClient.pendingLibraryGlobalKey || key == DSPLAYServerClient.pendingLibraryGlobalKey;
 
 List<LibraryTabType> visibleLibraryTabs(MediaLibrary library) {
   if (_isPendingLibrary(library)) return const [LibraryTabType.browse];

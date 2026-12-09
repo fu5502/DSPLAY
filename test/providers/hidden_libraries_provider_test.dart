@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/storage_service.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/storage_service.dart';
 
 import '../test_helpers/prefs.dart';
 

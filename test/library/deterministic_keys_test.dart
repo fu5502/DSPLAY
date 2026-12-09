@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/library/deterministic_keys.dart';
-import 'package:ttplay/storage/storage_mount.dart';
+import 'package:dsplay/library/deterministic_keys.dart';
+import 'package:dsplay/storage/storage_mount.dart';
 
 void main() {
   test('Quark PC and all 6 OAuth drive providers produce colon-free IDs without root', () {

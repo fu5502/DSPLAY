@@ -100,7 +100,7 @@ import 'iptv/iptv_provider.dart';
 import 'library/member_source_store.dart';
 import 'services/cloud_synced_settings_bridge.dart';
 import 'services/sync_config_store.dart';
-import 'ttplay/ttplay_session_binder.dart';
+import 'dsplay/dsplay_session_binder.dart';
 import 'storage/http_range_reader.dart';
 import 'storage/mount_manager.dart';
 import 'storage/mount_registry.dart';
@@ -178,8 +178,8 @@ void _registerTvosPlatformPlugins() {
 bool _launchForceTv = false;
 
 void main(List<String> args) {
-  _launchForceTv = args.contains('--force-tv') || Platform.environment['TTPLAY_FORCE_TV'] == '1';
-  final binding = TTPlayWidgetsBinding.ensureInitialized();
+  _launchForceTv = args.contains('--force-tv') || Platform.environment['DSPLAY_FORCE_TV'] == '1';
+  final binding = DSPLAYWidgetsBinding.ensureInitialized();
   if (agentControlEnabled) AgentControlService.instance.register();
   AndroidExitDiagnostics.markStartupPhase(AndroidStartupPhase.dartMain);
   // Keep the accessibility tree available to Maestro and other UI automation
@@ -229,7 +229,7 @@ void _bootstrapApp() {
       darkTheme: monoTheme(MonoPalette.dark),
       resolveTheme: _resolveStartupTheme,
       // Android runs the Flutter surface in transparent mode over a window
-      // whose background TTPlayActivity already restored, so the loading frame
+      // whose background DSPLAYActivity already restored, so the loading frame
       // can leave the launch screen on display. Every other platform composites
       // opaquely and has nothing behind Flutter worth showing.
       transparentWhileLoading: Platform.isAndroid,
@@ -388,22 +388,22 @@ Future<_StartupDependencies> _initializeApplication() async {
 /// launch, antivirus interception). Official builds always define
 /// `GIT_COMMIT`, so resolve that first and only pay the platform read — inside
 /// a guard — when there is no commit to use.
-/// Formats a Sentry release identifier matching CI symbol uploads (`ttplay@<version>+<short_sha>`).
+/// Formats a Sentry release identifier matching CI symbol uploads (`dsplay@<version>+<short_sha>`).
 @visibleForTesting
 String formatSentryRelease({required String appVersion, required String commit}) {
   final cleanVersion = appVersion.trim().split('+').first.trim();
   final cleanCommit = commit.trim();
   final shortCommit = cleanCommit.length >= 7 ? cleanCommit.substring(0, 7) : cleanCommit;
   if (cleanVersion.isNotEmpty && shortCommit.isNotEmpty) {
-    return 'ttplay@$cleanVersion+$shortCommit';
+    return 'dsplay@$cleanVersion+$shortCommit';
   }
   if (cleanVersion.isNotEmpty) {
-    return 'ttplay@$cleanVersion';
+    return 'dsplay@$cleanVersion';
   }
   if (shortCommit.isNotEmpty) {
-    return 'ttplay@$shortCommit';
+    return 'dsplay@$shortCommit';
   }
-  return 'ttplay@unknown';
+  return 'dsplay@unknown';
 }
 
 String _sentryRelease() => formatSentryRelease(appVersion: _appVersion, commit: gitCommit);
@@ -794,7 +794,7 @@ class StartupBootstrap<T> extends StatefulWidget {
   /// background, so the loading frame must not cover it.
   ///
   /// True only on Android, where `TransparencyMode.transparent` lets the
-  /// window decor show through and `TTPlayActivity` has already restored the
+  /// window decor show through and `DSPLAYActivity` has already restored the
   /// persisted launch colour.
   final bool transparentWhileLoading;
 
@@ -1408,7 +1408,7 @@ Future<void> _logEnvironmentDiagnostics() async {
   final commitSuffix = gitCommit.isNotEmpty ? ' (${gitCommit.substring(0, 7)})' : '';
   String renderer = '';
   if (Platform.isAndroid) {
-    final rendererName = await const MethodChannel('com.ttai.ttplay/theme').invokeMethod<String>('getRenderer');
+    final rendererName = await const MethodChannel('io.github.fu5502.dsplay/theme').invokeMethod<String>('getRenderer');
     renderer = ' [$rendererName]';
     if (_crashReporterReady) {
       await Future.sync(() => Sentry.configureScope((scope) => scope.setTag('renderer', rendererName ?? 'unknown')));
@@ -1420,7 +1420,7 @@ Future<void> _logEnvironmentDiagnostics() async {
     );
   }
   appLogger.i(
-    'TTPlay v${packageInfo.version}+${packageInfo.buildNumber}$commitSuffix$renderer'
+    'DSPLAY v${packageInfo.version}+${packageInfo.buildNumber}$commitSuffix$renderer'
     ' [effects: ${DevicePerformance.describeSync()}]',
   );
   appLogger.i('Display: ${DevicePerformance.describeDisplay()}');
@@ -1699,7 +1699,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late final AppSessionController _appSessionController;
   late final SyncConfigStore _syncConfigStore;
   late final CloudSyncedSettingsBridge _cloudSyncedSettingsBridge;
-  late final TtplaySessionBinder _ttplaySessionBinder;
+  late final DSPLAYSessionBinder _dsplaySessionBinder;
   late final IptvProvider _iptvProvider;
   late final DownloadManagerService _downloadManager;
   late final OfflineWatchSyncService _offlineWatchSyncService;
@@ -1764,9 +1764,9 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
     _mountManager = MountManager(
       MountRegistry(_appDatabase),
-      driveSession: () => _ttplaySessionBinder.cloudApiClient,
-      onCredentialsRotated: () => unawaited(_ttplaySessionBinder.syncCloudProjection().catchError((Object _) => null)),
-      syncCredentials: () => _ttplaySessionBinder.syncCloudProjection().then((_) {}),
+      driveSession: () => _dsplaySessionBinder.cloudApiClient,
+      onCredentialsRotated: () => unawaited(_dsplaySessionBinder.syncCloudProjection().catchError((Object _) => null)),
+      syncCredentials: () => _dsplaySessionBinder.syncCloudProjection().then((_) {}),
       bulkOptions: () => SettingsService.instanceOrNull?.bulkReadOptions ?? BulkReadOptions.defaults,
     );
     _libraryRepository = LibraryRepository(_appDatabase)..hiddenMountIds = () => _mountManager.hiddenOfflineMountIds;
@@ -1820,7 +1820,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     unawaited(_iptvProvider.loadLocalSources());
     _syncConfigStore = SyncConfigStore(_appDatabase);
     _cloudSyncedSettingsBridge = CloudSyncedSettingsBridge(widget.settings);
-    _ttplaySessionBinder = TtplaySessionBinder(
+    _dsplaySessionBinder = DSPLAYSessionBinder(
       sessionController: _appSessionController,
       serverManager: _serverManager,
       localLibraryClient: _localLibraryClient,
@@ -1828,7 +1828,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       settingsSyncBridge: _cloudSyncedSettingsBridge,
       onLocalLibraryMutated: _libraryScanService.notifyLibraryChanged,
     );
-    _ttplaySessionBinder.attachIptvProvider(_iptvProvider);
+    _dsplaySessionBinder.attachIptvProvider(_iptvProvider);
     if (bootstrap?.loginMode != null) {
       unawaited(_appSessionController.initialize());
     }
@@ -1838,7 +1838,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         bootstrap.loginMode == AppLoginMode.selfHosted &&
         bootstrap.selfHostedSession != null) {
       _localLibraryClient.seedMounts(bootstrap.initialMounts);
-      _ttplaySessionBinder.seedSelfHostedSynchronously(bootstrap.selfHostedSession!);
+      _dsplaySessionBinder.seedSelfHostedSynchronously(bootstrap.selfHostedSession!);
       AndroidExitDiagnostics.markStartupPhase(AndroidStartupPhase.mainScreen);
     } else if (bootstrap != null && bootstrap.isReadyForHome && bootstrap.loginMode != AppLoginMode.selfHosted) {
       configureLocalLibraryClientLabels(_localLibraryClient);
@@ -1909,7 +1909,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         }
         if (widget.enableBackgroundSyncServices && bootstrap.loginMode == AppLoginMode.selfHosted) {
           unawaited(
-            _ttplaySessionBinder.syncFromSession(
+            _dsplaySessionBinder.syncFromSession(
               refreshExternalServers: true,
               awaitCloudSync: false,
               cloudSyncDelay: const Duration(milliseconds: 1200),
@@ -2006,7 +2006,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     await _dlnaReceiverService.stop();
     _dlnaReceiverService.dispose();
     _cloudSyncedSettingsBridge.detach();
-    _ttplaySessionBinder.dispose();
+    _dsplaySessionBinder.dispose();
     _syncConfigStore.dispose();
     _iptvProvider.dispose();
     _appSessionController.dispose();
@@ -2047,7 +2047,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       _lanPairingService.dispose();
       _dlnaReceiverService.dispose();
       _cloudSyncedSettingsBridge.detach();
-      _ttplaySessionBinder.dispose();
+      _dsplaySessionBinder.dispose();
       _syncConfigStore.dispose();
       _iptvProvider.dispose();
       _appSessionController.dispose();
@@ -2319,7 +2319,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ChangeNotifierProvider<LanPairingService>.value(value: _lanPairingService),
         ChangeNotifierProvider<AppSessionController>.value(value: _appSessionController),
         Provider<SyncConfigStore>.value(value: _syncConfigStore),
-        ChangeNotifierProvider<TtplaySessionBinder>.value(value: _ttplaySessionBinder),
+        ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: _dsplaySessionBinder),
         ChangeNotifierProvider<IptvProvider>.value(value: _iptvProvider),
         Provider<ConnectionRegistry>.value(value: _connections),
         Provider<ProfileRegistry>(create: (_) => ProfileRegistry(_appDatabase)),
@@ -2347,7 +2347,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
           create: (context) {
             _serverManager.onJellyfinConnectionUpdated = context.read<ConnectionRegistry>().upsert;
             final provider = MultiServerProvider(_serverManager, _aggregationService);
-            _ttplaySessionBinder.attachMultiServerProvider(provider);
+            _dsplaySessionBinder.attachMultiServerProvider(provider);
             final bootstrap = widget.sessionBootstrap;
             if (bootstrap != null &&
                 bootstrap.isReadyForHome &&
@@ -2941,7 +2941,7 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
       if (!mounted) return;
     } else if (appSession.isSelfHosted) {
       try {
-        await context.read<TtplaySessionBinder>().syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
+        await context.read<DSPLAYSessionBinder>().syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
       } catch (e, st) {
         appLogger.e('Setup: failed to prepare the self-hosted session', error: e, stackTrace: st);
       }
@@ -3196,7 +3196,7 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Image.asset(
-                    'assets/ttplay_adaptive_foreground.png',
+                    'assets/dsplay_adaptive_foreground.png',
                     width: 160,
                     height: 160,
                     filterQuality: FilterQuality.medium,
@@ -3225,7 +3225,7 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
         children: [
           Center(
             child: Image.asset(
-              'assets/ttplay_adaptive_foreground.png',
+              'assets/dsplay_adaptive_foreground.png',
               width: 288,
               height: 288,
               filterQuality: FilterQuality.medium,

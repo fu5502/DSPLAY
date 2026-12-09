@@ -39,7 +39,7 @@ export const UserLoginPage: React.FC = () => {
   );
   const [errorMsg, setErrorMsg] = useState('');
 
-  const serverTitle = bootstrap?.server_name || 'TTPlay Media Library';
+  const serverTitle = bootstrap?.server_name || 'DSPLAY Media Library';
 
   const completeLogin = async (accessToken?: string) => {
     if (!accessToken) {
@@ -85,7 +85,7 @@ export const UserLoginPage: React.FC = () => {
               style={{ color: 'var(--accent)', flexShrink: 0 }}
             />
             <span className="muted-sm" style={{ lineHeight: 1.45 }}>
-              使用 TTPlay 客户端账号登录，查看已登录设备及账号安全设置。
+              使用 DSPLAY 客户端账号登录，查看已登录设备及账号安全设置。
             </span>
           </div>
         </div>

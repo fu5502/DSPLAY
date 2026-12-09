@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/providers/discover_provider.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/services/settings_mutation_service.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/providers/discover_provider.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/services/settings_mutation_service.dart';
+import 'package:dsplay/services/settings_service.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/multi_server_fixtures.dart';

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 void main() {
   group('ExternalIds.intersects', () {

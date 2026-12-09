@@ -20,10 +20,10 @@ import '../../../library/library_scan_service.dart';
 import '../../../library/library_scrape_runner.dart';
 import '../../../library/library_settings.dart';
 import '../../../library/local_library_client.dart';
-import '../../../ttplay/ttplay_server_client.dart';
+import '../../../dsplay/dsplay_server_client.dart';
 import '../../storage/scraper_settings_screen.dart';
-import '../../ttplay_admin/ttplay_admin_guard.dart';
-import '../../ttplay_admin/ttplay_scraper_settings_screen.dart';
+import '../../dsplay_admin/dsplay_admin_guard.dart';
+import '../../dsplay_admin/dsplay_scraper_settings_screen.dart';
 import '../../../media/media_filter.dart';
 import '../../../media/media_sort.dart';
 import '../../../widgets/settings_builder.dart';
@@ -432,8 +432,8 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
 
   bool get _isMediaBrowserLibrary => widget.library.backend.usesMediaBrowserApi;
   bool get _isLocalPendingLibrary => LocalLibraryClient.isPendingLibrary(widget.library);
-  bool get _isTtplayPendingLibrary => TtplayServerClient.isPendingLibrary(widget.library);
-  bool get _isPendingLibrary => _isLocalPendingLibrary || _isTtplayPendingLibrary;
+  bool get _isDSPLAYPendingLibrary => DSPLAYServerClient.isPendingLibrary(widget.library);
+  bool get _isPendingLibrary => _isLocalPendingLibrary || _isDSPLAYPendingLibrary;
   int get _activeFetchSize => _isMediaBrowserLibrary ? _mediaBrowserFetchSize : _fetchSize;
 
   // Focus nodes for filter chips
@@ -1863,7 +1863,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
                   height: _pendingHeaderHeight,
                   builder: (_) => _PendingScrapeHeader(
                     totalSize: totalSize,
-                    isSelfHosted: _isTtplayPendingLibrary,
+                    isSelfHosted: _isDSPLAYPendingLibrary,
                     primaryButtonFocusNode: _pendingPrimaryButtonFocusNode,
                     settingsButtonFocusNode: _pendingSettingsButtonFocusNode,
                     onRescrape: _triggerRescrape,
@@ -2422,9 +2422,9 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
   }
 
   Future<void> _triggerRescrape() async {
-    if (_isTtplayPendingLibrary) {
+    if (_isDSPLAYPendingLibrary) {
       if (PlatformDetector.isTV()) return;
-      final admin = resolveTtplayAdminService(context);
+      final admin = resolveDSPLAYAdminService(context);
       if (admin == null) return;
       try {
         await admin.triggerScrape(retryUnmatched: true);
@@ -2437,7 +2437,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
         if (mounted) {
           ScaffoldMessenger.maybeOf(context)
             ?..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(ttplayAdminErrorText(e))));
+            ..showSnackBar(SnackBar(content: Text(dsplayAdminErrorText(e))));
         }
       }
       return;
@@ -2460,12 +2460,12 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
   }
 
   void _openScraperSettings() {
-    if (_isTtplayPendingLibrary) {
+    if (_isDSPLAYPendingLibrary) {
       if (PlatformDetector.isTV()) return;
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: RouteSettings(name: t.serverAdmin.scraperTitle),
-          builder: (_) => const TtplayScraperSettingsScreen(),
+          builder: (_) => const DSPLAYScraperSettingsScreen(),
         ),
       );
       return;
@@ -2525,7 +2525,7 @@ class _PendingScrapeHeader extends StatelessWidget {
     final scans = context.watch<LibraryScanService?>();
     final hasSettingsStore = Provider.of<LibrarySettingsStore?>(context, listen: false) != null;
     final selfHostedAdmin =
-        isSelfHosted && !PlatformDetector.isTV() && resolveTtplayAdminService(context, watch: true) != null;
+        isSelfHosted && !PlatformDetector.isTV() && resolveDSPLAYAdminService(context, watch: true) != null;
 
     final update = scans?.update;
     final scrapeStatus = scans?.scrapeStatus;

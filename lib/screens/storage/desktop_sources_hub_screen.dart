@@ -13,7 +13,7 @@ import '../../providers/multi_server_provider.dart';
 import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
-import '../../ttplay/ttplay_server_client.dart';
+import '../../dsplay/dsplay_server_client.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/desktop_top_bar.dart';
 import '../settings/add_connection_screen.dart';
@@ -122,7 +122,7 @@ class _DesktopSourcesHubScreenState extends State<DesktopSourcesHubScreen> {
     }();
     final serverCount =
         multiServer?.serverIds
-            .where((id) => id != LocalLibraryClient.localServerId && id != TtplayServerClient.primaryServerId)
+            .where((id) => id != LocalLibraryClient.localServerId && id != DSPLAYServerClient.primaryServerId)
             .length ??
         0;
 

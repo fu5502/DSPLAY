@@ -3,14 +3,14 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/database/download_operations.dart';
-import 'package:ttplay/database/tvos_database_recovery_store.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/utils/active_client_scope.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/database/download_operations.dart';
+import 'package:dsplay/database/tvos_database_recovery_store.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/utils/active_client_scope.dart';
 
 import '../test_helpers/download_fixtures.dart';
 import '../test_helpers/prefs.dart';
@@ -113,7 +113,7 @@ class _AppDatabaseTestSuite {
         await db.close();
         resetSharedPreferencesForTest();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_orphaned_sidecars_test_');
-        final file = File('${tempDir.path}/ttplay_downloads.db');
+        final file = File('${tempDir.path}/dsplay_downloads.db');
         final wal = File('${file.path}-wal');
         final shm = File('${file.path}-shm');
         AppDatabase? opened;
@@ -146,7 +146,7 @@ class _AppDatabaseTestSuite {
         await db.close();
         resetSharedPreferencesForTest();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_live_sidecars_test_');
-        final file = File('${tempDir.path}/ttplay_downloads.db');
+        final file = File('${tempDir.path}/dsplay_downloads.db');
         final wal = File('${file.path}-wal');
         final shm = File('${file.path}-shm');
         AppDatabase? opened;
@@ -177,9 +177,9 @@ class _AppDatabaseTestSuite {
       });
 
       test('a different database version is rejected without rewriting its contents', () async {
-        final dir = await Directory.systemTemp.createTemp('ttplay_db_version_');
+        final dir = await Directory.systemTemp.createTemp('dsplay_db_version_');
         addTearDown(() => dir.delete(recursive: true));
-        final file = File('${dir.path}/ttplay_downloads.db');
+        final file = File('${dir.path}/dsplay_downloads.db');
         final original = AppDatabase.forTesting(NativeDatabase(file));
         await original.customStatement('CREATE TABLE sentinel(value TEXT)');
         await original.customStatement("INSERT INTO sentinel VALUES ('keep')");
@@ -201,7 +201,7 @@ class _AppDatabaseTestSuite {
         resetSharedPreferencesForTest();
         CredentialVault.resetKeyForTesting();
         final tempDir = await Directory.systemTemp.createTemp('plezy_db_credential_recovery_test_');
-        final file = File('${tempDir.path}/ttplay_downloads.db');
+        final file = File('${tempDir.path}/dsplay_downloads.db');
         final prefs = await BaseSharedPreferencesService.sharedCache();
         AppDatabase? seeded;
         AppDatabase? opened;

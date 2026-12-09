@@ -6,15 +6,15 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/iptv/iptv_channel_cache.dart';
-import 'package:ttplay/iptv/iptv_models.dart';
-import 'package:ttplay/iptv/iptv_provider.dart';
-import 'package:ttplay/library/member_source_store.dart';
-import 'package:ttplay/library_cloud/cloud_external_mirror_store.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/services/credential_vault.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/iptv/iptv_channel_cache.dart';
+import 'package:dsplay/iptv/iptv_models.dart';
+import 'package:dsplay/iptv/iptv_provider.dart';
+import 'package:dsplay/library/member_source_store.dart';
+import 'package:dsplay/library_cloud/cloud_external_mirror_store.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/services/credential_vault.dart';
 
 import '../test_helpers/prefs.dart';
 

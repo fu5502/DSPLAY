@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the installed user Flatpak against its runtime, not the build SDK.
 
-Run after `flatpak install --user ./ttplay-linux-<arch>.flatpak`.
+Run after `flatpak install --user ./dsplay-linux-<arch>.flatpak`.
 This does not replace graphical playback verification on a Wayland desktop.
 """
 
@@ -12,12 +12,12 @@ import subprocess
 # Enumerate inside the sandbox: the host must not resolve these dependencies.
 CHECK = r'''
 set -euo pipefail
-export LD_LIBRARY_PATH=/app/ttplay/lib
-for executable in /app/bin/ttplay /app/ttplay/ttplay /app/ttplay/ttplay.sh; do
+export LD_LIBRARY_PATH=/app/dsplay/lib
+for executable in /app/bin/dsplay /app/dsplay/dsplay /app/dsplay/dsplay.sh; do
     test -x "$executable" || { echo "Not executable: $executable" >&2; exit 1; }
 done
-if test -f /app/ttplay/lib/crashpad_handler; then
-    test -x /app/ttplay/lib/crashpad_handler
+if test -f /app/dsplay/lib/crashpad_handler; then
+    test -x /app/dsplay/lib/crashpad_handler
 fi
 count=0
 while IFS= read -r -d '' object; do
@@ -29,7 +29,7 @@ while IFS= read -r -d '' object; do
         exit 1
     fi
     count=$((count + 1))
-done < <(find /app/ttplay -type f -print0)
+done < <(find /app/dsplay -type f -print0)
 test "$count" -gt 0
 printf 'Resolved all dependencies for %s ELF objects in the installed runtime.\n' "$count"
 '''
@@ -41,5 +41,5 @@ architecture = {"x64": "x86_64", "arm64": "aarch64"}.get(args.arch)
 arch_options = [f"--arch={architecture}"] if architecture else []
 
 subprocess.run([
-    "flatpak", "run", "--user", *arch_options, "--command=bash", "com.ttai.ttplay", "-c", CHECK,
+    "flatpak", "run", "--user", *arch_options, "--command=bash", "io.github.fu5502.dsplay", "-c", CHECK,
 ], check=True)

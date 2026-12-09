@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/screens/video_player/playback_failure_action.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/screens/video_player/playback_failure_action.dart';
 
 bool offers({
   bool isLive = false,

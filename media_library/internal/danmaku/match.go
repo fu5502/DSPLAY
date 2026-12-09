@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"ttplay/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/library"
 )
 
 // Reuse the work already scraped for this library item. Matching does not need

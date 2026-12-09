@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/account_preferences.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/media/media_server_user_profile.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/services/media_browser_account_preferences_source.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/account_preferences.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/media/media_server_user_profile.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/services/media_browser_account_preferences_source.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/http_fixtures.dart';
@@ -299,7 +299,7 @@ void main() {
       expect(posts, hasLength(1));
       final post = posts.single;
       expect(post.url.path, '/DisplayPreferences/usersettings');
-      expect(post.url.queryParameters['client'], 'TTPlay');
+      expect(post.url.queryParameters['client'], 'DSPLAY');
       expect(post.url.queryParameters['userId'], 'user-1');
       final body = jsonDecode(post.body) as Map<String, dynamic>;
       final customPrefs = body['CustomPrefs'] as Map<String, dynamic>;

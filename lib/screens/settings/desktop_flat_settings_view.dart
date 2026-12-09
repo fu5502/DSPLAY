@@ -34,7 +34,7 @@ import '../../storage/mount_manager.dart';
 import '../../storage/storage_mount.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
-import '../../ttplay/ttplay_server_client.dart';
+import '../../dsplay/dsplay_server_client.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/quality_preset_labels.dart';
 import '../../utils/snackbar_helper.dart';
@@ -52,7 +52,7 @@ import '../storage/library_preview_screen.dart';
 import '../storage/mount_edit_screen.dart';
 import '../storage/mounts_screen.dart';
 import '../storage/scraper_settings_screen.dart';
-import '../ttplay_admin/ttplay_admin_guard.dart';
+import '../dsplay_admin/dsplay_admin_guard.dart';
 import 'about_screen.dart';
 import 'account_preferences_screen.dart';
 import 'add_connection_screen.dart';
@@ -463,7 +463,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
             builder: (ctx) {
               final serverCount =
                   _maybeWatch<MultiServerProvider>(ctx)?.serverIds
-                      .where((id) => id != LocalLibraryClient.localServerId && id != TtplayServerClient.primaryServerId)
+                      .where((id) => id != LocalLibraryClient.localServerId && id != DSPLAYServerClient.primaryServerId)
                       .length ??
                   0;
               final sub = serverCount > 0
@@ -1159,7 +1159,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
               builder: (_) => Padding(padding: const EdgeInsets.only(top: 4), child: updateWidget),
             ),
           _FlatItemSpec(
-            keywords: '关于 版本 ttplay about',
+            keywords: '关于 版本 dsplay about',
             builder: (ctx) => _DesktopActionRow(
               icon: Symbols.info_rounded,
               title: t.settings.about,
@@ -1195,7 +1195,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
     final scheme = theme.colorScheme;
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchTtplayBinder(context);
+    final binder = maybeWatchDSPLAYBinder(context);
     final syncing = binder?.isCloudProjectionSyncing == true;
     final conflict = binder?.lastMatchConflict;
     final name = session?.nickname?.trim();

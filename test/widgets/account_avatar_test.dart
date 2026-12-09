@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/widgets/account_avatar.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/widgets/account_avatar.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

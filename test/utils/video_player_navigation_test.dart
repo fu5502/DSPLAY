@@ -4,26 +4,26 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
 
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/media_version.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/mpv/player/player_native.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/services/downloaded_video_source.dart';
-import 'package:ttplay/services/offline_watch_sync_service.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/saf_storage_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/video_player_navigation.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/media_version.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/mpv/player/player_native.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/services/downloaded_video_source.dart';
+import 'package:dsplay/services/offline_watch_sync_service.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/saf_storage_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/video_player_navigation.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/prefs.dart';
@@ -39,8 +39,8 @@ void main() {
     final pages = <_PlaybackPageState>[];
     int? nativeOwner;
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       methodHandler: (call) async {
         if (call.method == 'initialize') {
           if (nativeOwner != null) throw PlatformException(code: 'owner_still_active');

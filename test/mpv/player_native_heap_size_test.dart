@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/player/player_native.dart';
+import 'package:dsplay/mpv/player/player_native.dart';
 
 import '../test_helpers/mock_player_channels.dart';
 
@@ -21,8 +21,8 @@ void main() {
     required Future<void> Function() testBody,
   }) {
     return withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       methodHandler: methodHandler,
       testBody: testBody,
     );

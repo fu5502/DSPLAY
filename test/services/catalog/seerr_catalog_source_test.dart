@@ -3,15 +3,15 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/models/catalog/catalog_item.dart';
-import 'package:ttplay/models/catalog/catalog_metadata.dart';
-import 'package:ttplay/models/seerr/seerr_session.dart';
-import 'package:ttplay/services/catalog/catalog_source.dart';
-import 'package:ttplay/services/catalog/seerr_catalog_source.dart';
-import 'package:ttplay/services/seerr/seerr_client.dart';
-import 'package:ttplay/services/seerr/seerr_constants.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/models/catalog/catalog_item.dart';
+import 'package:dsplay/models/catalog/catalog_metadata.dart';
+import 'package:dsplay/models/seerr/seerr_session.dart';
+import 'package:dsplay/services/catalog/catalog_source.dart';
+import 'package:dsplay/services/catalog/seerr_catalog_source.dart';
+import 'package:dsplay/services/seerr/seerr_client.dart';
+import 'package:dsplay/services/seerr/seerr_constants.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 import '../../test_helpers/http_fixtures.dart';
 

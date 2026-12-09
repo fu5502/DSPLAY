@@ -12,7 +12,7 @@ const previewSession = {};
 function remembered(device) {
   try {
     return (
-      localStorage.getItem("ttplay-review-v2-" + device) ||
+      localStorage.getItem("dsplay-review-v2-" + device) ||
       previewSession[device]
     );
   } catch {
@@ -22,8 +22,8 @@ function remembered(device) {
 function remember(value) {
   previewSession[view] = value;
   try {
-    if (value) localStorage.setItem("ttplay-review-v2-" + view, value);
-    else localStorage.removeItem("ttplay-review-v2-" + view);
+    if (value) localStorage.setItem("dsplay-review-v2-" + view, value);
+    else localStorage.removeItem("dsplay-review-v2-" + view);
   } catch {
     /* Some browsers disable storage for local HTML files. */
   }
@@ -42,7 +42,7 @@ const name = {
 };
 const platform = {
   tv: "Android TV",
-  pc: "Windows 11 · TTPlay",
+  pc: "Windows 11 · DSPLAY",
   web: "Edge · Windows 11",
 };
 const paths = {
@@ -68,7 +68,7 @@ function brand(small = false) {
   return (
     '<div class="brand ' +
     (small ? "mini" : "") +
-    '"><img src="../../assets/ttplay_icon.png" alt="">TTPlay</div>'
+    '"><img src="../../assets/dsplay_icon.png" alt="">DSPLAY</div>'
   );
 }
 function reset() {
@@ -146,7 +146,7 @@ function code() {
   );
 }
 function help() {
-  return '<p class="qr-help">打开手机 TTPlay，点右上角头像<br>选择 <strong>「扫一扫登录」</strong></p>';
+  return '<p class="qr-help">打开手机 DSPLAY，点右上角头像<br>选择 <strong>「扫一扫登录」</strong></p>';
 }
 function fields() {
   const isAdmin = view === "admin";
@@ -191,8 +191,8 @@ function tv() {
   if (!loginOpen) return library();
   const isQr = method === "qr";
   const instructions = isQr
-    ? "打开手机 TTPlay，点媒体库右上角头像，<br>选择「扫一扫登录」。"
-    : "使用 TTPlay 账号，<br>同步你的片库和观看进度。";
+    ? "打开手机 DSPLAY，点媒体库右上角头像，<br>选择「扫一扫登录」。"
+    : "使用 DSPLAY 账号，<br>同步你的片库和观看进度。";
   return (
     '<section class="tv">' +
     brand() +
@@ -264,7 +264,7 @@ function pc() {
     home +
     `<div class="modal-scrim"><section class="pc-dialog" role="dialog" aria-modal="true" aria-labelledby="pc-heading">
     <button class="close-login" data-action="close" aria-label="关闭登录弹窗">×</button>
-    <h2 id="pc-heading">${qr ? "扫码登录 TTPlay" : method === "register" ? "注册 TTPlay" : "密码登录 TTPlay"}</h2>
+    <h2 id="pc-heading">${qr ? "扫码登录 DSPLAY" : method === "register" ? "注册 DSPLAY" : "密码登录 DSPLAY"}</h2>
     ${qr ? code() + help() : fields()}
     <div class="change-method"><button class="link" data-action="${qr ? "password" : "qr"}">${qr ? "使用账号密码登录" : "使用手机扫码登录"}</button></div>
     </section></div>`
@@ -292,7 +292,7 @@ function web() {
           (method === "qr" ? code() + help() : fields())) +
     '</div></div><footer class="web-footer">' +
     ic("lock") +
-    "play.ttai.net" +
+    "play.io.github.fu5502" +
     (admin ? "/admin" : "/login") +
     "</footer></section>"
   );
@@ -351,8 +351,8 @@ function showPhone() {
     platform[view] +
     "</dd>" +
     (view === "web"
-      ? "<dt>网站</dt><dd>play.ttai.net</dd>"
-      : "<dt>服务器</dt><dd>play.ttai.net</dd>") +
+      ? "<dt>网站</dt><dd>play.io.github.fu5502</dd>"
+      : "<dt>服务器</dt><dd>play.io.github.fu5502</dd>") +
     '<dt>登录账号</dt><dd>小林 · lin</dd></dl><button class="primary" data-action="approve">确认授权登录</button><button class="link" data-action="cancel">取消</button></div>';
   phone.showModal();
 }

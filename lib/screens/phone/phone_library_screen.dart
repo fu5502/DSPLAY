@@ -31,8 +31,8 @@ import '../../storage/storage_mount.dart';
 import '../../theme/mono_motion.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
-import '../../ttplay/ttplay_server_client.dart';
-import '../../ttplay/ttplay_session_binder.dart';
+import '../../dsplay/dsplay_server_client.dart';
+import '../../dsplay/dsplay_session_binder.dart';
 import '../../utils/formatters.dart';
 import '../../utils/hub_icons.dart';
 import '../../utils/media_image_helper.dart';
@@ -65,7 +65,7 @@ import '../storage/mounts_screen.dart';
 /// Returns true when [serverId] belongs to the primary local/cloud library
 /// rather than an external media server (Emby / Jellyfin / Plex).
 bool isPrimaryLibraryServerId(String? serverId) =>
-    serverId == null || serverId == LocalLibraryClient.localServerId || serverId == TtplayServerClient.primaryServerId;
+    serverId == null || serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId;
 
 /// Phone-only primary library & discovery screen (`媒体库` tab).
 class PhoneLibraryScreen extends StatefulWidget {
@@ -268,7 +268,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
 
   Future<void> _handleLogout() async {
     final session = context.read<AppSessionController?>();
-    final binder = context.read<TtplaySessionBinder?>();
+    final binder = context.read<DSPLAYSessionBinder?>();
     final selfHosted = session?.selfHostedSession;
     if (selfHosted == null) return;
     final summary = await binder?.pendingSummary();
@@ -403,7 +403,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         AppMenuHeader<String>(
           icon: Symbols.devices_rounded,
           label: '未登录',
-          subtitle: t.session.menuModeOfflineSubtitle(device: lan?.deviceName ?? 'TTPlay'),
+          subtitle: t.session.menuModeOfflineSubtitle(device: lan?.deviceName ?? 'DSPLAY'),
         ),
       const AppMenuDivider<String>(),
       if (PhoneAccountQrScreen.canAuthorize(selfHosted))
@@ -471,14 +471,14 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         await _handleLogout();
       case 'self_hosted_login':
         AppSessionController? appSession;
-        TtplaySessionBinder? binder;
+        DSPLAYSessionBinder? binder;
         try {
           appSession = context.read<AppSessionController?>();
         } on ProviderNotFoundException {
           appSession = null;
         }
         try {
-          binder = context.read<TtplaySessionBinder?>();
+          binder = context.read<DSPLAYSessionBinder?>();
         } on ProviderNotFoundException {
           binder = null;
         }
@@ -510,14 +510,14 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
     final hiddenKeys = hiddenLibrariesProvider.hiddenLibraryKeys;
 
     AppSessionController? appSession;
-    TtplaySessionBinder? binder;
+    DSPLAYSessionBinder? binder;
     try {
       appSession = context.watch<AppSessionController?>();
     } on ProviderNotFoundException {
       appSession = null;
     }
     try {
-      binder = context.watch<TtplaySessionBinder?>();
+      binder = context.watch<DSPLAYSessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -599,13 +599,13 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
     final theme = Theme.of(context);
     final isPending =
         selectedLibrary != null &&
-        (LocalLibraryClient.isPendingLibrary(selectedLibrary) || TtplayServerClient.isPendingLibrary(selectedLibrary));
+        (LocalLibraryClient.isPendingLibrary(selectedLibrary) || DSPLAYServerClient.isPendingLibrary(selectedLibrary));
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
       child: Row(
         children: [
-          Text('TTPlay', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+          Text('DSPLAY', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)),
           const SizedBox(width: 8),
           Expanded(
             child: showStatus
@@ -671,7 +671,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(18),
                     child: Image.asset(
-                      'assets/ttplay_icon.png',
+                      'assets/dsplay_icon.png',
                       width: 72,
                       height: 72,
                       errorBuilder: (_, _, _) => Container(
@@ -688,7 +688,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  '欢迎使用 TTPlay',
+                  '欢迎使用 DSPLAY',
                   style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
                   textAlign: TextAlign.center,
                 ),

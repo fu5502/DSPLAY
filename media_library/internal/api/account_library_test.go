@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/userdata"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/userdata"
 )
 
 func TestAccountLibraryIsolationAndRetry(t *testing.T) {
@@ -286,17 +286,17 @@ func TestFlutterAccountLibraryRoundTrip(t *testing.T) {
 }
 
 func TestFlutterAccountLibraryScale(t *testing.T) {
-	if os.Getenv("TTPLAY_TEST_LIBRARY_SCALE") == "" {
-		t.Skip("set TTPLAY_TEST_LIBRARY_SCALE to a comma-separated list of file counts")
+	if os.Getenv("DSPLAY_TEST_LIBRARY_SCALE") == "" {
+		t.Skip("set DSPLAY_TEST_LIBRARY_SCALE to a comma-separated list of file counts")
 	}
 	runFlutterAccountLibrary(t, "test/library_cloud/member_library_scale_test.dart")
 }
 
 func runFlutterAccountLibrary(t *testing.T, testFile string) {
 	t.Helper()
-	flutter := os.Getenv("TTPLAY_TEST_FLUTTER")
+	flutter := os.Getenv("DSPLAY_TEST_FLUTTER")
 	if flutter == "" {
-		t.Skip("set TTPLAY_TEST_FLUTTER to the Flutter executable for the cross-client integration test")
+		t.Skip("set DSPLAY_TEST_FLUTTER to the Flutter executable for the cross-client integration test")
 	}
 	srv, _, _ := newTestAPIServer(t, "")
 	srv = NewServer(srv.Store, srv.Meta, srv.Scraper, srv.Hub, srv.Plat, srv.Acc)
@@ -305,7 +305,7 @@ func runFlutterAccountLibrary(t *testing.T, testFile string) {
 	defer server.Close()
 	cmd := exec.Command(flutter, "test", "--no-pub", "--reporter", "expanded", testFile)
 	cmd.Dir = filepath.Join("..", "..", "..")
-	cmd.Env = append(os.Environ(), "TTPLAY_TEST_MEMBER_SERVER="+server.URL)
+	cmd.Env = append(os.Environ(), "DSPLAY_TEST_MEMBER_SERVER="+server.URL)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)

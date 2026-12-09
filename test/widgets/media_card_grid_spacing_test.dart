@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/widgets/media_card.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/widgets/media_card.dart';
 
 import '../test_helpers/prefs.dart';
 import '../test_helpers/media_items.dart';

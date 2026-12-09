@@ -143,12 +143,12 @@ Map<String, String> pan139BuildHeaders({
 String buildPan139CaptureScript({required bool isDesktop}) {
   final postExpr = isDesktop
       ? "if (window.desktopWebview && typeof window.desktopWebview.postMessage === 'function') { window.desktopWebview.postMessage('direct_auth_captured', serialized); }"
-      : "if (window.TtplayDirectAuth && typeof window.TtplayDirectAuth.postMessage === 'function') { window.TtplayDirectAuth.postMessage(serialized); }";
+      : "if (window.DSPLAYDirectAuth && typeof window.DSPLAYDirectAuth.postMessage === 'function') { window.DSPLAYDirectAuth.postMessage(serialized); }";
 
   return '''
 (() => {
-  if (window.__ttplay139Hooked) return;
-  window.__ttplay139Hooked = true;
+  if (window.__dsplay139Hooked) return;
+  window.__dsplay139Hooked = true;
   let reported = false;
 
   const readCookie = (key) => {

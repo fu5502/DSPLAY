@@ -6,9 +6,9 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/services/device_performance.dart';
-import 'package:ttplay/utils/media_image_helper.dart';
-import 'package:ttplay/widgets/optimized_media_image.dart';
+import 'package:dsplay/services/device_performance.dart';
+import 'package:dsplay/utils/media_image_helper.dart';
+import 'package:dsplay/widgets/optimized_media_image.dart';
 
 void main() {
   testWidgets('network widget matches the shared server artwork provider', (tester) async {
@@ -49,7 +49,7 @@ void main() {
     expect(widgetCached.cacheKey, sharedCached.cacheKey);
     expect(widgetCached.cacheKey, isNotNull);
     expect(widgetCached.headers, sharedCached.headers);
-    expect(widgetCached.headers, const {'User-Agent': 'TTPlay'});
+    expect(widgetCached.headers, const {'User-Agent': 'DSPLAY'});
     expect(widgetCached.maxWidth, sharedCached.maxWidth);
     expect(widgetCached.maxWidth, isNull);
     expect(widgetCached.maxHeight, sharedCached.maxHeight);

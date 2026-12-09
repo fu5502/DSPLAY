@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/trackers/anime_lists_mapping.dart';
-import 'package:ttplay/services/trackers/anime_episode_progress_resolver.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/trackers/anime_lists_mapping.dart';
+import 'package:dsplay/services/trackers/anime_episode_progress_resolver.dart';
 import '../../test_helpers/media_items.dart';
 
 class _FakeMediaServerClient implements MediaServerClient {

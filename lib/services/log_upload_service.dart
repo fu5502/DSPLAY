@@ -3,17 +3,17 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../utils/media_server_http_client.dart';
-import 'ttplay_server.dart';
+import 'dsplay_server.dart';
 
 /// Default `media_library` server base URL for client diagnostic log uploads.
 /// Hardcoded to the live media server for now; can still be overridden via
-/// `--dart-define=TTPLAY_LOG_UPLOAD_URL=...` or `--dart-define=TTPLAY_RELAY_BASE_URL=...`.
+/// `--dart-define=DSPLAY_LOG_UPLOAD_URL=...` or `--dart-define=DSPLAY_RELAY_BASE_URL=...`.
 const String defaultLogUploadBaseUrl = String.fromEnvironment(
-  'TTPLAY_LOG_UPLOAD_URL',
-  defaultValue: ttplayOfficialBaseUrl,
+  'DSPLAY_LOG_UPLOAD_URL',
+  defaultValue: dsplayOfficialBaseUrl,
 );
 
-/// TTPlay server endpoint that returns a short, quotable Log ID.
+/// DSPLAY server endpoint that returns a short, quotable Log ID.
 const String logUploadEndpoint = '$defaultLogUploadBaseUrl/logs';
 
 @visibleForTesting
@@ -23,7 +23,7 @@ String? logUploadBaseUrlOverride;
 String resolveLogUploadBaseUrl() {
   final raw =
       logUploadBaseUrlOverride ??
-      (ttplayServerBaseUrl.trim().isNotEmpty ? ttplayServerBaseUrl : defaultLogUploadBaseUrl);
+      (dsplayServerBaseUrl.trim().isNotEmpty ? dsplayServerBaseUrl : defaultLogUploadBaseUrl);
   return raw.trim().replaceFirst(RegExp(r'/+$'), '');
 }
 
@@ -89,7 +89,7 @@ Future<String> uploadDiagnosticText(
   }
   final headers = <String, String>{
     'Content-Type': 'text/plain; charset=utf-8',
-    'User-Agent': 'TTPlay/DiagnosticUploader',
+    'User-Agent': 'DSPLAY/DiagnosticUploader',
   };
   if (metadataHeaders != null) {
     for (final entry in metadataHeaders.entries) {

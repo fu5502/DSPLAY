@@ -13,13 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 const (
 	maxUpstreamBodyBytes = 12 * 1024 * 1024
 	httpClientTimeout    = 15 * time.Second
-	defaultUserAgent     = "TTPlay/1.0"
+	defaultUserAgent     = "DSPLAY/1.0"
 )
 
 type sfCall struct {

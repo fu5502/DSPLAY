@@ -10,53 +10,53 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/profiles/active_profile_provider.dart';
-import 'package:ttplay/profiles/plex_home_service.dart';
-import 'package:ttplay/profiles/profile_connection_registry.dart';
-import 'package:ttplay/profiles/profile_registry.dart';
-import 'package:ttplay/providers/account_preferences_controller.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/providers/seerr_account_provider.dart';
-import 'package:ttplay/providers/theme_provider.dart';
-import 'package:ttplay/providers/trackers_provider.dart';
-import 'package:ttplay/screens/auth/self_hosted_login_screen.dart';
-import 'package:ttplay/screens/settings/settings_screen.dart';
-import 'package:ttplay/services/background_work_diagnostics_service.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/donation_service.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/download_manager_service.dart';
-import 'package:ttplay/services/file_picker_service.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/settings_export_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/storage_service.dart';
-import 'package:ttplay/services/supporter/supporter_mode.dart';
-import 'package:ttplay/services/supporter/supporter_service.dart';
-import 'package:ttplay/services/update_service.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/ttplay/ttplay_session_binder.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/app_icon.dart';
-import 'package:ttplay/widgets/dialog_action_button.dart';
-import 'package:ttplay/widgets/focusable_list_tile.dart';
-import 'package:ttplay/widgets/loading_indicator_box.dart';
-import 'package:ttplay/widgets/setting_tile.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/profiles/active_profile_provider.dart';
+import 'package:dsplay/profiles/plex_home_service.dart';
+import 'package:dsplay/profiles/profile_connection_registry.dart';
+import 'package:dsplay/profiles/profile_registry.dart';
+import 'package:dsplay/providers/account_preferences_controller.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/providers/seerr_account_provider.dart';
+import 'package:dsplay/providers/theme_provider.dart';
+import 'package:dsplay/providers/trackers_provider.dart';
+import 'package:dsplay/screens/auth/self_hosted_login_screen.dart';
+import 'package:dsplay/screens/settings/settings_screen.dart';
+import 'package:dsplay/services/background_work_diagnostics_service.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/donation_service.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/download_manager_service.dart';
+import 'package:dsplay/services/file_picker_service.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/settings_export_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/storage_service.dart';
+import 'package:dsplay/services/supporter/supporter_mode.dart';
+import 'package:dsplay/services/supporter/supporter_service.dart';
+import 'package:dsplay/services/update_service.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/dsplay/dsplay_session_binder.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/dialog_action_button.dart';
+import 'package:dsplay/widgets/focusable_list_tile.dart';
+import 'package:dsplay/widgets/loading_indicator_box.dart';
+import 'package:dsplay/widgets/setting_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/backend_client_fixtures.dart';
@@ -287,7 +287,7 @@ void main() {
   });
 
   testWidgets('background downloads tile renders and opens the injected blocked status', (tester) async {
-    const channel = MethodChannel('com.ttai.ttplay/device.settings-background-test');
+    const channel = MethodChannel('io.github.fu5502.dsplay/device.settings-background-test');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
       return switch (call.method) {
         'getBackgroundWorkSignals' => {
@@ -662,7 +662,7 @@ void main() {
       accountId: 'm1',
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: appSession,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -679,7 +679,7 @@ void main() {
         tester,
         database: sessionDb,
         appSession: appSession,
-        ttplayBinder: binder,
+        dsplayBinder: binder,
         seedConnection: testJellyfinConnection(machineId: 'jf-hidden', userId: 'u1'),
       );
 
@@ -722,7 +722,7 @@ void main() {
       accountId: 'm1',
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: appSession,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -735,7 +735,7 @@ void main() {
       binder.seedSelfHostedSynchronously(session);
       binder.cloudProjectionEngine?.stopListeningEvents();
 
-      harness = await _pumpSettingsScreen(tester, database: sessionDb, appSession: appSession, ttplayBinder: binder);
+      harness = await _pumpSettingsScreen(tester, database: sessionDb, appSession: appSession, dsplayBinder: binder);
 
       expect(find.text(t.storage.mediaSources), findsOneWidget);
       expect(find.text('IPTV 直播源'), findsOneWidget);
@@ -874,7 +874,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
   TargetPlatform platform = TargetPlatform.android,
   AppDatabase? database,
   AppSessionController? appSession,
-  TtplaySessionBinder? ttplayBinder,
+  DSPLAYSessionBinder? dsplayBinder,
   Connection? seedConnection,
   bool? dlnaSupportedOverride,
 }) async {
@@ -977,7 +977,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
           ChangeNotifierProvider<DownloadProvider>.value(value: downloadProvider),
           ChangeNotifierProvider<AccountPreferencesController>.value(value: accountPreferences),
           if (appSession != null) ChangeNotifierProvider<AppSessionController>.value(value: appSession),
-          if (ttplayBinder != null) ChangeNotifierProvider<TtplaySessionBinder>.value(value: ttplayBinder),
+          if (dsplayBinder != null) ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: dsplayBinder),
         ],
         child: MaterialApp(
           theme: monoTheme(MonoPalette.dark).copyWith(platform: platform),

@@ -458,7 +458,7 @@ class ActiveProfileBinder {
       for (final serverId in serverManager.registeredServerIds) {
         if (serverId == LocalLibraryClient.localServerId || serverManager.isSelfHostedServer(serverId)) {
           // Not tied to any connection: every profile sees the active
-          // workspace server (local library or self-hosted ttplay-server).
+          // workspace server (local library or self-hosted dsplay-server).
           visibleServerIds.add(serverId);
           continue;
         }

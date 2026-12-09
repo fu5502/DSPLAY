@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/media_subscription.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/media_subscription.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/http_fixtures.dart';

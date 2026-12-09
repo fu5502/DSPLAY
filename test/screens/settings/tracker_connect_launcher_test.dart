@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/screens/settings/tracker_connect_launcher.dart';
-import 'package:ttplay/widgets/pending_auth_dialog.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/screens/settings/tracker_connect_launcher.dart';
+import 'package:dsplay/widgets/pending_auth_dialog.dart';
 
 /// Knobs for one launched connect flow: the pending `connect` future the
 /// launcher awaits, and a count of provider-level cancellations.

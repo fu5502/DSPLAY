@@ -66,7 +66,7 @@ class CloudApiClient {
   Map<String, String> _baseHeaders({bool jsonContent = false, bool gzipBody = false}) => {
     'accept': 'application/json',
     'authorization': 'Bearer $accessToken',
-    'x-ttplay-client': 'plezy/$_clientPlatform/$protocolVersion',
+    'x-dsplay-client': 'plezy/$_clientPlatform/$protocolVersion',
     if (jsonContent) 'content-type': 'application/json; charset=utf-8',
     if (gzipBody) 'content-encoding': 'gzip',
   };

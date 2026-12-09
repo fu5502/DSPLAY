@@ -1,48 +1,48 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/navigation/navigation_tabs.dart';
-import 'package:ttplay/providers/catalog_sources_provider.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/ttplay/ttplay_session_binder.dart';
-import 'package:ttplay/theme/mono_tokens.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/app_icon.dart';
-import 'package:ttplay/widgets/side_navigation_rail.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/navigation/navigation_tabs.dart';
+import 'package:dsplay/providers/catalog_sources_provider.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/dsplay/dsplay_session_binder.dart';
+import 'package:dsplay/theme/mono_tokens.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/side_navigation_rail.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:drift/native.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/profiles/active_profile_provider.dart';
-import 'package:ttplay/profiles/profile_registry.dart';
-import 'package:ttplay/profiles/profile_connection.dart';
-import 'package:ttplay/profiles/profile_connection_registry.dart';
-import 'package:ttplay/profiles/plex_home_service.dart';
-import 'package:ttplay/services/storage_service.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/profiles/active_profile_provider.dart';
+import 'package:dsplay/profiles/profile_registry.dart';
+import 'package:dsplay/profiles/profile_connection.dart';
+import 'package:dsplay/profiles/profile_connection_registry.dart';
+import 'package:dsplay/profiles/plex_home_service.dart';
+import 'package:dsplay/services/storage_service.dart';
 
 import '../test_helpers/multi_server_fixtures.dart';
 import '../test_helpers/prefs.dart';
@@ -1211,7 +1211,7 @@ void main() {
     expect(find.byIcon(Symbols.fullscreen_rounded), findsNothing);
     expect(find.byIcon(Symbols.fullscreen_exit_rounded), findsNothing);
     expect(find.text(t.common.fullscreen), findsNothing);
-    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(find.textContaining('DSPLAY v'), findsNothing);
     expect(find.byType(FutureBuilder<String>), findsNothing);
 
     sideNavKey.currentState!.focusActiveItem();
@@ -1228,7 +1228,7 @@ void main() {
 
     // Collapsed rail and hover expand/collapse remain clean with no version footer.
     await _pumpBasicRail(tester, alwaysExpanded: false);
-    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(find.textContaining('DSPLAY v'), findsNothing);
     expect(find.byType(FutureBuilder<String>), findsNothing);
 
     final rail = find.descendant(of: find.byType(SideNavigationRail), matching: find.byType(AnimatedContainer)).first;
@@ -1238,12 +1238,12 @@ void main() {
     await tester.pump();
     await gesture.moveTo(tester.getCenter(rail));
     await tester.pumpAndSettle();
-    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(find.textContaining('DSPLAY v'), findsNothing);
 
     await gesture.moveTo(tester.getBottomRight(rail) + const Offset(100, -10));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
-    expect(find.textContaining('TTPlay v'), findsNothing);
+    expect(find.textContaining('DSPLAY v'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -1321,14 +1321,14 @@ void main() {
     final repo = LibraryRepository(db);
     final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
     final serverManager = MultiServerManager();
-    final ttplayBinder = TtplaySessionBinder(
+    final dsplayBinder = DSPLAYSessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
       isTv: () => false,
     );
     addTearDown(() async {
-      ttplayBinder.dispose();
+      dsplayBinder.dispose();
       serverManager.dispose();
       await mounts.dispose();
       sessionController.dispose();
@@ -1341,7 +1341,7 @@ void main() {
       platform: TargetPlatform.windows,
       sourceProviders: [
         ChangeNotifierProvider<AppSessionController>.value(value: sessionController),
-        ChangeNotifierProvider<TtplaySessionBinder>.value(value: ttplayBinder),
+        ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: dsplayBinder),
       ],
     );
 

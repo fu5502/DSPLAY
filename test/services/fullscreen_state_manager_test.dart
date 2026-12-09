@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/fullscreen_state_manager.dart';
+import 'package:dsplay/services/fullscreen_state_manager.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

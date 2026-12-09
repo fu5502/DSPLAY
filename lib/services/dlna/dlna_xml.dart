@@ -226,8 +226,8 @@ String buildDeviceDescriptionXml({
   required String udn,
   required String friendlyName,
   required String baseUrl,
-  String manufacturer = 'TTPlay',
-  String modelName = 'TTPlay Android TV',
+  String manufacturer = 'DSPLAY',
+  String modelName = 'DSPLAY Android TV',
 }) {
   final normalizedBase = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
   return '''<?xml version="1.0" encoding="utf-8"?>
@@ -242,8 +242,8 @@ String buildDeviceDescriptionXml({
     <dlna:X_DLNADOC xmlns:dlna="urn:schemas-dlna-org:device-1-0">DMR-1.50</dlna:X_DLNADOC>
     <friendlyName>${escapeXml(friendlyName)}</friendlyName>
     <manufacturer>${escapeXml(manufacturer)}</manufacturer>
-    <manufacturerURL>https://github.com/ttainet/TTPlay</manufacturerURL>
-    <modelDescription>TTPlay DLNA Digital Media Renderer</modelDescription>
+    <manufacturerURL>https://github.com/fu5502/DSPLAY</manufacturerURL>
+    <modelDescription>DSPLAY DLNA Digital Media Renderer</modelDescription>
     <modelName>${escapeXml(modelName)}</modelName>
     <modelNumber>1.0</modelNumber>
     <serialNumber>${escapeXml(udn)}</serialNumber>

@@ -225,7 +225,7 @@ val doviArtifacts = mapOf(
     "eba59678f89b792f5c6f802962e237542fe8328f6aa03a0a90ee77353dac3194"
   )
 )
-val doviBaseUrl = "https://github.com/ttainet/TTPlay-deps/releases/download/libdovi-v$doviVersion"
+val doviBaseUrl = "https://github.com/fu5502/DSPLAY-deps/releases/download/libdovi-v$doviVersion"
 
 val downloadLibdovi = tasks.register("downloadLibdovi") {
   val manifest = File(doviDir, ".manifest")
@@ -287,7 +287,7 @@ val downloadLibdovi = tasks.register("downloadLibdovi") {
 }
 
 android {
-  namespace = "com.ttai.ttplay"
+  namespace = "io.github.fu5502.dsplay"
   compileSdk = flutter.compileSdkVersion
   buildToolsVersion = "36.1.0"
   ndkVersion = "29.0.14206865"
@@ -303,7 +303,7 @@ android {
   }
 
   defaultConfig {
-    applicationId = "com.ttai.ttplay"
+    applicationId = "io.github.fu5502.dsplay"
     minSdk = 25 // Fire OS 6.x (API 25); the mpv-android AAR shares the same floor
     targetSdk = flutter.targetSdkVersion
     // Offset Android versionCode above 5000 so split-per-abi releases

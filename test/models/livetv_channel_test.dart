@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/livetv_channel.dart';
+import 'package:dsplay/models/livetv_channel.dart';
 
 void main() {
   test('favoriteChannelKey includes source and id', () {

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/navigation/main_screen_scope.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/theme/mono_theme.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/navigation/main_screen_scope.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/theme/mono_theme.dart';
 import 'package:provider/provider.dart';
 
 /// Pumps [tab] under the ancestors every library tab requires: [provider], an

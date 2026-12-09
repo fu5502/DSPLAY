@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/applog"
 )
 
 type CachedImage struct {
@@ -133,7 +133,7 @@ func (s *Service) FetchRemoteImage(ctx context.Context, src, size string) (Cache
 			if err != nil {
 				return nil, err
 			}
-			req.Header.Set("User-Agent", "ttplay-media-server/1.0")
+			req.Header.Set("User-Agent", "dsplay-media-server/1.0")
 			if parsedImgURL, pErr := url.Parse(targetURL); pErr == nil {
 				h := strings.ToLower(parsedImgURL.Hostname())
 				if h == "doubanio.com" || strings.HasSuffix(h, ".doubanio.com") {

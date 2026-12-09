@@ -1,8 +1,8 @@
 import 'package:intl/intl.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/app_locale_utils.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/utils/formatters.dart';
+import 'package:dsplay/i18n/app_locale_utils.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/utils/formatters.dart';
 
 void main() {
   setUp(() => LocaleSettings.setLocaleSync(AppLocale.en));

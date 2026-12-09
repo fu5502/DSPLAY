@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/utils/base_notifier.dart';
+import 'package:dsplay/utils/base_notifier.dart';
 
 class _IntNotifier extends BaseNotifier<int> {}
 

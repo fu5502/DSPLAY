@@ -1,13 +1,13 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/providers/offline_mode_provider.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/plex_auth_service.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/providers/offline_mode_provider.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/plex_auth_service.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/multi_server_fixtures.dart';

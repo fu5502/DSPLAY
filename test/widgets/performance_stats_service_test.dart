@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/widgets/video_controls/widgets/performance_overlay/performance_stats.dart';
-import 'package:ttplay/widgets/video_controls/widgets/performance_overlay/performance_stats_service.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/widgets/video_controls/widgets/performance_overlay/performance_stats.dart';
+import 'package:dsplay/widgets/video_controls/widgets/performance_overlay/performance_stats_service.dart';
 
 /// Player fake that answers mpv property queries from a fixed map.
 class _PropertyPlayer implements Player {

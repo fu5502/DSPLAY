@@ -1,4 +1,4 @@
-module ttplay/media_library
+module io.github.fu5502/media_library
 
 go 1.26.0
 

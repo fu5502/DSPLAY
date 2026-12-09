@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:ttplay/mpv/mpv.dart';
+import 'package:dsplay/mpv/mpv.dart';
 
 /// Rich fake [Player] for player and Watch Together tests.
 ///

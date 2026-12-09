@@ -301,11 +301,11 @@ class DlnaReceiverService extends ChangeNotifier {
     try {
       final identity = await DeviceIdentityService.resolve();
       final name = identity.deviceName?.trim() ?? '';
-      if (name.isEmpty) return 'TTPlay TV';
-      if (name.toLowerCase().startsWith('ttplay')) return name;
-      return 'TTPlay ($name)';
+      if (name.isEmpty) return 'DSPLAY TV';
+      if (name.toLowerCase().startsWith('dsplay')) return name;
+      return 'DSPLAY ($name)';
     } catch (_) {
-      return 'TTPlay TV';
+      return 'DSPLAY TV';
     }
   }
 
@@ -523,7 +523,7 @@ class DlnaReceiverService extends ChangeNotifier {
     switch (path) {
       case '/dlna/device.xml':
         final baseUrl = await _resolveBaseUrl(request);
-        body = buildDeviceDescriptionXml(udn: _udn ?? '', friendlyName: _friendlyName ?? 'TTPlay TV', baseUrl: baseUrl);
+        body = buildDeviceDescriptionXml(udn: _udn ?? '', friendlyName: _friendlyName ?? 'DSPLAY TV', baseUrl: baseUrl);
       case '/dlna/avtransport.xml':
         body = buildAvTransportScpdXml();
       case '/dlna/rendering.xml':
@@ -1079,7 +1079,7 @@ class DlnaReceiverService extends ChangeNotifier {
         ..statusCode = HttpStatus.ok
         ..headers.set('SID', sub.sid)
         ..headers.set('TIMEOUT', 'Second-$timeoutSeconds')
-        ..headers.set('SERVER', 'Android/14 UPnP/1.0 TTPlay/1.0');
+        ..headers.set('SERVER', 'Android/14 UPnP/1.0 DSPLAY/1.0');
       await request.response.close();
       return;
     }
@@ -1104,7 +1104,7 @@ class DlnaReceiverService extends ChangeNotifier {
       ..statusCode = HttpStatus.ok
       ..headers.set('SID', sid)
       ..headers.set('TIMEOUT', 'Second-$timeoutSeconds')
-      ..headers.set('SERVER', 'Android/14 UPnP/1.0 TTPlay/1.0');
+      ..headers.set('SERVER', 'Android/14 UPnP/1.0 DSPLAY/1.0');
     await request.response.close();
 
     // Send initial state event (SEQ: 0) asynchronously after SUBSCRIBE 200 OK.
@@ -1261,7 +1261,7 @@ class DlnaReceiverService extends ChangeNotifier {
     response.headers.set(HttpHeaders.contentTypeHeader, 'text/xml; charset="utf-8"');
     response.headers.set(HttpHeaders.contentLengthHeader, '${bytes.length}');
     response.headers.set('EXT', '');
-    response.headers.set('SERVER', 'Android/14 UPnP/1.0 TTPlay/1.0');
+    response.headers.set('SERVER', 'Android/14 UPnP/1.0 DSPLAY/1.0');
     response.add(bytes);
     await response.close();
   }

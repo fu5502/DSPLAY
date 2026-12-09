@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/app_icon/app_icon_catalog.dart';
-import 'package:ttplay/services/app_icon/app_icon_service.dart';
-import 'package:ttplay/services/supporter/supporter_mode.dart';
-import 'package:ttplay/services/supporter/supporter_service.dart';
+import 'package:dsplay/services/app_icon/app_icon_catalog.dart';
+import 'package:dsplay/services/app_icon/app_icon_service.dart';
+import 'package:dsplay/services/supporter/supporter_mode.dart';
+import 'package:dsplay/services/supporter/supporter_service.dart';
 
 import '../../test_helpers/app_icon_fakes.dart';
 

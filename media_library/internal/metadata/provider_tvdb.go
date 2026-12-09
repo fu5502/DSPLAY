@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 func (s *Service) tvdbLoginToken(ctx context.Context, cfg db.ServerSettings, forceRefresh bool) (string, error) {

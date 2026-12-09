@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/live_tv_support.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/models/livetv_program.dart';
-import 'package:ttplay/models/media_subscription.dart';
-import 'package:ttplay/screens/livetv/livetv_recording_actions.dart';
-import 'package:ttplay/screens/livetv/record_options_sheet.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/live_tv_support.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/models/livetv_program.dart';
+import 'package:dsplay/models/media_subscription.dart';
+import 'package:dsplay/screens/livetv/livetv_recording_actions.dart';
+import 'package:dsplay/screens/livetv/record_options_sheet.dart';
 
 class _FakeDvr implements LiveTvDvrSupport {
   final List<MediaSubscriptionCreateRequest> created = [];

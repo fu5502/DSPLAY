@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/widgets/focusable_list_tile.dart';
-import 'package:ttplay/widgets/setting_tile.dart';
-import 'package:ttplay/widgets/settings_section.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/widgets/focusable_list_tile.dart';
+import 'package:dsplay/widgets/setting_tile.dart';
+import 'package:dsplay/widgets/settings_section.dart';
 
 /// Settings rows must render exactly like every other row in the app on every
 /// platform. Each row type is measured against an untouched [FocusableListTile]

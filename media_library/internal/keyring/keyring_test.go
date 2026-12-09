@@ -3,8 +3,8 @@ package keyring
 import (
 	"testing"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func seedTestAccount(t *testing.T, store *db.Store, id string) {

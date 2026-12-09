@@ -13,11 +13,11 @@ OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", PROJECT_ROOT))
 ARCH_SUFFIX = os.environ.get("ARCH_SUFFIX", "x64")
 
 METADATA = {
-    "name": "ttplay",
+    "name": "dsplay",
     "license": "GPL-3.0",
     "vendor": "ttainet",
     "maintainer": "ttainet <noreply@github.com>",
-    "url": "https://github.com/ttainet/TTPlay",
+    "url": "https://github.com/fu5502/DSPLAY",
     "description": "A modern Plex, Jellyfin, and Emby client for desktop and mobile",
 }
 
@@ -153,12 +153,12 @@ def get_version() -> str:
 def generate_icons():
     """Generate icons at multiple sizes using ImageMagick."""
     print("Generating icons...")
-    source = PROJECT_ROOT / "assets/ttplay.png"
+    source = PROJECT_ROOT / "assets/dsplay.png"
 
     for size in ICON_SIZES:
         dest_dir = SCRIPT_DIR / f"icons/{size}x{size}"
         dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = dest_dir / "ttplay.png"
+        dest = dest_dir / "dsplay.png"
 
         # Try magick (ImageMagick 7) first, then convert (ImageMagick 6)
         for cmd in ["magick", "convert"]:
@@ -173,14 +173,14 @@ def generate_icons():
 def get_file_mappings() -> list[str]:
     """Get file mappings for fpm."""
     mappings = [
-        f"{BUILD_DIR}/=/opt/ttplay/",
-        f"{SCRIPT_DIR}/com.ttai.ttplay.desktop=/usr/share/applications/com.ttai.ttplay.desktop",
-        f"{SCRIPT_DIR}/ttplay.sh=/usr/bin/ttplay",
+        f"{BUILD_DIR}/=/opt/dsplay/",
+        f"{SCRIPT_DIR}/io.github.fu5502.dsplay.desktop=/usr/share/applications/io.github.fu5502.dsplay.desktop",
+        f"{SCRIPT_DIR}/dsplay.sh=/usr/bin/dsplay",
     ]
 
     for size in ICON_SIZES:
         mappings.append(
-            f"{SCRIPT_DIR}/icons/{size}x{size}/ttplay.png=/usr/share/icons/hicolor/{size}x{size}/apps/ttplay.png"
+            f"{SCRIPT_DIR}/icons/{size}x{size}/dsplay.png=/usr/share/icons/hicolor/{size}x{size}/apps/dsplay.png"
         )
 
     return mappings
@@ -308,7 +308,7 @@ def main():
     print(f"Building {ARCH_SUFFIX} packages for {METADATA['name']} version {version}")
 
     # Make scripts executable
-    for script in ["ttplay.sh", "after-install.sh", "after-remove.sh"]:
+    for script in ["dsplay.sh", "after-install.sh", "after-remove.sh"]:
         (SCRIPT_DIR / script).chmod(0o755)
 
     # Generate icons

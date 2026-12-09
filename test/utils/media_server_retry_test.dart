@@ -1,8 +1,8 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:ttplay/utils/media_server_retry.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
+import 'package:dsplay/utils/media_server_retry.dart';
 
 MediaServerHttpException _error(MediaServerHttpErrorType type) =>
     MediaServerHttpException(type: type, message: type.name);

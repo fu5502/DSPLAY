@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/media/library_query.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
+import 'package:dsplay/media/library_query.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 

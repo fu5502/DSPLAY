@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/screens/settings/settings_utils.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/quality_preset_labels.dart';
-import 'package:ttplay/widgets/setting_tile.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/screens/settings/settings_utils.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/quality_preset_labels.dart';
+import 'package:dsplay/widgets/setting_tile.dart';
 
 import '../test_helpers/prefs.dart';
 

@@ -1,5 +1,5 @@
 package userdata
-import("errors";"testing";"ttplay/media_library/internal/account")
+import("errors";"testing";"io.github.fu5502/media_library/internal/account")
 func TestAccountPersonalData(t *testing.T){
  _,_,svc:=openUserdataTestService(t)
  a:=&account.Principal{AccountID:"acc1"};b:=&account.Principal{AccountID:"acc2"}

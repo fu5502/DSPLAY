@@ -390,11 +390,11 @@ class MultiServerManager {
     _emitStatus();
   }
 
-  /// Server ids currently managed by the active self-hosted `ttplay-server` session
-  /// (`ttplay-server` plus enabled `ttplay-ext:*` external servers).
+  /// Server ids currently managed by the active self-hosted `dsplay-server` session
+  /// (`dsplay-server` plus enabled `dsplay-ext:*` external servers).
   Set<String> get selfHostedServerIds => Set.unmodifiable(_selfHostedServerIds);
 
-  /// Whether [serverId] belongs to the active self-hosted `ttplay-server` session.
+  /// Whether [serverId] belongs to the active self-hosted `dsplay-server` session.
   bool isSelfHostedServer(String serverId) => _selfHostedServerIds.contains(serverId);
 
   /// Detaches the local library client without closing it, so switching
@@ -648,7 +648,7 @@ class MultiServerManager {
     }
   }
 
-  /// Detaches and gracefully closes all self-hosted `ttplay-server` and
+  /// Detaches and gracefully closes all self-hosted `dsplay-server` and
   /// proxied external server clients.
   void clearSelfHostedServers() {
     if (_selfHostedServerIds.isEmpty) return;

@@ -9,7 +9,7 @@
          Only the platform HTTP stack (background_downloader, ExoPlayer's Cronet
          data source) reads this file. The app's own requests run on dart:io,
          which applies the same split through lib/utils/certificate_trust.dart
-         by loading the user store over com.ttai.ttplay/user_certificates. -->
+         by loading the user store over io.github.fu5502.dsplay/user_certificates. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
@@ -54,8 +54,8 @@
         <domain includeSubdomains="true">githubusercontent.com</domain>
         <!-- TMDB artwork (lib/services/catalog/seerr_catalog_source.dart:163). -->
         <domain includeSubdomains="true">image.tmdb.org</domain>
-        <!-- play.ttai.net: official TTPlay server (lib/services/ttplay_server.dart:2). -->
-        <domain includeSubdomains="true">ttai.net</domain>
+        <!-- play.io.github.fu5502: official DSPLAY server (lib/services/dsplay_server.dart:2). -->
+        <domain includeSubdomains="true">io.github.fu5502</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

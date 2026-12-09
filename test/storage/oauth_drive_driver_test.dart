@@ -4,12 +4,12 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/library_cloud/cloud_api_client.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_driver.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/storage/stream_proxy.dart';
+import 'package:dsplay/library_cloud/cloud_api_client.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_driver.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/storage/stream_proxy.dart';
 
 void main() {
   test('all 6 OAuth drive providers list pages, map IDs, resolve links, and list root fids', () async {
@@ -88,7 +88,7 @@ void main() {
             },
             wantUrl: 'https://cdn.115.com/film.mp4',
             wantHeaderKey: 'User-Agent',
-            wantHeaderContains: 'TTPlay/1.0',
+            wantHeaderContains: 'DSPLAY/1.0',
             wantRootFid: '4',
           ),
           (
@@ -200,7 +200,7 @@ void main() {
             expect(req.headers['Platform'], 'open_platform');
           }
           if (tc.provider == '115') {
-            expect(req.headers['User-Agent'], 'TTPlay/1.0');
+            expect(req.headers['User-Agent'], 'DSPLAY/1.0');
           }
           return http.Response(jsonEncode(tc.listPage1), 200);
         }
@@ -315,11 +315,11 @@ void main() {
     expect(rotatedGrants.single.fnSignKey, 'fn-key');
   });
 
-  test('non-FN refresh uses TTPlay stateless /refresh relay and recovers from conflict via syncLatestGrant', () async {
+  test('non-FN refresh uses DSPLAY stateless /refresh relay and recovers from conflict via syncLatestGrant', () async {
     final proxy = StreamProxy();
     addTearDown(proxy.stop);
     final apiClient = CloudApiClient(
-      baseUrl: 'https://ttplay.example',
+      baseUrl: 'https://dsplay.example',
       accessToken: 'viewer',
       httpClient: MockClient((req) async {
         expect(req.url.path, '/api/v1/drive/oauth/115/refresh');
@@ -762,7 +762,7 @@ void main() {
   });
 
   test(
-    'Aliyun grant with oplist tokenSource refreshes via renewapi without TTPlay session and retries on 401',
+    'Aliyun grant with oplist tokenSource refreshes via renewapi without DSPLAY session and retries on 401',
     () async {
       final proxy = StreamProxy();
       addTearDown(proxy.stop);

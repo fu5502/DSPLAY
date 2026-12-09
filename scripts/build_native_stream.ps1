@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$crateDir = Join-Path $repoRoot 'native\ttplay_stream'
+$crateDir = Join-Path $repoRoot 'native\dsplay_stream'
 
 function Resolve-AndroidNdkDir {
   $candidates = New-Object System.Collections.Generic.List[string]
@@ -61,7 +61,7 @@ function Build-AndroidTarget {
   if (-not (Test-Path $ar)) { throw "Missing NDK archiver: $ar" }
   if (-not (Test-Path $ranlib)) { throw "Missing NDK ranlib: $ranlib" }
 
-  Write-Host "Building libttplay_stream.so for Android $Abi ($RustTarget)..."
+  Write-Host "Building libdsplay_stream.so for Android $Abi ($RustTarget)..."
   Set-Item "Env:RANLIB" $ranlib
   Set-Item "Env:AR_$tripleUnder" $ar
   Set-Item "Env:CC_$tripleUnder" $clang
@@ -71,18 +71,18 @@ function Build-AndroidTarget {
   cargo build --release --target $RustTarget
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  $builtSo = Join-Path $crateDir "target\$RustTarget\release\libttplay_stream.so"
+  $builtSo = Join-Path $crateDir "target\$RustTarget\release\libdsplay_stream.so"
   if (-not (Test-Path $builtSo)) { throw "Expected built library not found: $builtSo" }
 
   $jniOutDir = Join-Path $repoRoot "android\app\src\main\jniLibs\$Abi"
   New-Item -ItemType Directory -Force -Path $jniOutDir | Out-Null
-  Copy-Item -Force $builtSo (Join-Path $jniOutDir 'libttplay_stream.so')
+  Copy-Item -Force $builtSo (Join-Path $jniOutDir 'libdsplay_stream.so')
 }
 
 Push-Location $crateDir
 try {
   if ($Target -eq 'windows' -or $Target -eq 'all') {
-    Write-Host 'Building ttplay_stream.dll for Windows...'
+    Write-Host 'Building dsplay_stream.dll for Windows...'
     cargo build --release
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/background_work_diagnostics_service.dart';
+import 'package:dsplay/services/background_work_diagnostics_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -231,7 +231,7 @@ void main() {
   group('BackgroundWorkDiagnosticsService', () {
     late List<MethodCall> calls;
     late Map<String, Object?> signals;
-    const channel = MethodChannel('com.ttai.ttplay/device.test');
+    const channel = MethodChannel('io.github.fu5502.dsplay/device.test');
 
     BackgroundWorkDiagnosticsService buildService({
       DownloadStallDetector? stallDetector,

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/services/app_exit_service.dart';
-import 'package:ttplay/services/startup_diagnostics.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/startup_failure_view.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/services/app_exit_service.dart';
+import 'package:dsplay/services/startup_diagnostics.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/startup_failure_view.dart';
 
 StartupFailureRecord _record() => StartupFailureRecord(
   phase: StartupPhase.preferences,

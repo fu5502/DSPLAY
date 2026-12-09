@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/screens/storage/storage_visuals.dart';
-import 'package:ttplay/storage/oauth_drive_provider.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/screens/storage/storage_visuals.dart';
+import 'package:dsplay/storage/oauth_drive_provider.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 
 void main() {
   group('storageVisualSpec & StorageKindBadge', () {

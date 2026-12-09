@@ -1,4 +1,4 @@
-import 'package:ttplay/mpv/mpv.dart';
+import 'package:dsplay/mpv/mpv.dart';
 
 /// A [PlayerStreams] whose every stream is empty unless the caller names it.
 ///

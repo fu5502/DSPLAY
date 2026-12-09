@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -69,7 +69,7 @@ import '../../connection/connection_registry.dart';
 import '../../connection/connection.dart';
 import '../../session/app_session_controller.dart';
 import '../../session/app_session_models.dart';
-import '../../ttplay/ttplay_session_binder.dart';
+import '../../dsplay/dsplay_session_binder.dart';
 import '../auth/device_login_screen.dart';
 
 import '../downloads/downloads_screen.dart';
@@ -79,7 +79,7 @@ import '../profile/profile_detail_screen.dart';
 import '../storage/lan_devices_screen.dart';
 import '../storage/mounts_screen.dart';
 import '../storage/scraper_settings_screen.dart';
-import '../ttplay_admin/ttplay_admin_guard.dart';
+import '../dsplay_admin/dsplay_admin_guard.dart';
 import 'logs_screen.dart';
 import 'playback_settings_screen.dart';
 import 'services_settings_screen.dart';
@@ -225,8 +225,8 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     _focusTracker.restoreFocus(fallbackKey: _topTileKey);
   }
 
-  static const _topTileKey = 'ttplay-account';
-  static const _kAccountManage = 'ttplay-account-manage';
+  static const _topTileKey = 'dsplay-account';
+  static const _kAccountManage = 'dsplay-account-manage';
 
   void _focusDetailFirstItem(String categoryKey) {
     if (categoryKey == 'account' && _focusTracker.get(_topTileKey).canRequestFocus) {
@@ -1295,7 +1295,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   Widget _buildAccountCard(BuildContext context) {
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchTtplayBinder(context);
+    final binder = maybeWatchDSPLAYBinder(context);
     final conflict = binder?.lastMatchConflict;
     final name = session?.nickname?.trim();
     final th = maybeTokens(context);
@@ -1375,7 +1375,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     BuildContext context, {
     required AppSessionController controller,
     required SelfHostedSession session,
-    required TtplaySessionBinder? binder,
+    required DSPLAYSessionBinder? binder,
     required String? conflict,
   }) async {
     final summary = await binder?.pendingSummary();
@@ -1442,7 +1442,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final accent = th?.accent ?? scheme.primary;
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchTtplayBinder(context);
+    final binder = maybeWatchDSPLAYBinder(context);
     final conflict = binder?.lastMatchConflict;
     final needsRenew = binder?.needsReauthentication == true || binder?.needsLibraryKey == true;
     int libCount = 0;
@@ -1730,7 +1730,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final scheme = theme.colorScheme;
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchTtplayBinder(context);
+    final binder = maybeWatchDSPLAYBinder(context);
     final syncStatus = binder?.syncStatus.trim();
     int libCount = 0;
     try {

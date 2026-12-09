@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/media_rating.dart';
-import 'package:ttplay/utils/rating_utils.dart';
-import 'package:ttplay/widgets/app_icon.dart';
-import 'package:ttplay/widgets/fitted_metadata_line.dart';
-import 'package:ttplay/widgets/media_rating_badge.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/media_rating.dart';
+import 'package:dsplay/utils/rating_utils.dart';
+import 'package:dsplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/fitted_metadata_line.dart';
+import 'package:dsplay/widgets/media_rating_badge.dart';
 
 /// #1893: the TV detail metadata line used to clip at the right edge, so the
 /// quality labels at its tail vanished behind however many rating badges the

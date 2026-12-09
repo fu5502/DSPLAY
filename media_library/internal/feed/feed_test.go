@@ -1,5 +1,5 @@
 package feed
-import("testing";"ttplay/media_library/internal/account";"ttplay/media_library/internal/db";"ttplay/media_library/internal/userdata";"ttplay/media_library/internal/vault")
+import("testing";"io.github.fu5502/media_library/internal/account";"io.github.fu5502/media_library/internal/db";"io.github.fu5502/media_library/internal/userdata";"io.github.fu5502/media_library/internal/vault")
 func TestAccountFeedPaginationAndReset(t *testing.T) {
  dir:=t.TempDir();v,err:=vault.Open(dir,"");if err!=nil{t.Fatal(err)}
  store,err:=db.Open(dir,v);if err!=nil{t.Fatal(err)};defer store.Close()

@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "TTPlay"
+    "title": "DSPLAY"
   },
   "appIcon": {
     "title": "Appikon",
@@ -9,8 +9,8 @@
     "locked": "Ingår i Tema- och ikonpaketet",
     "lockedHint": "Alternativa ikoner ingår i Tema- och ikonpaketet.",
     "changeFailed": "Kunde inte byta appikon",
-    "launcherHint": "Den nya ikonen visas på hemskärmen när du lämnar TTPlay.",
-    "tvLauncherHint": "Den nya bannern visas när du lämnar TTPlay. Android TV kan fortsätta visa den gamla tills TV:n startas om.",
+    "launcherHint": "Den nya ikonen visas på hemskärmen när du lämnar DSPLAY.",
+    "tvLauncherHint": "Den nya bannern visas när du lämnar DSPLAY. Android TV kan fortsätta visa den gamla tills TV:n startas om.",
     "names": {
       "midnight": "Midnatt",
       "ember": "Glöd",
@@ -53,7 +53,7 @@
     "quickConnectWaiting": "Väntar på godkännande…",
     "quickConnectCancel": "Avbryt",
     "quickConnectExpired": "Quick Connect har gått ut. Försök igen.",
-    "localDataRecoveryRequired": "TTPlay kunde inte återställa lokala inloggningsuppgifter och väntande uppspelningsdata på ett säkert sätt. Logga in igen.",
+    "localDataRecoveryRequired": "DSPLAY kunde inte återställa lokala inloggningsuppgifter och väntande uppspelningsdata på ett säkert sätt. Logga in igen.",
     "pinCheckRejected": "Plex PIN-kontrollen avvisades"
   },
   "common": {
@@ -178,7 +178,7 @@
     "customTheme": "Anpassat tema",
     "customThemeDescription": "Välj alla färger själv",
     "appIcons": "Appikoner",
-    "appIconsDescription": "Välj en alternativ TTPlay-ikon",
+    "appIconsDescription": "Välj en alternativ DSPLAY-ikon",
     "buy": "Köp för ${price}",
     "loadingPrice": "Hämtar pris...",
     "restore": "Återställ köp",
@@ -199,7 +199,7 @@
   },
   "settings": {
     "title": "Inställningar",
-    "supportDeveloper": "Stöd TTPlay",
+    "supportDeveloper": "Stöd DSPLAY",
     "supportDeveloperDescription": "Donera via Liberapay för att finansiera utvecklingen",
     "language": "Språk",
     "theme": "Tema",
@@ -346,7 +346,7 @@
     "importSettingsDescription": "Återställ inställningar från en fil",
     "importSettingsConfirm": "Detta ersätter dina nuvarande inställningar. Fortsätta?",
     "importSettingsSuccess": "Inställningar importerade",
-    "importSettingsInvalidFile": "Filen är inte en giltig export av TTPlay-inställningar",
+    "importSettingsInvalidFile": "Filen är inte en giltig export av DSPLAY-inställningar",
     "importSettingsNoUser": "Logga in innan du importerar inställningar",
     "shortcutsReset": "Genvägarna har återställts till standard",
     "resetShortcutsConfirm": "Detta ersätter dina anpassade genvägar med standardgenvägarna. Fortsätta?",
@@ -492,7 +492,7 @@
     "forceTvMode": "Tvinga TV-läge",
     "forceTvModeDescription": "Tvinga TV-layout. För enheter som inte upptäcks automatiskt. Kräver omstart.",
     "startInFullscreen": "Starta i helskärm",
-    "startInFullscreenDescription": "Öppna TTPlay i helskärm vid start",
+    "startInFullscreenDescription": "Öppna DSPLAY i helskärm vid start",
     "exitFullscreenOnPlayerClose": "Avsluta helskärm vid stängning av spelare",
     "exitFullscreenOnPlayerCloseDescription": "Avslutar automatiskt helskärmsläge när videospelaren stängs",
     "autoHidePerformanceOverlay": "Dölj prestandainformation automatiskt",
@@ -542,7 +542,7 @@
     "playerScopeGlobal": "Överallt",
     "playerScopeLibrary": "Per bibliotek",
     "playerScopeTitle": "Per serie eller film",
-    "exportDialogTitle": "Exportera TTPlay-inställningar"
+    "exportDialogTitle": "Exportera DSPLAY-inställningar"
   },
   "themeEditor": {
     "builtIn": "Inbyggda",
@@ -783,8 +783,8 @@
       "one": "${n} annat avsnitt lagras i samma fil och kommer också att tas bort:",
       "other": "${n} andra avsnitt lagras i samma fil och kommer också att tas bort:"
     },
-    "deleteScopeUnverifiedProbeFailed": "TTPlay kunde inte kontrollera vilka filer detta tar bort, så det kan ta bort mer än objektet ovan. Avbryt och försök igen, eller ta bort ändå.",
-    "deleteScopeUnverifiedNoFileInfo": "Din server tillhandahöll inte filinformation för detta objekt, så TTPlay kan inte kontrollera vilka filer detta tar bort. Det kan ta bort mer än objektet ovan.",
+    "deleteScopeUnverifiedProbeFailed": "DSPLAY kunde inte kontrollera vilka filer detta tar bort, så det kan ta bort mer än objektet ovan. Avbryt och försök igen, eller ta bort ändå.",
+    "deleteScopeUnverifiedNoFileInfo": "Din server tillhandahöll inte filinformation för detta objekt, så DSPLAY kan inte kontrollera vilka filer detta tar bort. Det kan ta bort mer än objektet ovan.",
     "mediaDeletedSuccessfully": "Medieobjektet har tagits bort",
     "mediaFailedToDelete": "Det gick inte att ta bort medieobjektet",
     "rate": "Betygsätt",
@@ -1070,7 +1070,7 @@
     "confirmAction": "Bekräfta åtgärd"
   },
   "profiles": {
-    "addPlezyProfile": "Lägg till TTPlay-profil",
+    "addPlezyProfile": "Lägg till DSPLAY-profil",
     "switchingProfile": "Byter profil…",
     "deleteThisProfileTitle": "Ta bort denna profil?",
     "deleteThisProfileMessage": "Ta bort ${displayName}. Anslutningar påverkas inte.",
@@ -1147,14 +1147,14 @@
     "accessDeniedMany": "${count} servrar nekade åtkomst för det här kontot",
     "signInAgain": "Logga in igen",
     "editMediaBrowserTitle": "Redigera ${product}-anslutning",
-    "editMediaBrowserIntro": "Lägg till eller ta bort URL:er för ${serverName}. TTPlay använder den nåbara URL:en med lägst latens."
+    "editMediaBrowserIntro": "Lägg till eller ta bort URL:er för ${serverName}. DSPLAY använder den nåbara URL:en med lägst latens."
   },
   "accountPreferences": {
     "sectionTitle": "Kontoinställningar",
     "hubSubtitleSingle": "Ljud-, undertext- och biblioteksalternativ sparade på ${account}",
     "hubSubtitleMultiple": "Ljud-, undertext- och biblioteksalternativ sparade på ${count} konton",
     "pickAccount": "Varje konto lagrar sina egna inställningar. Välj det du vill redigera.",
-    "storedOnAccount": "Dessa alternativ sparas på själva kontot, så alla appar som är inloggade på det använder dem — inklusive TTPlay på dina andra enheter.",
+    "storedOnAccount": "Dessa alternativ sparas på själva kontot, så alla appar som är inloggade på det använder dem — inklusive DSPLAY på dina andra enheter.",
     "noAccounts": "Inga konton att konfigurera",
     "noAccountsHint": "Logga in på Plex, eller anslut en Jellyfin- eller Emby-server, så visas de inställningar som lagras på det kontot här.",
     "unavailable": "Det går inte att nå detta konto",
@@ -1436,9 +1436,9 @@
     "uploadLogs": "Ladda upp loggar"
   },
   "startup": {
-    "failedTitle": "TTPlay kunde inte starta",
+    "failedTitle": "DSPLAY kunde inte starta",
     "failedBody": "Något gick fel under starten. Detaljerna nedan visar vad som misslyckades.",
-    "failedBodyRepairable": "TTPlays sparade inställningsfil är skadad och måste byggas om innan TTPlay kan starta. Att försöka igen hjälper inte — välj Reparera lagring.",
+    "failedBodyRepairable": "DSPLAYs sparade inställningsfil är skadad och måste byggas om innan DSPLAY kan starta. Att försöka igen hjälper inte — välj Reparera lagring.",
     "phaseLabel": "Steg",
     "showDetails": "Visa detaljer",
     "hideDetails": "Dölj detaljer",
@@ -1447,16 +1447,16 @@
     "uploadDetails": "Ladda upp detaljer",
     "repairStorage": "Reparera lagring",
     "repairTitle": "Reparera lagrade data?",
-    "repairBodyCommon": "TTPlays inställningsfil är skadad och kan inte läsas. Reparationen återställer alla inställningar till standard.",
+    "repairBodyCommon": "DSPLAYs inställningsfil är skadad och kan inte läsas. Reparationen återställer alla inställningar till standard.",
     "repairBodyOneCredential": "En sparad inloggning är skadad och kan inte läsas. Reparationen tar bort endast den; dina andra inställningar lämnas orörda.",
     "repairBodySignInsKept": "Dina servrar och profiler bör förbli inloggade.",
     "repairBodySignInsLost": "Nyckeln som skyddar dina sparade inloggningar kan inte återställas från den här filen, så du måste logga in på varje server och profil igen. Inget på din medieserver påverkas.",
-    "repairBodySessionsUncertain": "Trackers (MAL, AniList, Simkl, Trakt) och Seerr lagras separat och kan överleva eller inte. TTPlay berättar exakt vad som behållits.",
+    "repairBodySessionsUncertain": "Trackers (MAL, AniList, Simkl, Trakt) och Seerr lagras separat och kan överleva eller inte. DSPLAY berättar exakt vad som behållits.",
     "repairConfirm": "Reparera",
     "repairSucceeded": "Lagringen reparerad",
     "repairNeedsRestart": "Lagringen reparerad — omstart krävs",
-    "restartRequiredBody": "Dina data reparerades, men TTPlay måste starta om innan de kan användas. Stäng TTPlay och öppna det igen.",
-    "quitPlezy": "Avsluta TTPlay",
+    "restartRequiredBody": "Dina data reparerades, men DSPLAY måste starta om innan de kan användas. Stäng DSPLAY och öppna det igen.",
+    "quitPlezy": "Avsluta DSPLAY",
     "repairFailed": "Reparationen misslyckades",
     "repairKeptSignIns": "Dina servrar och profiler är fortfarande inloggade.",
     "repairLostSignIns": "Nyckeln som skyddar dina sparade inloggningar kunde inte återställas. Du måste logga in på varje server och profil igen.",
@@ -1465,7 +1465,7 @@
     "backupWarning": "Den innehåller dina inloggningsuppgifter. Ladda inte upp eller dela den.",
     "deleteBackup": "Ta bort kopia",
     "backupDeleted": "Kopian borttagen.",
-    "previousFailureTitle": "TTPlay kunde inte starta förra gången"
+    "previousFailureTitle": "DSPLAY kunde inte starta förra gången"
   },
   "licenses": {
     "relatedPackages": "Relaterade paket",
@@ -1867,7 +1867,7 @@
     "codeCopied": "Rumskod kopierad",
     "shareInvite": "Dela inbjudan",
     "inviteCopied": "Inbjudan kopierad. Klistra in den i ett meddelande.",
-    "inviteMessage": "Gå med i mitt Titta tillsammans-rum i TTPlay: öppna Titta tillsammans, välj Gå med i rum och ange ${code}.",
+    "inviteMessage": "Gå med i mitt Titta tillsammans-rum i DSPLAY: öppna Titta tillsammans, välj Gå med i rum och ange ${code}.",
     "openSessionControls": "Öppna sessionskontroller för Titta tillsammans",
     "reconnecting": "Återansluter...",
     "reconnectingDescription": "Anslutningen bröts. Du går automatiskt med i rummet igen.",
@@ -1893,7 +1893,7 @@
     "chooseAnotherCopy": "Välj en annan kopia",
     "dontPlay": "Spela inte",
     "unavailableTitle": "Du har inte den här videon",
-    "unavailableDescription": "TTPlay hittade den inte i dina bibliotek. Välj en kopia själv eller sök igen.",
+    "unavailableDescription": "DSPLAY hittade den inte i dina bibliotek. Välj en kopia själv eller sök igen.",
     "chooseCopy": "Välj en kopia",
     "searchAgain": "Sök igen",
     "noCandidates": "Inga kopior hittades i dina bibliotek.",
@@ -1993,7 +1993,7 @@
       "relayFull": "Titta tillsammans är hårt belastat just nu. Försök igen senare.",
       "unreachable": "Kunde inte nå reläservern för Titta tillsammans. Kontrollera anslutningen.",
       "rateLimited": "För många försök. Vänta en stund och försök igen.",
-      "clientBlocked": "Den här versionen av TTPlay kan inte använda reläservern. Uppdatera appen.",
+      "clientBlocked": "Den här versionen av DSPLAY kan inte använda reläservern. Uppdatera appen.",
       "forbidden": "Bara värden kan göra det.",
       "notInRoom": "Du är inte i något rum.",
       "alreadyInRoom": "Du är redan i ett rum.",
@@ -2091,14 +2091,14 @@
       "bannerAction": "Detaljer",
       "sheetTitle": "Bakgrundsnedladdningar är blockerade",
       "sheetTitleDegraded": "Bakgrundsnedladdningar kan begränsas",
-      "sheetIntro": "Android hindrar TTPlay från att ladda ned tillförlitligt i bakgrunden.",
-      "sheetIntroDegraded": "Din enhet begränsar när TTPlay kan ladda ned i bakgrunden.",
-      "reasonBackgroundRestricted": "TTPlays bakgrundsanvändning är begränsad. Ställ in batteri- eller bakgrundsanvändningen på \"Obegränsad\".",
-      "reasonStandbyRestricted": "Android har satt TTPlay i ett begränsat vänteläge. Ställ in batterianvändningen på \"Obegränsad\".",
+      "sheetIntro": "Android hindrar DSPLAY från att ladda ned tillförlitligt i bakgrunden.",
+      "sheetIntroDegraded": "Din enhet begränsar när DSPLAY kan ladda ned i bakgrunden.",
+      "reasonBackgroundRestricted": "DSPLAYs bakgrundsanvändning är begränsad. Ställ in batteri- eller bakgrundsanvändningen på \"Obegränsad\".",
+      "reasonStandbyRestricted": "Android har satt DSPLAY i ett begränsat vänteläge. Ställ in batterianvändningen på \"Obegränsad\".",
       "reasonDownloadChannelBlocked": "Aviseringar om nedladdningar är avstängda, så förlopp och kontroller kanske inte är tillgängliga.",
       "reasonNotificationsDisabled": "Aviseringar är avstängda. På Android 13 eller senare krävs de för långa bakgrundsnedladdningar.",
       "reasonDataSaver": "Databesparing är aktiverad, vilket blockerar bakgrundsnedladdningar via mobildata. Nedladdningar bör fortfarande fungera via Wi-Fi.",
-      "reasonOemUnknown": "Nedladdningar stoppades upprepade gånger när TTPlay kördes i bakgrunden. Kontrollera TTPlays inställningar för batteri- eller bakgrundsanvändning.",
+      "reasonOemUnknown": "Nedladdningar stoppades upprepade gånger när DSPLAY kördes i bakgrunden. Kontrollera DSPLAYs inställningar för batteri- eller bakgrundsanvändning.",
       "openSettings": "Öppna inställningar",
       "stillNotWorking": "Enhetsspecifik hjälp",
       "stillNotWorkingDescription": "Se anvisningar för din enhet eller skicka en logg från Inställningar › Visa loggar om problemet kvarstår.",
@@ -2216,19 +2216,19 @@
       "manualAddressHint": "Manuell anslutningsadress:"
     },
     "pairing": {
-      "discoveryDescription": "TTPlay-enheter med samma Plex-konto visas här",
+      "discoveryDescription": "DSPLAY-enheter med samma Plex-konto visas här",
       "hostAddressHint": "192.168.1.100:48632",
       "connecting": "Ansluter...",
       "searchingForDevices": "Söker efter enheter...",
       "noDevicesFound": "Inga enheter hittades i ditt nätverk",
-      "noDevicesHint": "Öppna TTPlay på datorn och använd samma wifi",
+      "noDevicesHint": "Öppna DSPLAY på datorn och använd samma wifi",
       "availableDevices": "Tillgängliga enheter",
       "manualConnection": "Manuell anslutning",
       "cryptoInitFailed": "Kunde inte starta säker anslutning. Logga in på Plex först.",
       "validationHostRequired": "Ange värdadress",
       "validationHostFormat": "Formatet måste vara IP:port (t.ex. 192.168.1.100:48632)",
       "connectionTimedOut": "Anslutningen tog för lång tid. Använd samma nätverk på båda enheterna.",
-      "sessionNotFound": "Enheten hittades inte. Kontrollera att TTPlay körs på värden.",
+      "sessionNotFound": "Enheten hittades inte. Kontrollera att DSPLAY körs på värden.",
       "authFailed": "Autentiseringen misslyckades. Båda enheterna måste använda samma Plex-konto.",
       "failedToConnect": "Kunde inte ansluta: ${error}",
       "tapToTrustAndConnect": "",
@@ -2479,11 +2479,11 @@
     "connected": "Ansluten",
     "connectedAs": "Ansluten som @${username}",
     "disconnectConfirm": "Koppla från Trakt-konto?",
-    "disconnectConfirmBody": "TTPlay slutar skicka händelser till Trakt. Du kan återansluta när som helst.",
+    "disconnectConfirmBody": "DSPLAY slutar skicka händelser till Trakt. Du kan återansluta när som helst.",
     "scrobble": "Realtidsspårning",
     "scrobbleDescription": "Skicka händelser för uppspelning, paus och stopp till Trakt under uppspelningen.",
     "watchedSync": "Synkronisera seddstatus",
-    "watchedSyncDescription": "När du markerar objekt som sedda i TTPlay markeras de även som sedda på Trakt."
+    "watchedSyncDescription": "När du markerar objekt som sedda i DSPLAY markeras de även som sedda på Trakt."
   },
   "seerr": {
     "title": "Seerr",
@@ -2495,10 +2495,10 @@
     "signInWithEmby": "Logga in med Emby",
     "signInWithLocal": "Använd ett lokalt konto",
     "email": "E-post",
-    "noSignInMethods": "Den här Seerr-instansen erbjuder ingen inloggningsmetod som TTPlay stöder.",
+    "noSignInMethods": "Den här Seerr-instansen erbjuder ingen inloggningsmetod som DSPLAY stöder.",
     "instance": "Instans",
     "disconnectConfirm": "Koppla från Seerr?",
-    "disconnectConfirmBody": "TTPlay glömmer den här Seerr-instansen. Återanslut när som helst.",
+    "disconnectConfirmBody": "DSPLAY glömmer den här Seerr-instansen. Återanslut när som helst.",
     "request": "Begär",
     "request4k": "Begär i 4K",
     "seasons": "Säsonger",
@@ -2523,7 +2523,7 @@
     "statusBlocklisted": "På blockeringslistan",
     "couldNotReach": "Kunde inte nå ${url}: ${error}",
     "noInstanceAtUrl": "Det finns ingen Seerr-instans på ${url} (HTTP ${status})",
-    "behindAuthProxy": "En autentiserande reverse proxy (SSO eller HTTP-autentisering) svarade i stället för Seerr. TTPlay kan inte logga in genom den: låt Seerrs sökväg /api/v1 kringgå proxyn för den här appen, eller använd en adress som når Seerr direkt.",
+    "behindAuthProxy": "En autentiserande reverse proxy (SSO eller HTTP-autentisering) svarade i stället för Seerr. DSPLAY kan inte logga in genom den: låt Seerrs sökväg /api/v1 kringgå proxyn för den här appen, eller använd en adress som når Seerr direkt.",
     "invalidUrl": "Ange en serveradress, t.ex. https://seerr.example.com",
     "quickConnectUnsupported": "Den här Seerr-instansen stöder inte Quick Connect. Den kräver Seerr 3.4 eller nyare.",
     "notInitialized": "Den här Seerr-instansen har inte slutfört den inledande konfigurationen",
@@ -2546,7 +2546,7 @@
     "scrobble": "Spåra uppspelningen automatiskt",
     "scrobbleDescription": "Uppdatera din lista när du har sett klart ett avsnitt eller en film.",
     "disconnectConfirm": "Koppla från ${service}?",
-    "disconnectConfirmBody": "TTPlay slutar uppdatera ${service}. Återanslut när som helst.",
+    "disconnectConfirmBody": "DSPLAY slutar uppdatera ${service}. Återanslut när som helst.",
     "connectFailed": "Kunde inte ansluta till ${service}. Försök igen.",
     "names": {
       "mal": "MyAnimeList",
@@ -2557,10 +2557,10 @@
     },
     "simklReconnect": {
       "title": "Återanslut Simkl",
-      "subtitle": "Simkl fasar ut inloggningsmetoden som den här anslutningen använder. Vid återanslutning öppnas simkl.com så att du kan godkänna TTPlay — TTPlay ser aldrig ditt lösenord. Din visningshistorik finns kvar på Simkl."
+      "subtitle": "Simkl fasar ut inloggningsmetoden som den här anslutningen använder. Vid återanslutning öppnas simkl.com så att du kan godkänna DSPLAY — DSPLAY ser aldrig ditt lösenord. Din visningshistorik finns kvar på Simkl."
     },
     "deviceCode": {
-      "title": "Aktivera TTPlay på ${service}",
+      "title": "Aktivera DSPLAY på ${service}",
       "instructions": "Skanna QR-koden eller gå till adressen nedan och ange den här koden:",
       "openToActivate": "Öppna ${service} för att aktivera",
       "copyCode": "Kopiera aktiveringskod",

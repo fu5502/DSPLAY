@@ -82,7 +82,7 @@ Future<DiagnosticDeviceSnapshot> collectDiagnosticDeviceSnapshot({DeviceInfoPlug
       // device" into something answerable from any uploaded log (#1349).
       String renderer;
       try {
-        renderer = await const MethodChannel('com.ttai.ttplay/theme').invokeMethod<String>('getRenderer') ?? 'unknown';
+        renderer = await const MethodChannel('io.github.fu5502.dsplay/theme').invokeMethod<String>('getRenderer') ?? 'unknown';
       } catch (_) {
         renderer = 'unknown';
       }

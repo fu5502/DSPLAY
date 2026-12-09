@@ -6,36 +6,36 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/deterministic_keys.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scan_service.dart';
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/library_cloud/cloud_api_client.dart';
-import 'package:ttplay/library_cloud/cloud_projection_engine.dart';
-import 'package:ttplay/screens/storage/drive_mount_settings_page.dart';
-import 'package:ttplay/screens/storage/mount_edit_screen.dart';
-import 'package:ttplay/screens/storage/mounts_screen.dart';
-import 'package:ttplay/screens/storage/oauth_drive_auth_dialog.dart';
-import 'package:ttplay/screens/storage/oauth_drive_form.dart';
-import 'package:ttplay/screens/storage/oplist_webview_auth.dart';
-import 'package:ttplay/screens/storage/pan189_qr_login_dialog.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/drivers/oplist_oauth.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/oauth_drive_provider.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/ttplay/ttplay_session_binder.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/deterministic_keys.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scan_service.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/library_cloud/cloud_api_client.dart';
+import 'package:dsplay/library_cloud/cloud_projection_engine.dart';
+import 'package:dsplay/screens/storage/drive_mount_settings_page.dart';
+import 'package:dsplay/screens/storage/mount_edit_screen.dart';
+import 'package:dsplay/screens/storage/mounts_screen.dart';
+import 'package:dsplay/screens/storage/oauth_drive_auth_dialog.dart';
+import 'package:dsplay/screens/storage/oauth_drive_form.dart';
+import 'package:dsplay/screens/storage/oplist_webview_auth.dart';
+import 'package:dsplay/screens/storage/pan189_qr_login_dialog.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/drivers/oplist_oauth.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/oauth_drive_provider.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/dsplay/dsplay_session_binder.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 import '../test_helpers/prefs.dart';
 
-class _Binder extends ChangeNotifier implements TtplaySessionBinder {
+class _Binder extends ChangeNotifier implements DSPLAYSessionBinder {
   _Binder(this.cloudApiClient);
   @override
   final CloudApiClient cloudApiClient;
@@ -559,7 +559,7 @@ void main() {
   });
 
   testWidgets(
-    'Aliyun on Windows uses OpenList WebView auth without TTPlay login, picks folder, saves, and rejects duplicates',
+    'Aliyun on Windows uses OpenList WebView auth without DSPLAY login, picks folder, saves, and rejects duplicates',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 1050);
       tester.view.devicePixelRatio = 1;
@@ -634,8 +634,8 @@ void main() {
       await tester.tap(find.text(OAuthDriveProvider.aliyun.label));
       await tester.pumpAndSettle();
 
-      // No TTPlay sign-in gate is shown for OpenList WebView on Windows.
-      expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+      // No DSPLAY sign-in gate is shown for OpenList WebView on Windows.
+      expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
       expect(find.text('授权登录'), findsOneWidget);
 
       await tester.tap(find.text('授权登录'));
@@ -680,7 +680,7 @@ void main() {
     },
   );
 
-  testWidgets('Aliyun on Linux stays off OpenList WebView path and requires TTPlay login', (tester) async {
+  testWidgets('Aliyun on Linux stays off OpenList WebView path and requires DSPLAY login', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -702,11 +702,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('需要先登录 TTPlay 账号'), findsOneWidget);
+    expect(find.text('需要先登录 DSPLAY 账号'), findsOneWidget);
     expect(find.text('授权登录'), findsNothing);
   });
 
-  testWidgets('115, 123, OneDrive, Baidu, and Quark FN use WebView auth on Windows without TTPlay login', (
+  testWidgets('115, 123, OneDrive, Baidu, and Quark FN use WebView auth on Windows without DSPLAY login', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 1050);
@@ -750,7 +750,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('需要先登录 TTPlay 账号'), findsNothing, reason: provider.id);
+      expect(find.text('需要先登录 DSPLAY 账号'), findsNothing, reason: provider.id);
       expect(find.text('授权登录'), findsOneWidget, reason: provider.id);
       await tester.tap(find.text('授权登录'));
       await tester.pumpAndSettle();
@@ -760,7 +760,7 @@ void main() {
     expect(calledProviders, providers);
   });
 
-  testWidgets('Linux keeps TTPlay server browser OAuth flow when signed into TTPlay', (tester) async {
+  testWidgets('Linux keeps DSPLAY server browser OAuth flow when signed into DSPLAY', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -773,12 +773,12 @@ void main() {
     };
     final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
     final api = CloudApiClient(
-      baseUrl: 'https://ttplay.example',
+      baseUrl: 'https://dsplay.example',
       accessToken: 'viewer',
       httpClient: MockClient((req) async {
         return switch (req.url.path) {
           '/api/v1/drive/oauth/115/start' => http.Response(
-            jsonEncode({'id': 'login-115', 'url': 'https://ttplay.example/begin-115', 'expires_in': 600}),
+            jsonEncode({'id': 'login-115', 'url': 'https://dsplay.example/begin-115', 'expires_in': 600}),
             200,
           ),
           '/api/v1/drive/logins/login-115' => http.Response(
@@ -809,7 +809,7 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<TtplaySessionBinder>.value(value: binder),
+          ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: binder),
           Provider<MountManager>.value(value: manager),
         ],
         child: InputModeTracker(
@@ -828,14 +828,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('授权登录115 网盘'), findsOneWidget);
-    expect(launchedUrls, [Uri.parse('https://ttplay.example/begin-115')]);
+    expect(launchedUrls, [Uri.parse('https://dsplay.example/begin-115')]);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('Linux 115'), findsOneWidget);
   });
 
-  testWidgets('天翼云盘 on Desktop authorizes via QR without TTPlay login and saves drive_189 mount', (tester) async {
+  testWidgets('天翼云盘 on Desktop authorizes via QR without DSPLAY login and saves drive_189 mount', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -893,7 +893,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+    expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
     expect(find.text('扫码登录'), findsOneWidget);
     await tester.tap(find.text('扫码登录'));
     await tester.pumpAndSettle();
@@ -931,7 +931,7 @@ void main() {
     expect(find.text('扫码登录'), findsNothing);
   });
 
-  testWidgets('光鸭云盘 and 中国移动云盘 use WebView auth without TTPlay login', (tester) async {
+  testWidgets('光鸭云盘 and 中国移动云盘 use WebView auth without DSPLAY login', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -961,7 +961,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('需要先登录 TTPlay 账号'), findsNothing);
+      expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
       expect(find.text('授权登录'), findsOneWidget);
       await tester.tap(find.text('授权登录'));
       await tester.pumpAndSettle();

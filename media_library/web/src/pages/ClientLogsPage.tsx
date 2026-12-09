@@ -225,7 +225,7 @@ export const ClientLogsPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ttplay-log-${summary.id}-${summary.created_date || 'log'}.log`;
+      a.download = `dsplay-log-${summary.id}-${summary.created_date || 'log'}.log`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {

@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/mpv/player/player.dart';
-import 'package:ttplay/mpv/player/player_state.dart';
-import 'package:ttplay/services/ambient_lighting_service.dart';
+import 'package:dsplay/mpv/player/player.dart';
+import 'package:dsplay/mpv/player/player_state.dart';
+import 'package:dsplay/services/ambient_lighting_service.dart';
 
 import '../test_helpers/io_fakes.dart';
 

@@ -28,15 +28,15 @@ class MpvPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPluginS
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let methodChannel = FlutterMethodChannel(
-      name: "com.ttai.ttplay/mpv_player",
+      name: "io.github.fu5502.dsplay/mpv_player",
       binaryMessenger: registrar.messenger()
     )
     let eventChannel = FlutterEventChannel(
-      name: "com.ttai.ttplay/mpv_player/events",
+      name: "io.github.fu5502.dsplay/mpv_player/events",
       binaryMessenger: registrar.messenger()
     )
     let pipChannel = FlutterMethodChannel(
-      name: "com.ttai.ttplay/pip",
+      name: "io.github.fu5502.dsplay/pip",
       binaryMessenger: registrar.messenger()
     )
 

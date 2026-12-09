@@ -1,7 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 
 import '../../../services/device_performance.dart';
 import '../player_skin.dart';

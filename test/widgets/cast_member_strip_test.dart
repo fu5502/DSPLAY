@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/media_image_helper.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/cast_member_strip.dart';
-import 'package:ttplay/widgets/optimized_media_image.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/media_image_helper.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/cast_member_strip.dart';
+import 'package:dsplay/widgets/optimized_media_image.dart';
 
 import '../test_helpers/prefs.dart';
 

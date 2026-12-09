@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ttplay/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/metadata"
 )
 
 type nfoSet struct {

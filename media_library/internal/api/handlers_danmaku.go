@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"ttplay/media_library/internal/danmaku"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/danmaku"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 func parseBoolQuery(r *http.Request, name string) bool {

@@ -73,7 +73,7 @@ http.Client Function()? debugOplistHttpClientFactory;
 http.Client createOplistHttpClient() => debugOplistHttpClientFactory?.call() ?? http.Client();
 
 const Duration _oplistRequestTimeout = Duration(seconds: 20);
-const String _driveUserAgent = 'TTPlay/1.0';
+const String _driveUserAgent = 'DSPLAY/1.0';
 const String _aliyunDriveInfoEndpoint = 'https://openapi.alipan.com/adrive/v1.0/user/getDriveInfo';
 const String _pan115UserInfoEndpoint = 'https://proapi.115.com/open/user/info';
 const String _pan123UserInfoEndpoint = 'https://open-api.123pan.com/api/v1/user/info';
@@ -87,7 +87,7 @@ String normalizeOplistOrigin(String? raw) {
 
 Uri buildOplistBootstrapUri(String origin) {
   final normalized = normalizeOplistOrigin(origin);
-  return Uri.parse('$normalized/?__ttplay_auth=1');
+  return Uri.parse('$normalized/?__dsplay_auth=1');
 }
 
 String buildOplistRequestsPath(OplistProviderSpec spec) {
@@ -264,8 +264,8 @@ String buildOplistDesktopInitScript(String origin, OplistProviderSpec spec) {
     return;
   }
 
-  if (location.search.includes('__ttplay_auth=1') && !window.__ttplayOplistStarted) {
-    window.__ttplayOplistStarted = true;
+  if (location.search.includes('__dsplay_auth=1') && !window.__dsplayOplistStarted) {
+    window.__dsplayOplistStarted = true;
     const renderLoading = () => {
       if (!document.body) return;
       document.body.innerHTML = '';
@@ -306,8 +306,8 @@ String buildOplistMobileBootstrapJs(OplistProviderSpec spec) {
 (() => {
   const post = (type, payload) => {
     try {
-      if (window.TtplayOplist && typeof window.TtplayOplist.postMessage === 'function') {
-        window.TtplayOplist.postMessage(JSON.stringify({ type, payload }));
+      if (window.DSPLAYOplist && typeof window.DSPLAYOplist.postMessage === 'function') {
+        window.DSPLAYOplist.postMessage(JSON.stringify({ type, payload }));
       }
     } catch (_) {}
   };
@@ -315,8 +315,8 @@ String buildOplistMobileBootstrapJs(OplistProviderSpec spec) {
     post('callback', location.hash.slice(1));
     return;
   }
-  if (window.__ttplayOplistStarted) return;
-  window.__ttplayOplistStarted = true;
+  if (window.__dsplayOplistStarted) return;
+  window.__dsplayOplistStarted = true;
   if (document.body) {
     document.body.innerHTML = '';
     document.body.style.cssText = 'margin:0;min-height:100vh;display:grid;place-items:center;font-family:sans-serif;background:#111318;color:#e5e7eb;';
@@ -349,8 +349,8 @@ String buildOplistMobileInspectJs(OplistProviderSpec spec) {
 (() => {
   const post = (type, payload) => {
     try {
-      if (window.TtplayOplist && typeof window.TtplayOplist.postMessage === 'function') {
-        window.TtplayOplist.postMessage(JSON.stringify({ type, payload }));
+      if (window.DSPLAYOplist && typeof window.DSPLAYOplist.postMessage === 'function') {
+        window.DSPLAYOplist.postMessage(JSON.stringify({ type, payload }));
       }
     } catch (_) {}
   };

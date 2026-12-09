@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/models/player_setting_scope.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/scoped_player_prefs.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/models/player_setting_scope.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/scoped_player_prefs.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/media_items.dart';
 import '../test_helpers/prefs.dart';

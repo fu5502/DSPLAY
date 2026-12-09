@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func openTestStore(t *testing.T) *Store {

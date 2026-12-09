@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TTPlay Mobile UI Redesign (v3 CN) — Core Screens (Modules 1 to 4, Pages 1-15)
+   DSPLAY Mobile UI Redesign (v3 CN) — Core Screens (Modules 1 to 4, Pages 1-15)
    ========================================================================== */
 (function () {
   const P = window.TTMobileProto;
@@ -47,8 +47,8 @@
       '<div class="app-topbar">' +
         '<div class="topbar-left">' +
           '<div class="brand-wordmark">' +
-            '<img src="' + BRAND.ttplay + '" alt="TTPlay">' +
-            '<span>TTPlay</span>' +
+            '<img src="' + BRAND.dsplay + '" alt="DSPLAY">' +
+            '<span>DSPLAY</span>' +
           '</div>' +
           '<span class="sync-pill' + (state.syncing ? ' syncing' : '') + '" data-action="openSheet" data-sheet="syncInfo" style="cursor:pointer;">' +
             ico(state.syncing ? 'refresh' : 'cloud', 12) +
@@ -102,8 +102,8 @@
         '<img src="' + ART.mountains + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.26;filter:blur(6px) scale(1.08);pointer-events:none;">' +
         '<div style="position:absolute;inset:0;background:linear-gradient(180deg,var(--bg) 0%,transparent 35%,var(--bg) 88%);pointer-events:none;"></div>' +
         '<div style="position:relative;z-index:2;text-align:center;margin-top:46px;">' +
-          '<img src="' + BRAND.ttplay + '" alt="TTPlay" style="width:74px;height:74px;border-radius:20px;box-shadow:0 16px 34px rgba(0,0,0,0.45);">' +
-          '<div style="font-size:28px;font-weight:800;margin-top:14px;letter-spacing:-0.5px;">TTPlay</div>' +
+          '<img src="' + BRAND.dsplay + '" alt="DSPLAY" style="width:74px;height:74px;border-radius:20px;box-shadow:0 16px 34px rgba(0,0,0,0.45);">' +
+          '<div style="font-size:28px;font-weight:800;margin-top:14px;letter-spacing:-0.5px;">DSPLAY</div>' +
           '<div style="font-size:13.5px;color:var(--text-secondary);margin-top:6px;line-height:1.5;">跨网盘、NAS 与 Emby 的私人影院<br>自动刮削海报墙 · 多端进度同步</div>' +
         '</div>' +
         '<div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:11px;margin-top:24px;">' +
@@ -121,7 +121,7 @@
             '<div style="display:flex;align-items:center;gap:12px;">' +
               '<div class="m3-tile-ico" style="width:42px;height:42px;border-radius:12px;">' + ico('cloud', 20) + '</div>' +
               '<div style="flex:1;">' +
-                '<div style="font-size:15px;font-weight:700;">登录 TTPlay 云同步账号</div>' +
+                '<div style="font-size:15px;font-weight:700;">登录 DSPLAY 云同步账号</div>' +
                 '<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">多设备同步片源、观看进度与电视扫码</div>' +
               '</div>' +
               ico('chevron', 18) +
@@ -139,12 +139,12 @@
   R['auth-login'] = function (state) {
     const isReg = state.authMode === 'register';
     return (
-      renderSubHeader(isReg ? '注册账号' : '登录 TTPlay', '') +
+      renderSubHeader(isReg ? '注册账号' : '登录 DSPLAY', '') +
       '<div style="padding:18px 16px 28px;">' +
         '<div class="card-box" style="margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;">' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
             '<span style="width:8px;height:8px;border-radius:50%;background:var(--good);"></span>' +
-            '<div><div style="font-size:12.5px;font-weight:700;">官方同步节点 · 家庭影院</div><div style="font-size:11px;color:var(--text-muted);">https://play.ttai.net</div></div>' +
+            '<div><div style="font-size:12.5px;font-weight:700;">官方同步节点 · 家庭影院</div><div style="font-size:11px;color:var(--text-muted);">https://github.com/fu5502/DSPLAY</div></div>' +
           '</div>' +
           '<button class="tool-pill" data-action="toast" data-msg="已支持输入自建服务器地址">切换节点</button>' +
         '</div>' +
@@ -158,10 +158,10 @@
         '</div>' +
         '<div style="margin-bottom:14px;">' +
           '<label class="cn-field-label">密码</label>' +
-          '<input class="cn-input" type="' + (state.showPwd ? 'text' : 'password') + '" value="ttplay2026" placeholder="请输入密码">' +
+          '<input class="cn-input" type="' + (state.showPwd ? 'text' : 'password') + '" value="dsplay2026" placeholder="请输入密码">' +
         '</div>' +
         (isReg
-          ? '<div style="margin-bottom:14px;"><label class="cn-field-label">确认密码</label><input class="cn-input" type="password" value="ttplay2026" placeholder="再次输入密码"></div>'
+          ? '<div style="margin-bottom:14px;"><label class="cn-field-label">确认密码</label><input class="cn-input" type="password" value="dsplay2026" placeholder="再次输入密码"></div>'
           : '') +
         '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;font-size:12px;color:var(--text-muted);">' +
           '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;" data-action="toggle" data-key="showPwd">' +
@@ -186,7 +186,7 @@
           '<div style="position:absolute;left:28px;right:28px;top:50%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 12px var(--accent);"></div>' +
           '<span style="position:absolute;bottom:10px;font-size:11px;background:rgba(0,0,0,0.72);color:#fff;padding:3px 10px;border-radius:999px;">点击模拟扫描电视登录码</span>' +
         '</div>' +
-        '<div style="font-size:13.5px;font-weight:700;margin-top:16px;">对准电视 / 电脑端的 TTPlay 登录二维码</div>' +
+        '<div style="font-size:13.5px;font-weight:700;margin-top:16px;">对准电视 / 电脑端的 DSPLAY 登录二维码</div>' +
         '<div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center;">已登录账号：<strong style="color:var(--text);">小林 (lin)</strong> · 扫描后需二次确认才授权</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:22px;">' +
           '<button class="btn-secondary" data-action="openSheet" data-sheet="qrConsent">' + ico('photo', 16) + '<span>从相册选图</span></button>' +
@@ -201,8 +201,8 @@
     return (
       renderTopBar(state, {}) +
       '<div style="padding:26px 18px 24px;text-align:center;">' +
-        '<img src="' + BRAND.ttplay + '" alt="TTPlay" style="width:68px;height:68px;border-radius:18px;margin:10px auto 14px;display:block;box-shadow:var(--shadow-card);">' +
-        '<div style="font-size:21px;font-weight:800;">欢迎来到 TTPlay</div>' +
+        '<img src="' + BRAND.dsplay + '" alt="DSPLAY" style="width:68px;height:68px;border-radius:18px;margin:10px auto 14px;display:block;box-shadow:var(--shadow-card);">' +
+        '<div style="font-size:21px;font-weight:800;">欢迎来到 DSPLAY</div>' +
         '<div style="font-size:13px;color:var(--text-muted);margin-top:6px;line-height:1.55;">影视库暂为空，添加网盘/NAS 文件源或连接 Emby/Jellyfin，即可自动生成私人海报墙</div>' +
         '<div style="display:flex;justify-content:center;gap:8px;margin:18px 0 22px;">' +
           '<span class="drive-badge" style="width:36px;height:36px;"><img src="' + BRAND.quark + '" alt="夸克"></span>' +
@@ -217,7 +217,7 @@
           '<button class="btn-secondary" data-action="goto" data-page="server-add">' + ico('server', 17) + '<span>连接 Emby / Jellyfin 服务器</span></button>' +
         '</div>' +
         '<div class="card-box" style="margin:18px 0 0;text-align:left;">' +
-          '<div style="font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;">' + ico('cloud', 15) + '<span>已有 TTPlay 云端片库？</span></div>' +
+          '<div style="font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;">' + ico('cloud', 15) + '<span>已有 DSPLAY 云端片库？</span></div>' +
           '<div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">登录同一账号可立即恢复你在电视或电脑上添加的网盘挂载与观看记录。</div>' +
           '<button class="mini-action-btn primary" style="margin-top:10px;width:100%;" data-action="goto" data-page="auth-login">登录并同步已有片库</button>' +
         '</div>' +
@@ -952,7 +952,7 @@
         html:
           '<div class="card-box" style="margin:0 0 12px;display:flex;align-items:center;gap:12px;">' +
             '<div class="quick-box-ico" style="width:44px;height:44px;">' + ico('tv', 22) + '</div>' +
-            '<div><div style="font-size:15px;font-weight:800;">客厅电视 · Android TV</div><div style="font-size:12px;color:var(--text-muted);margin-top:2px;">请求登录到「家庭影院 · play.ttai.net」</div></div>' +
+            '<div><div style="font-size:15px;font-weight:800;">客厅电视 · Android TV</div><div style="font-size:12px;color:var(--text-muted);margin-top:2px;">请求登录到「家庭影院 · play.io.github.fu5502」</div></div>' +
           '</div>' +
           '<div class="m3-group" style="margin:0 0 14px;">' +
             '<div class="m3-tile"><div class="m3-tile-body"><div class="m3-tile-title">登录账号</div><div class="m3-tile-sub">小林 · lin</div></div></div>' +

@@ -15,8 +15,8 @@ import (
 	"golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func openTestStore(t *testing.T) *db.Store {

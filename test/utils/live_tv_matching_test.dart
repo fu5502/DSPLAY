@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/livetv_channel.dart';
-import 'package:ttplay/models/livetv_program.dart';
-import 'package:ttplay/utils/live_tv_matching.dart';
+import 'package:dsplay/models/livetv_channel.dart';
+import 'package:dsplay/models/livetv_program.dart';
+import 'package:dsplay/utils/live_tv_matching.dart';
 
 void main() {
   test('matches channel by id and server', () {

@@ -6,14 +6,14 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_driver.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/direct_url_source.dart';
-import 'package:ttplay/storage/http_range_reader.dart';
-import 'package:ttplay/storage/native_stream_engine.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/storage/stream_proxy.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_driver.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/direct_url_source.dart';
+import 'package:dsplay/storage/http_range_reader.dart';
+import 'package:dsplay/storage/native_stream_engine.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/storage/stream_proxy.dart';
 
 class _DirectOrigin {
   _DirectOrigin(this.content);
@@ -159,7 +159,7 @@ class _FailingDirectDrive implements StorageDriver, DirectUrlReadSource {
 }
 
 void main() {
-  final windowsDll = File('native/ttplay_stream/target/release/ttplay_stream.dll');
+  final windowsDll = File('native/dsplay_stream/target/release/dsplay_stream.dll');
 
   test(
     'StreamProxy routes DirectUrlReadSource through NativeStreamEngine, refreshes 412 via FFI, and caches 302',
@@ -379,7 +379,7 @@ void main() {
 
   test('NativeStreamEngine.create throws StateError when native library cannot be loaded', () {
     expect(
-      () => NativeStreamEngine.create(libraryPathOverride: 'Z:/nonexistent/ttplay_stream_missing.dll'),
+      () => NativeStreamEngine.create(libraryPathOverride: 'Z:/nonexistent/dsplay_stream_missing.dll'),
       throwsA(isA<StateError>()),
     );
   });
@@ -404,7 +404,7 @@ void main() {
 
     final proxy = StreamProxy(
       nativeEngineFactory: ({Duration statsLogInterval = StreamProxy.defaultStatsLogInterval}) {
-        throw StateError('Failed to load ttplay_stream native library (tried: libttplay_stream.so)');
+        throw StateError('Failed to load dsplay_stream native library (tried: libdsplay_stream.so)');
       },
     );
     addTearDown(proxy.stop);

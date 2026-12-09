@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 var reAniListHTMLTag = regexp.MustCompile(`<[^>]+>`)
@@ -139,7 +139,7 @@ func (s *Service) aniListRequest(ctx context.Context, cfg db.ServerSettings, que
 		"variables": vars,
 	}
 	headers := map[string]string{
-		"User-Agent": "ttplay-media-server/1.0 (anilist lookup)",
+		"User-Agent": "dsplay-media-server/1.0 (anilist lookup)",
 	}
 	raw, status, err := s.doUpstreamJSON(ctx, http.MethodPost, cfg.AniListAPIBase, cfg.MetadataProxy, headers, body, "AniList")
 	if err != nil {

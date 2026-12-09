@@ -86,12 +86,12 @@ Map<String, String> guangyapanApiHeaders({required String accessToken, required 
 String buildGuangyapanCaptureScript({required bool isDesktop}) {
   final postExpr = isDesktop
       ? "if (window.desktopWebview && typeof window.desktopWebview.postMessage === 'function') { window.desktopWebview.postMessage('direct_auth_captured', serialized); }"
-      : "if (window.TtplayDirectAuth && typeof window.TtplayDirectAuth.postMessage === 'function') { window.TtplayDirectAuth.postMessage(serialized); }";
+      : "if (window.DSPLAYDirectAuth && typeof window.DSPLAYDirectAuth.postMessage === 'function') { window.DSPLAYDirectAuth.postMessage(serialized); }";
 
   return '''
 (() => {
-  if (window.__ttplayGuangyaHooked) return;
-  window.__ttplayGuangyaHooked = true;
+  if (window.__dsplayGuangyaHooked) return;
+  window.__dsplayGuangyaHooked = true;
 
   const state = {
     access_token: '',
@@ -219,7 +219,7 @@ String buildGuangyapanCaptureScript({required bool isDesktop}) {
   const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function(method, url) {
-    this.__ttplayUrl = typeof url === 'string' ? url : '';
+    this.__dsplayUrl = typeof url === 'string' ? url : '';
     return origOpen.apply(this, arguments);
   };
   XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
@@ -229,7 +229,7 @@ String buildGuangyapanCaptureScript({required bool isDesktop}) {
   XMLHttpRequest.prototype.send = function() {
     this.addEventListener('load', () => {
       try {
-        const url = this.__ttplayUrl || '';
+        const url = this.__dsplayUrl || '';
         if ((url.includes('account.guangyapan.com') || url.includes('/v1/auth/')) && this.responseText) {
           absorbTokenPayload(JSON.parse(this.responseText));
           scanLocalStorage();

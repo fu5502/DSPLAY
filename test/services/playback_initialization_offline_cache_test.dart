@@ -1,28 +1,28 @@
 import 'dart:convert';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/database/download_operations.dart';
-import 'package:ttplay/media/chapter_marker_classifier.dart';
-import 'package:ttplay/media/media_backend.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/database/download_operations.dart';
+import 'package:dsplay/media/chapter_marker_classifier.dart';
+import 'package:dsplay/media/media_backend.dart';
 
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/services/cached_playback_metadata_service.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/jellyfin_api_cache.dart';
-import 'package:ttplay/services/jellyfin_media_info_mapper.dart';
-import 'package:ttplay/services/playback_initialization_service.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
-import 'package:ttplay/services/plex_mappers.dart';
-import 'package:ttplay/services/saf_storage_service.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/services/cached_playback_metadata_service.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/jellyfin_api_cache.dart';
+import 'package:dsplay/services/jellyfin_media_info_mapper.dart';
+import 'package:dsplay/services/playback_initialization_service.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
+import 'package:dsplay/services/plex_mappers.dart';
+import 'package:dsplay/services/saf_storage_service.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/io_fakes.dart';
 import '../test_helpers/prefs.dart';

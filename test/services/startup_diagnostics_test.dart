@@ -4,10 +4,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-import 'package:ttplay/main.dart';
-import 'package:ttplay/services/sensitive_prefs.dart';
-import 'package:ttplay/services/startup_diagnostics.dart';
-import 'package:ttplay/utils/log_redaction_manager.dart';
+import 'package:dsplay/main.dart';
+import 'package:dsplay/services/sensitive_prefs.dart';
+import 'package:dsplay/services/startup_diagnostics.dart';
+import 'package:dsplay/utils/log_redaction_manager.dart';
 
 StartupFailureRecord _record({
   StartupPhase? phase = StartupPhase.database,

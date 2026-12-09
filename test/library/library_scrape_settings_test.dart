@@ -5,18 +5,18 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scan_service.dart';
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/library/library_scrape_runner.dart';
-import 'package:ttplay/library/library_settings.dart';
-import 'package:ttplay/library/scrapers/server_metadata_provider.dart';
-import 'package:ttplay/library/scrapers/tmdb_provider.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scan_service.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/library/library_scrape_runner.dart';
+import 'package:dsplay/library/library_settings.dart';
+import 'package:dsplay/library/scrapers/server_metadata_provider.dart';
+import 'package:dsplay/library/scrapers/tmdb_provider.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -40,7 +40,7 @@ class _CaptureMetadataRequests extends Fake implements HttpClient {
   void close({bool force = false}) => inner.close(force: force);
 }
 
-/// Stand-in for `ttplay-server`'s `/api/v1/public/metadata/*` endpoints that knows one film.
+/// Stand-in for `dsplay-server`'s `/api/v1/public/metadata/*` endpoints that knows one film.
 Future<HttpServer> _fakePublicMetadataServer(List<String?> authorization) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((request) async {
@@ -280,7 +280,7 @@ void main() {
     expect(catalogChanges, 1);
   });
 
-  for (final origin in [null, 'http://198.51.100.10:8080', 'https://play.ttai.net']) {
+  for (final origin in [null, 'http://198.51.100.10:8080', 'https://github.com/fu5502/DSPLAY']) {
     test('scan requests go to the official host for account origin $origin', () async {
       final session = origin == null
           ? null
@@ -298,9 +298,9 @@ void main() {
         () => runner.scrapePending(),
         createHttpClient: (_) => _CaptureMetadataRequests(inner, metadataServer.port, requests),
       );
-      final signedInOnOfficial = origin == 'https://play.ttai.net';
+      final signedInOnOfficial = origin == 'https://github.com/fu5502/DSPLAY';
       expect(requests, isNotEmpty);
-      expect(requests.map((u) => u.origin), everyElement('https://play.ttai.net'));
+      expect(requests.map((u) => u.origin), everyElement('https://github.com/fu5502/DSPLAY'));
       expect(
         requests.map((u) => u.path),
         contains(signedInOnOfficial ? '/api/v1/metadata/search' : '/api/v1/public/metadata/search'),

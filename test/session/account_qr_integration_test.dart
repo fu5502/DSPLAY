@@ -4,16 +4,16 @@ import 'dart:math';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library_cloud/cloud_api_client.dart';
-import 'package:ttplay/session/account_qr_login.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library_cloud/cloud_api_client.dart';
+import 'package:dsplay/session/account_qr_login.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
 import '../test_helpers/prefs.dart';
 
 // Run against a fresh local media-library process with open registration.
 void main() {
-  final base = Platform.environment['TTPLAY_QR_TEST_SERVER'];
+  final base = Platform.environment['DSPLAY_QR_TEST_SERVER'];
   test('phone authorizes independent desktop, TV and web sessions on a live server', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final overrides = HttpOverrides.current;
@@ -89,7 +89,7 @@ void main() {
     );
     final target = await AccountQrLogin.inspect(
       phone,
-      'ttplay://account-login/${web['qr_id']}#${base64UrlEncode(challenge)}',
+      'dsplay://account-login/${web['qr_id']}#${base64UrlEncode(challenge)}',
     );
     expect(target.prompt, '登录网页用户中心？');
     await target.confirm(phone, account);
@@ -106,5 +106,5 @@ void main() {
     final closed = await AccountQrLogin.start(guest, deviceClass: 'tv', deviceName: 'TV', platform: 'android');
     await closed.cancel();
     await expectLater(AccountQrLogin.inspect(phone, closed.code), throwsFormatException);
-  }, skip: base == null ? 'Set TTPLAY_QR_TEST_SERVER to an isolated local account server' : false);
+  }, skip: base == null ? 'Set DSPLAY_QR_TEST_SERVER to an isolated local account server' : false);
 }

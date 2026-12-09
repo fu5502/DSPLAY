@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"ttplay/media_library/internal/crashes"
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/crashes"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 func doEnvelopeReq(srv *Server, path, remoteAddr string, headers map[string]string, body []byte, gz bool) *httptest.ResponseRecorder {
@@ -91,7 +91,7 @@ func TestCrashesEnvelopeIngestAdminAndSymbolUploadAPI(t *testing.T) {
 	}
 
 	// 5. Gzipped crash event envelope succeeds with Sentry {"id": ...} contract
-	ev1JSON := `{"event_id":"deadbeefdeadbeefdeadbeefdeadbeef","timestamp":"2026-12-05T16:00:00Z","level":"fatal","platform":"dart","release":"ttplay@2.26.45+92b2f6a","dist":"github-android-apk","contexts":{"os":{"name":"Android","version":"13"},"device":{"model":"N1"}},"exception":{"values":[{"type":"StateError","value":"Surface destroyed","mechanism":{"type":"FlutterError","handled":false},"stacktrace":{"frames":[{"function":"PlayerWidget.build","filename":"package:ttplay/player.dart","lineno":99,"in_app":true}]}}]}}`
+	ev1JSON := `{"event_id":"deadbeefdeadbeefdeadbeefdeadbeef","timestamp":"2026-12-05T16:00:00Z","level":"fatal","platform":"dart","release":"dsplay@2.26.45+92b2f6a","dist":"github-android-apk","contexts":{"os":{"name":"Android","version":"13"},"device":{"model":"N1"}},"exception":{"values":[{"type":"StateError","value":"Surface destroyed","mechanism":{"type":"FlutterError","handled":false},"stacktrace":{"frames":[{"function":"PlayerWidget.build","filename":"package:dsplay/player.dart","lineno":99,"in_app":true}]}}]}}`
 	env1 := []byte(fmt.Sprintf("{\"event_id\":\"deadbeefdeadbeefdeadbeefdeadbeef\"}\n{\"type\":\"event\",\"length\":%d}\n%s\n", len(ev1JSON), ev1JSON))
 	okRes := doEnvelopeReq(srv, "/api/1/envelope/", "203.0.113.11:5000", map[string]string{
 		"X-Sentry-Auth": "Sentry sentry_version=7, sentry_key=" + ingestKey,
@@ -108,7 +108,7 @@ func TestCrashesEnvelopeIngestAdminAndSymbolUploadAPI(t *testing.T) {
 	}
 
 	// Also verify query ?sentry_key= and no trailing slash
-	ev2JSON := `{"event_id":"cafebabecafebabecafebabecafebabe","timestamp":"2026-12-05T16:05:00Z","level":"fatal","platform":"dart","release":"ttplay@2.26.45+92b2f6a","dist":"github-android-apk","contexts":{"os":{"name":"Android","version":"13"},"device":{"model":"Shield"}},"exception":{"values":[{"type":"StateError","value":"Surface destroyed","mechanism":{"type":"FlutterError","handled":false},"stacktrace":{"frames":[{"function":"PlayerWidget.build","filename":"package:ttplay/player.dart","lineno":99,"in_app":true}]}}]}}`
+	ev2JSON := `{"event_id":"cafebabecafebabecafebabecafebabe","timestamp":"2026-12-05T16:05:00Z","level":"fatal","platform":"dart","release":"dsplay@2.26.45+92b2f6a","dist":"github-android-apk","contexts":{"os":{"name":"Android","version":"13"},"device":{"model":"Shield"}},"exception":{"values":[{"type":"StateError","value":"Surface destroyed","mechanism":{"type":"FlutterError","handled":false},"stacktrace":{"frames":[{"function":"PlayerWidget.build","filename":"package:dsplay/player.dart","lineno":99,"in_app":true}]}}]}}`
 	env2 := []byte(fmt.Sprintf("{\"event_id\":\"cafebabecafebabecafebabecafebabe\"}\n{\"type\":\"event\",\"length\":%d}\n%s\n", len(ev2JSON), ev2JSON))
 	okRes2 := doEnvelopeReq(srv, "/api/1/envelope?sentry_key="+ingestKey, "203.0.113.12:5000", nil, env2, false)
 	if okRes2.Code != http.StatusOK {
@@ -132,7 +132,7 @@ func TestCrashesEnvelopeIngestAdminAndSymbolUploadAPI(t *testing.T) {
 	// 7. CI symbol upload endpoint with X-Symbol-Upload-Token
 	var mpBuf bytes.Buffer
 	mw := multipart.NewWriter(&mpBuf)
-	_ = mw.WriteField("release", "ttplay@2.26.45+92b2f6a")
+	_ = mw.WriteField("release", "dsplay@2.26.45+92b2f6a")
 	_ = mw.WriteField("dist", "github-android-apk")
 	_ = mw.WriteField("platform", "android")
 	fw, _ := mw.CreateFormFile("file", "obfuscation.map.json")

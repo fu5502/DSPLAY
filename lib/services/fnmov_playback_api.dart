@@ -43,7 +43,7 @@ class FnMovPlaybackApi {
         'media_guid': itemId,
         'ip': Uuid().v4(),
         'header': {
-          'User-Agent': ['TTPlay'],
+          'User-Agent': ['DSPLAY'],
         },
       });
       final nonce = (100000 + _random.nextInt(900000)).toString();

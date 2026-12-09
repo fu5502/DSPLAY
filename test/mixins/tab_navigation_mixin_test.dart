@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mixins/tab_navigation_mixin.dart';
-import 'package:ttplay/services/gamepad_service.dart';
-import 'package:ttplay/widgets/overlay_sheet.dart';
+import 'package:dsplay/mixins/tab_navigation_mixin.dart';
+import 'package:dsplay/services/gamepad_service.dart';
+import 'package:dsplay/widgets/overlay_sheet.dart';
 
 /// Probe widget that mounts the mixin against a real BuildContext + Ticker.
 ///

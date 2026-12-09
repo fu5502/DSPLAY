@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/metadata"
-	"ttplay/media_library/internal/pathutil"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/pathutil"
 )
 
 type PublicIdentifyRequest struct {

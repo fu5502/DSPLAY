@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/widgets/video_controls/widgets/performance_overlay/performance_overlay.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/widgets/video_controls/widgets/performance_overlay/performance_overlay.dart';
 
 /// Player fake that only counts how often the overlay polls it.
 class _CountingStatsPlayer implements Player {

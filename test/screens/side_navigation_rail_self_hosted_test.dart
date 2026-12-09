@@ -1,32 +1,32 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/navigation/navigation_tabs.dart';
-import 'package:ttplay/profiles/active_profile_provider.dart';
-import 'package:ttplay/profiles/plex_home_service.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/profiles/profile_connection.dart';
-import 'package:ttplay/profiles/profile_connection_registry.dart';
-import 'package:ttplay/profiles/profile_registry.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/storage_service.dart';
-import 'package:ttplay/ttplay/ttplay_server_client.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/side_navigation_rail.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/navigation/navigation_tabs.dart';
+import 'package:dsplay/profiles/active_profile_provider.dart';
+import 'package:dsplay/profiles/plex_home_service.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/profiles/profile_connection.dart';
+import 'package:dsplay/profiles/profile_connection_registry.dart';
+import 'package:dsplay/profiles/profile_registry.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/storage_service.dart';
+import 'package:dsplay/dsplay/dsplay_server_client.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/side_navigation_rail.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/multi_server_fixtures.dart';
@@ -78,7 +78,7 @@ void main() {
   });
 
   testWidgets(
-    'renders ttplay-server shelves under main Libraries section and external Emby/Jellyfin servers separately under active profile scope',
+    'renders dsplay-server shelves under main Libraries section and external Emby/Jellyfin servers separately under active profile scope',
     (tester) async {
       await SettingsService.getInstance();
       final storage = await StorageService.getInstance();
@@ -108,7 +108,7 @@ void main() {
           backend: MediaBackend.jellyfin,
           title: 'Movies',
           kind: MediaKind.movie,
-          serverId: TtplayServerClient.primaryServerId,
+          serverId: DSPLAYServerClient.primaryServerId,
           serverName: 'NAS Server',
         ),
         const MediaLibrary(
@@ -116,7 +116,7 @@ void main() {
           backend: MediaBackend.jellyfin,
           title: 'TV Shows',
           kind: MediaKind.show,
-          serverId: TtplayServerClient.primaryServerId,
+          serverId: DSPLAYServerClient.primaryServerId,
           serverName: 'NAS Server',
         ),
         const MediaLibrary(
@@ -124,7 +124,7 @@ void main() {
           backend: MediaBackend.emby,
           title: 'Emby Films',
           kind: MediaKind.movie,
-          serverId: 'ttplay-ext:emby-1',
+          serverId: 'dsplay-ext:emby-1',
           serverName: 'Emby Living Room',
         ),
         const MediaLibrary(
@@ -132,7 +132,7 @@ void main() {
           backend: MediaBackend.jellyfin,
           title: 'Jellyfin Series',
           kind: MediaKind.show,
-          serverId: 'ttplay-ext:jf-2',
+          serverId: 'dsplay-ext:jf-2',
           serverName: 'Jellyfin NAS',
         ),
       ]);
@@ -169,7 +169,7 @@ void main() {
               home: Scaffold(
                 body: SideNavigationRail(
                   selectedTab: NavigationTabId.libraries,
-                  selectedLibraryKey: 'ttplay-server:movie',
+                  selectedLibraryKey: 'dsplay-server:movie',
                   alwaysExpanded: true,
                   onDestinationSelected: (_) {},
                   onLibrarySelected: (_) {},
@@ -181,7 +181,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Main Libraries shelves from ttplay-server render directly under Libraries,
+      // Main Libraries shelves from dsplay-server render directly under Libraries,
       // never under a separate "NAS Server" remote header.
       expect(find.text('Movies'), findsOneWidget);
       expect(find.text('TV Shows'), findsOneWidget);

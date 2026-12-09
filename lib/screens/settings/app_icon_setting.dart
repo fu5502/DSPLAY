@@ -258,7 +258,7 @@ class _DefaultIconPreview extends StatelessWidget {
         ? defaultAppIconTvosPreview
         : PlatformDetector.isTVDevice()
         ? defaultAppIconAndroidTvPreview
-        : 'assets/ttplay_icon.png';
+        : 'assets/dsplay_icon.png';
     return Image.asset(asset, fit: BoxFit.cover, filterQuality: FilterQuality.medium);
   }
 }

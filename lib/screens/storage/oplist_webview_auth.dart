@@ -254,7 +254,7 @@ class _DesktopOplistAuthDialogState extends State<_DesktopOplistAuthDialog> {
       final supportDir = await getApplicationSupportDirectory();
       return p.join(supportDir.path, 'WebView2', subDir);
     } catch (_) {
-      return p.join(Directory.systemTemp.path, 'ttplay_webview2_$subDir');
+      return p.join(Directory.systemTemp.path, 'dsplay_webview2_$subDir');
     }
   }
 
@@ -723,8 +723,8 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     super.initState();
     _controller = wf.WebViewController()
       ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel('TtplayOplist', onMessageReceived: _onJsMessage)
-      ..addJavaScriptChannel('TtplayDirectAuth', onMessageReceived: _onDirectJsMessage)
+      ..addJavaScriptChannel('DSPLAYOplist', onMessageReceived: _onJsMessage)
+      ..addJavaScriptChannel('DSPLAYDirectAuth', onMessageReceived: _onDirectJsMessage)
       ..setNavigationDelegate(
         wf.NavigationDelegate(
           onProgress: (progress) {
@@ -842,7 +842,7 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     final originUri = Uri.tryParse(_origin);
     if (uri == null || originUri == null) return;
     if (uri.scheme != originUri.scheme || uri.host != originUri.host) return;
-    final js = uri.queryParameters.containsKey('__ttplay_auth') && uri.fragment.isEmpty
+    final js = uri.queryParameters.containsKey('__dsplay_auth') && uri.fragment.isEmpty
         ? buildOplistMobileBootstrapJs(spec)
         : buildOplistMobileInspectJs(spec);
     try {

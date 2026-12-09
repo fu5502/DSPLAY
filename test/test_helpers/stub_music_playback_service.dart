@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
-import 'package:ttplay/media/lyrics.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/services/music/music_playback_service.dart';
-import 'package:ttplay/services/playback_launch_observer.dart';
+import 'package:dsplay/media/lyrics.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/services/music/music_playback_service.dart';
+import 'package:dsplay/services/playback_launch_observer.dart';
 
 /// No-op base for test doubles, which override only the members under test.
 /// Production always binds `MusicPlaybackServiceImpl`.

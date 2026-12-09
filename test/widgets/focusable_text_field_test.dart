@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/focus/dpad_navigator.dart';
-import 'package:ttplay/focus/focusable_text_field.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/focus/key_event_utils.dart';
-import 'package:ttplay/services/gamepad_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/focus/dpad_navigator.dart';
+import 'package:dsplay/focus/focusable_text_field.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/focus/key_event_utils.dart';
+import 'package:dsplay/services/gamepad_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 void main() {
   tearDown(() {
@@ -1252,7 +1252,7 @@ void main() {
 
     // Remote keys reach Flutter only when the IME is not consuming them
     // (keyboard dismissed, or a broken key session already repaired and eaten
-    // by TTPlayActivity). Back closes the session and is consumed once so the
+    // by DSPLAYActivity). Back closes the session and is consumed once so the
     // same press cannot also pop the route underneath.
     final backResult = handler(fieldFocusNode, _remoteKey(LogicalKeyboardKey.goBack));
     await tester.pump();
@@ -1487,7 +1487,7 @@ void main() {
     TvDetectionService.debugSetAppleTVOverride(null);
     await TvDetectionService.getInstance(forceTv: true);
     TvDetectionService.setForceTVSync(true);
-    const channel = MethodChannel('com.ttai.ttplay/text_input');
+    const channel = MethodChannel('io.github.fu5502.dsplay/text_input');
     final sentStates = <bool>[];
     GamepadService.debugNativeTextInputFocusHandler = (_) async {};
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
@@ -1524,7 +1524,7 @@ void main() {
     );
 
     // First focus is suppressed by afterFirstFocus: no live input session, so
-    // the platform hint stays silent — TTPlayActivity keeps the pre-IME D-pad
+    // the platform hint stays silent — DSPLAYActivity keeps the pre-IME D-pad
     // intercept and the gamepad bridge active for plain navigation.
     fieldFocusNode.requestFocus();
     await tester.pump();
@@ -1532,7 +1532,7 @@ void main() {
     expect(sentStates, isEmpty);
 
     // An explicit Select opens the session: only now does the platform learn
-    // about it (arming the soft-input show-retry in TTPlayActivity).
+    // about it (arming the soft-input show-retry in DSPLAYActivity).
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
     await tester.pump();
@@ -1548,7 +1548,7 @@ void main() {
     TvDetectionService.debugSetAppleTVOverride(null);
     await TvDetectionService.getInstance(forceTv: true);
     TvDetectionService.setForceTVSync(true);
-    const channel = MethodChannel('com.ttai.ttplay/text_input');
+    const channel = MethodChannel('io.github.fu5502.dsplay/text_input');
     final calls = <MethodCall>[];
     final gamepadFocusStates = <bool>[];
     GamepadService.debugNativeTextInputFocusHandler = (focused) async {

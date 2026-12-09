@@ -11,4 +11,4 @@ key.properties
 **/*.jks
 
 # Generated Rust native stream engine libraries (built by scripts/build_native_stream.ps1 or CI)
-app/src/main/jniLibs/*/libttplay_stream.so
+app/src/main/jniLibs/*/libdsplay_stream.so

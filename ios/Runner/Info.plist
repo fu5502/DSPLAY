@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TTPlay</string>
+	<string>DSPLAY</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>TTPlay</string>
+	<string>DSPLAY</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -28,15 +28,15 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.ttai.ttplay</string>
+			<string>io.github.fu5502.dsplay</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>ttplay</string>
+				<string>dsplay</string>
 				<string>plezy</string>
 			</array>
 		</dict>
 	</array>
-	<!-- plezy:// links reach Dart through DeepLinkPlugin (com.ttai.ttplay/deep_link);
+	<!-- plezy:// links reach Dart through DeepLinkPlugin (io.github.fu5502.dsplay/deep_link);
 	     Flutter's router must not also push them as named routes. -->
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
@@ -62,9 +62,9 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app needs to connect to your media servers on your local network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>TTPlay uses location access when iOS requires it to detect your local network and connect to your media servers.</string>
+	<string>DSPLAY uses location access when iOS requires it to detect your local network and connect to your media servers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>TTPlay needs photo library access so you can choose images to upload as media artwork.</string>
+	<string>DSPLAY needs photo library access so you can choose images to upload as media artwork.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is used to scan QR codes for account sign-in and device pairing.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

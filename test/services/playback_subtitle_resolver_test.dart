@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/media/account_preferences.dart';
-import 'package:ttplay/models/jellyfin/jellyfin_account_preferences.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/services/jellyfin_media_info_mapper.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/playback_subtitle_resolver.dart';
-import 'package:ttplay/services/subtitle_preference.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/media/account_preferences.dart';
+import 'package:dsplay/models/jellyfin/jellyfin_account_preferences.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/services/jellyfin_media_info_mapper.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/playback_subtitle_resolver.dart';
+import 'package:dsplay/services/subtitle_preference.dart';
 
 import '../test_helpers/media_items.dart';
 

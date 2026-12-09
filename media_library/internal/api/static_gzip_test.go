@@ -8,7 +8,7 @@ import (
 )
 
 func TestGzipStaticCached(t *testing.T) {
-	data := bytes.Repeat([]byte("console.log('ttplay');\n"), 500)
+	data := bytes.Repeat([]byte("console.log('dsplay');\n"), 500)
 	gz := gzipStaticCached("assets/test.js", 1, data)
 	if gz == nil || len(gz) >= len(data) {
 		t.Fatalf("expected compressed output, got %d bytes for %d input", len(gz), len(data))

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/widgets/tv_color_picker.dart';
-import 'package:ttplay/widgets/tv_number_spinner.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/widgets/tv_color_picker.dart';
+import 'package:dsplay/widgets/tv_number_spinner.dart';
 
 void main() {
   setUp(() async {

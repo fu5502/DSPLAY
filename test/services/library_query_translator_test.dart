@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/library_query.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/library_query_translator.dart';
-import 'package:ttplay/utils/url_utils.dart';
+import 'package:dsplay/media/library_query.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/library_query_translator.dart';
+import 'package:dsplay/utils/url_utils.dart';
 
 void main() {
   group('PlexLibraryQueryTranslator', () {

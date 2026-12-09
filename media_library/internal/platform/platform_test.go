@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 
-	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func openTestPlatform(t *testing.T, allowedCIDRs string) (*Service, *db.Store, func(time.Duration)) {

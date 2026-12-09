@@ -14,7 +14,7 @@
 #include "mpv/display_mode_manager.h"
 #include "mpv/mpv_plugin.h"
 
-static constexpr wchar_t kWindowPlacementKey[] = L"Software\\TTPlay";
+static constexpr wchar_t kWindowPlacementKey[] = L"Software\\DSPLAY";
 static constexpr wchar_t kWindowPlacementValue[] = L"WindowPlacement";
 
 static UINT_PTR g_saveTimerId = 0;
@@ -145,12 +145,12 @@ static void DebounceSaveWindowPlacement(HWND hwnd) {
 }
 
 static void ConfigureLauncherTaskbarProperties(HWND hwnd) {
-  DWORD required = ::GetEnvironmentVariableW(L"TTPLAY_LAUNCHER_EXE", nullptr, 0);
+  DWORD required = ::GetEnvironmentVariableW(L"DSPLAY_LAUNCHER_EXE", nullptr, 0);
   if (required == 0) {
     return;
   }
   std::vector<wchar_t> buffer(required, L'\0');
-  DWORD written = ::GetEnvironmentVariableW(L"TTPLAY_LAUNCHER_EXE", buffer.data(), required);
+  DWORD written = ::GetEnvironmentVariableW(L"DSPLAY_LAUNCHER_EXE", buffer.data(), required);
   if (written == 0 || written >= required) {
     return;
   }
@@ -173,9 +173,9 @@ static void ConfigureLauncherTaskbarProperties(HWND hwnd) {
     }
   };
 
-  set_string_prop(PKEY_AppUserModel_ID, L"com.ttainet.TTPlay");
+  set_string_prop(PKEY_AppUserModel_ID, L"io.github.fu5502.dsplay");
   set_string_prop(PKEY_AppUserModel_RelaunchCommand, L"\"" + launcher_exe + L"\"");
-  set_string_prop(PKEY_AppUserModel_RelaunchDisplayNameResource, L"TTPlay");
+  set_string_prop(PKEY_AppUserModel_RelaunchDisplayNameResource, L"DSPLAY");
   set_string_prop(PKEY_AppUserModel_RelaunchIconResource, launcher_exe + L",0");
 
   store->Commit();
@@ -288,7 +288,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam
 }
 
 // ---------------------------------------------------------------------------
-// Native fullscreen (com.ttai.ttplay/window method channel)
+// Native fullscreen (io.github.fu5502.dsplay/window method channel)
 //
 // Works around window_manager 0.5.1's multi-monitor fullscreen bug where the
 // window ends up on the wrong monitor and renders only a fragment of the
@@ -306,7 +306,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam
 void FlutterWindow::RegisterWindowChannel() {
   auto messenger = flutter_controller_->engine()->messenger();
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      messenger, "com.ttai.ttplay/window", &flutter::StandardMethodCodec::GetInstance());
+      messenger, "io.github.fu5502.dsplay/window", &flutter::StandardMethodCodec::GetInstance());
 
   window_channel_->SetMethodCallHandler([this](
                                             const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -340,7 +340,7 @@ void FlutterWindow::RegisterWindowChannel() {
 
 void FlutterWindow::RegisterDeviceChannel() {
   device_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      flutter_controller_->engine()->messenger(), "com.ttai.ttplay/device",
+      flutter_controller_->engine()->messenger(), "io.github.fu5502.dsplay/device",
       &flutter::StandardMethodCodec::GetInstance());
   device_channel_->SetMethodCallHandler([](const auto& call, auto result) {
     if (call.method_name() != "getPublisherSystemId") {

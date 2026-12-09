@@ -41,10 +41,10 @@ Source: "staging\arm64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
     }
 
     return @"
-#define Name "TTPlay"
+#define Name "DSPLAY"
 #define Version "$Version"
-#define Publisher "ttai.net"
-#define ExeName "ttplay.exe"
+#define Publisher "io.github.fu5502"
+#define ExeName "dsplay.exe"
 
 [Setup]
 AppId={{$AppGuid}
@@ -55,7 +55,7 @@ DefaultDirName={autopf}\{#Name}
 DefaultGroupName={#Name}
 AllowNoIcons=yes
 OutputDir=.
-OutputBaseFilename=ttplay-windows-installer
+OutputBaseFilename=dsplay-windows-installer
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
@@ -70,7 +70,7 @@ ArchitecturesInstallIn64BitMode=$ArchAllowed
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-ElevationRequired=TTPlay is installed in %1, which requires administrator privileges to update.%n%nRe-run this installer using "Run as administrator", or download the latest installer from https://github.com/ttainet/TTPlay/releases/latest
+ElevationRequired=DSPLAY is installed in %1, which requires administrator privileges to update.%n%nRe-run this installer using "Run as administrator", or download the latest installer from https://github.com/fu5502/DSPLAY/releases/latest
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -86,8 +86,8 @@ Type: filesandordirs; Name: "{app}\app-*"
 Type: filesandordirs; Name: "{app}\.staging-*"
 Type: filesandordirs; Name: "{app}\.failed-*"
 Type: files; Name: "{app}\current.json.tmp*"
-Type: files; Name: "{app}\ttplay.exe.old.*"
-Type: files; Name: "{app}\ttplay.exe.new.*"
+Type: files; Name: "{app}\dsplay.exe.old.*"
+Type: files; Name: "{app}\dsplay.exe.new.*"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app"
@@ -96,8 +96,8 @@ Type: filesandordirs; Name: "{app}\.staging-*"
 Type: filesandordirs; Name: "{app}\.failed-*"
 Type: files; Name: "{app}\current.json"
 Type: files; Name: "{app}\current.json.tmp*"
-Type: files; Name: "{app}\ttplay.exe.old.*"
-Type: files; Name: "{app}\ttplay.exe.new.*"
+Type: files; Name: "{app}\dsplay.exe.old.*"
+Type: files; Name: "{app}\dsplay.exe.new.*"
 
 [Icons]
 Name: "{group}\{#Name}"; Filename: "{app}\{#ExeName}"
@@ -290,7 +290,7 @@ if ($EmitScriptOnly) {
 }
 
 $AppDirVersion = ($Version -split '\+')[0]
-$DefaultLauncherExe = "native\ttplay_launcher\target\release\ttplay_launcher.exe"
+$DefaultLauncherExe = "native\dsplay_launcher\target\release\dsplay_launcher.exe"
 if ($HasX64 -and -not $X64LauncherExe -and (Test-Path $DefaultLauncherExe)) {
     $X64LauncherExe = $DefaultLauncherExe
 }
@@ -298,11 +298,11 @@ if ($HasArm64 -and -not $Arm64LauncherExe -and (Test-Path $DefaultLauncherExe) -
     $Arm64LauncherExe = $DefaultLauncherExe
 }
 if ($HasX64 -and (-not $X64LauncherExe -or -not (Test-Path $X64LauncherExe))) {
-    Write-Error "x64 launcher binary not found. Build native/ttplay_launcher or pass -X64LauncherExe."
+    Write-Error "x64 launcher binary not found. Build native/dsplay_launcher or pass -X64LauncherExe."
     exit 1
 }
 if ($HasArm64 -and (-not $Arm64LauncherExe -or -not (Test-Path $Arm64LauncherExe))) {
-    Write-Error "arm64 launcher binary not found. Build native/ttplay_launcher or pass -Arm64LauncherExe."
+    Write-Error "arm64 launcher binary not found. Build native/dsplay_launcher or pass -Arm64LauncherExe."
     exit 1
 }
 
@@ -333,7 +333,7 @@ function Initialize-LauncherStaging {
     )
 
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
-    Copy-Item -Path $LauncherExe -Destination (Join-Path $TargetDir "ttplay.exe") -Force
+    Copy-Item -Path $LauncherExe -Destination (Join-Path $TargetDir "dsplay.exe") -Force
 
     $manifestObj = [ordered]@{
         schemaVersion     = 1
@@ -351,7 +351,7 @@ function Initialize-LauncherStaging {
     $AppSubDir = Join-Path $TargetDir "app"
     New-Item -ItemType Directory -Path $AppSubDir -Force | Out-Null
     Copy-Item -Path "$BuildDir\*" -Destination $AppSubDir -Recurse
-    Copy-Item -Path $LauncherExe -Destination (Join-Path $AppSubDir "ttplay_launcher.exe") -Force
+    Copy-Item -Path $LauncherExe -Destination (Join-Path $AppSubDir "dsplay_launcher.exe") -Force
 }
 
 Write-Host "`nStaging launcher + fixed app directory..." -ForegroundColor Cyan
@@ -363,7 +363,7 @@ if ($HasX64) {
     Initialize-LauncherStaging -TargetDir $X64Staging -BuildDir $X64BuildDir -LauncherExe $X64LauncherExe -AppVersion $AppDirVersion
 
     Write-Host "`nCreating x64 update zip..." -ForegroundColor Cyan
-    $X64UpdateZip = Join-Path $ResolvedOutput "ttplay-windows-x64-update.zip"
+    $X64UpdateZip = Join-Path $ResolvedOutput "dsplay-windows-x64-update.zip"
     Push-Location (Join-Path $X64Staging "app")
     try {
         if (Test-Path $X64UpdateZip) { Remove-Item $X64UpdateZip -Force }
@@ -374,7 +374,7 @@ if ($HasX64) {
     }
 
     Write-Host "`nCreating x64 portable archive..." -ForegroundColor Cyan
-    $X64Portable = Join-Path $ResolvedOutput "ttplay-windows-x64-portable.7z"
+    $X64Portable = Join-Path $ResolvedOutput "dsplay-windows-x64-portable.7z"
     Push-Location $X64Staging
     try {
         if (Test-Path $X64Portable) { Remove-Item $X64Portable -Force }
@@ -390,7 +390,7 @@ if ($HasArm64) {
     Initialize-LauncherStaging -TargetDir $Arm64Staging -BuildDir $Arm64BuildDir -LauncherExe $Arm64LauncherExe -AppVersion $AppDirVersion
 
     Write-Host "`nCreating arm64 update zip..." -ForegroundColor Cyan
-    $Arm64UpdateZip = Join-Path $ResolvedOutput "ttplay-windows-arm64-update.zip"
+    $Arm64UpdateZip = Join-Path $ResolvedOutput "dsplay-windows-arm64-update.zip"
     Push-Location (Join-Path $Arm64Staging "app")
     try {
         if (Test-Path $Arm64UpdateZip) { Remove-Item $Arm64UpdateZip -Force }
@@ -401,7 +401,7 @@ if ($HasArm64) {
     }
 
     Write-Host "`nCreating arm64 portable archive..." -ForegroundColor Cyan
-    $Arm64Portable = Join-Path $ResolvedOutput "ttplay-windows-arm64-portable.7z"
+    $Arm64Portable = Join-Path $ResolvedOutput "dsplay-windows-arm64-portable.7z"
     Push-Location $Arm64Staging
     try {
         if (Test-Path $Arm64Portable) { Remove-Item $Arm64Portable -Force }
@@ -455,4 +455,4 @@ if ($HasArm64) {
     Write-Host "Update Zip (arm64): $Arm64UpdateZip" -ForegroundColor White
     Write-Host "Portable (arm64):   $Arm64Portable" -ForegroundColor White
 }
-Write-Host "Installer:        $(Join-Path $ResolvedOutput 'ttplay-windows-installer.exe')" -ForegroundColor White
+Write-Host "Installer:        $(Join-Path $ResolvedOutput 'dsplay-windows-installer.exe')" -ForegroundColor White

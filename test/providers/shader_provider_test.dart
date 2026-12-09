@@ -5,11 +5,11 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/shader_preset.dart';
-import 'package:ttplay/providers/shader_provider.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/settings_export_service.dart';
+import 'package:dsplay/models/shader_preset.dart';
+import 'package:dsplay/providers/shader_provider.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/settings_export_service.dart';
 
 import '../test_helpers/io_fakes.dart';
 import '../test_helpers/prefs.dart';

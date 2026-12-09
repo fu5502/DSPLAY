@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/app_exit_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/services/app_exit_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 // The standard test binding rejects required exits before they reach the binary
 // messenger. Restore only that platform leg; lifecycle observer dispatch stays

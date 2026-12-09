@@ -6,29 +6,29 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/providers/account_preferences_controller.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/providers/offline_mode_provider.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/music/music_playback_service.dart';
-import 'package:ttplay/services/offline_watch_sync_service.dart';
-import 'package:ttplay/services/playback_coordinator.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/saf_storage_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/video_player_navigation.dart';
-import 'package:ttplay/widgets/video_controls/video_controls.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/providers/account_preferences_controller.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/providers/offline_mode_provider.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/music/music_playback_service.dart';
+import 'package:dsplay/services/offline_watch_sync_service.dart';
+import 'package:dsplay/services/playback_coordinator.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/saf_storage_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/video_player_navigation.dart';
+import 'package:dsplay/widgets/video_controls/video_controls.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/io_fakes.dart';
@@ -102,8 +102,8 @@ void main() {
   ) async {
     final fakePlayer = _SwitchPlayer();
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       testBody: () async {
         final key = await _pushScreen(tester, db: db, fakePlayer: fakePlayer);
 
@@ -167,8 +167,8 @@ void main() {
       await SettingsService.instance.write(SettingsService.defaultQualityPreset, TranscodeQualityPreset.p720_2mbps);
       final fakePlayer = _SwitchPlayer();
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         testBody: () async {
           final key = await _pushScreen(tester, db: db, fakePlayer: fakePlayer, selectedQualityPreset: null);
 
@@ -184,8 +184,8 @@ void main() {
     testWidgets('yields to a quality picked in the player for the rest of the session', (tester) async {
       final fakePlayer = _SwitchPlayer();
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         testBody: () async {
           final key = await _pushScreen(tester, db: db, fakePlayer: fakePlayer, selectedQualityPreset: null);
 

@@ -8,17 +8,17 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/iptv/iptv_models.dart';
-import 'package:ttplay/iptv/iptv_provider.dart';
-import 'package:ttplay/screens/iptv/iptv_sources_screen.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/iptv/iptv_models.dart';
+import 'package:dsplay/iptv/iptv_provider.dart';
+import 'package:dsplay/screens/iptv/iptv_sources_screen.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 import '../test_helpers/prefs.dart';
 

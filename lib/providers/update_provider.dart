@@ -360,7 +360,7 @@ class UpdateProvider extends ChangeNotifier {
     _abortController?.abort();
   }
 
-  /// Launch the native launcher with `--ttplay-wait-pid` and exit gracefully
+  /// Launch the native launcher with `--dsplay-wait-pid` and exit gracefully
   /// so the newly staged version starts immediately.
   Future<bool> restartToApplyUpdate() async {
     if (_disposed || _phase != UpdatePhase.readyToRestart) return false;

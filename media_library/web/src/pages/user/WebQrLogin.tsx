@@ -103,7 +103,7 @@ export function WebQrLogin({
       }
       const fragment = challenge.replace(/\+/g, '-').replace(/\//g, '_');
       const png = await QRCode.toDataURL(
-        'ttplay://account-login/' + ticket.qr_id + '#' + fragment,
+        'dsplay://account-login/' + ticket.qr_id + '#' + fragment,
         { width: 300, margin: 4 },
       );
       if (!active) return;
@@ -126,7 +126,7 @@ export function WebQrLogin({
     <div className="user-qr">
       <div className="user-qr-code">
         {stage === 'pending' && image ? (
-          <img src={image} alt="TTPlay 网页用户中心登录二维码" />
+          <img src={image} alt="DSPLAY 网页用户中心登录二维码" />
         ) : (
           <div aria-live="polite">
             {stage === 'retry' ? (
@@ -155,7 +155,7 @@ export function WebQrLogin({
         </small>
       )}
       <p>
-        打开手机 TTPlay，点媒体库右上角头像
+        打开手机 DSPLAY，点媒体库右上角头像
         <br />
         选择「扫一扫登录」
       </p>

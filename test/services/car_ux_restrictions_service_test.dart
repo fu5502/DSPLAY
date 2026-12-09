@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/car_ux_restrictions_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/services/car_ux_restrictions_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -117,7 +117,7 @@ void main() {
     await CarUxRestrictionsService.instance.ensureResolved(timeout: const Duration(milliseconds: 300));
     expect(CarUxRestrictionsService.instance.state, CarUxRestrictionState.unrestricted);
 
-    // What TTPlayActivity pushes when the car service goes away: nothing maintains
+    // What DSPLAYActivity pushes when the car service goes away: nothing maintains
     // the verdict any more, so callers must go back to lifecycle gating rather
     // than keep reading "parked" forever.
     await messenger.handlePlatformMessage(

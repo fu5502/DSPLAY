@@ -1,10 +1,10 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/jellyfin_api_cache.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/jellyfin_api_cache.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/http_fixtures.dart';

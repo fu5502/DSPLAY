@@ -33,7 +33,7 @@ import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focusable_tab_chip.dart';
 import '../../widgets/system_bottom_inset.dart';
 import '../libraries/state_messages.dart';
-import '../ttplay_admin/ttplay_admin_guard.dart';
+import '../dsplay_admin/dsplay_admin_guard.dart';
 import 'iptv_sources_screen.dart';
 
 /// Dedicated IPTV screen displaying grouped live channels, favorites, search, multi-line picker, and EPG info.
@@ -208,7 +208,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     if (_isRefreshing) return;
     final provider = context.read<IptvProvider>();
     final appSession = maybeReadAppSession(context);
-    final binder = maybeReadTtplayBinder(context);
+    final binder = maybeReadDSPLAYBinder(context);
     final isSelfHosted = (appSession?.isSelfHosted ?? false) || provider.isCloudMode;
 
     setState(() => _isRefreshing = true);

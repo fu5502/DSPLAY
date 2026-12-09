@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/livetv_channel.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/favorite_channels_repository.dart';
-import 'package:ttplay/services/prefs_recovery.dart';
+import 'package:dsplay/models/livetv_channel.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/favorite_channels_repository.dart';
+import 'package:dsplay/services/prefs_recovery.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test_helpers/prefs.dart';

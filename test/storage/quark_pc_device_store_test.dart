@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/storage/drivers/quark_pc_device_store.dart';
-import 'package:ttplay/storage/drivers/quark_pc_session.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/utils/device_channel.dart';
+import 'package:dsplay/storage/drivers/quark_pc_device_store.dart';
+import 'package:dsplay/storage/drivers/quark_pc_session.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/utils/device_channel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -51,8 +51,8 @@ void main() {
 
     test('fresh Windows stores derive the same identity on one system and distinct identities on two', () async {
       final original = await freshInstall();
-      expect(original.utdid, 'IJVgFAIO/yEDAM5UOOrr5vJj');
-      expect(original.machine, 'DESKTOP-0A8F50');
+      expect(original.utdid, '+1pUNjWMhigDAB9r7ZpXb/B2');
+      expect(original.machine, 'DESKTOP-8C065F');
       expect((await freshInstall()).toJson(), original.toJson());
       systemId = Uint8List.fromList(List.generate(32, (i) => i + 1));
       final other = await freshInstall();
@@ -75,7 +75,7 @@ void main() {
       await expectLater(QuarkPcDeviceStore.getOrCreate(prefs: prefs), throwsA(isA<StorageException>()));
       expect(prefs.getString(QuarkPcDeviceStore.prefsKey), isNull);
       systemId = original;
-      expect((await QuarkPcDeviceStore.getOrCreate(prefs: prefs)).machine, 'DESKTOP-0A8F50');
+      expect((await QuarkPcDeviceStore.getOrCreate(prefs: prefs)).machine, 'DESKTOP-8C065F');
     }, skip: !Platform.isWindows);
 
     test('loadIfPresent does not generate a device when storage is empty', () async {

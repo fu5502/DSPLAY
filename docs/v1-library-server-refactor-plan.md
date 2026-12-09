@@ -707,9 +707,9 @@ WHERE household_id = :hh AND source_id = :sid
 | 新增 `lib/library_cloud/scan_session_runner.dart` | 拉取最新凭据 → 创建会话 → 用凭据构造驱动（复用 `lib/storage/drivers` 中的夸克、WebDAV 驱动）→ 复用 `library_scanner.dart` 的列目录逻辑 → 批次上报 → 完成；同一设备对同一个源不重复启动扫描（本机去重） |
 | 新增 `lib/library_cloud/ingest_outbox.dart` | 上报队列（Drift 表），断网续传，按账号和家庭隔离 |
 | 新增 `lib/library_cloud/projection_sync.dart` | 快照 + 增量变更 + SSE，写入本地 `LibraryItems` / `LibraryFiles`；UI 继续通过 `LocalLibraryClient` 读取 |
-| `lib/ttplay/ttplay_server_client.dart` 等 | 片库读取改为本地投影；播放改为本地解析来源后直连（设计文档 §7.3、§7.4）；删除对 `/stream`、`/playback/info` 的依赖 |
+| `lib/dsplay/dsplay_server_client.dart` 等 | 片库读取改为本地投影；播放改为本地解析来源后直连（设计文档 §7.3、§7.4）；删除对 `/stream`、`/playback/info` 的依赖 |
 | Emby / Jellyfin | 从服务端拉取连接配置后，交给现有 `jellyfin_client` / `media_browser_dialect` 建立连接；新增或删除时自动同步到其他设备 |
-| `lib/screens/ttplay_admin/*` | 删除；功能由上面新增的家庭管理、媒体源、片库管理页面取代 |
+| `lib/screens/dsplay_admin/*` | 删除；功能由上面新增的家庭管理、媒体源、片库管理页面取代 |
 | 详情页 | 版本与来源展示、可用性状态、自动选源与断线换源（设计文档 §7.4） |
 
 ---
@@ -980,7 +980,7 @@ flowchart LR
 | G9 | **配额** | 每个家庭默认：媒体源 20 个、文件 20 万个、旁路文件（nfo + 海报缩略图）500MB、上报频率每分钟 60 个批次、识别接口（§14.2）每分钟 120 次。管理员可以按用户调整。超出时返回 `429 quota_exceeded` 并附带具体的配额项，客户端显示明确提示 |
 | G10 | **图片带宽** | 下发的元数据中同时提供 TMDB 原始图片地址和服务端代理地址；客户端**先直连原始地址**，失败（超时或被屏蔽）后改用代理地址，并在本机记住该设备的选择。代理接口按账号限流，图片缓存设置容量上限；以后可以把代理地址替换为 CDN |
 | G11 | **注销账号与数据清理** | 用户在 App 中注销，或管理员在后台删除用户：立即清除凭据、吊销所有会话；家庭数据（媒体源、文件索引、片库、成员、进度、旁路文件）进入 7 天待删除期，期间管理员可以恢复，到期后物理删除。全过程写审计日志 |
-| G12 | **版本兼容** | 客户端每个请求携带 `X-TTPlay-Client: <平台>/<版本>/<协议版本>`；服务端配置最低协议版本，过低时返回 `426 upgrade_required`，客户端提示升级。服务端在 `/api/v1/public/bootstrap` 中返回当前协议版本和最低支持版本 |
+| G12 | **版本兼容** | 客户端每个请求携带 `X-DSPLAY-Client: <平台>/<版本>/<协议版本>`；服务端配置最低协议版本，过低时返回 `426 upgrade_required`，客户端提示升级。服务端在 `/api/v1/public/bootstrap` 中返回当前协议版本和最低支持版本 |
 
 ### 15.5 对里程碑的影响
 

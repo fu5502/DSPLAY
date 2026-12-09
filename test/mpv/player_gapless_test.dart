@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/mpv/player/player_native.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/mpv/player/player_native.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/mock_player_channels.dart';
 import '../test_helpers/prefs.dart';
@@ -30,8 +30,8 @@ void main() {
 
   Future<void> run(_AudioCoreMock core, Future<void> Function(PlayerNative player, List<String> transitions) body) {
     return withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_audio_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_audio_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_audio_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_audio_player/events',
       methodHandler: core.handle,
       testBody: () async {
         final player = PlayerNative.audio();

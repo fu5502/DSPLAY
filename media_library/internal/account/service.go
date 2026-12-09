@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/keyring"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/keyring"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 const (

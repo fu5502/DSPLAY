@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/models.dart';
+import 'package:dsplay/mpv/models.dart';
 
 void main() {
   group('PlayerError.httpStatusFromLog', () {

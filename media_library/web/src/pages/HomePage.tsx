@@ -8,7 +8,7 @@ const INFO_DOCS: Record<InfoDocKey, { title: string; content: string }> = {
   tv: {
     title: 'TV 版安装教程',
     content:
-      '1. Android TV / 智能电视：下载 APK 安装包拷贝至 U 盘，插入电视后通过文件管理器安装，或在应用商店搜索安装。\n2. Apple TV（tvOS）：在 App Store 搜索 TTPlay 直接获取安装。\n3. 打开客户端即可使用，在设置顶部登录 TTPlay 账号后即可同步媒体库与观看记录。',
+      '1. Android TV / 智能电视：下载 APK 安装包拷贝至 U 盘，插入电视后通过文件管理器安装，或在应用商店搜索安装。\n2. Apple TV（tvOS）：在 App Store 搜索 DSPLAY 直接获取安装。\n3. 打开客户端即可使用，在设置顶部登录 DSPLAY 账号后即可同步媒体库与观看记录。',
   },
   import: {
     title: '影片导入管理',
@@ -23,7 +23,7 @@ const INFO_DOCS: Record<InfoDocKey, { title: string; content: string }> = {
   terms: {
     title: '用户协议（示例占位）',
     content:
-      '欢迎使用木易云智提供的 TTPlay 智能媒体库与播放器服务。\n\n本软件仅作为个人私有媒体库管理与本地/网络视频播放工具使用，不提供任何影视资源内容。请确保您所挂载或播放的媒体文件符合当地法律法规及版权要求。（正式条款后续补充更新）',
+      '欢迎使用木易云智提供的 DSPLAY 智能媒体库与播放器服务。\n\n本软件仅作为个人私有媒体库管理与本地/网络视频播放工具使用，不提供任何影视资源内容。请确保您所挂载或播放的媒体文件符合当地法律法规及版权要求。（正式条款后续补充更新）',
   },
   privacy: {
     title: '隐私政策（示例占位）',
@@ -33,7 +33,7 @@ const INFO_DOCS: Record<InfoDocKey, { title: string; content: string }> = {
   contact: {
     title: '联系与商务合作',
     content:
-      '运营主体：木易云智\n官方网站：https://www.ttai.net\n产品主页：https://play.ttai.net\n联系邮箱：support@ttai.net（临时占位邮箱，后续可随时修改）\n开源仓库：https://github.com/ttainet/TTPlay',
+      '运营主体：木易云智\n官方网站：https://www.io.github.fu5502\n产品主页：https://github.com/fu5502/DSPLAY\n联系邮箱：support@io.github.fu5502（临时占位邮箱，后续可随时修改）\n开源仓库：https://github.com/fu5502/DSPLAY',
   },
 };
 
@@ -41,12 +41,12 @@ export const HomePage: React.FC = () => {
   const [activeDoc, setActiveDoc] = useState<InfoDocKey | null>(null);
 
   return (
-    <div className="ttplay-home">
+    <div className="dsplay-home">
       <header className="hp-header">
         <div className="hp-container hp-nav">
           <a className="hp-brand" href="#top">
-            <img src="/landing/ttplay.png" alt="TTPlay Logo" />
-            <span>TTPlay</span>
+            <img src="/landing/dsplay.png" alt="DSPLAY Logo" />
+            <span>DSPLAY</span>
           </a>
           <nav className="hp-nav-links">
             <a href="#sources">片源支持</a>
@@ -57,7 +57,7 @@ export const HomePage: React.FC = () => {
           <div className="hp-nav-actions">
             <a
               className="hp-nav-gh"
-              href="https://github.com/ttainet/TTPlay"
+              href="https://github.com/fu5502/DSPLAY"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -81,7 +81,7 @@ export const HomePage: React.FC = () => {
           <span className="hp-pill">全平台原生性能 · 极简私人影院</span>
           <h1>智能媒体库 &amp; 全能播放器</h1>
           <p className="hp-subtitle">
-            TTPlay 将散落在 Plex、Jellyfin、Emby、网盘与 NAS 中的影视资源一站式聚合，
+            DSPLAY 将散落在 Plex、Jellyfin、Emby、网盘与 NAS 中的影视资源一站式聚合，
             自动整理成高颜值海报墙，提供 4K HDR 杜比视界流畅直放与多端同步观影体验。
           </p>
           <div className="hp-hero-actions">
@@ -105,7 +105,7 @@ export const HomePage: React.FC = () => {
             <span>Apple TV</span>
           </div>
           <div className="hp-hero-showcase">
-            <img src="/landing/hero_desktop.webp" alt="TTPlay 桌面端影院级界面效果图" />
+            <img src="/landing/hero_desktop.webp" alt="DSPLAY 桌面端影院级界面效果图" />
           </div>
         </section>
 
@@ -151,7 +151,7 @@ export const HomePage: React.FC = () => {
               </ul>
             </div>
             <div className="hp-feature-media">
-              <img src="/landing/feature_library.webp" alt="TTPlay 智能海报墙布局效果图" />
+              <img src="/landing/feature_library.webp" alt="DSPLAY 智能海报墙布局效果图" />
             </div>
           </div>
 
@@ -169,7 +169,7 @@ export const HomePage: React.FC = () => {
               </ul>
             </div>
             <div className="hp-feature-media">
-              <img src="/landing/feature_player.webp" alt="TTPlay 多端 4K HDR 播放效果图" />
+              <img src="/landing/feature_player.webp" alt="DSPLAY 多端 4K HDR 播放效果图" />
             </div>
           </div>
 
@@ -187,7 +187,7 @@ export const HomePage: React.FC = () => {
               </ul>
             </div>
             <div className="hp-feature-media">
-              <img src="/landing/readme-showcase.webp" alt="TTPlay 移动端真实界面截图" />
+              <img src="/landing/readme-showcase.webp" alt="DSPLAY 移动端真实界面截图" />
             </div>
           </div>
         </section>
@@ -303,13 +303,13 @@ export const HomePage: React.FC = () => {
           <div className="hp-footer-top">
             <div className="hp-footer-brand">
               <a className="hp-footer-logo" href="#top">
-                <img src="/landing/ttplay.png" alt="TTPlay Logo" />
-                <span>TTPlay</span>
+                <img src="/landing/dsplay.png" alt="DSPLAY Logo" />
+                <span>DSPLAY</span>
               </a>
               <div className="hp-footer-socials">
                 <a
                   className="hp-social-icon"
-                  href="https://github.com/ttainet/TTPlay"
+                  href="https://github.com/fu5502/DSPLAY"
                   target="_blank"
                   rel="noopener noreferrer"
                   title="GitHub"
@@ -320,7 +320,7 @@ export const HomePage: React.FC = () => {
                 </a>
                 <a
                   className="hp-social-icon"
-                  href="https://www.ttai.net"
+                  href="https://www.io.github.fu5502"
                   target="_blank"
                   rel="noopener noreferrer"
                   title="木易云智官网"
@@ -330,7 +330,7 @@ export const HomePage: React.FC = () => {
                   </svg>
                 </a>
               </div>
-              <div className="hp-footer-email">邮箱：support@ttai.net</div>
+              <div className="hp-footer-email">邮箱：support@io.github.fu5502</div>
             </div>
 
             <div className="hp-footer-col">
@@ -357,21 +357,21 @@ export const HomePage: React.FC = () => {
               <ul>
                 <li><button type="button" onClick={() => setActiveDoc('terms')}>用户协议</button></li>
                 <li><button type="button" onClick={() => setActiveDoc('privacy')}>隐私政策</button></li>
-                <li><a href="https://www.ttai.net" target="_blank" rel="noopener noreferrer">关于木易云智</a></li>
+                <li><a href="https://www.io.github.fu5502" target="_blank" rel="noopener noreferrer">关于木易云智</a></li>
               </ul>
             </div>
           </div>
 
           <div className="hp-footer-bottom">
-            <a className="hp-corp-badge" href="https://www.ttai.net" target="_blank" rel="noopener noreferrer">
+            <a className="hp-corp-badge" href="https://www.io.github.fu5502" target="_blank" rel="noopener noreferrer">
               <span>木易云智</span>
               <span className="hp-corp-divider" />
-              <span className="hp-corp-sub">TTPlay</span>
+              <span className="hp-corp-sub">DSPLAY</span>
             </a>
 
             <div className="hp-footer-legal">
               <div className="hp-footer-legal-links">
-                <a href="https://www.ttai.net" target="_blank" rel="noopener noreferrer">公司简介</a>
+                <a href="https://www.io.github.fu5502" target="_blank" rel="noopener noreferrer">公司简介</a>
                 <span>-</span>
                 <button type="button" onClick={() => setActiveDoc('contact')}>客户服务</button>
                 <span>-</span>
@@ -383,7 +383,7 @@ export const HomePage: React.FC = () => {
                 <span>-</span>
                 <button type="button" onClick={() => setActiveDoc('contact')}>商务合作</button>
                 <span>-</span>
-                <a href="https://github.com/ttainet/TTPlay" target="_blank" rel="noopener noreferrer">GitHub 开源</a>
+                <a href="https://github.com/fu5502/DSPLAY" target="_blank" rel="noopener noreferrer">GitHub 开源</a>
               </div>
               <div>
                 木易云智版权所有 © 2026{' '}

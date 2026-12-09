@@ -6,8 +6,8 @@ import 'package:cached_network_image_ce/cached_network_image.dart' show FileInfo
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/services/image_cache_service.dart';
-import 'package:ttplay/utils/media_image_helper.dart';
+import 'package:dsplay/services/image_cache_service.dart';
+import 'package:dsplay/utils/media_image_helper.dart';
 
 /// Pins the artwork request limiter's permit lifecycle. CE's cache manager
 /// abandons non-200/202 responses without listening to the body, so the
@@ -196,8 +196,8 @@ void main() {
         'https://jf.example/Items/1/Images/Primary?maxWidth=300&api_key=',
       );
       expect(
-        redactArtworkUrl('https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=$token'),
-        'https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=',
+        redactArtworkUrl('https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=$token'),
+        'https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=',
       );
       expect(
         redactArtworkUrl('https://example.invalid/list?next_token=keep-me&token=$token'),
@@ -205,10 +205,10 @@ void main() {
       );
       expect(
         MediaImageHelper.serverArtworkCacheKey(
-          'https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_1',
+          'https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_1',
         ),
         MediaImageHelper.serverArtworkCacheKey(
-          'https://play.ttai.net/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_2',
+          'https://github.com/fu5502/DSPLAY/api/v1/metadata/artwork?src=%2Fa.jpg&size=w500&token=tok_2',
         ),
       );
       expect(redactArtworkUrl('https://cdn.example/poster.jpg'), 'https://cdn.example/poster.jpg');

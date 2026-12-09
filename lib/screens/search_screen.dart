@@ -87,7 +87,7 @@ class _SearchScreenState extends State<SearchScreen>
   late final FocusNode _tvRightFirstFocusNode = FocusNode(debugLabel: 'tv_search_right_first');
 
   static const _tvHotWords = ['4K', '杜比视界', '科幻', '悬疑', '纪录片'];
-  static const _recentSearchesKey = 'ttplay_recent_search_queries';
+  static const _recentSearchesKey = 'dsplay_recent_search_queries';
   static const _maxRecentSearches = 8;
   List<String> _recentSearches = const [];
   static const _tvKeyboardKeys = [

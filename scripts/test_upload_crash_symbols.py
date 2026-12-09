@@ -64,7 +64,7 @@ class UploadCrashSymbolsTest(unittest.TestCase):
         old_tok = os.environ.pop("CRASH_SYMBOL_UPLOAD_TOKEN", None)
         try:
             with tempfile.TemporaryDirectory() as td:
-                code = uploader.main(["--dir", td, "--release", "ttplay@1.0+abc1234"])
+                code = uploader.main(["--dir", td, "--release", "dsplay@1.0+abc1234"])
                 self.assertEqual(code, 0)
         finally:
             if old_url is not None:
@@ -88,7 +88,7 @@ class UploadCrashSymbolsTest(unittest.TestCase):
                         "--dir",
                         str(root),
                         "--release",
-                        "ttplay@2.26.45+92b2f6a",
+                        "dsplay@2.26.45+92b2f6a",
                         "--dist",
                         "github-windows-x64",
                         "--platform",
@@ -102,7 +102,7 @@ class UploadCrashSymbolsTest(unittest.TestCase):
                 self.assertEqual(req["token"], "tok-secret-123")
                 body = req["body"]
                 assert isinstance(body, bytes)
-                self.assertIn(b"ttplay@2.26.45+92b2f6a", body)
+                self.assertIn(b"dsplay@2.26.45+92b2f6a", body)
                 self.assertIn(b"github-windows-x64", body)
                 self.assertIn(b"ELF_BYTES", body)
         finally:

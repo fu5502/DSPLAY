@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TTPlay Pad UI Redesign (v3 CN) — Touch-Desktop Adaptive Shell & 10 Key Screens
+   DSPLAY Pad UI Redesign (v3 CN) — Touch-Desktop Adaptive Shell & 10 Key Screens
    ========================================================================== */
 (function () {
   const P = window.TTMobileProto;
@@ -103,7 +103,7 @@
             '<div class="pad-bar-left">' +
               (isSubPage
                 ? '<button class="pad-icon-btn" data-action="back" title="返回">' + ico('back', 16) + '</button>'
-                : '<img class="pad-brand-mini" src="' + BRAND.ttplay + '" alt="TTPlay">') +
+                : '<img class="pad-brand-mini" src="' + BRAND.dsplay + '" alt="DSPLAY">') +
               titleHtml +
             '</div>' +
             '<div class="pad-bar-center">' + centerSearchHtml + '</div>' +
@@ -138,8 +138,8 @@
         '<aside class="pad-rail">' +
           '<div class="pad-rail-head">' +
             '<div class="pad-brand">' +
-              '<img src="' + BRAND.ttplay + '" alt="TTPlay">' +
-              '<span class="pad-rail-lbl">TTPlay Pad</span>' +
+              '<img src="' + BRAND.dsplay + '" alt="DSPLAY">' +
+              '<span class="pad-rail-lbl">DSPLAY Pad</span>' +
             '</div>' +
             '<button class="pad-icon-btn sm" title="' + (collapsed ? '展开侧栏' : '收起侧栏') + '" data-action="togglePadRail">' + ico('sidebarToggle', 15) + '</button>' +
           '</div>' +

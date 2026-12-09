@@ -9,7 +9,7 @@ import 'package:provider/provider.dart';
 import '../i18n/strings.g.dart';
 import '../providers/companion_remote_provider.dart';
 import '../screens/auth/account_qr_screen.dart';
-import '../screens/ttplay_admin/ttplay_admin_guard.dart';
+import '../screens/dsplay_admin/dsplay_admin_guard.dart';
 import '../services/device_performance.dart';
 import '../services/music/music_playback_service.dart';
 import '../theme/mono_tokens.dart';
@@ -73,7 +73,7 @@ class DesktopTopBar extends StatelessWidget {
     final tTokens = maybeTokens(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final binder = maybeWatchTtplayBinder(context);
+    final binder = maybeWatchDSPLAYBinder(context);
     final syncing = binder?.isCloudProjectionSyncing == true;
     final isTouchChrome = !PlatformDetector.isDesktopOS() && PlatformDetector.isMobile(context);
     final topInset = PlatformDetector.isDesktopOS() ? 0.0 : MediaQuery.paddingOf(context).top;

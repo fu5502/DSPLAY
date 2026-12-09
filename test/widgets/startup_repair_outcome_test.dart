@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/main.dart';
-import 'package:ttplay/services/prefs_recovery.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/main.dart';
+import 'package:dsplay/services/prefs_recovery.dart';
 
 Future<void> _openDialog(
   WidgetTester tester,

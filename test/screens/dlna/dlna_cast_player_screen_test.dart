@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/screens/dlna/dlna_cast_player_screen.dart';
-import 'package:ttplay/services/dlna/dlna_receiver_service.dart';
-import 'package:ttplay/services/dlna/dlna_xml.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/screens/dlna/dlna_cast_player_screen.dart';
+import 'package:dsplay/services/dlna/dlna_receiver_service.dart';
+import 'package:dsplay/services/dlna/dlna_xml.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
 
 import '../../test_helpers/prefs.dart';
 
@@ -140,7 +140,7 @@ void main() {
         enableSsdp: false,
         preferredPort: 0,
         udnProvider: () async => 'test-udn-cast-screen',
-        friendlyNameProvider: () async => 'TTPlay Test TV',
+        friendlyNameProvider: () async => 'DSPLAY Test TV',
         acquireMulticastLock: () async => true,
         releaseMulticastLock: () async {},
       );
@@ -224,7 +224,7 @@ void main() {
         enableSsdp: false,
         preferredPort: 0,
         udnProvider: () async => 'test-udn-dpad',
-        friendlyNameProvider: () async => 'TTPlay Test TV',
+        friendlyNameProvider: () async => 'DSPLAY Test TV',
         acquireMulticastLock: () async => true,
         releaseMulticastLock: () async {},
       );
@@ -359,7 +359,7 @@ void main() {
         enableSsdp: false,
         preferredPort: 0,
         udnProvider: () async => 'test-udn-hole-punch',
-        friendlyNameProvider: () async => 'TTPlay Test TV',
+        friendlyNameProvider: () async => 'DSPLAY Test TV',
         acquireMulticastLock: () async => true,
         releaseMulticastLock: () async {},
       );

@@ -2,9 +2,9 @@ import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/trackers/device_code.dart';
-import 'package:ttplay/widgets/device_code_dialog.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/trackers/device_code.dart';
+import 'package:dsplay/widgets/device_code_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 void main() {

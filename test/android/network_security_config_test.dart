@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/utils/certificate_trust.dart';
+import 'package:dsplay/utils/certificate_trust.dart';
 import 'package:xml/xml.dart';
 
 const _configPath = 'android/app/src/main/res/xml/network_security_config.xml';
@@ -16,7 +16,7 @@ const _expectedDomains = <String>{
   'github.com',
   'githubusercontent.com',
   'image.tmdb.org',
-  'ttai.net',
+  'io.github.fu5502',
 };
 // Reached only through a redirect from a listed domain, so no source literal
 // names them: github.com's release asset downloads land on
@@ -35,7 +35,7 @@ const _fixedEndpointSourcePaths = <String>[
   'lib/services/catalog/seerr_catalog_source.dart',
   'lib/services/discord_rpc_service.dart',
   'lib/services/update_service.dart',
-  'lib/services/ttplay_server.dart',
+  'lib/services/dsplay_server.dart',
   'lib/main.dart',
 ];
 

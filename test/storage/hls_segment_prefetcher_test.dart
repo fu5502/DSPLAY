@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
-import 'package:ttplay/storage/hls_segment_prefetcher.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/utils/app_logger.dart' as logging;
+import 'package:dsplay/storage/hls_segment_prefetcher.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/utils/app_logger.dart' as logging;
 
 class _RecordingLogOutput extends LogOutput {
   final List<String> lines = [];

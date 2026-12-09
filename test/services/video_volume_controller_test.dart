@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/mpv/player/platform/player_android.dart';
-import 'package:ttplay/mpv/player/player_native.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/video_volume_controller.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/mpv/player/platform/player_android.dart';
+import 'package:dsplay/mpv/player/player_native.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/video_volume_controller.dart';
 
 import '../test_helpers/mock_player_channels.dart';
 import '../test_helpers/prefs.dart';
@@ -319,14 +319,14 @@ void main() {
   for (final adapter in <({String name, String methodChannel, String eventChannel, Player Function() create})>[
     (
       name: 'PlayerNative',
-      methodChannel: 'com.ttai.ttplay/mpv_player',
-      eventChannel: 'com.ttai.ttplay/mpv_player/events',
+      methodChannel: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannel: 'io.github.fu5502.dsplay/mpv_player/events',
       create: PlayerNative.new,
     ),
     (
       name: 'PlayerAndroid',
-      methodChannel: 'com.ttai.ttplay/exo_player',
-      eventChannel: 'com.ttai.ttplay/exo_player/events',
+      methodChannel: 'io.github.fu5502.dsplay/exo_player',
+      eventChannel: 'io.github.fu5502.dsplay/exo_player/events',
       create: PlayerAndroid.new,
     ),
   ]) {

@@ -1,4 +1,4 @@
-appId: com.ttai.ttplay
+appId: io.github.fu5502.dsplay
 name: Profile switching isolates Jellyfin content and libraries
 
 tags:

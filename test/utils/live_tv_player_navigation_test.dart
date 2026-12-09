@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/livetv_channel.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/utils/live_tv_player_navigation.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/livetv_channel.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/utils/live_tv_player_navigation.dart';
 
 import '../test_helpers/multi_server_fixtures.dart';
 

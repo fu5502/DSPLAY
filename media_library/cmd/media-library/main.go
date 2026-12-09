@@ -17,21 +17,21 @@ import (
 	"syscall"
 	"time"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/api"
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/crashes"
-	"ttplay/media_library/internal/danmaku"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/events"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/api"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/crashes"
+	"io.github.fu5502/media_library/internal/danmaku"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/events"
 
-	"ttplay/media_library/internal/library"
-	"ttplay/media_library/internal/metadata"
-	"ttplay/media_library/internal/platform"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/platform"
+	"io.github.fu5502/media_library/internal/security"
 
-	"ttplay/media_library/internal/subtitles"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/subtitles"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func main() {

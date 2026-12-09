@@ -301,7 +301,7 @@ class BackgroundWorkDiagnosticsService extends ChangeNotifier
 
   static final BackgroundWorkDiagnosticsService instance = BackgroundWorkDiagnosticsService._();
 
-  static const MethodChannel _deviceChannel = MethodChannel('com.ttai.ttplay/device');
+  static const MethodChannel _deviceChannel = MethodChannel('io.github.fu5502.dsplay/device');
 
   final MethodChannel? _channelOverride;
   final DateTime Function()? _clockOverride;

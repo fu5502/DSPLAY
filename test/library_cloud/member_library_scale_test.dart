@@ -7,17 +7,17 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library_cloud/cloud_api_client.dart';
-import 'package:ttplay/library_cloud/member_library_sync.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_mount.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/library_cloud/cloud_api_client.dart';
+import 'package:dsplay/library_cloud/member_library_sync.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_mount.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -331,8 +331,8 @@ Future<void> _verifyRestored(_Device device, int n) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final url = Platform.environment['TTPLAY_TEST_MEMBER_SERVER'];
-  final sizes = Platform.environment['TTPLAY_TEST_LIBRARY_SCALE'];
+  final url = Platform.environment['DSPLAY_TEST_MEMBER_SERVER'];
+  final sizes = Platform.environment['DSPLAY_TEST_LIBRARY_SCALE'];
   for (final n in (sizes ?? '10000').split(',').map(int.parse)) {
     test(
       'account media library scale $n',
@@ -343,7 +343,7 @@ void main() {
         resetSharedPreferencesForTest();
         CredentialVault.resetKeyForTesting();
         driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-        final tmp = await Directory.systemTemp.createTemp('ttplay-media-scale-');
+        final tmp = await Directory.systemTemp.createTemp('dsplay-media-scale-');
         addTearDown(() => tmp.delete(recursive: true));
         final a = _Device(File('${tmp.path}/a.db')), b = _Device(File('${tmp.path}/b.db'));
         addTearDown(a.dispose);

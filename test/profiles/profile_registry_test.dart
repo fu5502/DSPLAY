@@ -1,8 +1,8 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/profiles/profile_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/profiles/profile_registry.dart';
 
 void main() {
   late AppDatabase db;

@@ -2,40 +2,40 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_hub.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_library.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/providers/discover_provider.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/providers/update_provider.dart';
-import 'package:ttplay/screens/discover_screen.dart';
-import 'package:ttplay/screens/auth/self_hosted_login_screen.dart';
-import 'package:ttplay/screens/main_screen.dart';
-import 'package:ttplay/screens/storage/lan_devices_screen.dart';
-import 'package:ttplay/services/companion_remote/lan_crypto.dart';
-import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
-import 'package:ttplay/services/companion_remote/lan_pairing_service.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/offline_watch_sync_service.dart';
-import 'package:ttplay/services/desktop_update_platform.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/side_navigation_rail.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_hub.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_library.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/providers/discover_provider.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/providers/update_provider.dart';
+import 'package:dsplay/screens/discover_screen.dart';
+import 'package:dsplay/screens/auth/self_hosted_login_screen.dart';
+import 'package:dsplay/screens/main_screen.dart';
+import 'package:dsplay/screens/storage/lan_devices_screen.dart';
+import 'package:dsplay/services/companion_remote/lan_crypto.dart';
+import 'package:dsplay/services/companion_remote/lan_identity_store.dart';
+import 'package:dsplay/services/companion_remote/lan_pairing_service.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/offline_watch_sync_service.dart';
+import 'package:dsplay/services/desktop_update_platform.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/side_navigation_rail.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/multi_server_fixtures.dart';
@@ -257,8 +257,8 @@ void main() {
         'hasUpdate': true,
         'currentVersion': '2.26.26',
         'latestVersion': '2.28.0',
-        'releaseUrl': 'https://github.com/ttainet/TTPlay/releases/tag/2.28.0',
-        'releaseName': 'TTPlay 2.28.0',
+        'releaseUrl': 'https://github.com/fu5502/DSPLAY/releases/tag/2.28.0',
+        'releaseName': 'DSPLAY 2.28.0',
         'releaseNotes': 'Notes',
         'publishedAt': '2026-11-29T00:00:00Z',
         'assets': const <Map<String, dynamic>>[],

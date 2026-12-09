@@ -1,20 +1,20 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/playback_rate.dart';
-import 'package:ttplay/media/work_identity.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/services/scoped_player_prefs.dart';
-import 'package:ttplay/services/subtitle_preference.dart';
-import 'package:ttplay/services/sync_config_store.dart';
-import 'package:ttplay/services/track_selection_service.dart';
-import 'package:ttplay/services/work_playback_prefs_store.dart';
-import 'package:ttplay/services/work_track_prefs_store.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/playback_rate.dart';
+import 'package:dsplay/media/work_identity.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/services/scoped_player_prefs.dart';
+import 'package:dsplay/services/subtitle_preference.dart';
+import 'package:dsplay/services/sync_config_store.dart';
+import 'package:dsplay/services/track_selection_service.dart';
+import 'package:dsplay/services/work_playback_prefs_store.dart';
+import 'package:dsplay/services/work_track_prefs_store.dart';
 
 class _RecordingCloudKvBridge extends LocalCloudUserDataBridge {
   final puts = <({String scope, String namespace, String key, Map<String, dynamic> value, String? workKey})>[];

@@ -1,5 +1,5 @@
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
 
 /// Enumerate documents through the same detail/source readers as the local media client.
 Future<List<LibraryFileRow>> documentFiles(AppDatabase db) async {

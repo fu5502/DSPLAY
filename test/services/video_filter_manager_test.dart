@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/services/video_filter_manager.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/services/video_filter_manager.dart';
 
 void main() {
   test('zoom scale snaps to whole percentages', () {

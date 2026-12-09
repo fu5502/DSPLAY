@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/media_backend.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/media_backend.dart';
 
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/watch_state_resolver.dart';
-import 'package:ttplay/utils/watch_state_notifier.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/watch_state_resolver.dart';
+import 'package:dsplay/utils/watch_state_notifier.dart';
 import '../test_helpers/media_items.dart';
 
 OfflineWatchProgressItem _action({required String actionType, required int updatedAt, int? viewOffset, int? duration}) {

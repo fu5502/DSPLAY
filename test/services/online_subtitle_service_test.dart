@@ -5,15 +5,15 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/jellyfin_api_cache.dart';
-import 'package:ttplay/services/online_subtitle_store.dart';
-import 'package:ttplay/services/subtitle_search/online_subtitle_models.dart';
-import 'package:ttplay/services/subtitle_search/online_subtitle_service.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/jellyfin_api_cache.dart';
+import 'package:dsplay/services/online_subtitle_store.dart';
+import 'package:dsplay/services/subtitle_search/online_subtitle_models.dart';
+import 'package:dsplay/services/subtitle_search/online_subtitle_service.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 
@@ -126,7 +126,7 @@ void main() {
 
       final service = OnlineSubtitleService(client: mockClient);
       final db = AppDatabase.forTesting(NativeDatabase.memory());
-      final tempRoot = await Directory.systemTemp.createTemp('ttplay_sub_svc_');
+      final tempRoot = await Directory.systemTemp.createTemp('dsplay_sub_svc_');
       addTearDown(() async {
         await db.close();
         if (await tempRoot.exists()) await tempRoot.delete(recursive: true);

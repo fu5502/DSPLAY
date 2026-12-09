@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/dpad_navigator.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/hotkey_model.dart';
-import 'package:ttplay/screens/settings/hotkey_recorder_widget.dart';
-import 'package:ttplay/widgets/dialog_action_button.dart';
-import 'package:ttplay/widgets/hotkey_recorder.dart';
+import 'package:dsplay/focus/dpad_navigator.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/hotkey_model.dart';
+import 'package:dsplay/screens/settings/hotkey_recorder_widget.dart';
+import 'package:dsplay/widgets/dialog_action_button.dart';
+import 'package:dsplay/widgets/hotkey_recorder.dart';
 
 void main() {
   tearDown(SelectKeyUpSuppressor.clearSuppression);

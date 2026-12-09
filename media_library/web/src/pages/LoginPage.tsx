@@ -35,7 +35,7 @@ export const LoginPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
 
   const mustChange = Boolean(admin?.must_change_password);
-  const serverTitle = bootstrap?.server_name || 'TTPlay Media Library';
+  const serverTitle = bootstrap?.server_name || 'DSPLAY Media Library';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

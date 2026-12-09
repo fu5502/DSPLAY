@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/events"
+	"io.github.fu5502/media_library/internal/library"
 )
 
 var (

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TTPlay Desktop & TV UI Redesign (v3 CN) — State, Scaling, Motion & TV D-Pad
+   DSPLAY Desktop & TV UI Redesign (v3 CN) — State, Scaling, Motion & TV D-Pad
    ========================================================================== */
 (function () {
   const P = window.TTWideProto;

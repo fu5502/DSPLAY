@@ -29,7 +29,7 @@ import '../system_shelf_service.dart';
 sealed class DeepLink {
   const DeepLink({this.profile});
 
-  static const scheme = 'ttplay';
+  static const scheme = 'dsplay';
   static const _legacyScheme = 'plezy';
 
   /// Whether [raw] uses either the current URL scheme or the legacy scheme.

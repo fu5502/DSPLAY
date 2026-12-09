@@ -7,23 +7,23 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/transport_keys.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/services/fullscreen_state_manager.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/video_volume_controller.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/video_controls/player_chrome_controller.dart';
-import 'package:ttplay/widgets/video_controls/video_control_button.dart';
-import 'package:ttplay/widgets/video_controls/video_controls.dart';
-import 'package:ttplay/widgets/video_controls/widgets/player_toast_indicator.dart';
-import 'package:ttplay/widgets/video_controls/widgets/timeline_slider.dart';
-import 'package:ttplay/widgets/video_controls/widgets/video_controls_header.dart';
-import 'package:ttplay/widgets/video_controls/widgets/video_timeline_bar.dart';
-import 'package:ttplay/widgets/video_controls/widgets/volume_control.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/transport_keys.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/services/fullscreen_state_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/video_volume_controller.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/video_controls/player_chrome_controller.dart';
+import 'package:dsplay/widgets/video_controls/video_control_button.dart';
+import 'package:dsplay/widgets/video_controls/video_controls.dart';
+import 'package:dsplay/widgets/video_controls/widgets/player_toast_indicator.dart';
+import 'package:dsplay/widgets/video_controls/widgets/timeline_slider.dart';
+import 'package:dsplay/widgets/video_controls/widgets/video_controls_header.dart';
+import 'package:dsplay/widgets/video_controls/widgets/video_timeline_bar.dart';
+import 'package:dsplay/widgets/video_controls/widgets/volume_control.dart';
 
 import '../test_helpers/media_items.dart';
 import '../test_helpers/player_streams.dart';
@@ -39,7 +39,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const windowChannel = MethodChannel('window_manager');
-  const macWindowChannel = MethodChannel('com.ttai.ttplay/window_utils');
+  const macWindowChannel = MethodChannel('io.github.fu5502.dsplay/window_utils');
   const surface = Size(1280, 720);
 
   late SettingsService settings;

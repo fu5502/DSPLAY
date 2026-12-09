@@ -210,7 +210,7 @@ class _LanDevicesPanelState extends State<LanDevicesPanel> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${t.sync.lanDevicesTitle} (${lan.deviceName ?? 'TTPlay'})',
+                        '${t.sync.lanDevicesTitle} (${lan.deviceName ?? 'DSPLAY'})',
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
@@ -283,7 +283,7 @@ class _LanDevicesPanelState extends State<LanDevicesPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    t.sync.menuModeLanSubtitle(device: lan.deviceName ?? 'TTPlay'),
+                    t.sync.menuModeLanSubtitle(device: lan.deviceName ?? 'DSPLAY'),
                     style: theme.textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),

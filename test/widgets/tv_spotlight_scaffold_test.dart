@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_hub.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/widgets/tv_spotlight_scaffold.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_hub.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/widgets/tv_spotlight_scaffold.dart';
 import '../test_helpers/media_items.dart';
 
 MediaItem _item(String id) => testMediaItem(id: id, backend: MediaBackend.plex, kind: MediaKind.movie, title: id);

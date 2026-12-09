@@ -10,7 +10,7 @@ import '../../database/download_collection_operations.dart';
 import '../../database/download_operations.dart';
 import '../../i18n/strings.g.dart';
 import '../../session/app_session_controller.dart';
-import '../../ttplay/ttplay_session_binder.dart';
+import '../../dsplay/dsplay_session_binder.dart';
 import '../../profiles/active_profile_binder.dart';
 import '../../profiles/active_profile_provider.dart';
 import '../../profiles/plex_home_service.dart';
@@ -355,7 +355,7 @@ Future<void> logoutAllProfiles(BuildContext context) async {
   final companionRemote = context.read<CompanionRemoteProvider>();
   final playbackState = context.read<PlaybackStateProvider>();
   final appSession = context.read<AppSessionController?>();
-  final ttplayBinder = context.read<TtplaySessionBinder?>();
+  final dsplayBinder = context.read<DSPLAYSessionBinder?>();
 
   final activeOwner = scope.active.activeId;
   if (activeOwner != null) {
@@ -364,7 +364,7 @@ Future<void> logoutAllProfiles(BuildContext context) async {
 
   await companionRemote.resetForLogout();
   await appSession?.logoutToModeSelection();
-  await ttplayBinder?.syncFromSession();
+  await dsplayBinder?.syncFromSession();
 
   // Disconnect live remote media-server sockets while preserving the
   // always-on LocalLibraryClient, local profiles, mounts, and configured

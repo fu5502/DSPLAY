@@ -3,12 +3,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/widgets/companion_remote/remote_session_dialog.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/widgets/companion_remote/remote_session_dialog.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/prefs.dart';

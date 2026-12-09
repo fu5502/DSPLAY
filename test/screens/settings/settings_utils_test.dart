@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/screens/settings/settings_utils.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/dialog_action_button.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/screens/settings/settings_utils.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/dialog_action_button.dart';
 
 void main() {
   tearDown(() {

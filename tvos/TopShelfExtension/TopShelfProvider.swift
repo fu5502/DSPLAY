@@ -4,7 +4,7 @@ import TVServices
 
 private enum TopShelfShared {
   static let schemaVersion = 3
-  static let appGroupIdentifier = "group.com.ttai.ttplay"
+  static let appGroupIdentifier = "group.io.github.fu5502.dsplay"
   static let cacheDataKey = "PlezySystemShelfCacheData"
   static let artworkDirectoryName = "SystemShelfArtwork"
   /// English fallback for sources persisted before the localized title existed.
@@ -257,7 +257,7 @@ final class TopShelfProvider: TVTopShelfContentProvider {
 
   private func deepLinkURL(contentId: String) -> URL? {
     var components = URLComponents()
-    components.scheme = "ttplay"
+    components.scheme = "dsplay"
     components.host = "play"
     components.queryItems = [URLQueryItem(name: "content_id", value: contentId)]
     return components.url

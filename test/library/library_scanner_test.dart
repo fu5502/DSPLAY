@@ -3,15 +3,15 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/storage/storage_path.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/storage/storage_path.dart';
 
 /// An in-memory mount with file sizes and timestamps.
 class _TreeDriver implements StorageDriver {

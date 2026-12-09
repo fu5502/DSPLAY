@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/trackers/tracker_account_store.dart';
-import 'package:ttplay/services/trackers/tracker_constants.dart';
-import 'package:ttplay/services/trackers/tracker_session.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/trackers/tracker_account_store.dart';
+import 'package:dsplay/services/trackers/tracker_constants.dart';
+import 'package:dsplay/services/trackers/tracker_session.dart';
 
 import '../../test_helpers/prefs.dart';
 

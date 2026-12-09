@@ -3,12 +3,12 @@ import 'dart:ui' show SemanticsAction, Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/dpad_navigator.dart';
-import 'package:ttplay/focus/key_event_utils.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/library_first_character.dart';
-import 'package:ttplay/screens/libraries/alpha_jump_bar.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/focus/dpad_navigator.dart';
+import 'package:dsplay/focus/key_event_utils.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/library_first_character.dart';
+import 'package:dsplay/screens/libraries/alpha_jump_bar.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 const _backKeys = [
   _BackKeyCase('Escape', LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape),

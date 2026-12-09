@@ -55,9 +55,9 @@ import 'collection_picker_dialog.dart';
 import '../library/library_repository.dart';
 import '../library/local_library_client.dart';
 import '../screens/storage/manual_match_dialog.dart';
-import '../screens/ttplay_admin/ttplay_admin_guard.dart';
-import '../screens/ttplay_admin/ttplay_item_admin_dialogs.dart';
-import '../ttplay/ttplay_server_client.dart';
+import '../screens/dsplay_admin/dsplay_admin_guard.dart';
+import '../screens/dsplay_admin/dsplay_item_admin_dialogs.dart';
+import '../dsplay/dsplay_server_client.dart';
 import '../screens/plex_match_screen.dart';
 import '../screens/media_detail_screen.dart';
 import '../screens/metadata_edit_screen.dart';
@@ -688,16 +688,16 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       // The local library's own matching: search TMDB / Bangumi and pick.
       if (isMovieOrShow && mediaItem.serverId == LocalLibraryClient.localServerId)
         _MenuAction(value: 'local_match', icon: Symbols.manage_search_rounded, label: t.storage.manualMatch),
-      // Server-authoritative item administration for `ttplay-server` (PC & mobile only).
-      if (isMovieOrShow && mediaItem.serverId == TtplayServerClient.primaryServerId && !PlatformDetector.isTV()) ...[
-        _MenuAction(value: 'ttplay_match', icon: Symbols.manage_search_rounded, label: t.serverAdmin.manualMatch),
-        _MenuAction(value: 'ttplay_edit_metadata', icon: Symbols.edit_rounded, label: t.serverAdmin.editMetadata),
+      // Server-authoritative item administration for `dsplay-server` (PC & mobile only).
+      if (isMovieOrShow && mediaItem.serverId == DSPLAYServerClient.primaryServerId && !PlatformDetector.isTV()) ...[
+        _MenuAction(value: 'dsplay_match', icon: Symbols.manage_search_rounded, label: t.serverAdmin.manualMatch),
+        _MenuAction(value: 'dsplay_edit_metadata', icon: Symbols.edit_rounded, label: t.serverAdmin.editMetadata),
         _MenuAction(
-          value: 'ttplay_refresh_metadata',
+          value: 'dsplay_refresh_metadata',
           icon: Symbols.refresh_rounded,
           label: t.serverAdmin.refreshMetadata,
         ),
-        _MenuAction(value: 'ttplay_unmatch', icon: Symbols.link_off_rounded, label: t.serverAdmin.unmatch),
+        _MenuAction(value: 'dsplay_unmatch', icon: Symbols.link_off_rounded, label: t.serverAdmin.unmatch),
       ],
       // Remove from Collection (only when viewing items within a collection).
       // Every backend implements `removeFromCollection`.
@@ -962,21 +962,21 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       case 'local_match':
         if (context.mounted) await _handleLocalMatch(context, mediaItem);
         break;
-      case 'ttplay_match':
-        if (context.mounted && await showTtplayManualMatchDialog(context, mediaItem)) {
+      case 'dsplay_match':
+        if (context.mounted && await showDSPLAYManualMatchDialog(context, mediaItem)) {
           _notifyRefresh(mediaItem);
         }
         break;
-      case 'ttplay_edit_metadata':
-        if (context.mounted && await showTtplayMetadataEditDialog(context, mediaItem)) {
+      case 'dsplay_edit_metadata':
+        if (context.mounted && await showDSPLAYMetadataEditDialog(context, mediaItem)) {
           _notifyRefresh(mediaItem);
         }
         break;
-      case 'ttplay_refresh_metadata':
-        if (context.mounted) await _handleTtplayRefresh(context, mediaItem);
+      case 'dsplay_refresh_metadata':
+        if (context.mounted) await _handleDSPLAYRefresh(context, mediaItem);
         break;
-      case 'ttplay_unmatch':
-        if (context.mounted) await _handleTtplayUnmatch(context, mediaItem);
+      case 'dsplay_unmatch':
+        if (context.mounted) await _handleDSPLAYUnmatch(context, mediaItem);
         break;
       case 'remove_from_collection':
         await _handleRemoveFromCollection(context, mediaItem);
@@ -1285,8 +1285,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     if (await showManualMatchDialog(context, view.item)) _notifyRefresh(item);
   }
 
-  Future<void> _handleTtplayRefresh(BuildContext context, MediaItem item) async {
-    final admin = resolveTtplayAdminService(context);
+  Future<void> _handleDSPLAYRefresh(BuildContext context, MediaItem item) async {
+    final admin = resolveDSPLAYAdminService(context);
     if (admin == null) return;
     try {
       await admin.refreshItemMetadata(item.id);
@@ -1295,13 +1295,13 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       _notifyRefresh(item);
     } catch (e) {
       if (context.mounted) {
-        showErrorSnackBar(context, ttplayAdminErrorText(e));
+        showErrorSnackBar(context, dsplayAdminErrorText(e));
       }
     }
   }
 
-  Future<void> _handleTtplayUnmatch(BuildContext context, MediaItem item) async {
-    final admin = resolveTtplayAdminService(context);
+  Future<void> _handleDSPLAYUnmatch(BuildContext context, MediaItem item) async {
+    final admin = resolveDSPLAYAdminService(context);
     if (admin == null) return;
     final confirmed = await showConfirmDialog(
       context,
@@ -1318,7 +1318,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       _notifyRefresh(item);
     } catch (e) {
       if (context.mounted) {
-        showErrorSnackBar(context, ttplayAdminErrorText(e));
+        showErrorSnackBar(context, dsplayAdminErrorText(e));
       }
     }
   }

@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_rating.dart';
-import 'package:ttplay/models/catalog/catalog_item.dart';
-import 'package:ttplay/services/catalog/catalog_source.dart';
-import 'package:ttplay/services/catalog/community_ratings.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_rating.dart';
+import 'package:dsplay/models/catalog/catalog_item.dart';
+import 'package:dsplay/services/catalog/catalog_source.dart';
+import 'package:dsplay/services/catalog/community_ratings.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 MediaRatingSource _r(String source, double value, {int? votes}) =>
     MediaRatingSource(source: source, value: value, votes: votes);

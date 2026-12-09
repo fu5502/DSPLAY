@@ -122,8 +122,8 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            native/ttplay_stream/target
-          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-android-${{ hashFiles('native/ttplay_stream/Cargo.lock') }}
+            native/dsplay_stream/target
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-android-${{ hashFiles('native/dsplay_stream/Cargo.lock') }}
 
       - name: Build native stream engine (Android Rust)
         shell: bash
@@ -154,9 +154,9 @@ jobs:
           export CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
           build_target() {
             local target="$1" abi="$2"
-            cargo build --release --manifest-path native/ttplay_stream/Cargo.toml --target "$target"
+            cargo build --release --manifest-path native/dsplay_stream/Cargo.toml --target "$target"
             mkdir -p "android/app/src/main/jniLibs/$abi"
-            cp "native/ttplay_stream/target/$target/release/libttplay_stream.so" "android/app/src/main/jniLibs/$abi/libttplay_stream.so"
+            cp "native/dsplay_stream/target/$target/release/libdsplay_stream.so" "android/app/src/main/jniLibs/$abi/libdsplay_stream.so"
           }
           build_target aarch64-linux-android arm64-v8a
           build_target armv7-linux-androideabi armeabi-v7a
@@ -191,7 +191,7 @@ jobs:
         run: |
           RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
           APP_VERSION=${RAW_VERSION%%+*}
-          python3 scripts/upload_crash_symbols.py --dir debug-info/android-apk --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-android-apk --platform android
+          python3 scripts/upload_crash_symbols.py --dir debug-info/android-apk --release "dsplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-android-apk --platform android
 
       - name: Clean up keystore
         if: always()
@@ -199,33 +199,33 @@ jobs:
 
       - name: Package APKs
         run: |
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ttplay-android-arm64-v8a.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ttplay-android-armeabi-v7a.apk
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk ttplay-android-x86_64.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dsplay-android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dsplay-android-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk dsplay-android-x86_64.apk
 
       - name: Verify native stream engine in APKs
         shell: bash
         run: |
-          unzip -l ttplay-android-arm64-v8a.apk | grep -q 'lib/arm64-v8a/libttplay_stream\.so'
-          unzip -l ttplay-android-armeabi-v7a.apk | grep -q 'lib/armeabi-v7a/libttplay_stream\.so'
-          unzip -l ttplay-android-x86_64.apk | grep -q 'lib/x86_64/libttplay_stream\.so'
+          unzip -l dsplay-android-arm64-v8a.apk | grep -q 'lib/arm64-v8a/libdsplay_stream\.so'
+          unzip -l dsplay-android-armeabi-v7a.apk | grep -q 'lib/armeabi-v7a/libdsplay_stream\.so'
+          unzip -l dsplay-android-x86_64.apk | grep -q 'lib/x86_64/libdsplay_stream\.so'
 
       - name: Attest APKs
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
         with:
           subject-path: |
-            ttplay-android-arm64-v8a.apk
-            ttplay-android-armeabi-v7a.apk
-            ttplay-android-x86_64.apk
+            dsplay-android-arm64-v8a.apk
+            dsplay-android-armeabi-v7a.apk
+            dsplay-android-x86_64.apk
 
       - name: Upload APKs
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: android-apk
           path: |
-            ttplay-android-arm64-v8a.apk
-            ttplay-android-armeabi-v7a.apk
-            ttplay-android-x86_64.apk
+            dsplay-android-arm64-v8a.apk
+            dsplay-android-armeabi-v7a.apk
+            dsplay-android-x86_64.apk
 
   build-ios:
     needs: validate-trusted-ref
@@ -287,24 +287,24 @@ jobs:
         run: |
           RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
           APP_VERSION=${RAW_VERSION%%+*}
-          python3 scripts/upload_crash_symbols.py --dir debug-info/ios --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-ios --platform ios
+          python3 scripts/upload_crash_symbols.py --dir debug-info/ios --release "dsplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-ios --platform ios
 
       - name: Create IPA
         run: |
           mkdir -p Payload
-          cp -r build/ios/iphoneos/TTPlay.app Payload/
-          zip -r ttplay-ios.ipa Payload
+          cp -r build/ios/iphoneos/DSPLAY.app Payload/
+          zip -r dsplay-ios.ipa Payload
 
       - name: Attest IPA
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
         with:
-          subject-path: ttplay-ios.ipa
+          subject-path: dsplay-ios.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ios-ipa
-          path: ttplay-ios.ipa
+          path: dsplay-ios.ipa
 
   build-macos:
     needs: validate-trusted-ref
@@ -366,7 +366,7 @@ jobs:
         run: |
           RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
           APP_VERSION=${RAW_VERSION%%+*}
-          python3 scripts/upload_crash_symbols.py --dir debug-info/macos --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-macos --platform macos
+          python3 scripts/upload_crash_symbols.py --dir debug-info/macos --release "dsplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist github-macos --platform macos
 
       - name: Check macOS signing secrets
         id: macos_signing
@@ -415,7 +415,7 @@ jobs:
           IDENTITY=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | grep -o '".*"' | tr -d '"')
           echo "Signing with identity: $IDENTITY"
 
-          APP_PATH="build/macos/Build/Products/Release/TTPlay.app"
+          APP_PATH="build/macos/Build/Products/Release/DSPLAY.app"
 
           # Deep sign everything inside-out: executables, dylibs, XPC services, app bundles, frameworks
           find "$APP_PATH/Contents/Frameworks" \( -name "*.xpc" -o -name "*.app" -o -name "*.framework" -o -name "*.dylib" \) -print0 \
@@ -438,7 +438,7 @@ jobs:
       - name: Verify Signature
         if: steps.macos_signing.outputs.has_cert == 'true'
         run: |
-          APP_PATH="build/macos/Build/Products/Release/TTPlay.app"
+          APP_PATH="build/macos/Build/Products/Release/DSPLAY.app"
           echo "Verifying signature..."
           codesign -dvvv "$APP_PATH"
           echo "Verifying signed entitlements..."
@@ -455,7 +455,7 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          APP_PATH="build/macos/Build/Products/Release/TTPlay.app"
+          APP_PATH="build/macos/Build/Products/Release/DSPLAY.app"
 
           # Create a temporary ZIP for notarization submission
           echo "Creating ZIP for notarization..."
@@ -480,9 +480,9 @@ jobs:
       - name: Create DMG
         run: |
           mkdir -p dmg-staging
-          cp -R build/macos/Build/Products/Release/TTPlay.app dmg-staging/
+          cp -R build/macos/Build/Products/Release/DSPLAY.app dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -format ULMO -srcfolder dmg-staging -volname "TTPlay" ttplay-macos.dmg
+          hdiutil create -format ULMO -srcfolder dmg-staging -volname "DSPLAY" dsplay-macos.dmg
 
       - name: Sign DMG for Sparkle (EdDSA)
         if: env.SPARKLE_PRIVATE_KEY != ''
@@ -490,17 +490,17 @@ jobs:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           printf -- "-----BEGIN ED25519 PRIVATE KEY-----\n%s\n-----END ED25519 PRIVATE KEY-----\n" "$SPARKLE_PRIVATE_KEY" > ed25519_key.pem
-          OUTPUT=$(dart run auto_updater:sign_update ttplay-macos.dmg ed25519_key.pem)
+          OUTPUT=$(dart run auto_updater:sign_update dsplay-macos.dmg ed25519_key.pem)
           rm ed25519_key.pem
           # Extract edSignature value from output like: sparkle:edSignature="..." length="..."
           SIGNATURE=$(echo "$OUTPUT" | grep -o 'edSignature="[^"]*"' | sed 's/edSignature="//;s/"//')
           echo "MACOS_ED_SIGNATURE=$SIGNATURE" >> $GITHUB_ENV
-          echo "MACOS_DMG_SIZE=$(stat -f%z ttplay-macos.dmg)" >> $GITHUB_ENV
+          echo "MACOS_DMG_SIZE=$(stat -f%z dsplay-macos.dmg)" >> $GITHUB_ENV
 
       - name: Attest macOS DMG
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
         with:
-          subject-path: ttplay-macos.dmg
+          subject-path: dsplay-macos.dmg
 
       - name: Write macOS signature metadata
         run: |
@@ -512,7 +512,7 @@ jobs:
         with:
           name: macos-dmg
           path: |
-            ttplay-macos.dmg
+            dsplay-macos.dmg
             macos-ed-signature.txt
             macos-dmg-size.txt
 
@@ -590,17 +590,17 @@ jobs:
             ~\.cargo\registry\index
             ~\.cargo\registry\cache
             ~\.cargo\git\db
-            native/ttplay_stream/target
-            native/ttplay_launcher/target
-          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-windows-${{ matrix.arch }}-${{ hashFiles('native/ttplay_stream/Cargo.lock', 'native/ttplay_launcher/Cargo.lock') }}
+            native/dsplay_stream/target
+            native/dsplay_launcher/target
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-windows-${{ matrix.arch }}-${{ hashFiles('native/dsplay_stream/Cargo.lock', 'native/dsplay_launcher/Cargo.lock') }}
 
       - name: Build native stream engine (Rust)
         shell: pwsh
-        run: cargo build --release --manifest-path native/ttplay_stream/Cargo.toml
+        run: cargo build --release --manifest-path native/dsplay_stream/Cargo.toml
 
       - name: Build Windows launcher (Rust)
         shell: pwsh
-        run: cargo build --release --manifest-path native/ttplay_launcher/Cargo.toml
+        run: cargo build --release --manifest-path native/dsplay_launcher/Cargo.toml
 
       - name: Build Windows ${{ matrix.arch }}
         shell: pwsh
@@ -649,7 +649,7 @@ jobs:
             }
           }
           $shortSha = $env:GITHUB_SHA.Substring(0, [Math]::Min(7, $env:GITHUB_SHA.Length))
-          $release = if ($appVersion) { "ttplay@${appVersion}+${shortSha}" } else { "ttplay@${shortSha}" }
+          $release = if ($appVersion) { "dsplay@${appVersion}+${shortSha}" } else { "dsplay@${shortSha}" }
           $py = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "" }
           if (-not $py) {
             Write-Warning "Python not found on runner; skipping crash symbol upload."
@@ -678,8 +678,8 @@ jobs:
           $foundFiles | ForEach-Object { Write-Host "  $_" }
 
           $requiredFiles = @(
-            "ttplay.exe"
-            "ttplay_stream.dll"
+            "dsplay.exe"
+            "dsplay_stream.dll"
             "flutter_windows.dll"
             "sqlite3.dll"
             "libmpv-2.dll"
@@ -693,8 +693,8 @@ jobs:
             "vcruntime140.dll"
           )
           $forbiddenFiles = @(
-            "ttplay.lib"
-            "ttplay.exp"
+            "dsplay.lib"
+            "dsplay.exp"
             "simdutf.lib"
           )
 
@@ -737,7 +737,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-${{ matrix.arch }}-launcher
-          path: native/ttplay_launcher/target/release/ttplay_launcher.exe
+          path: native/dsplay_launcher/target/release/dsplay_launcher.exe
 
   package-windows:
     needs: build-windows
@@ -784,7 +784,7 @@ jobs:
           echo "version=${VERSION%%+*}" >> "$GITHUB_OUTPUT"
 
       - name: Build installer and portables
-        run: .\windows\build-installer.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -X64LauncherExe "launcher-x64/ttplay_launcher.exe" -Arm64LauncherExe "launcher-arm64/ttplay_launcher.exe" -Version "${{ steps.version.outputs.version }}"
+        run: .\windows\build-installer.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -X64LauncherExe "launcher-x64/dsplay_launcher.exe" -Arm64LauncherExe "launcher-arm64/dsplay_launcher.exe" -Version "${{ steps.version.outputs.version }}"
 
       # Unsigned on purpose: the Store re-signs the bundle during
       # certification. See windows/build-msix.ps1.
@@ -795,42 +795,42 @@ jobs:
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
         with:
           subject-path: |
-            ttplay-windows-x64-portable.7z
-            ttplay-windows-arm64-portable.7z
-            ttplay-windows-x64-update.zip
-            ttplay-windows-arm64-update.zip
-            ttplay-windows-installer.exe
-            ttplay-windows.msixbundle
+            dsplay-windows-x64-portable.7z
+            dsplay-windows-arm64-portable.7z
+            dsplay-windows-x64-update.zip
+            dsplay-windows-arm64-update.zip
+            dsplay-windows-installer.exe
+            dsplay-windows.msixbundle
 
       - name: Upload x64 portable
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-x64-portable
-          path: ttplay-windows-x64-portable.7z
+          path: dsplay-windows-x64-portable.7z
 
       - name: Upload arm64 portable
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-arm64-portable
-          path: ttplay-windows-arm64-portable.7z
+          path: dsplay-windows-arm64-portable.7z
 
       - name: Upload x64 update zip
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-x64-update
-          path: ttplay-windows-x64-update.zip
+          path: dsplay-windows-x64-update.zip
 
       - name: Upload arm64 update zip
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-arm64-update
-          path: ttplay-windows-arm64-update.zip
+          path: dsplay-windows-arm64-update.zip
 
       - name: Upload installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-installer
-          path: ttplay-windows-installer.exe
+          path: dsplay-windows-installer.exe
 
       # Deliberately not attached to the GitHub release in create-release: a
       # Store-identity package cannot be installed without the Store's
@@ -839,7 +839,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: windows-msix
-          path: ttplay-windows.msixbundle
+          path: dsplay-windows.msixbundle
 
   build-linux:
     needs: validate-trusted-ref
@@ -947,12 +947,12 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            native/ttplay_stream/target
-          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-linux-${{ matrix.arch }}-${{ hashFiles('native/ttplay_stream/Cargo.lock') }}
+            native/dsplay_stream/target
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-cargo-linux-${{ matrix.arch }}-${{ hashFiles('native/dsplay_stream/Cargo.lock') }}
 
       - name: Build native stream engine (Rust)
         shell: bash
-        run: cargo build --release --manifest-path native/ttplay_stream/Cargo.toml
+        run: cargo build --release --manifest-path native/dsplay_stream/Cargo.toml
 
       - name: Build Linux ${{ matrix.arch }}
         shell: bash
@@ -976,7 +976,7 @@ jobs:
         run: |
           RAW_VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
           APP_VERSION=${RAW_VERSION%%+*}
-          python3 scripts/upload_crash_symbols.py --dir "debug-info/linux-${{ matrix.arch }}" --release "ttplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist "github-linux-${{ matrix.arch }}" --platform linux --arch "${{ matrix.arch }}"
+          python3 scripts/upload_crash_symbols.py --dir "debug-info/linux-${{ matrix.arch }}" --release "dsplay@${APP_VERSION}+${GITHUB_SHA:0:7}" --dist "github-linux-${{ matrix.arch }}" --platform linux --arch "${{ matrix.arch }}"
 
       - name: Resolve bundle directory
         shell: bash
@@ -994,7 +994,7 @@ jobs:
 
       - name: Verify native stream engine in bundle
         shell: bash
-        run: test -f "$BUNDLE_DIR/lib/libttplay_stream.so"
+        run: test -f "$BUNDLE_DIR/lib/libdsplay_stream.so"
 
       # Everything below resolves the bundle *before* packaging, so the packages
       # and the tarball are cut from one identical tree.
@@ -1021,7 +1021,7 @@ jobs:
 
       - name: Copy wrapper script into bundle
         shell: bash
-        run: cp linux/packaging/ttplay.sh "$BUNDLE_DIR/ttplay.sh"
+        run: cp linux/packaging/dsplay.sh "$BUNDLE_DIR/dsplay.sh"
 
       # Same check the package smoke build runs, against the artifact that
       # actually ships: a library nobody declares is a broken install, and it is
@@ -1076,7 +1076,7 @@ jobs:
       - name: Verify installed Flatpak runtime dependencies
         shell: bash
         run: |
-          flatpak install --user --noninteractive "ttplay-linux-${{ matrix.arch }}.flatpak"
+          flatpak install --user --noninteractive "dsplay-linux-${{ matrix.arch }}.flatpak"
           dbus-run-session -- python3 linux/packaging/check-flatpak.py --arch ${{ matrix.arch }}
 
       # The same resolved bundle, launched through plezy.sh as AppRun. The
@@ -1102,32 +1102,32 @@ jobs:
         shell: bash
         run: |
           cd "$BUNDLE_DIR"
-          tar -czf "$GITHUB_WORKSPACE/ttplay-linux-${{ matrix.arch }}.tar.gz" *
+          tar -czf "$GITHUB_WORKSPACE/dsplay-linux-${{ matrix.arch }}.tar.gz" *
 
       - name: Attest Linux ${{ matrix.arch }} artifacts
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
         with:
           subject-path: |
-            ttplay-linux-${{ matrix.arch }}.tar.gz
-            ttplay-linux-${{ matrix.arch }}.deb
-            ttplay-linux-${{ matrix.arch }}.rpm
-            ttplay-linux-${{ matrix.arch }}.pkg.tar.zst
-            ttplay-linux-${{ matrix.arch }}.flatpak
-            ttplay-linux-${{ matrix.arch }}.AppImage
-            ttplay-linux-${{ matrix.arch }}.AppImage.zsync
+            dsplay-linux-${{ matrix.arch }}.tar.gz
+            dsplay-linux-${{ matrix.arch }}.deb
+            dsplay-linux-${{ matrix.arch }}.rpm
+            dsplay-linux-${{ matrix.arch }}.pkg.tar.zst
+            dsplay-linux-${{ matrix.arch }}.flatpak
+            dsplay-linux-${{ matrix.arch }}.AppImage
+            dsplay-linux-${{ matrix.arch }}.AppImage.zsync
 
       - name: Upload Linux ${{ matrix.arch }} artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: linux-${{ matrix.arch }}
           path: |
-            ttplay-linux-${{ matrix.arch }}.tar.gz
-            ttplay-linux-${{ matrix.arch }}.deb
-            ttplay-linux-${{ matrix.arch }}.rpm
-            ttplay-linux-${{ matrix.arch }}.pkg.tar.zst
-            ttplay-linux-${{ matrix.arch }}.flatpak
-            ttplay-linux-${{ matrix.arch }}.AppImage
-            ttplay-linux-${{ matrix.arch }}.AppImage.zsync
+            dsplay-linux-${{ matrix.arch }}.tar.gz
+            dsplay-linux-${{ matrix.arch }}.deb
+            dsplay-linux-${{ matrix.arch }}.rpm
+            dsplay-linux-${{ matrix.arch }}.pkg.tar.zst
+            dsplay-linux-${{ matrix.arch }}.flatpak
+            dsplay-linux-${{ matrix.arch }}.AppImage
+            dsplay-linux-${{ matrix.arch }}.AppImage.zsync
 
   create-release:
     needs: [validate-trusted-ref, build-android, build-ios, build-macos, build-windows, package-windows, build-linux]
@@ -1260,7 +1260,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
             <channel>
-              <title>TTPlay Updates</title>
+              <title>DSPLAY Updates</title>
               <item>
                 <title>Version ${VERSION}</title>
                 <sparkle:version>${BUILD_NUMBER}</sparkle:version>
@@ -1271,7 +1271,7 @@ jobs:
           # macOS enclosure
           if [ -n "$MACOS_ED_SIG" ]; then
             cat >> appcast.xml << XMLEOF
-                <enclosure url="https://github.com/${{ github.repository }}/releases/download/${VERSION}/ttplay-macos.dmg"
+                <enclosure url="https://github.com/${{ github.repository }}/releases/download/${VERSION}/dsplay-macos.dmg"
                            length="${MACOS_DMG_SIZE}" type="application/octet-stream"
                            sparkle:edSignature="${MACOS_ED_SIG}"
                            sparkle:os="macos" />
@@ -1296,22 +1296,22 @@ jobs:
           {
             echo 'files<<EOF'
             if [ "${{ inputs.build_android }}" = "true" ]; then
-              echo artifacts/android-apk/ttplay-android-arm64-v8a.apk
-              echo artifacts/android-apk/ttplay-android-armeabi-v7a.apk
-              echo artifacts/android-apk/ttplay-android-x86_64.apk
+              echo artifacts/android-apk/dsplay-android-arm64-v8a.apk
+              echo artifacts/android-apk/dsplay-android-armeabi-v7a.apk
+              echo artifacts/android-apk/dsplay-android-x86_64.apk
             fi
             if [ "${{ inputs.build_ios }}" = "true" ]; then
-              echo artifacts/ios-ipa/ttplay-ios.ipa
+              echo artifacts/ios-ipa/dsplay-ios.ipa
             fi
             if [ "${{ inputs.build_macos }}" = "true" ]; then
-              echo artifacts/macos-dmg/ttplay-macos.dmg
+              echo artifacts/macos-dmg/dsplay-macos.dmg
             fi
             if [ "${{ inputs.build_windows }}" = "true" ]; then
-              echo artifacts/windows-x64-portable/ttplay-windows-x64-portable.7z
-              echo artifacts/windows-arm64-portable/ttplay-windows-arm64-portable.7z
-              echo artifacts/windows-x64-update/ttplay-windows-x64-update.zip
-              echo artifacts/windows-arm64-update/ttplay-windows-arm64-update.zip
-              echo artifacts/windows-installer/ttplay-windows-installer.exe
+              echo artifacts/windows-x64-portable/dsplay-windows-x64-portable.7z
+              echo artifacts/windows-arm64-portable/dsplay-windows-arm64-portable.7z
+              echo artifacts/windows-x64-update/dsplay-windows-x64-update.zip
+              echo artifacts/windows-arm64-update/dsplay-windows-arm64-update.zip
+              echo artifacts/windows-installer/dsplay-windows-installer.exe
             fi
             if [ "${{ inputs.build_linux }}" = "true" ]; then
               echo 'artifacts/linux-x64/*'

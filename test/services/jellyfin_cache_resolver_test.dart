@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show ApplyInterceptor, QueryExecutor, QueryInterceptor, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/services/jellyfin_cache_resolver.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/services/jellyfin_cache_resolver.dart';
 
 void main() {
   late AppDatabase db;

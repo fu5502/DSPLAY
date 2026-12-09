@@ -5,20 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/focus/key_event_utils.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/providers/theme_provider.dart';
-import 'package:ttplay/screens/settings/app_icon_setting.dart';
-import 'package:ttplay/screens/settings/appearance_settings_screen.dart';
-import 'package:ttplay/services/app_icon/app_icon_catalog.dart';
-import 'package:ttplay/services/app_icon/app_icon_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/supporter/supporter_mode.dart';
-import 'package:ttplay/services/supporter/supporter_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/overlay_sheet.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/focus/key_event_utils.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/providers/theme_provider.dart';
+import 'package:dsplay/screens/settings/app_icon_setting.dart';
+import 'package:dsplay/screens/settings/appearance_settings_screen.dart';
+import 'package:dsplay/services/app_icon/app_icon_catalog.dart';
+import 'package:dsplay/services/app_icon/app_icon_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/supporter/supporter_mode.dart';
+import 'package:dsplay/services/supporter/supporter_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/overlay_sheet.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/app_icon_fakes.dart';
@@ -365,12 +365,12 @@ void main() {
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         try {
           await pumpDefault(tester);
-          expect(defaultAssetName(tester), 'assets/ttplay_icon.png');
+          expect(defaultAssetName(tester), 'assets/dsplay_icon.png');
 
           tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
           addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
           await tester.pump();
-          expect(defaultAssetName(tester), 'assets/ttplay_icon.png');
+          expect(defaultAssetName(tester), 'assets/dsplay_icon.png');
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }
@@ -382,7 +382,7 @@ void main() {
           tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
           addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
           await pumpDefault(tester);
-          expect(defaultAssetName(tester), 'assets/ttplay_icon.png');
+          expect(defaultAssetName(tester), 'assets/dsplay_icon.png');
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }

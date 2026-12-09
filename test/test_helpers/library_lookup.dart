@@ -1,5 +1,5 @@
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/services/data_aggregation_service.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/services/data_aggregation_service.dart';
 
 /// A reverse-lookup wave fixture. By default every listed server answered;
 /// name [failed] / [cancelled] servers to model a wave a server sat out, and

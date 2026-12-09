@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/artist_discography.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
+import 'package:dsplay/media/artist_discography.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
 
 void main() {
   MediaItem album(String id) => MediaItem.plex(id: id, kind: MediaKind.album, title: id);

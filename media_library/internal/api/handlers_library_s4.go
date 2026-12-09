@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/library"
 )
 
 const accountMetaRateLimitPerMin = 120

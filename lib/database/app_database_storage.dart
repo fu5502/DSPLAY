@@ -1,11 +1,11 @@
 part of 'app_database.dart';
 
-const _libraryDatabaseName = 'ttplay_library.db';
+const _libraryDatabaseName = 'dsplay_library.db';
 
 File _scanFileFor(File library) {
   final name = p.basename(library.path);
   final companion = name == _libraryDatabaseName
-      ? 'ttplay_scan.db'
+      ? 'dsplay_scan.db'
       : '${p.basenameWithoutExtension(name)}.scan${p.extension(name)}';
   return File(p.join(library.parent.path, companion));
 }
@@ -273,7 +273,7 @@ extension _DatabaseStorage on AppDatabase {
     final files = await customSelect('PRAGMA database_list').get();
     final main = File(files.singleWhere((r) => r.data['name'] == 'main').read<String>('file'));
     if (main.path.isEmpty) return;
-    final dir = await main.parent.createTemp('.partial-ttplay-backup-$label-');
+    final dir = await main.parent.createTemp('.partial-dsplay-backup-$label-');
     try {
       await main.copy(p.join(dir.path, p.basename(main.path)));
       if (includeScan) {

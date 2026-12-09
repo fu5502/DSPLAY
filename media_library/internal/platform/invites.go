@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 const inviteAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

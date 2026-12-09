@@ -6,7 +6,7 @@
 
 /// Flutter plugin for the dedicated audio-only mpv core (music playback).
 ///
-/// Registers `com.ttai.ttplay/mpv_audio_player` + `/events` and delegates all
+/// Registers `io.github.fu5502.dsplay/mpv_audio_player` + `/events` and delegates all
 /// generic property/command/observe traffic to the shared [MpvPluginShared]
 /// handlers. There is no render layer, so the visual hooks are no-ops and
 /// `setVisible`/`updateFrame` succeed without doing anything. Shared across
@@ -35,11 +35,11 @@ class MpvAudioPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, MpvPl
     #endif
 
     let methodChannel = FlutterMethodChannel(
-      name: "com.ttai.ttplay/mpv_audio_player",
+      name: "io.github.fu5502.dsplay/mpv_audio_player",
       binaryMessenger: messenger
     )
     let eventChannel = FlutterEventChannel(
-      name: "com.ttai.ttplay/mpv_audio_player/events",
+      name: "io.github.fu5502.dsplay/mpv_audio_player/events",
       binaryMessenger: messenger
     )
 

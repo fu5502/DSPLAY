@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/screens/auth/device_login_screen.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/utils/device_identity.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/screens/auth/device_login_screen.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/utils/device_identity.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 void main() {
   Future<void> openLogin(WidgetTester tester, {required bool tv}) async {
@@ -43,10 +43,10 @@ void main() {
   testWidgets('Desktop QR and password share a dismissible login dialog', (tester) async {
     await openLogin(tester, tv: false);
     expect(find.byType(Dialog), findsOneWidget);
-    expect(find.text('扫码登录 TTPlay'), findsOneWidget);
+    expect(find.text('扫码登录 DSPLAY'), findsOneWidget);
     await tester.tap(find.text('使用账号密码登录'));
     await tester.pump();
-    expect(find.text('密码登录 TTPlay'), findsOneWidget);
+    expect(find.text('密码登录 DSPLAY'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(DeviceLoginScreen), findsNothing);

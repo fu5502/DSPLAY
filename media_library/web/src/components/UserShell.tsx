@@ -24,7 +24,7 @@ export const UserShell: React.FC<{ children: React.ReactNode }> = ({ children })
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
 
-  const serverTitle = bootstrap?.server_name || 'TTPlay Media';
+  const serverTitle = bootstrap?.server_name || 'DSPLAY Media';
   const routeMeta = USER_ROUTE_TITLES[location.pathname] || USER_ROUTE_TITLES['/app'];
 
   return (

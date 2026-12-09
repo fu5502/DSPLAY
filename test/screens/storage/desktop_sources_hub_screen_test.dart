@@ -2,19 +2,19 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/screens/settings/add_connection_screen.dart';
-import 'package:ttplay/screens/storage/desktop_sources_hub_screen.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/ttplay/ttplay_server_client.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/screens/settings/add_connection_screen.dart';
+import 'package:dsplay/screens/storage/desktop_sources_hub_screen.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/dsplay/dsplay_server_client.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 import '../../test_helpers/backend_client_fixtures.dart';
 import '../../test_helpers/multi_server_fixtures.dart';
@@ -80,7 +80,7 @@ void main() {
     final multi = testMultiServer(
       clients: [
         testJellyfinClient(connection: testJellyfinConnection(machineId: LocalLibraryClient.localServerId)),
-        testJellyfinClient(connection: testJellyfinConnection(machineId: TtplayServerClient.primaryServerId)),
+        testJellyfinClient(connection: testJellyfinConnection(machineId: DSPLAYServerClient.primaryServerId)),
         testEmbyClient(
           connection: testEmbyConnection(machineId: 'ext-emby-1', serverName: 'External Emby'),
         ),

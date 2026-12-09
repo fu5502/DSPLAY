@@ -597,7 +597,7 @@ func SymbolicateEvent(ev *ParsedEvent, symbols []SymbolRecord) bool {
 			f.ColNo = res.ColNo
 		}
 		f.Symbolicated = true
-		if strings.Contains(f.Filename, "package:ttplay/") || strings.Contains(f.Filename, "package:plezy/") ||
+		if strings.Contains(f.Filename, "package:dsplay/") || strings.Contains(f.Filename, "package:plezy/") ||
 			strings.HasPrefix(f.Filename, "lib/") {
 			f.InApp = true
 		}

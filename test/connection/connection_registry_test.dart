@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/plex_auth_service.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/plex_auth_service.dart';
 
 import '../test_helpers/prefs.dart';
 

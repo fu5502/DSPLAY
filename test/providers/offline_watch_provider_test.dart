@@ -1,14 +1,14 @@
 import 'package:drift/native.dart';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/providers/offline_watch_provider.dart';
-import 'package:ttplay/services/download_manager_service.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/offline_watch_sync_service.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/providers/offline_watch_provider.dart';
+import 'package:dsplay/services/download_manager_service.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/offline_watch_sync_service.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

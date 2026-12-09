@@ -3,16 +3,16 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/library_query.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/services/bif_thumbnail_service.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/library_query.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/services/bif_thumbnail_service.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 import '../test_helpers/bif_fixtures.dart';

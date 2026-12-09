@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/online_subtitle_store.dart';
-import 'package:ttplay/services/subtitle_search/online_subtitle_models.dart';
-import 'package:ttplay/services/subtitle_search/online_subtitle_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/overlay_sheet.dart';
-import 'package:ttplay/widgets/video_controls/models/track_controls_state.dart';
-import 'package:ttplay/widgets/video_controls/sheets/subtitle_search_sheet.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/online_subtitle_store.dart';
+import 'package:dsplay/services/subtitle_search/online_subtitle_models.dart';
+import 'package:dsplay/services/subtitle_search/online_subtitle_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/overlay_sheet.dart';
+import 'package:dsplay/widgets/video_controls/models/track_controls_state.dart';
+import 'package:dsplay/widgets/video_controls/sheets/subtitle_search_sheet.dart';
 
 import '../test_helpers/theme.dart';
 

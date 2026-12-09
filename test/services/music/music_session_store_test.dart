@@ -1,11 +1,11 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/services/music/music_playback_service.dart';
-import 'package:ttplay/services/music/music_queue_controller.dart';
-import 'package:ttplay/services/music/music_session_store.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/services/music/music_playback_service.dart';
+import 'package:dsplay/services/music/music_queue_controller.dart';
+import 'package:dsplay/services/music/music_session_store.dart';
 import '../../test_helpers/media_items.dart';
 
 void main() {

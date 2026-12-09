@@ -1,10 +1,10 @@
-appId: com.ttai.ttplay
+appId: io.github.fu5502.dsplay
 ---
 - retry:
     maxRetries: 1
     commands:
       - launchApp:
-          appId: com.ttai.ttplay
+          appId: io.github.fu5502.dsplay
           clearState: true
           permissions:
             all: allow

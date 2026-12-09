@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/widgets/auth_error_banner.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/widgets/auth_error_banner.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/multi_server_fixtures.dart';

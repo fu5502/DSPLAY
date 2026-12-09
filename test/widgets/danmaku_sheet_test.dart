@@ -4,17 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ttplay/focus/focusable_slider.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/services/danmaku/danmaku_controller.dart';
-import 'package:ttplay/services/danmaku/danmaku_models.dart';
-import 'package:ttplay/services/danmaku/danmaku_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/focusable_list_tile.dart';
-import 'package:ttplay/widgets/overlay_sheet.dart';
-import 'package:ttplay/widgets/video_controls/sheets/danmaku_sheet.dart';
+import 'package:dsplay/focus/focusable_slider.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/services/danmaku/danmaku_controller.dart';
+import 'package:dsplay/services/danmaku/danmaku_models.dart';
+import 'package:dsplay/services/danmaku/danmaku_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/focusable_list_tile.dart';
+import 'package:dsplay/widgets/overlay_sheet.dart';
+import 'package:dsplay/widgets/video_controls/sheets/danmaku_sheet.dart';
 
 import '../test_helpers/prefs.dart';
 import '../test_helpers/theme.dart';

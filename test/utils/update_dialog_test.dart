@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/services/update_service.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:ttplay/utils/update_dialog.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/services/update_service.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
+import 'package:dsplay/utils/update_dialog.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,8 +20,8 @@ void main() {
     'hasUpdate': true,
     'currentVersion': '1.0.0',
     'latestVersion': '2.0.0',
-    'releaseUrl': 'https://github.com/ttainet/TTPlay/releases/tag/v2.0.0',
-    'releaseName': 'TTPlay v2.0.0',
+    'releaseUrl': 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0',
+    'releaseName': 'DSPLAY v2.0.0',
     'releaseNotes': 'Bug fixes and improvements',
   };
 
@@ -61,8 +61,8 @@ void main() {
 
   testWidgets('downloads APK with progress bar and launches installer on completion', (tester) async {
     const asset = AndroidUpdateAsset(
-      name: 'ttplay-android-arm64-v8a.apk',
-      downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+      name: 'dsplay-android-arm64-v8a.apk',
+      downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
       size: 1024 * 1024,
       isTarGz: false,
     );
@@ -90,7 +90,7 @@ void main() {
     await pumpHostAndOpenDialog(tester, delegate: delegate);
 
     expect(find.text(t.update.downloadAndInstall), findsOneWidget);
-    expect(find.text('ttplay-android-arm64-v8a.apk'), findsOneWidget);
+    expect(find.text('dsplay-android-arm64-v8a.apk'), findsOneWidget);
     expect(find.text('1.0 MB'), findsOneWidget);
     expect(find.text('Bug fixes and improvements'), findsOneWidget);
 
@@ -106,18 +106,18 @@ void main() {
 
     expect(find.text('512.0 KB / 1.0 MB (50%)'), findsOneWidget);
 
-    downloadCompleter.complete('/tmp/updates/ttplay.apk');
+    downloadCompleter.complete('/tmp/updates/dsplay.apk');
     await tester.pumpAndSettle();
 
-    expect(installedPath, '/tmp/updates/ttplay.apk');
+    expect(installedPath, '/tmp/updates/dsplay.apk');
     expect(find.text(t.update.installing), findsOneWidget);
     expect(find.text(t.update.installNow), findsOneWidget);
   });
 
   testWidgets('cancelling download aborts request and returns to idle state', (tester) async {
     const asset = AndroidUpdateAsset(
-      name: 'ttplay-android-arm64-v8a.apk',
-      downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+      name: 'dsplay-android-arm64-v8a.apk',
+      downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
       size: 2048,
       isTarGz: false,
     );
@@ -161,8 +161,8 @@ void main() {
 
   testWidgets('prompts for install permission and resumes installation when granted', (tester) async {
     const asset = AndroidUpdateAsset(
-      name: 'ttplay-android-arm64-v8a.apk',
-      downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+      name: 'dsplay-android-arm64-v8a.apk',
+      downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
       size: 2048,
       isTarGz: false,
     );
@@ -172,7 +172,7 @@ void main() {
 
     final delegate = AndroidUpdateDialogDelegate(
       resolveAsset: (_) async => asset,
-      downloadUpdate: ({required asset, required version, onProgress, abort}) async => '/tmp/updates/ttplay.apk',
+      downloadUpdate: ({required asset, required version, onProgress, abort}) async => '/tmp/updates/dsplay.apk',
       extractApkFromTarGz: (archivePath, {outputApkPath}) async => archivePath,
       installApk: (_) async {
         installCalls++;
@@ -209,8 +209,8 @@ void main() {
 
   testWidgets('extracts .tar.gz asset, deletes archive, and installs APK', (tester) async {
     const asset = AndroidUpdateAsset(
-      name: 'ttplay-android-arm64-v8a.tar.gz',
-      downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.tar.gz',
+      name: 'dsplay-android-arm64-v8a.tar.gz',
+      downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.tar.gz',
       size: 2048,
       isTarGz: true,
     );
@@ -221,10 +221,10 @@ void main() {
     final delegate = AndroidUpdateDialogDelegate(
       resolveAsset: (_) async => asset,
       downloadUpdate: ({required asset, required version, onProgress, abort}) async =>
-          '/tmp/updates/ttplay-android-arm64-v8a.tar.gz',
+          '/tmp/updates/dsplay-android-arm64-v8a.tar.gz',
       extractApkFromTarGz: (archivePath, {outputApkPath}) async {
         extractedFrom = archivePath;
-        return '/tmp/updates/ttplay.apk';
+        return '/tmp/updates/dsplay.apk';
       },
       installApk: (apkPath) async {
         installedApk = apkPath;
@@ -242,16 +242,16 @@ void main() {
     await tester.tap(find.text(t.update.downloadAndInstall));
     await tester.pumpAndSettle();
 
-    expect(extractedFrom, '/tmp/updates/ttplay-android-arm64-v8a.tar.gz');
-    expect(deletedArchive, '/tmp/updates/ttplay-android-arm64-v8a.tar.gz');
-    expect(installedApk, '/tmp/updates/ttplay.apk');
+    expect(extractedFrom, '/tmp/updates/dsplay-android-arm64-v8a.tar.gz');
+    expect(deletedArchive, '/tmp/updates/dsplay-android-arm64-v8a.tar.gz');
+    expect(installedApk, '/tmp/updates/dsplay.apk');
     expect(find.text(t.update.installing), findsOneWidget);
   });
 
   testWidgets('shows retry and view release fallback when download fails', (tester) async {
     const asset = AndroidUpdateAsset(
-      name: 'ttplay-android-arm64-v8a.apk',
-      downloadUrl: 'https://github.com/ttainet/TTPlay/releases/download/v2.0.0/ttplay-android-arm64-v8a.apk',
+      name: 'dsplay-android-arm64-v8a.apk',
+      downloadUrl: 'https://github.com/fu5502/DSPLAY/releases/download/v2.0.0/dsplay-android-arm64-v8a.apk',
       size: 2048,
       isTarGz: false,
     );
@@ -282,6 +282,6 @@ void main() {
     await tester.tap(find.text(t.update.viewRelease));
     await tester.pumpAndSettle();
 
-    expect(openedUrl, 'https://github.com/ttainet/TTPlay/releases/tag/v2.0.0');
+    expect(openedUrl, 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0');
   });
 }

@@ -448,7 +448,7 @@ export const CrashReportsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ttplay-crash-${detail.id}-${detail.event_id.slice(0, 8)}.json`;
+    a.download = `dsplay-crash-${detail.id}-${detail.event_id.slice(0, 8)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1455,12 +1455,12 @@ export const CrashReportsPage: React.FC = () => {
               </div>
               <div>
                 <label className="muted-sm" style={{ display: 'block', marginBottom: 4 }}>
-                  Release（例如 ttplay@2.26.45+92b2f6a，可选）
+                  Release（例如 dsplay@2.26.45+92b2f6a，可选）
                 </label>
                 <input
                   type="text"
                   className="input"
-                  placeholder="ttplay@2.26.45+92b2f6a"
+                  placeholder="dsplay@2.26.45+92b2f6a"
                   value={symRelease}
                   onChange={(e) => setSymRelease(e.target.value)}
                 />

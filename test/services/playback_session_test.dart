@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
+import 'package:dsplay/media/media_backend.dart';
 
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_version.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/services/playback_context.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/playback_session.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_version.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/services/playback_context.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/playback_session.dart';
 import '../test_helpers/media_items.dart';
 
 PlaybackContext _context(PlaybackInitializationResult result) {

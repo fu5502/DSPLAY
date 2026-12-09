@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TTPlay Mobile UI Redesign (v3 CN) — Icons, Mock Domain Data & 27 Pages
+   DSPLAY Mobile UI Redesign (v3 CN) — Icons, Mock Domain Data & 27 Pages
    ========================================================================== */
 (function () {
   window.TTMobileProto = window.TTMobileProto || {};
@@ -86,7 +86,7 @@
   };
 
   const BRAND = {
-    ttplay: '../../assets/ttplay_icon.png',
+    dsplay: '../../assets/dsplay_icon.png',
     defaultAvatar: '../../assets/default_user_avatar.png',
     emby: '../../assets/emby_icon.svg',
     jellyfin: '../../assets/jellyfin_icon.svg',
@@ -542,13 +542,13 @@
         '两个入口文案与下方小字分离，新用户不容易理解「本机库 vs 云同步」的区别。'
       ],
       improvements: [
-        '采用电影海报微光氛围背景 + TTPlay 品牌视觉锚点，第一印象更有质感。',
-        '将「立即本地使用（免登录）」与「登录 TTPlay 云同步」做成两张带说明徽章的清晰路径卡。',
+        '采用电影海报微光氛围背景 + DSPLAY 品牌视觉锚点，第一印象更有质感。',
+        '将「立即本地使用（免登录）」与「登录 DSPLAY 云同步」做成两张带说明徽章的清晰路径卡。',
         '支持在入口直接点击「扫一扫电视/电脑端登录码」或查看隐私说明。'
       ],
       interactions: [
         '点击「直接进入本机媒体库」可直接进入手机首页。',
-        '点击「登录 / 注册 TTPlay 账号」前往登录表单页。'
+        '点击「登录 / 注册 DSPLAY 账号」前往登录表单页。'
       ]
     },
     {
@@ -613,7 +613,7 @@
       logicNote: '当本地与云端挂载均为空时展示，引导添加网盘/本地存储或连接外部服务器。',
       painPoints: [
         '现版只给一个「添加媒体源」单按钮，想连 Emby/Jellyfin 的用户不知道要去第二个 Tab 找。',
-        '缺乏网盘品牌图标暗示，新用户不知道 TTPlay 支持夸克/阿里/115/SMB 等主流国内存储。'
+        '缺乏网盘品牌图标暗示，新用户不知道 DSPLAY 支持夸克/阿里/115/SMB 等主流国内存储。'
       ],
       improvements: [
         '借鉴参考图3（VidHub 空态）：双路径主按钮「添加网盘 / 本地文件源」与「连接 Emby / Jellyfin 服务器」。',

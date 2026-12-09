@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/services/jellyfin_client.dart';
-import 'package:ttplay/utils/app_logger.dart';
-import 'package:ttplay/utils/log_redaction_manager.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/services/jellyfin_client.dart';
+import 'package:dsplay/utils/app_logger.dart';
+import 'package:dsplay/utils/log_redaction_manager.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 

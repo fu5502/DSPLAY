@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/focusable_button.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/external_player_models.dart';
-import 'package:ttplay/screens/settings/external_player_screen.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/widgets/focusable_list_tile.dart';
+import 'package:dsplay/focus/focusable_button.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/external_player_models.dart';
+import 'package:dsplay/screens/settings/external_player_screen.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/widgets/focusable_list_tile.dart';
 
 import '../../test_helpers/prefs.dart';
 

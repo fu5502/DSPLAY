@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_item_types.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/utils/content_utils.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_item_types.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/utils/content_utils.dart';
 import '../test_helpers/media_items.dart';
 
 MediaItem _episode({int? viewOffsetMs, int? durationMs, int? viewCount, int? leafCount, int? viewedLeafCount}) {

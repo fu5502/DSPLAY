@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../i18n/strings.g.dart';
@@ -13,8 +13,8 @@ import '../../widgets/settings_section.dart';
 import 'licenses_screen.dart';
 
 const String _gitCommit = String.fromEnvironment('GIT_COMMIT');
-const String _websiteUrl = 'https://play.ttai.net';
-const String _repoUrl = 'https://github.com/ttainet/TTPlay';
+const String _websiteUrl = 'https://github.com/fu5502/DSPLAY';
+const String _repoUrl = 'https://github.com/fu5502/DSPLAY';
 const String _upstreamUrl = 'https://github.com/edde746/plezy';
 
 class AboutScreen extends StatefulWidget {
@@ -73,7 +73,7 @@ class _AboutScreenState extends State<AboutScreen> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(18),
-                  child: Image.asset('assets/ttplay.png', width: 76, height: 76),
+                  child: Image.asset('assets/dsplay.png', width: 76, height: 76),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -117,14 +117,14 @@ class _AboutScreenState extends State<AboutScreen> {
               FocusableListTile(
                 leading: const AppIcon(Symbols.language_rounded, fill: 1),
                 title: Text(t.about.website),
-                subtitle: const Text('play.ttai.net'),
+                subtitle: const Text('play.io.github.fu5502'),
                 trailing: const AppIcon(Symbols.open_in_new_rounded, fill: 1),
                 onTap: () => _launchExternalUrl(_websiteUrl),
               ),
               FocusableListTile(
                 leading: const AppIcon(Symbols.code_rounded, fill: 1),
                 title: Text(t.about.sourceCode),
-                subtitle: const Text('github.com/ttainet/TTPlay'),
+                subtitle: const Text('github.com/fu5502/DSPLAY'),
                 trailing: const AppIcon(Symbols.open_in_new_rounded, fill: 1),
                 onTap: () => _launchExternalUrl(_repoUrl),
               ),

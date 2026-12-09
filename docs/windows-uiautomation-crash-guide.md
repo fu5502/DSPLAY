@@ -1,6 +1,6 @@
 # Windows 端 UIAutomation 闪退复查导引
 
-本文档记录 `ttplay.exe` 在 Windows 平台偶发闪退（`Access Violation 0xc0000005` / `0xc000041d`）的根因定位、符号化堆栈证据及未来排查/治理方案。
+本文档记录 `dsplay.exe` 在 Windows 平台偶发闪退（`Access Violation 0xc0000005` / `0xc000041d`）的根因定位、符号化堆栈证据及未来排查/治理方案。
 
 ---
 
@@ -8,8 +8,8 @@
 
 | 发生时间 | Dump 文件 | 应用版本 | 异常模块与偏移 | 异常代码 |
 | --- | --- | --- | --- | --- |
-| 2026-12-07 13:42:29 | `%LOCALAPPDATA%\CrashDumps\ttplay.exe.43160.dmp` | `ttplay.exe` (Windows x64 Release) | `flutter_windows.dll` | `0xc0000005` |
-| 2026-12-08 18:54:24 / 18:54:29 | `%LOCALAPPDATA%\CrashDumps\ttplay.exe.8060.dmp` | `ttplay.exe 2.26.47.207` | `flutter_windows.dll + 0x4166a` | `0xc0000005` → `0xc000041d` |
+| 2026-12-07 13:42:29 | `%LOCALAPPDATA%\CrashDumps\dsplay.exe.43160.dmp` | `dsplay.exe` (Windows x64 Release) | `flutter_windows.dll` | `0xc0000005` |
+| 2026-12-08 18:54:24 / 18:54:29 | `%LOCALAPPDATA%\CrashDumps\dsplay.exe.8060.dmp` | `dsplay.exe 2.26.47.207` | `flutter_windows.dll + 0x4166a` | `0xc0000005` → `0xc000041d` |
 
 > **排除业务代码诱发**：该同类崩溃在 `2026-12-07` 接入新云盘功能之前即已存在，且出错点完全位于 `flutter_windows.dll` 引擎内部。
 
@@ -17,7 +17,7 @@
 
 ## 2. 符号化崩溃栈与寄存器证据
 
-使用 Windows SDK `cdb.exe` 加载 Flutter `3.47.1` 官方符号文件（`flutter_windows.dll.pdb`）解析 `ttplay.exe.8060.dmp` 的现场如下：
+使用 Windows SDK `cdb.exe` 加载 Flutter `3.47.1` 官方符号文件（`flutter_windows.dll.pdb`）解析 `dsplay.exe.8060.dmp` 的现场如下：
 
 ```text
 Exception: Access violation - code c0000005
@@ -33,7 +33,7 @@ Child-SP          Call Site
 ...
 000000ac`b76ff6b0 user32!PostMessageW+0x5bb
 000000ac`b76ff850 user32!GetMessageW+0x22
-000000ac`b76ff8b0 ttplay!wWinMain+0x2db
+000000ac`b76ff8b0 dsplay!wWinMain+0x2db
 ```
 
 - 寄存器 `rax` 已出现明显脏值/悬空指针（`0x423400000000002d`），读取 `[rax+48h]` 直接越界崩溃。
@@ -59,13 +59,13 @@ Child-SP          Call Site
 
 ```powershell
 Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2; StartTime=(Get-Date).AddHours(-2)} |
-  Where-Object { $_.Message -match 'ttplay' } |
+  Where-Object { $_.Message -match 'dsplay' } |
   Select-Object -First 5 TimeCreated, Id, Message | Format-List
 ```
 
 ### 4.2 定位 Dump 文件并本地符号化
 
-本地崩溃转储位于 `%LOCALAPPDATA%\CrashDumps\ttplay.exe.*.dmp`。使用已配套 PDB 的 `cdb.exe` 直接还原堆栈（无需远程下载符号，约数秒完成）：
+本地崩溃转储位于 `%LOCALAPPDATA%\CrashDumps\dsplay.exe.*.dmp`。使用已配套 PDB 的 `cdb.exe` 直接还原堆栈（无需远程下载符号，约数秒完成）：
 
 ```powershell
 & 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' `
@@ -81,7 +81,7 @@ Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2; StartTime=(Get-D
 - `ui::AXPlatformNodeWin::get_accParent` / `ui::AXNode::id`
 - 调用链来自 `oleacc` / `UIAutomationCore`
 
-若栈顶落在 `mpv-2.dll`、`ttplay_stream.dll` 或 Dart FFI 调用处，则不属于本问题，需按对应原生插件/解码链路另行排查。
+若栈顶落在 `mpv-2.dll`、`dsplay_stream.dll` 或 Dart FFI 调用处，则不属于本问题，需按对应原生插件/解码链路另行排查。
 
 ---
 

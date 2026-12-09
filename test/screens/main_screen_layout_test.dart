@@ -4,16 +4,16 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/profiles/active_profile_provider.dart';
-import 'package:ttplay/profiles/plex_home_service.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/profiles/profile_connection_registry.dart';
-import 'package:ttplay/profiles/profile_registry.dart';
-import 'package:ttplay/screens/main_screen.dart';
-import 'package:ttplay/services/storage_service.dart';
-import 'package:ttplay/widgets/side_navigation_rail.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/profiles/active_profile_provider.dart';
+import 'package:dsplay/profiles/plex_home_service.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/profiles/profile_connection_registry.dart';
+import 'package:dsplay/profiles/profile_registry.dart';
+import 'package:dsplay/screens/main_screen.dart';
+import 'package:dsplay/services/storage_service.dart';
+import 'package:dsplay/widgets/side_navigation_rail.dart';
 
 import '../test_helpers/prefs.dart';
 

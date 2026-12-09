@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/services/companion_remote/companion_remote_peer_service.dart';
-import 'package:ttplay/services/companion_remote/lan_discovery_service.dart';
-import 'package:ttplay/services/companion_remote/lan_identity_store.dart';
-import 'package:ttplay/services/companion_remote/lan_pairing_service.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/companion_remote/remote_auth_context.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/services/companion_remote/companion_remote_peer_service.dart';
+import 'package:dsplay/services/companion_remote/lan_discovery_service.dart';
+import 'package:dsplay/services/companion_remote/lan_identity_store.dart';
+import 'package:dsplay/services/companion_remote/lan_pairing_service.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/companion_remote/remote_auth_context.dart';
 
 import '../test_helpers/prefs.dart';
 

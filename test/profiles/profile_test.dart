@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/profiles/profile.dart';
+import 'package:dsplay/profiles/profile.dart';
 
 void main() {
   group('Profile', () {

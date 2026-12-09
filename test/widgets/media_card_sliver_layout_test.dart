@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/utils/layout_constants.dart';
-import 'package:ttplay/widgets/media_card_sliver_layout.dart';
-import 'package:ttplay/widgets/media_grid_delegate.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/utils/layout_constants.dart';
+import 'package:dsplay/widgets/media_card_sliver_layout.dart';
+import 'package:dsplay/widgets/media_grid_delegate.dart';
 
 import '../test_helpers/prefs.dart';
 

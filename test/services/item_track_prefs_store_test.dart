@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/services/item_track_prefs_store.dart';
-import 'package:ttplay/services/online_subtitle_store.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/subtitle_preference.dart';
-import 'package:ttplay/mpv/mpv.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/services/item_track_prefs_store.dart';
+import 'package:dsplay/services/online_subtitle_store.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/subtitle_preference.dart';
+import 'package:dsplay/mpv/mpv.dart';
 
 void main() {
   late AppDatabase db;
@@ -18,7 +18,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    tempRoot = await Directory.systemTemp.createTemp('ttplay_item_track_prefs_test_');
+    tempRoot = await Directory.systemTemp.createTemp('dsplay_item_track_prefs_test_');
     onlineStore = OnlineSubtitleStore(db, rootDirResolver: () async => tempRoot);
     itemStore = ItemTrackPrefsStore(db);
   });

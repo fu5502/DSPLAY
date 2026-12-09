@@ -88,7 +88,7 @@ class WindowsMsixGuardTest(unittest.TestCase):
     def test_underscored_identity_name_is_rejected(self) -> None:
         # makeappx enforces the schema pattern on Identity/@Name before it reads
         # any payload, so an underscore makes the package unbuildable.
-        script = self._mutate('$IdentityName = "ttai.TTPlay"', '$IdentityName = "ttai_TTPlay"')
+        script = self._mutate('$IdentityName = "io.github.fu5502.dsplay"', '$IdentityName = "ttai_DSPLAY"')
 
         result = self._run(script)
 
@@ -99,7 +99,7 @@ class WindowsMsixGuardTest(unittest.TestCase):
         # The reserved identity is what Store validation matches the upload
         # against, and what installed copies are keyed by.
         script = self._mutate(
-            '$PublisherDisplayName = "TTPlay"', '$PublisherDisplayName = "someone else"'
+            '$PublisherDisplayName = "DSPLAY"', '$PublisherDisplayName = "someone else"'
         )
 
         result = self._run(script)

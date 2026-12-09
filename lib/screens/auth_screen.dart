@@ -21,14 +21,14 @@ import '../providers/multi_server_provider.dart';
 import '../session/app_session_controller.dart';
 import '../theme/mono_tokens.dart';
 import '../theme/v3_surfaces.dart';
-import '../ttplay/ttplay_session_binder.dart';
+import '../dsplay/dsplay_session_binder.dart';
 import '../utils/platform_detector.dart';
 import '../widgets/app_icon.dart';
 import 'auth/device_login_screen.dart';
 
 /// Initial dual-mode onboarding screen:
 /// 1) Offline / Local mode (local mounts + official public metadata service)
-/// 2) Self-Hosted Server mode (login to ttplay-server)
+/// 2) Self-Hosted Server mode (login to dsplay-server)
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
     super.key,
@@ -70,9 +70,9 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  TtplaySessionBinder? _maybeTtplayBinder() {
+  DSPLAYSessionBinder? _maybeDSPLAYBinder() {
     try {
-      return context.read<TtplaySessionBinder?>();
+      return context.read<DSPLAYSessionBinder?>();
     } on ProviderNotFoundException {
       return null;
     }
@@ -96,9 +96,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _ensureLocalSessionReady({required bool includeLocalLibrary}) async {
-    final ttplayBinder = _maybeTtplayBinder();
-    if (ttplayBinder != null) {
-      await ttplayBinder.syncFromSession(
+    final dsplayBinder = _maybeDSPLAYBinder();
+    if (dsplayBinder != null) {
+      await dsplayBinder.syncFromSession(
         refreshExternalServers: _maybeSession()?.isSelfHosted == true,
         awaitCloudSync: false,
       );
@@ -319,7 +319,7 @@ class _AuthScreenState extends State<AuthScreen> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: desktopHero ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
-        Image.asset('assets/ttplay.png', width: desktopHero ? 92 : 120, height: desktopHero ? 92 : 120),
+        Image.asset('assets/dsplay.png', width: desktopHero ? 92 : 120, height: desktopHero ? 92 : 120),
         const SizedBox(height: 20),
         Text(
           t.app.title,

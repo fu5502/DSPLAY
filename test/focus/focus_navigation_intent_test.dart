@@ -2,10 +2,10 @@ import 'dart:ui' show KeyEventDeviceType;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
-import 'package:ttplay/focus/dpad_navigator.dart';
+import 'package:dsplay/focus/dpad_navigator.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/focus_navigation_intent.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/focus/focus_navigation_intent.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 /// Executable spec for the one predicate that decides both whether the app
 /// switches to keyboard mode and whether a key may hand focus to the player

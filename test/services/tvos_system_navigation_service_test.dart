@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/tvos_system_navigation_service.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/services/tvos_system_navigation_service.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

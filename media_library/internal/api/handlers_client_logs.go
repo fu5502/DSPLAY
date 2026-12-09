@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/clientlogs"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/clientlogs"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 const (
@@ -203,7 +203,7 @@ func (s *Server) handleAdminDownloadClientLog(w http.ResponseWriter, r *http.Req
 		writeMappedError(w, r, err)
 		return
 	}
-	filename := fmt.Sprintf("ttplay-log-%s-%s.log", rec.ID, rec.CreatedDate)
+	filename := fmt.Sprintf("dsplay-log-%s-%s.log", rec.ID, rec.CreatedDate)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.Header().Set("Cache-Control", "no-store")

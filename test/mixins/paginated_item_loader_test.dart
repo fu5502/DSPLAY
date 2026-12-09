@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/library_query.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/mixins/paginated_item_loader.dart';
-import 'package:ttplay/mixins/standard_paginated_view.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/library_query.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/mixins/paginated_item_loader.dart';
+import 'package:dsplay/mixins/standard_paginated_view.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
 import '../test_helpers/media_items.dart';
 
 /// Test probe wired with a controllable `fetchPage` so individual tests can

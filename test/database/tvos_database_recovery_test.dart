@@ -5,19 +5,19 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/connection/connection.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/database/download_operations.dart';
-import 'package:ttplay/database/tvos_database_recovery_store.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/profiles/profile_connection.dart';
-import 'package:ttplay/profiles/profile_connection_registry.dart';
-import 'package:ttplay/profiles/profile_registry.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/credential_vault.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/database/download_operations.dart';
+import 'package:dsplay/database/tvos_database_recovery_store.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/profiles/profile_connection.dart';
+import 'package:dsplay/profiles/profile_connection_registry.dart';
+import 'package:dsplay/profiles/profile_registry.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/credential_vault.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
@@ -107,7 +107,7 @@ final class _FailingStringPreferencesPlatform extends SharedPreferencesAsyncPlat
 }
 
 Future<void> _deleteDatabase(File file) async {
-  for (final path in [file.path, '${file.parent.path}/ttplay_scan.db']) {
+  for (final path in [file.path, '${file.parent.path}/dsplay_scan.db']) {
     for (final suffix in ['', '-journal', '-wal', '-shm']) {
       final candidate = File('$path$suffix');
       if (await candidate.exists()) await candidate.delete();
@@ -218,7 +218,7 @@ void main() {
   setUp(() async {
     resetSharedPreferencesForTest();
     tempDir = await Directory.systemTemp.createTemp('plezy_tvos_recovery_');
-    databaseFile = File('${tempDir.path}/ttplay_library.db');
+    databaseFile = File('${tempDir.path}/dsplay_library.db');
     prefs = await BaseSharedPreferencesService.sharedCache();
   });
 
@@ -748,7 +748,7 @@ void main() {
       await existing.database.close();
       database = null;
 
-      final probeFile = File('${tempDir.path}/stale-image-probe/ttplay_library.db');
+      final probeFile = File('${tempDir.path}/stale-image-probe/dsplay_library.db');
       final staleRestore = await AppDatabase.open(isTvos: true, databaseFile: probeFile, preferences: prefs);
       expect(staleRestore.recoveryOutcome, TvosDatabaseRecoveryOutcome.restored);
       expect(await _hasProfile(staleRestore.database, 'stale-image'), isTrue);

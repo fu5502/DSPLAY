@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/models.dart';
-import 'package:ttplay/screens/video_player/open_failure_log.dart';
+import 'package:dsplay/mpv/models.dart';
+import 'package:dsplay/screens/video_player/open_failure_log.dart';
 
 // mpv's error_on_track deselects a stream whose chain failed to initialize
 // and, with the other stream alive, keeps the file going: no end-file

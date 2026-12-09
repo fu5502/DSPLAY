@@ -3,20 +3,20 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scrape_runner.dart';
-import 'package:ttplay/library/library_settings.dart';
-import 'package:ttplay/library/scrapers/server_metadata_provider.dart';
-import 'package:ttplay/screens/storage/scraper_settings_screen.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scrape_runner.dart';
+import 'package:dsplay/library/library_settings.dart';
+import 'package:dsplay/library/scrapers/server_metadata_provider.dart';
+import 'package:dsplay/screens/storage/scraper_settings_screen.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 import '../../test_helpers/prefs.dart';
 
@@ -94,7 +94,7 @@ void main() {
 
     expect(find.byType(ScraperSettingsScreen), findsOneWidget);
     expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
-    expect(find.text('https://play.ttai.net'), findsOneWidget);
+    expect(find.text('https://github.com/fu5502/DSPLAY'), findsOneWidget);
     expect(find.text(t.storage.tmdbKey), findsNothing);
     await tester.tap(find.text(t.storage.metadataLanguage));
     await tester.pumpAndSettle();
@@ -155,7 +155,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
-    expect(find.text('https://play.ttai.net'), findsOneWidget);
+    expect(find.text('https://github.com/fu5502/DSPLAY'), findsOneWidget);
     expect(find.text('http://198.51.100.10:8080'), findsNothing);
     expect(find.text(t.storage.metadataServerTest), findsOneWidget);
     expect(find.text(t.storage.tmdbKey), findsNothing);

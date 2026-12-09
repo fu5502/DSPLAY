@@ -1,25 +1,25 @@
 import 'dart:convert';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/trackers/anime_lists_mapping.dart';
-import 'package:ttplay/models/trackers/fribb_mapping_row.dart';
-import 'package:ttplay/services/trackers/anime_lists_index.dart';
-import 'package:ttplay/services/trackers/anilist/anilist_tracker.dart';
-import 'package:ttplay/services/trackers/fribb_index.dart';
-import 'package:ttplay/services/trackers/mal/mal_tracker.dart';
-import 'package:ttplay/services/trackers/simkl/simkl_tracker.dart';
-import 'package:ttplay/services/trackers/tracker_coordinator.dart';
-import 'package:ttplay/services/trackers/tracker_constants.dart';
-import 'package:ttplay/services/trackers/tracker_session.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/trackers/anime_lists_mapping.dart';
+import 'package:dsplay/models/trackers/fribb_mapping_row.dart';
+import 'package:dsplay/services/trackers/anime_lists_index.dart';
+import 'package:dsplay/services/trackers/anilist/anilist_tracker.dart';
+import 'package:dsplay/services/trackers/fribb_index.dart';
+import 'package:dsplay/services/trackers/mal/mal_tracker.dart';
+import 'package:dsplay/services/trackers/simkl/simkl_tracker.dart';
+import 'package:dsplay/services/trackers/tracker_coordinator.dart';
+import 'package:dsplay/services/trackers/tracker_constants.dart';
+import 'package:dsplay/services/trackers/tracker_session.dart';
+import 'package:dsplay/utils/external_ids.dart';
 import '../../test_helpers/media_items.dart';
 
 class _FakeMediaServerClient implements MediaServerClient {

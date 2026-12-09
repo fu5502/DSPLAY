@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_rating.dart';
-import 'package:ttplay/models/catalog/catalog_item.dart';
-import 'package:ttplay/models/catalog/catalog_metadata.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_rating.dart';
+import 'package:dsplay/models/catalog/catalog_item.dart';
+import 'package:dsplay/models/catalog/catalog_metadata.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 void main() {
   group('CatalogItemIds', () {

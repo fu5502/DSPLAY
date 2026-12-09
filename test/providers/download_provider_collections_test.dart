@@ -1,21 +1,21 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/database/download_collection_operations.dart';
-import 'package:ttplay/media/download_resolution.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/services/download_manager_service.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/jellyfin_api_cache.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/database/download_collection_operations.dart';
+import 'package:dsplay/media/download_resolution.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/services/download_manager_service.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/jellyfin_api_cache.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
 
 import '../test_helpers/media_items.dart';
 

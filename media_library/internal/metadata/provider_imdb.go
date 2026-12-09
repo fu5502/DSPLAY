@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 var reExactImdbID = regexp.MustCompile(`(?i)^tt\d{5,12}$`)
@@ -56,7 +56,7 @@ func (s *Service) fetchImdbSearch(ctx context.Context, cfg db.ServerSettings, ki
 	}
 
 	headers := map[string]string{
-		"User-Agent": "ttplay-media-server/1.0 (imdb metadata lookup)",
+		"User-Agent": "dsplay-media-server/1.0 (imdb metadata lookup)",
 	}
 	searchURL := strings.TrimRight(cfg.ImdbAPIBase, "/") + "/search/titles?query=" + url.QueryEscape(trimmed) + "&limit=10"
 	raw, status, err := s.doUpstreamJSON(ctx, http.MethodGet, searchURL, cfg.MetadataProxy, headers, nil, "IMDb")
@@ -145,7 +145,7 @@ func (s *Service) fetchImdbSearch(ctx context.Context, cfg db.ServerSettings, ki
 func (s *Service) fetchImdbWork(ctx context.Context, cfg db.ServerSettings, kind, id string) (Work, error) {
 	normID := strings.ToLower(strings.TrimSpace(id))
 	headers := map[string]string{
-		"User-Agent": "ttplay-media-server/1.0 (imdb metadata lookup)",
+		"User-Agent": "dsplay-media-server/1.0 (imdb metadata lookup)",
 	}
 	workURL := strings.TrimRight(cfg.ImdbAPIBase, "/") + "/titles/" + url.PathEscape(normID)
 	raw, status, err := s.doUpstreamJSON(ctx, http.MethodGet, workURL, cfg.MetadataProxy, headers, nil, "IMDb")

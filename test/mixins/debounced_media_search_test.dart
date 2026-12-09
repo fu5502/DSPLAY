@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/mixins/debounced_media_search.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/mixins/debounced_media_search.dart';
 
 import '../test_helpers/media_items.dart';
 

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/trackers/tracker_context.dart';
-import 'package:ttplay/services/trackers/tracker_history_body.dart';
-import 'package:ttplay/utils/external_ids.dart';
+import 'package:dsplay/models/trackers/tracker_context.dart';
+import 'package:dsplay/services/trackers/tracker_history_body.dart';
+import 'package:dsplay/utils/external_ids.dart';
 
 TrackerContext _episode(int tvdb, int season, int number) => TrackerContext.episode(
   external: ExternalIds(tvdb: tvdb),

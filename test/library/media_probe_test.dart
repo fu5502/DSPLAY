@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/library/media_probe.dart';
+import 'package:dsplay/library/media_probe.dart';
 
 // ---- Matroska building blocks ----
 

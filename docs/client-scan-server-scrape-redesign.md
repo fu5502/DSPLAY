@@ -1,7 +1,7 @@
 # 客户端扫描 + 服务端刮削入库：媒体库同步机制重构方案
 
 > 状态：设计草案（待评审）　｜　日期：2026-11-20
-> 涉及模块：`media_server/`（Go）、`lib/library/`、`lib/storage/`、`lib/ttplay/`（Flutter）
+> 涉及模块：`media_server/`（Go）、`lib/library/`、`lib/storage/`、`lib/dsplay/`（Flutter）
 > 关联文档：[cross-platform-sync-whitepaper.md](./cross-platform-sync-whitepaper.md)、[server-sync-and-remote-control-design.md](./server-sync-and-remote-control-design.md)、[sync-and-cast-conflict-analysis.md](./sync-and-cast-conflict-analysis.md)、[media-identity-and-skip-settings-design.md](./media-identity-and-skip-settings-design.md)
 >
 > **V1 实施范围与取舍见 [v1-library-server-refactor-plan.md](./v1-library-server-refactor-plan.md)**：V1 移除了服务端扫描与中继播放，提前实现多用户，且不做设备接入点和设备私有源。两者冲突时以实施计划为准。
@@ -276,7 +276,7 @@ G2 的手动匹配只作用于单个 item。用户修正“这个文件夹是《
 | 级别 | 证据 | 适用 | 判定 |
 |---|---|---|---|
 | **强** | 网盘账号 ID（夸克 `uid`，从 cookie 或账号接口获取） | 网盘 | 相同即同一源，自动合并 |
-| **强** | 标记文件 `/.ttplay/source.json`（首个添加设备在根目录写入 `source_id`，可写时才写，用户可以关闭） | SMB / WebDAV / 本地挂载的 NAS | 读到相同 `source_id` 即同一源，自动合并。**这是区分局域网设备唯一可靠的办法** |
+| **强** | 标记文件 `/.dsplay/source.json`（首个添加设备在根目录写入 `source_id`，可写时才写，用户可以关闭） | SMB / WebDAV / 本地挂载的 NAS | 读到相同 `source_id` 即同一源，自动合并。**这是区分局域网设备唯一可靠的办法** |
 | **强** | SMB 服务器 GUID + 共享名（SMB2 协商时返回 ServerGuid，前提是驱动能拿到） | SMB | 相同即同一源 |
 | 中 | 规范化地址：主机（IP 或主机名，统一小写）+ 共享名或 WebDAV 路径 + 用户名 | SMB / WebDAV | 还要看网络：**同一网络指纹**（网关 MAC 哈希）下自动合并并通知用户；**不同网络**下只提示，因为两个家庭里都可能有 `192.168.1.10` |
 | 弱 | 根目录列表指纹：抽样若干一级、二级目录名和视频文件大小，计算相似度 | 任意 | 相似度高时提示“可能是同一个存储”，必须用户确认 |
@@ -900,8 +900,8 @@ G2 目前只有单个管理员（`admin_account id=1`）。G3 的数据模型预
 | 新增 `lib/library/ingest/` | `IngestOutbox`（Drift 表）、`IngestUploader`（会话、批次、重试、租约续期）、`SidecarUploader` |
 | 新增 `lib/library/projection/` | `LibraryProjectionSync`：快照、增量变更、SSE 驱动，写入现有 `LibraryItems` / `LibraryFiles`（`id` 采用服务端 ID 或增加映射列） |
 | `lib/library/library_scraper.dart` 等 | 退出登录模式的主路径，仅在“完全本地”模式下使用（或改为调用 `public/metadata/identify`） |
-| `lib/ttplay/ttplay_server_client.dart` | 播放信息改为本地解析（§7.3），只有在需要中继时才请求 `/playback/info` |
-| `lib/screens/ttplay_admin/ttplay_mounts_screen.dart` | 拆为“源管理（服务端）”和“本机接入点（本地）”两部分；扫描按钮触发本机扫描 |
+| `lib/dsplay/dsplay_server_client.dart` | 播放信息改为本地解析（§7.3），只有在需要中继时才请求 `/playback/info` |
+| `lib/screens/dsplay_admin/dsplay_mounts_screen.dart` | 拆为“源管理（服务端）”和“本机接入点（本地）”两部分；扫描按钮触发本机扫描 |
 
 ---
 

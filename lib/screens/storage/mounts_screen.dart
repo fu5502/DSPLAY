@@ -20,7 +20,7 @@ import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
-import '../../ttplay/ttplay_session_binder.dart';
+import '../../dsplay/dsplay_session_binder.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
@@ -100,9 +100,9 @@ class _MountsScreenState extends State<MountsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      TtplaySessionBinder? binder;
+      DSPLAYSessionBinder? binder;
       try {
-        binder = context.read<TtplaySessionBinder?>();
+        binder = context.read<DSPLAYSessionBinder?>();
       } on ProviderNotFoundException {
         binder = null;
       }

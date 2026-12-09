@@ -8,13 +8,13 @@ import '../profiles/active_profile_provider.dart';
 import '../profiles/profile_connection_registry.dart';
 import '../profiles/profile_connection.dart';
 import '../library/local_library_client.dart';
-import '../ttplay/ttplay_external_server_client.dart';
-import '../ttplay/ttplay_server_client.dart';
+import '../dsplay/dsplay_external_server_client.dart';
+import '../dsplay/dsplay_server_client.dart';
 import '../utils/global_key_utils.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -43,7 +43,7 @@ import 'music/equalizer_icon.dart';
 import '../providers/multi_server_provider.dart';
 import '../providers/update_provider.dart';
 import '../screens/auth/device_login_screen.dart';
-import '../screens/ttplay_admin/ttplay_admin_guard.dart';
+import '../screens/dsplay_admin/dsplay_admin_guard.dart';
 import '../services/fullscreen_state_manager.dart';
 import '../services/settings_mutation_service.dart';
 import '../theme/mono_tokens.dart';
@@ -1007,7 +1007,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           conn.serverMachineId: (name: conn.serverName, backend: conn.backend),
     };
     for (final serverId in serverManager.selfHostedServerIds) {
-      if (serverId == LocalLibraryClient.localServerId || serverId == TtplayServerClient.primaryServerId) {
+      if (serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId) {
         continue;
       }
       if (!serverManager.isServerOnline(ServerId(serverId))) continue;
@@ -1019,14 +1019,14 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       final serverId = lib.serverId;
       if (serverId != null &&
           serverId != LocalLibraryClient.localServerId &&
-          serverId != TtplayServerClient.primaryServerId) {
+          serverId != DSPLAYServerClient.primaryServerId) {
         // Persisted bindings are authoritative for local MediaBrowser servers;
-        // external servers proxied by ttplay-server (`ttplay-ext:*`) or
+        // external servers proxied by dsplay-server (`dsplay-ext:*`) or
         // mounted directly from the active self-hosted session are scoped by
         // that session rather than local profile bindings.
         if (_hasProfileScope &&
             lib.backend.usesMediaBrowserApi &&
-            !TtplayExternalServerClient.isExternalServerId(serverId) &&
+            !DSPLAYExternalServerClient.isExternalServerId(serverId) &&
             !serverManager.isSelfHostedServer(serverId) &&
             !_remoteSources.containsKey(serverId)) {
           continue;
@@ -1411,7 +1411,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
             ? Center(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.asset('assets/ttplay.png', width: 28, height: 28),
+                  child: Image.asset('assets/dsplay.png', width: 28, height: 28),
                 ),
               )
             : Row(
@@ -1419,12 +1419,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                   const SizedBox(width: 4),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.asset('assets/ttplay.png', width: 28, height: 28),
+                    child: Image.asset('assets/dsplay.png', width: 28, height: 28),
                   ),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      'TTPlay',
+                      'DSPLAY',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.text, letterSpacing: -0.3),
@@ -1471,7 +1471,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   }) {
     final appSession = maybeWatchAppSession(context);
     final session = appSession?.selfHostedSession;
-    final binder = maybeWatchTtplayBinder(context);
+    final binder = maybeWatchDSPLAYBinder(context);
     final nick = session?.nickname?.trim();
     final title = session != null ? (nick?.isNotEmpty == true ? nick! : session.username) : '本机媒体库';
     final sub = binder?.isCloudProjectionSyncing == true
@@ -1511,7 +1511,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         return;
       }
       if (session == null && appSession != null) {
-        final binderRead = maybeReadTtplayBinder(context);
+        final binderRead = maybeReadDSPLAYBinder(context);
         unawaited(() async {
           final signedIn = await openAccountLogin(context);
           if (signedIn == true || appSession.selfHostedSession != null) {
@@ -1827,7 +1827,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         widget.selectedTab == NavigationTabId.libraries &&
         (selectedServerId == null ||
             selectedServerId.toString() == LocalLibraryClient.localServerId ||
-            selectedServerId.toString() == TtplayServerClient.primaryServerId);
+            selectedServerId.toString() == DSPLAYServerClient.primaryServerId);
     final allEmpty = visibleRows.isEmpty && hiddenLibraryCount == 0;
     final headerLabelColor = isLibrariesTabSelected ? t.text : t.textMuted;
 

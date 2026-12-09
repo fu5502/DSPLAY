@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/screens/settings/settings_utils.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/widgets/setting_tile.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/screens/settings/settings_utils.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/widgets/setting_tile.dart';
 
 import '../test_helpers/prefs.dart';
 

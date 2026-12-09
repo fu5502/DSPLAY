@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
-import 'package:ttplay/utils/app_logger.dart';
-import 'package:ttplay/utils/log_redaction_manager.dart';
+import 'package:dsplay/utils/app_logger.dart';
+import 'package:dsplay/utils/log_redaction_manager.dart';
 
 void main() {
   late MemoryAwareLogPrinter printer;
@@ -25,7 +25,7 @@ void main() {
     const passwordSecret = 'password.value-_/+~==';
     final stackTrace = StackTrace.fromString(
       '#0 connect (Authorization: Bearer $stackSecret)\n'
-      '#1 retry (package:ttplay/connect.dart:12:4)',
+      '#1 retry (package:dsplay/connect.dart:12:4)',
     );
 
     final renderedLines = printer.log(

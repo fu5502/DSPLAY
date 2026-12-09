@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:ttplay/utils/abortable_http_request.dart';
-import 'package:ttplay/utils/managed_http_client.dart';
+import 'package:dsplay/utils/abortable_http_request.dart';
+import 'package:dsplay/utils/managed_http_client.dart';
 
 void main() {
   group('ManagedHttpClient', () {

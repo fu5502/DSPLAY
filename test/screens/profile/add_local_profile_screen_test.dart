@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/screens/profile/add_local_profile_screen.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/screens/profile/add_local_profile_screen.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 import '../../test_helpers/prefs.dart';
 

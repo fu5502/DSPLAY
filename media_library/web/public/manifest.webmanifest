@@ -1,6 +1,6 @@
 {
-  "name": "TTPlay Media Server",
-  "short_name": "TTPlay",
+  "name": "DSPLAY Media Server",
+  "short_name": "DSPLAY",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#07080b",

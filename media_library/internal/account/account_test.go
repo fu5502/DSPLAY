@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/keyring"
-	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/keyring"
+	"io.github.fu5502/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func openTestAccountSvc(t *testing.T) (*Service, *db.Store, func(time.Duration)) {

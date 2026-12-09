@@ -1,11 +1,11 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_mount.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/storage/drivers/quark_storage_driver.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_mount.dart';
 
 import '../test_helpers/prefs.dart';
 

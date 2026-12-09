@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/mpv.dart' show Player, PlayerState;
-import 'package:ttplay/utils/player_utils.dart';
+import 'package:dsplay/mpv/mpv.dart' show Player, PlayerState;
+import 'package:dsplay/utils/player_utils.dart';
 
 void main() {
   group('shouldRestartBeforePreviousItem', () {

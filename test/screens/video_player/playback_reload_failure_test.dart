@@ -8,46 +8,46 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/media/play_queue.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/media/work_skip_settings.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/providers/account_preferences_controller.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/screens/video_player/widgets/player_prompt_overlays.dart';
-import 'package:ttplay/services/download_storage_service.dart';
-import 'package:ttplay/services/episode_navigation_service.dart';
-import 'package:ttplay/services/offline_watch_sync_service.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
-import 'package:ttplay/services/playback_coordinator.dart';
-import 'package:ttplay/services/plex_client.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/sleep_timer_service.dart';
-import 'package:ttplay/services/work_skip_settings_store.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/storage/stream_variant.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/utils/active_client_scope.dart';
-import 'package:ttplay/utils/external_ids.dart';
-import 'package:ttplay/utils/video_player_navigation.dart';
-import 'package:ttplay/widgets/video_controls/video_controls.dart';
-import 'package:ttplay/widgets/video_controls/widgets/skip_marker_button.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/media/play_queue.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/media/work_skip_settings.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/providers/account_preferences_controller.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/screens/video_player/widgets/player_prompt_overlays.dart';
+import 'package:dsplay/services/download_storage_service.dart';
+import 'package:dsplay/services/episode_navigation_service.dart';
+import 'package:dsplay/services/offline_watch_sync_service.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
+import 'package:dsplay/services/playback_coordinator.dart';
+import 'package:dsplay/services/plex_client.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/sleep_timer_service.dart';
+import 'package:dsplay/services/work_skip_settings_store.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/storage/stream_variant.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/utils/active_client_scope.dart';
+import 'package:dsplay/utils/external_ids.dart';
+import 'package:dsplay/utils/video_player_navigation.dart';
+import 'package:dsplay/widgets/video_controls/video_controls.dart';
+import 'package:dsplay/widgets/video_controls/widgets/skip_marker_button.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/io_fakes.dart';
@@ -141,8 +141,8 @@ void main() {
           await tester.pump();
         });
         await withMockPlayerChannels(
-          methodChannelName: 'com.ttai.ttplay/mpv_player',
-          eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+          methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+          eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
           testBody: () async {
             final key = GlobalKey<VideoPlayerScreenState>();
             await tester.pumpWidget(
@@ -310,8 +310,8 @@ void main() {
       );
       try {
         await withMockPlayerChannels(
-          methodChannelName: 'com.ttai.ttplay/mpv_player',
-          eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+          methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+          eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
           testBody: () async {
             final screen = await _pushExitScreen(tester, db: db, client: client, fakePlayer: fakePlayer);
             if (blocked == 'started') {
@@ -405,8 +405,8 @@ void main() {
     addTearDown(timer.cancelTimer);
     final oldPlayer = _ExitPlayer();
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       testBody: () async {
         final screen = await _pushExitScreen(tester, db: db, client: _ReloadClient(), fakePlayer: oldPlayer);
         timer.armEndOfVideo();
@@ -493,8 +493,8 @@ void main() {
     testWidgets('Play Next during credits: $action', (tester) async {
       await initializeDateFormatting();
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         testBody: () async {
           final settings = SettingsService.instance;
           await settings.write(SettingsService.autoSkipDelay, action == 'post-credit scene' ? 0 : 25);
@@ -628,8 +628,8 @@ void main() {
     await SettingsService.instance.write(SettingsService.streamQuality, 'high');
     await saveMediaVersionPreferenceFor(item, index: quark, versions: versions);
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       testBody: () async {
         final screen = await pumpReloadScreen(tester, client: client);
         final player = screen.player;
@@ -684,8 +684,8 @@ void main() {
       });
 
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         testBody: () async {
           final screen = await pumpReloadScreen(tester);
           final state = screen.key.currentState!;
@@ -769,8 +769,8 @@ void main() {
     addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       testBody: () async {
         final screen = await pumpReloadScreen(tester);
         final state = screen.key.currentState!;
@@ -834,8 +834,8 @@ void main() {
 
       try {
         await withMockPlayerChannels(
-          methodChannelName: 'com.ttai.ttplay/mpv_player',
-          eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+          methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+          eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
           testBody: () async {
             final screen = await _pushExitScreen(tester, db: db, client: client, fakePlayer: fakePlayer);
             final state = screen.key.currentState!;
@@ -872,8 +872,8 @@ void main() {
   group('Windows display-switch hold', () {
     testWidgets("a source reload during the hold owns the replacement's play state", (tester) async {
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         testBody: () async {
           final screen = await pumpReloadScreen(tester);
           final fakePlayer = screen.player;
@@ -944,8 +944,8 @@ void main() {
       });
 
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         testBody: () async {
           final key = GlobalKey<VideoPlayerScreenState>();
           await tester.pumpWidget(

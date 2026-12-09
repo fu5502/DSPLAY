@@ -1,13 +1,13 @@
 import 'dart:convert';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
-import 'package:ttplay/services/plex_client.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
+import 'package:dsplay/services/plex_client.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
 

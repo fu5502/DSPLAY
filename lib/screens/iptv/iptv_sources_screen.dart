@@ -12,7 +12,7 @@ import '../../library/member_source_store.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/source_settings_page.dart';
-import '../ttplay_admin/ttplay_admin_guard.dart';
+import '../dsplay_admin/dsplay_admin_guard.dart';
 
 class IptvSourcesScreen extends StatefulWidget {
   const IptvSourcesScreen({super.key});
@@ -75,7 +75,7 @@ class _IptvSourcesScreenState extends State<IptvSourcesScreen> {
   }
 
   Future<void> _syncNow() async {
-    final binder = maybeReadTtplayBinder(context);
+    final binder = maybeReadDSPLAYBinder(context);
     if (binder == null || _syncing) return;
     setState(() => _syncing = true);
     try {
@@ -92,7 +92,7 @@ class _IptvSourcesScreenState extends State<IptvSourcesScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<IptvProvider>();
     final appSession = maybeWatchAppSession(context);
-    final ttplayBinder = maybeWatchTtplayBinder(context);
+    final dsplayBinder = maybeWatchDSPLAYBinder(context);
     final isSelfHosted = (appSession?.isSelfHosted ?? false) || provider.isCloudMode;
     final sources = provider.localSources;
     return SourceSettingsPage(
@@ -103,7 +103,7 @@ class _IptvSourcesScreenState extends State<IptvSourcesScreen> {
       addLabel: '添加 IPTV 源',
       onAdd: () => _openEditor(context),
       actions: [
-        if (isSelfHosted && ttplayBinder != null)
+        if (isSelfHosted && dsplayBinder != null)
           IconButton(tooltip: '立即同步', onPressed: _syncing ? null : _syncNow, icon: const AppIcon(Symbols.sync_rounded)),
       ],
       itemCount: sources.length,

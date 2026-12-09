@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_stream.dart';
-import 'package:ttplay/services/jellyfin_mappers.dart';
-import 'package:ttplay/services/settings_service.dart' show EpisodePosterMode;
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_stream.dart';
+import 'package:dsplay/services/jellyfin_mappers.dart';
+import 'package:dsplay/services/settings_service.dart' show EpisodePosterMode;
 
 const _serverId = 'jf-machine-1';
 

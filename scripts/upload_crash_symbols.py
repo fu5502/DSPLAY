@@ -49,7 +49,7 @@ def encode_multipart_form(
     filename: str,
     file_bytes: bytes,
 ) -> tuple[bytes, str]:
-    boundary = f"----ttplaySymbol{uuid.uuid4().hex}"
+    boundary = f"----dsplaySymbol{uuid.uuid4().hex}"
     chunks: list[bytes] = []
     for key, val in fields.items():
         if not val:
@@ -105,7 +105,7 @@ def upload_one_file(
             headers={
                 "Content-Type": content_type,
                 "X-Symbol-Upload-Token": token,
-                "User-Agent": "ttplay-ci-symbol-uploader/1.0",
+                "User-Agent": "dsplay-ci-symbol-uploader/1.0",
             },
         )
         try:
@@ -128,7 +128,7 @@ def upload_one_file(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Upload Flutter crash debug symbols to media_library")
     parser.add_argument("--dir", required=True, help="Directory containing *.symbols / obfuscation.map.json")
-    parser.add_argument("--release", required=True, help="Sentry release identifier (e.g. ttplay@2.26.45+92b2f6a)")
+    parser.add_argument("--release", required=True, help="Sentry release identifier (e.g. dsplay@2.26.45+92b2f6a)")
     parser.add_argument("--dist", default="", help="Sentry dist identifier")
     parser.add_argument("--platform", default="", help="Target platform (android/ios/macos/windows/linux)")
     parser.add_argument("--arch", default="", help="Fallback architecture")

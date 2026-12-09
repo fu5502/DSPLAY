@@ -5,13 +5,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:ttplay/models/audio_channel_limit.dart';
-import 'package:ttplay/models/shader_preset.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/file_picker_service.dart';
-import 'package:ttplay/services/settings_export_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/trackers/tracker_constants.dart';
+import 'package:dsplay/models/audio_channel_limit.dart';
+import 'package:dsplay/models/shader_preset.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/file_picker_service.dart';
+import 'package:dsplay/services/settings_export_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/trackers/tracker_constants.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -971,7 +971,7 @@ void main() {
       final path = await SettingsExportService.exportToFile();
 
       expect(path, '/tmp/plezy-settings.json');
-      expect(picker.lastSaveName, matches(RegExp(r'^ttplay-settings-\d{8}\.json$')));
+      expect(picker.lastSaveName, matches(RegExp(r'^dsplay-settings-\d{8}\.json$')));
       expect(picker.lastSaveExtensions, ['json']);
       final decoded = jsonDecode(utf8.decode(picker.lastSaveBytes!)) as Map<String, dynamic>;
       expect(decoded['appVersion'], '1.2.3');

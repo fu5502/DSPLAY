@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart' as material;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/providers/theme_provider.dart';
-import 'package:ttplay/screens/settings/settings_utils.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/settings_service.dart' as settings;
-import 'package:ttplay/services/supporter/supporter_mode.dart';
-import 'package:ttplay/services/supporter/supporter_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/platform_detector.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/providers/theme_provider.dart';
+import 'package:dsplay/screens/settings/settings_utils.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/settings_service.dart' as settings;
+import 'package:dsplay/services/supporter/supporter_mode.dart';
+import 'package:dsplay/services/supporter/supporter_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 
 import '../test_helpers/prefs.dart';
 import '../test_helpers/supporter_store_fakes.dart';
@@ -209,7 +209,7 @@ void main() {
     });
 
     test('every theme choice launches on a native splash mode Android knows', () {
-      // TTPlayActivity / ThemeHelper only map these four; anything else would
+      // DSPLAYActivity / ThemeHelper only map these four; anything else would
       // leave the launch window on the platform default.
       const known = {'system', 'light', 'dark', 'oled'};
       for (final mode in settings.ThemeMode.values) {

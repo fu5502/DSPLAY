@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/library"
-	"ttplay/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/metadata"
 )
 
 const (

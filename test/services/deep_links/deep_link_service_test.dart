@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/profiles/profile.dart';
-import 'package:ttplay/services/deep_links/deep_link.dart';
-import 'package:ttplay/services/deep_links/deep_link_service.dart';
+import 'package:dsplay/profiles/profile.dart';
+import 'package:dsplay/services/deep_links/deep_link.dart';
+import 'package:dsplay/services/deep_links/deep_link_service.dart';
 
 Profile _local(String id, String name) => Profile.local(id: id, displayName: name, createdAt: DateTime(2026));
 
@@ -91,7 +91,7 @@ void main() {
     service.attach(session.session);
     service.attach(session.session);
     await pumpEventQueue();
-    expect(session.launched, ['ttplay://play?server=s1&id=1']);
+    expect(session.launched, ['dsplay://play?server=s1&id=1']);
   });
 
   test('a newer link replaces one still waiting', () async {
@@ -102,7 +102,7 @@ void main() {
     final session = _Session('parents');
     service.attach(session.session);
     await pumpEventQueue();
-    expect(session.launched, ['ttplay://live?channel=4.1']);
+    expect(session.launched, ['dsplay://live?channel=4.1']);
   });
 
   test('a link naming another profile switches first, then plays in that profile', () async {
@@ -127,7 +127,7 @@ void main() {
     service.detach(parentsSession.session);
     await pumpEventQueue();
     expect(parentsSession.launched, isEmpty);
-    expect(kidsSession.launched, ['ttplay://play?server=s1&id=1&profile=Kids']);
+    expect(kidsSession.launched, ['dsplay://play?server=s1&id=1&profile=Kids']);
     expect(service.selectsProfile, isFalse);
   });
 
@@ -241,7 +241,7 @@ void main() {
       service.attach(session.session);
       await pumpEventQueue();
 
-      expect(session.launched, ['ttplay://play?server=s1&id=1']);
+      expect(session.launched, ['dsplay://play?server=s1&id=1']);
     });
   });
 

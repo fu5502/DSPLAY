@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "TTPlay"
+    "title": "DSPLAY"
   },
   "appIcon": {
     "title": "Ícone do app",
@@ -9,8 +9,8 @@
     "locked": "Incluído no Pacote de temas e ícones",
     "lockedHint": "Os ícones alternativos estão incluídos no Pacote de temas e ícones.",
     "changeFailed": "Não foi possível alterar o ícone do app",
-    "launcherHint": "O novo ícone aparece na tela inicial assim que você sair do TTPlay.",
-    "tvLauncherHint": "O novo banner aparece assim que você sair do TTPlay. O Android TV pode continuar mostrando o antigo até a TV ser reiniciada.",
+    "launcherHint": "O novo ícone aparece na tela inicial assim que você sair do DSPLAY.",
+    "tvLauncherHint": "O novo banner aparece assim que você sair do DSPLAY. O Android TV pode continuar mostrando o antigo até a TV ser reiniciada.",
     "names": {
       "midnight": "Meia-noite",
       "ember": "Brasa",
@@ -53,7 +53,7 @@
     "quickConnectWaiting": "Aguardando aprovação…",
     "quickConnectCancel": "Cancelar",
     "quickConnectExpired": "Quick Connect expirou. Tente novamente.",
-    "localDataRecoveryRequired": "O TTPlay não conseguiu recuperar com segurança os dados locais de acesso e de reproduções pendentes. Entre novamente.",
+    "localDataRecoveryRequired": "O DSPLAY não conseguiu recuperar com segurança os dados locais de acesso e de reproduções pendentes. Entre novamente.",
     "pinCheckRejected": "A verificação do PIN do Plex foi rejeitada"
   },
   "common": {
@@ -178,7 +178,7 @@
     "customTheme": "Tema personalizado",
     "customThemeDescription": "Escolha você mesmo cada cor",
     "appIcons": "Ícones do app",
-    "appIconsDescription": "Escolha um ícone alternativo do TTPlay",
+    "appIconsDescription": "Escolha um ícone alternativo do DSPLAY",
     "buy": "Comprar por ${price}",
     "loadingPrice": "Carregando preço...",
     "restore": "Restaurar compras",
@@ -199,7 +199,7 @@
   },
   "settings": {
     "title": "Configurações",
-    "supportDeveloper": "Apoie o TTPlay",
+    "supportDeveloper": "Apoie o DSPLAY",
     "supportDeveloperDescription": "Doe via Liberapay para financiar o desenvolvimento",
     "language": "Idioma",
     "theme": "Tema",
@@ -346,7 +346,7 @@
     "importSettingsDescription": "Restaurar preferências a partir de um arquivo",
     "importSettingsConfirm": "Isso substituirá suas configurações atuais. Continuar?",
     "importSettingsSuccess": "Configurações importadas",
-    "importSettingsInvalidFile": "Este arquivo não é uma exportação válida do TTPlay",
+    "importSettingsInvalidFile": "Este arquivo não é uma exportação válida do DSPLAY",
     "importSettingsNoUser": "Entre na conta antes de importar as configurações",
     "shortcutsReset": "Atalhos redefinidos para o padrão",
     "resetShortcutsConfirm": "Isso substituirá seus atalhos personalizados pelos padrões. Continuar?",
@@ -492,7 +492,7 @@
     "forceTvMode": "Forçar modo TV",
     "forceTvModeDescription": "Forçar o layout de TV em dispositivos sem detecção automática. Requer reiniciar o app.",
     "startInFullscreen": "Iniciar em tela cheia",
-    "startInFullscreenDescription": "Abrir o TTPlay em modo de tela cheia ao iniciar",
+    "startInFullscreenDescription": "Abrir o DSPLAY em modo de tela cheia ao iniciar",
     "exitFullscreenOnPlayerClose": "Sair da tela cheia ao fechar o reprodutor",
     "exitFullscreenOnPlayerCloseDescription": "Sair automaticamente da tela cheia ao fechar o reprodutor de vídeo",
     "autoHidePerformanceOverlay": "Ocultar automaticamente o painel de desempenho",
@@ -542,7 +542,7 @@
     "playerScopeGlobal": "Em todos os lugares",
     "playerScopeLibrary": "Por biblioteca",
     "playerScopeTitle": "Por série ou filme",
-    "exportDialogTitle": "Exportar configurações do TTPlay"
+    "exportDialogTitle": "Exportar configurações do DSPLAY"
   },
   "themeEditor": {
     "builtIn": "Integrados",
@@ -783,8 +783,8 @@
       "one": "Mais ${n} episódio está armazenado no mesmo arquivo e também será excluído:",
       "other": "Mais ${n} episódios estão armazenados no mesmo arquivo e também serão excluídos:"
     },
-    "deleteScopeUnverifiedProbeFailed": "O TTPlay não conseguiu verificar quais arquivos serão removidos, então pode excluir mais do que o item acima. Cancele e tente novamente, ou exclua mesmo assim.",
-    "deleteScopeUnverifiedNoFileInfo": "Seu servidor não forneceu detalhes do arquivo para este item, então o TTPlay não pode verificar quais arquivos serão removidos. Pode excluir mais do que o item acima.",
+    "deleteScopeUnverifiedProbeFailed": "O DSPLAY não conseguiu verificar quais arquivos serão removidos, então pode excluir mais do que o item acima. Cancele e tente novamente, ou exclua mesmo assim.",
+    "deleteScopeUnverifiedNoFileInfo": "Seu servidor não forneceu detalhes do arquivo para este item, então o DSPLAY não pode verificar quais arquivos serão removidos. Pode excluir mais do que o item acima.",
     "mediaDeletedSuccessfully": "Item de mídia excluído com sucesso",
     "mediaFailedToDelete": "Falha ao excluir item de mídia",
     "rate": "Avaliar",
@@ -1070,7 +1070,7 @@
     "confirmAction": "Confirmar Ação"
   },
   "profiles": {
-    "addPlezyProfile": "Adicionar perfil TTPlay",
+    "addPlezyProfile": "Adicionar perfil DSPLAY",
     "switchingProfile": "Mudando perfil…",
     "deleteThisProfileTitle": "Excluir este perfil?",
     "deleteThisProfileMessage": "Remover ${displayName}. As conexões não serão afetadas.",
@@ -1147,14 +1147,14 @@
     "accessDeniedMany": "${count} servidores negaram acesso a esta conta",
     "signInAgain": "Entrar novamente",
     "editMediaBrowserTitle": "Editar conexão do ${product}",
-    "editMediaBrowserIntro": "Adicione ou remova URLs para ${serverName}. O TTPlay usará a URL acessível com menor latência."
+    "editMediaBrowserIntro": "Adicione ou remova URLs para ${serverName}. O DSPLAY usará a URL acessível com menor latência."
   },
   "accountPreferences": {
     "sectionTitle": "Preferências da conta",
     "hubSubtitleSingle": "Opções de áudio, legendas e biblioteca salvas em ${account}",
     "hubSubtitleMultiple": "Opções de áudio, legendas e biblioteca salvas em ${count} contas",
     "pickAccount": "Cada conta armazena suas próprias preferências. Escolha a que deseja editar.",
-    "storedOnAccount": "Estas opções são salvas na própria conta, então todos os apps conectados a ela as utilizam — inclusive o TTPlay nos seus outros dispositivos.",
+    "storedOnAccount": "Estas opções são salvas na própria conta, então todos os apps conectados a ela as utilizam — inclusive o DSPLAY nos seus outros dispositivos.",
     "noAccounts": "Nenhuma conta para configurar",
     "noAccountsHint": "Entre no Plex ou conecte um servidor Jellyfin ou Emby, e as preferências armazenadas nessa conta aparecerão aqui.",
     "unavailable": "Não foi possível acessar esta conta",
@@ -1436,9 +1436,9 @@
     "uploadLogs": "Enviar Logs"
   },
   "startup": {
-    "failedTitle": "O TTPlay não conseguiu iniciar",
+    "failedTitle": "O DSPLAY não conseguiu iniciar",
     "failedBody": "Algo deu errado durante a inicialização. Os detalhes abaixo identificam o que falhou.",
-    "failedBodyRepairable": "O arquivo de configurações salvo do TTPlay está danificado e precisa ser reconstruído antes que o TTPlay possa iniciar. Tentar novamente não vai ajudar — escolha Reparar armazenamento.",
+    "failedBodyRepairable": "O arquivo de configurações salvo do DSPLAY está danificado e precisa ser reconstruído antes que o DSPLAY possa iniciar. Tentar novamente não vai ajudar — escolha Reparar armazenamento.",
     "phaseLabel": "Etapa",
     "showDetails": "Mostrar detalhes",
     "hideDetails": "Ocultar detalhes",
@@ -1447,16 +1447,16 @@
     "uploadDetails": "Enviar detalhes",
     "repairStorage": "Reparar armazenamento",
     "repairTitle": "Reparar dados armazenados?",
-    "repairBodyCommon": "O arquivo de configurações do TTPlay está danificado e não pode ser lido. Reparar redefine todas as configurações para o padrão.",
+    "repairBodyCommon": "O arquivo de configurações do DSPLAY está danificado e não pode ser lido. Reparar redefine todas as configurações para o padrão.",
     "repairBodyOneCredential": "Um login salvo está danificado e não pode ser lido. Reparar remove apenas ele; suas outras configurações permanecem intactas.",
     "repairBodySignInsKept": "Seus servidores e perfis devem permanecer conectados.",
     "repairBodySignInsLost": "A chave que protege seus logins salvos não pode ser recuperada deste arquivo, então você terá que entrar novamente em todos os servidores e perfis. Nada no seu servidor de mídia é afetado.",
-    "repairBodySessionsUncertain": "Os rastreadores (MAL, AniList, Simkl, Trakt) e o Seerr são armazenados separadamente e podem ou não ser preservados. O TTPlay informará exatamente o que foi mantido.",
+    "repairBodySessionsUncertain": "Os rastreadores (MAL, AniList, Simkl, Trakt) e o Seerr são armazenados separadamente e podem ou não ser preservados. O DSPLAY informará exatamente o que foi mantido.",
     "repairConfirm": "Reparar",
     "repairSucceeded": "Armazenamento reparado",
     "repairNeedsRestart": "Armazenamento reparado — reinício necessário",
-    "restartRequiredBody": "Seus dados foram reparados, mas o TTPlay precisa iniciar do zero antes de usá-los. Feche o TTPlay e abra-o novamente.",
-    "quitPlezy": "Sair do TTPlay",
+    "restartRequiredBody": "Seus dados foram reparados, mas o DSPLAY precisa iniciar do zero antes de usá-los. Feche o DSPLAY e abra-o novamente.",
+    "quitPlezy": "Sair do DSPLAY",
     "repairFailed": "Falha no reparo",
     "repairKeptSignIns": "Seus servidores e perfis ainda estão conectados.",
     "repairLostSignIns": "A chave que protege seus logins salvos não pôde ser recuperada. Você terá que entrar novamente em todos os servidores e perfis.",
@@ -1465,7 +1465,7 @@
     "backupWarning": "Ele contém suas credenciais de login. Não envie nem compartilhe.",
     "deleteBackup": "Excluir cópia",
     "backupDeleted": "Cópia excluída.",
-    "previousFailureTitle": "O TTPlay falhou ao iniciar da última vez"
+    "previousFailureTitle": "O DSPLAY falhou ao iniciar da última vez"
   },
   "licenses": {
     "relatedPackages": "Pacotes Relacionados",
@@ -1867,7 +1867,7 @@
     "codeCopied": "Código da sala copiado",
     "shareInvite": "Compartilhar convite",
     "inviteCopied": "Convite copiado. Cole-o em uma mensagem.",
-    "inviteMessage": "Entre na minha sala do Assistir Juntos no TTPlay: abra \"Assistir Juntos\", escolha \"Entrar na sala\" e insira ${code}.",
+    "inviteMessage": "Entre na minha sala do Assistir Juntos no DSPLAY: abra \"Assistir Juntos\", escolha \"Entrar na sala\" e insira ${code}.",
     "openSessionControls": "Abrir os controles da sessão Assistir Juntos",
     "reconnecting": "Reconectando...",
     "reconnectingDescription": "A conexão caiu. Você voltará à sala automaticamente.",
@@ -1893,7 +1893,7 @@
     "chooseAnotherCopy": "Escolher outra cópia",
     "dontPlay": "Não reproduzir",
     "unavailableTitle": "Você não tem este vídeo",
-    "unavailableDescription": "O TTPlay não o encontrou nas suas bibliotecas. Escolha uma cópia manualmente ou busque novamente.",
+    "unavailableDescription": "O DSPLAY não o encontrou nas suas bibliotecas. Escolha uma cópia manualmente ou busque novamente.",
     "chooseCopy": "Escolher uma cópia",
     "searchAgain": "Buscar novamente",
     "noCandidates": "Nenhuma cópia encontrada nas suas bibliotecas.",
@@ -1993,7 +1993,7 @@
       "relayFull": "O Assistir Juntos está sobrecarregado no momento. Tente novamente mais tarde.",
       "unreachable": "Não foi possível acessar o servidor de retransmissão do Assistir Juntos. Verifique sua conexão.",
       "rateLimited": "Muitas tentativas. Aguarde um momento e tente novamente.",
-      "clientBlocked": "Esta versão do TTPlay não pode usar o servidor de retransmissão. Atualize o app.",
+      "clientBlocked": "Esta versão do DSPLAY não pode usar o servidor de retransmissão. Atualize o app.",
       "forbidden": "Apenas o anfitrião pode fazer isso.",
       "notInRoom": "Você não está em uma sala.",
       "alreadyInRoom": "Você já está em uma sala.",
@@ -2091,14 +2091,14 @@
       "bannerAction": "Detalhes",
       "sheetTitle": "Os downloads em segundo plano estão bloqueados",
       "sheetTitleDegraded": "Os downloads em segundo plano podem ser limitados",
-      "sheetIntro": "O Android está impedindo que o TTPlay faça downloads de forma confiável em segundo plano.",
-      "sheetIntroDegraded": "Seu dispositivo está limitando quando o TTPlay pode fazer downloads em segundo plano.",
-      "reasonBackgroundRestricted": "O uso em segundo plano do TTPlay está restrito. Defina o uso da bateria ou o uso em segundo plano como \"Sem restrições\".",
-      "reasonStandbyRestricted": "O Android colocou o TTPlay em um modo de espera restrito. Defina o uso da bateria como \"Sem restrições\".",
+      "sheetIntro": "O Android está impedindo que o DSPLAY faça downloads de forma confiável em segundo plano.",
+      "sheetIntroDegraded": "Seu dispositivo está limitando quando o DSPLAY pode fazer downloads em segundo plano.",
+      "reasonBackgroundRestricted": "O uso em segundo plano do DSPLAY está restrito. Defina o uso da bateria ou o uso em segundo plano como \"Sem restrições\".",
+      "reasonStandbyRestricted": "O Android colocou o DSPLAY em um modo de espera restrito. Defina o uso da bateria como \"Sem restrições\".",
       "reasonDownloadChannelBlocked": "As notificações de download estão desativadas; por isso, o progresso e os controles podem ficar indisponíveis.",
       "reasonNotificationsDisabled": "As notificações estão desativadas. No Android 13 ou mais recente, elas são necessárias para downloads longos em segundo plano.",
       "reasonDataSaver": "A Economia de dados está ativada e bloqueia downloads em segundo plano usando dados móveis. Os downloads ainda devem funcionar no Wi-Fi.",
-      "reasonOemUnknown": "Os downloads foram interrompidos várias vezes enquanto o TTPlay estava em segundo plano. Verifique as configurações de bateria ou uso em segundo plano do TTPlay.",
+      "reasonOemUnknown": "Os downloads foram interrompidos várias vezes enquanto o DSPLAY estava em segundo plano. Verifique as configurações de bateria ou uso em segundo plano do DSPLAY.",
       "openSettings": "Abrir configurações",
       "stillNotWorking": "Ajuda específica para o dispositivo",
       "stillNotWorkingDescription": "Veja as instruções para seu dispositivo ou, se o problema persistir, envie um log em Configurações › Ver Logs.",
@@ -2216,19 +2216,19 @@
       "manualAddressHint": "Endereço de conexão manual:"
     },
     "pairing": {
-      "discoveryDescription": "Dispositivos TTPlay com a mesma conta Plex aparecem aqui",
+      "discoveryDescription": "Dispositivos DSPLAY com a mesma conta Plex aparecem aqui",
       "hostAddressHint": "192.168.1.100:48632",
       "connecting": "Conectando...",
       "searchingForDevices": "Procurando dispositivos...",
       "noDevicesFound": "Nenhum dispositivo encontrado na sua rede",
-      "noDevicesHint": "Abra o TTPlay no desktop e use a mesma rede Wi-Fi",
+      "noDevicesHint": "Abra o DSPLAY no desktop e use a mesma rede Wi-Fi",
       "availableDevices": "Dispositivos disponíveis",
       "manualConnection": "Conexão manual",
       "cryptoInitFailed": "Não foi possível iniciar a conexão segura. Entre no Plex primeiro.",
       "validationHostRequired": "Insira o endereço do host",
       "validationHostFormat": "O formato deve ser IP:porta (ex.: 192.168.1.100:48632)",
       "connectionTimedOut": "A conexão atingiu o tempo limite. Use a mesma rede nos dois dispositivos.",
-      "sessionNotFound": "Dispositivo não encontrado. Verifique se o TTPlay está em execução no host.",
+      "sessionNotFound": "Dispositivo não encontrado. Verifique se o DSPLAY está em execução no host.",
       "authFailed": "Falha na autenticação. Ambos os dispositivos precisam da mesma conta Plex.",
       "failedToConnect": "Falha ao conectar: ${error}",
       "tapToTrustAndConnect": "",
@@ -2479,11 +2479,11 @@
     "connected": "Conectado",
     "connectedAs": "Conectado como @${username}",
     "disconnectConfirm": "Desconectar a conta do Trakt?",
-    "disconnectConfirmBody": "O TTPlay deixará de enviar eventos ao Trakt. Você pode reconectar quando quiser.",
+    "disconnectConfirmBody": "O DSPLAY deixará de enviar eventos ao Trakt. Você pode reconectar quando quiser.",
     "scrobble": "Scrobbling em tempo real",
     "scrobbleDescription": "Envia eventos de reprodução, pausa e parada ao Trakt durante a exibição.",
     "watchedSync": "Sincronizar status de assistido",
-    "watchedSyncDescription": "Ao marcar itens como assistidos no TTPlay, eles também serão marcados no Trakt."
+    "watchedSyncDescription": "Ao marcar itens como assistidos no DSPLAY, eles também serão marcados no Trakt."
   },
   "seerr": {
     "title": "Seerr",
@@ -2495,10 +2495,10 @@
     "signInWithEmby": "Entrar com Emby",
     "signInWithLocal": "Usar uma conta local",
     "email": "E-mail",
-    "noSignInMethods": "Esta instância do Seerr não oferece nenhum método de acesso compatível com o TTPlay.",
+    "noSignInMethods": "Esta instância do Seerr não oferece nenhum método de acesso compatível com o DSPLAY.",
     "instance": "Instância",
     "disconnectConfirm": "Desconectar Seerr?",
-    "disconnectConfirmBody": "O TTPlay esquecerá esta instância do Seerr. Reconecte quando quiser.",
+    "disconnectConfirmBody": "O DSPLAY esquecerá esta instância do Seerr. Reconecte quando quiser.",
     "request": "Solicitar",
     "request4k": "Solicitar em 4K",
     "seasons": "Temporadas",
@@ -2523,7 +2523,7 @@
     "statusBlocklisted": "Na lista de bloqueio",
     "couldNotReach": "Não foi possível acessar ${url}: ${error}",
     "noInstanceAtUrl": "Nenhuma instância do Seerr em ${url} (HTTP ${status})",
-    "behindAuthProxy": "Um proxy reverso com autenticação (SSO ou autenticação HTTP) respondeu no lugar do Seerr. O TTPlay não consegue entrar através dele: permita que o caminho /api/v1 do Seerr ignore o proxy para este aplicativo, ou use um endereço que alcance o Seerr diretamente.",
+    "behindAuthProxy": "Um proxy reverso com autenticação (SSO ou autenticação HTTP) respondeu no lugar do Seerr. O DSPLAY não consegue entrar através dele: permita que o caminho /api/v1 do Seerr ignore o proxy para este aplicativo, ou use um endereço que alcance o Seerr diretamente.",
     "invalidUrl": "Insira um endereço de servidor como https://seerr.example.com",
     "quickConnectUnsupported": "Esta instância do Seerr não oferece suporte a Quick Connect. Ela precisa do Seerr 3.4 ou mais recente.",
     "notInitialized": "Esta instância do Seerr não concluiu a configuração inicial",
@@ -2546,7 +2546,7 @@
     "scrobble": "Registrar progresso automaticamente",
     "scrobbleDescription": "Atualiza sua lista quando você termina um episódio ou filme.",
     "disconnectConfirm": "Desconectar ${service}?",
-    "disconnectConfirmBody": "O TTPlay deixará de atualizar ${service}. Reconecte quando quiser.",
+    "disconnectConfirmBody": "O DSPLAY deixará de atualizar ${service}. Reconecte quando quiser.",
     "connectFailed": "Não foi possível conectar ao ${service}. Tente novamente.",
     "names": {
       "mal": "MyAnimeList",
@@ -2557,10 +2557,10 @@
     },
     "simklReconnect": {
       "title": "Reconectar o Simkl",
-      "subtitle": "O Simkl está desativando o método de acesso usado por esta conexão. Ao reconectar, o simkl.com será aberto para aprovar o TTPlay — o TTPlay nunca vê sua senha. Seu histórico de exibição continua no Simkl."
+      "subtitle": "O Simkl está desativando o método de acesso usado por esta conexão. Ao reconectar, o simkl.com será aberto para aprovar o DSPLAY — o DSPLAY nunca vê sua senha. Seu histórico de exibição continua no Simkl."
     },
     "deviceCode": {
-      "title": "Ativar o TTPlay no ${service}",
+      "title": "Ativar o DSPLAY no ${service}",
       "instructions": "Leia o código QR ou acesse o endereço abaixo e insira este código:",
       "openToActivate": "Abrir ${service} para ativar",
       "copyCode": "Copiar código de ativação",

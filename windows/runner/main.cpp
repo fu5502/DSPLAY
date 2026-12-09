@@ -16,9 +16,9 @@ wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev, _In_ wchar_t* command
   // created. (On a stock engine the flag is a no-op and compositing breaks.)
   ::SetEnvironmentVariableW(L"FLUTTER_WINDOWS_DCOMP", L"1");
 
-  HANDLE mutex = CreateMutex(nullptr, TRUE, L"com.ttainet.TTPlay.SingleInstance");
+  HANDLE mutex = CreateMutex(nullptr, TRUE, L"io.github.fu5502.dsplay.SingleInstance");
   if (GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", L"TTPlay");
+    HWND existing = FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", L"DSPLAY");
     if (existing && IsWindowVisible(existing)) {
       ShowWindow(existing, SW_RESTORE);
       SetForegroundWindow(existing);
@@ -67,7 +67,7 @@ wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev, _In_ wchar_t* command
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"TTPlay", origin, size)) {
+  if (!window.Create(L"DSPLAY", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

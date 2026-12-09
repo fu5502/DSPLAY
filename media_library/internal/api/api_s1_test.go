@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/keyring"
-	"ttplay/media_library/internal/library"
-	"ttplay/media_library/internal/metadata"
-	"ttplay/media_library/internal/platform"
-	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/events"
+	"io.github.fu5502/media_library/internal/keyring"
+	"io.github.fu5502/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/platform"
+	"io.github.fu5502/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func newTestAPIServer(t *testing.T, adminCIDRs string) (*Server, *db.Store, func(time.Duration)) {
@@ -437,7 +437,7 @@ func TestS1ProtocolVersionCheckAndSecureTransport(t *testing.T) {
 
 	// Bootstrap remains reachable with old protocol header and announces min_protocol_version=2
 	boot := doJSONReq(srv, http.MethodGet, "/api/v1/public/bootstrap", "", "", map[string]string{
-		"X-TTPlay-Client": "android/1.0.0/1",
+		"X-DSPLAY-Client": "android/1.0.0/1",
 	}, nil)
 	if boot.Code != http.StatusOK || !strings.Contains(boot.Body.String(), `"min_protocol_version":2`) {
 		t.Fatalf("bootstrap unexpected: %d %s", boot.Code, boot.Body.String())
@@ -445,7 +445,7 @@ func TestS1ProtocolVersionCheckAndSecureTransport(t *testing.T) {
 
 	// Regular /api/v1/* endpoints reject old protocol version with 426 upgrade_required
 	upd := doJSONReq(srv, http.MethodPost, "/api/v1/auth/login", "", "", map[string]string{
-		"X-TTPlay-Client": "android/1.0.0/1",
+		"X-DSPLAY-Client": "android/1.0.0/1",
 	}, map[string]string{"username": "a", "password": "b"})
 	if upd.Code != http.StatusUpgradeRequired || !strings.Contains(upd.Body.String(), "upgrade_required") {
 		t.Fatalf("expected 426 upgrade_required, got %d body=%s", upd.Code, upd.Body.String())
@@ -453,7 +453,7 @@ func TestS1ProtocolVersionCheckAndSecureTransport(t *testing.T) {
 
 	// Compliant client header proceeds normally
 	okProto := doJSONReq(srv, http.MethodGet, "/api/v1/public/metadata/config", "", "", map[string]string{
-		"X-TTPlay-Client": "android/2.0.0/2",
+		"X-DSPLAY-Client": "android/2.0.0/2",
 	}, nil)
 	if okProto.Code != http.StatusOK {
 		t.Fatalf("expected compliant protocol header 200, got %d", okProto.Code)

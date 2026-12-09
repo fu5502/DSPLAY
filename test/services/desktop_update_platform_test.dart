@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:ttplay/services/desktop_update_platform.dart';
+import 'package:dsplay/services/desktop_update_platform.dart';
 
 class _FakeProcess implements Process {
   @override
@@ -39,72 +39,72 @@ File _createZipArchive(Directory dir, String fileName, Map<String, List<int>> en
 
 void main() {
   group('WindowsLauncherLayout', () {
-    test('resolves install root from TTPLAY_INSTALL_ROOT when directory exists', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_root_env_');
+    test('resolves install root from DSPLAY_INSTALL_ROOT when directory exists', () async {
+      final root = await Directory.systemTemp.createTemp('dsplay_root_env_');
       addTearDown(() => root.delete(recursive: true));
 
       final resolved = WindowsLauncherLayout.resolveInstallRoot(
-        executablePath: path.join('C:', 'Other', 'ttplay.exe'),
-        environment: {'TTPLAY_INSTALL_ROOT': root.path},
+        executablePath: path.join('C:', 'Other', 'dsplay.exe'),
+        environment: {'DSPLAY_INSTALL_ROOT': root.path},
       );
       expect(resolved?.path, root.path);
     });
 
     test('resolves install root from fixed app/ dir when launcher marker exists', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_root_fixed_');
+      final root = await Directory.systemTemp.createTemp('dsplay_root_fixed_');
       addTearDown(() => root.delete(recursive: true));
       final appDir = Directory(path.join(root.path, 'app'))..createSync();
-      File(path.join(root.path, 'ttplay.exe')).writeAsStringSync('launcher');
+      File(path.join(root.path, 'dsplay.exe')).writeAsStringSync('launcher');
 
       final resolved = WindowsLauncherLayout.resolveInstallRoot(
-        executablePath: path.join(appDir.path, 'ttplay.exe'),
+        executablePath: path.join(appDir.path, 'dsplay.exe'),
         environment: const {},
       );
       expect(resolved?.path, root.path);
     });
 
     test('returns null for unrelated app/ dir without launcher markers', () async {
-      final parent = await Directory.systemTemp.createTemp('ttplay_unrelated_app_');
+      final parent = await Directory.systemTemp.createTemp('dsplay_unrelated_app_');
       addTearDown(() => parent.delete(recursive: true));
       final appDir = Directory(path.join(parent.path, 'app'))..createSync();
 
       final resolved = WindowsLauncherLayout.resolveInstallRoot(
-        executablePath: path.join(appDir.path, 'ttplay.exe'),
+        executablePath: path.join(appDir.path, 'dsplay.exe'),
         environment: const {},
       );
       expect(resolved, isNull);
     });
 
     test('resolves install root from app-<version> parent directory', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_root_dir_');
+      final root = await Directory.systemTemp.createTemp('dsplay_root_dir_');
       addTearDown(() => root.delete(recursive: true));
       final appDir = Directory(path.join(root.path, 'app-2.26.26'))..createSync();
 
       final resolved = WindowsLauncherLayout.resolveInstallRoot(
-        executablePath: path.join(appDir.path, 'ttplay.exe'),
+        executablePath: path.join(appDir.path, 'dsplay.exe'),
         environment: const {},
       );
       expect(resolved?.path, root.path);
     });
 
     test('returns null for legacy flat executable path', () async {
-      final flat = await Directory.systemTemp.createTemp('ttplay_flat_');
+      final flat = await Directory.systemTemp.createTemp('dsplay_flat_');
       addTearDown(() => flat.delete(recursive: true));
 
       final resolved = WindowsLauncherLayout.resolveInstallRoot(
-        executablePath: path.join(flat.path, 'ttplay.exe'),
+        executablePath: path.join(flat.path, 'dsplay.exe'),
         environment: const {},
       );
       expect(resolved, isNull);
     });
 
     test('detects .winget and unins000.exe markers in install root from fixed app/ and app-<ver>', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_markers_');
+      final root = await Directory.systemTemp.createTemp('dsplay_markers_');
       addTearDown(() => root.delete(recursive: true));
       final fixedAppDir = Directory(path.join(root.path, 'app'))..createSync();
       final legacyAppDir = Directory(path.join(root.path, 'app-2.26.26'))..createSync();
-      final fixedExePath = path.join(fixedAppDir.path, 'ttplay.exe');
-      final legacyExePath = path.join(legacyAppDir.path, 'ttplay.exe');
+      final fixedExePath = path.join(fixedAppDir.path, 'dsplay.exe');
+      final legacyExePath = path.join(legacyAppDir.path, 'dsplay.exe');
 
       expect(WindowsLauncherLayout.isWingetInstall(executablePath: fixedExePath, environment: const {}), isFalse);
       expect(WindowsLauncherLayout.isInstalledApp(executablePath: fixedExePath, environment: const {}), isFalse);
@@ -147,30 +147,30 @@ void main() {
 
   group('WindowsLauncherUpdateDriver', () {
     test('selectAsset chooses matching arch update zip over https', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_select_');
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_select_');
       addTearDown(() => root.delete(recursive: true));
       final driver = WindowsLauncherUpdateDriver(installRootOverride: root, archOverride: 'x64');
 
       final rawAssets = [
         {
-          'name': 'ttplay-windows-x64-portable.7z',
+          'name': 'dsplay-windows-x64-portable.7z',
           'browser_download_url': 'https://example.com/portable.7z',
           'size': 100,
         },
         {
-          'name': 'ttplay-windows-arm64-update.zip',
+          'name': 'dsplay-windows-arm64-update.zip',
           'browser_download_url': 'https://example.com/arm64.zip',
           'size': 200,
         },
         {
-          'name': 'ttplay-windows-x64-update.zip',
+          'name': 'dsplay-windows-x64-update.zip',
           'browser_download_url': 'http://insecure.example.com/x64.zip',
           'size': 250,
         },
         {
-          'name': 'ttplay-windows-x64-update.zip',
+          'name': 'dsplay-windows-x64-update.zip',
           'browser_download_url':
-              'https://github.com/ttainet/TTPlay/releases/download/2.27.0/ttplay-windows-x64-update.zip',
+              'https://github.com/fu5502/DSPLAY/releases/download/2.27.0/dsplay-windows-x64-update.zip',
           'size': 300,
           'digest': 'sha256:${'a' * 64}',
         },
@@ -178,25 +178,25 @@ void main() {
 
       final asset = driver.selectAsset(rawAssets);
       expect(asset, isNotNull);
-      expect(asset!.name, 'ttplay-windows-x64-update.zip');
+      expect(asset!.name, 'dsplay-windows-x64-update.zip');
       expect(asset.arch, 'x64');
       expect(asset.size, 300);
       expect(asset.sha256, 'a' * 64);
     });
 
     test('stageDownloadedPackage extracts zip into app-<ver> and sets pending in current.json', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_stage_');
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_stage_');
       addTearDown(() => root.delete(recursive: true));
-      final downloadDir = await Directory.systemTemp.createTemp('ttplay_zip_src_');
+      final downloadDir = await Directory.systemTemp.createTemp('dsplay_zip_src_');
       addTearDown(() => downloadDir.delete(recursive: true));
 
-      File(path.join(root.path, 'ttplay.exe')).writeAsStringSync('launcher');
+      File(path.join(root.path, 'dsplay.exe')).writeAsStringSync('launcher');
       await const LauncherManifest(active: '2.26.26').writeAtomically(root);
 
       final zipFile = _createZipArchive(downloadDir, 'update.zip', {
-        'ttplay.exe': utf8.encode('core-2.27.0'),
+        'dsplay.exe': utf8.encode('core-2.27.0'),
         'flutter_windows.dll': utf8.encode('dll'),
-        'ttplay_stream.dll': utf8.encode('stream'),
+        'dsplay_stream.dll': utf8.encode('stream'),
         'libmpv-2.dll': utf8.encode('mpv'),
         'data/app.so': utf8.encode('app-so'),
       });
@@ -211,7 +211,7 @@ void main() {
 
       await driver.stageDownloadedPackage(archivePath: zipFile.path, version: '2.27.0');
 
-      expect(File(path.join(root.path, 'app-2.27.0', 'ttplay.exe')).readAsStringSync(), 'core-2.27.0');
+      expect(File(path.join(root.path, 'app-2.27.0', 'dsplay.exe')).readAsStringSync(), 'core-2.27.0');
       expect(File(path.join(root.path, 'app-2.27.0', 'data', 'app.so')).readAsStringSync(), 'app-so');
       expect(Directory(path.join(root.path, '.staging-2.27.0')).existsSync(), isFalse);
       expect(zipFile.existsSync(), isFalse);
@@ -224,15 +224,15 @@ void main() {
     });
 
     test('stageDownloadedPackage rejects zip slip traversal and cleans staging directory', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_zipslip_');
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_zipslip_');
       addTearDown(() => root.delete(recursive: true));
-      final downloadDir = await Directory.systemTemp.createTemp('ttplay_zipslip_src_');
+      final downloadDir = await Directory.systemTemp.createTemp('dsplay_zipslip_src_');
       addTearDown(() => downloadDir.delete(recursive: true));
 
       await const LauncherManifest(active: '2.26.26').writeAtomically(root);
       final maliciousZip = _createZipArchive(downloadDir, 'evil.zip', {
         '../outside.txt': utf8.encode('pwned'),
-        'ttplay.exe': utf8.encode('core'),
+        'dsplay.exe': utf8.encode('core'),
       });
 
       final driver = WindowsLauncherUpdateDriver(installRootOverride: root, archOverride: 'x64');
@@ -247,13 +247,13 @@ void main() {
     });
 
     test('stageDownloadedPackage rejects incomplete bundle missing required files', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_incomplete_');
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_incomplete_');
       addTearDown(() => root.delete(recursive: true));
-      final downloadDir = await Directory.systemTemp.createTemp('ttplay_incomplete_src_');
+      final downloadDir = await Directory.systemTemp.createTemp('dsplay_incomplete_src_');
       addTearDown(() => downloadDir.delete(recursive: true));
 
       await const LauncherManifest(active: '2.26.26').writeAtomically(root);
-      final incompleteZip = _createZipArchive(downloadDir, 'partial.zip', {'ttplay.exe': utf8.encode('core')});
+      final incompleteZip = _createZipArchive(downloadDir, 'partial.zip', {'dsplay.exe': utf8.encode('core')});
 
       final driver = WindowsLauncherUpdateDriver(installRootOverride: root, archOverride: 'x64');
       await expectLater(
@@ -268,17 +268,17 @@ void main() {
     test(
       'confirmRunningVersionAndCleanup in fixed app/ mode promotes pending, preserves app/, and deletes old dirs',
       () async {
-        final root = await Directory.systemTemp.createTemp('ttplay_driver_confirm_fixed_');
+        final root = await Directory.systemTemp.createTemp('dsplay_driver_confirm_fixed_');
         addTearDown(() => root.delete(recursive: true));
 
         final fixedDir = Directory(path.join(root.path, 'app'))..createSync();
-        final fixedExe = File(path.join(fixedDir.path, 'ttplay.exe'))..writeAsStringSync('core-2.27.0');
+        final fixedExe = File(path.join(fixedDir.path, 'dsplay.exe'))..writeAsStringSync('core-2.27.0');
         Directory(path.join(root.path, 'app-2.25.0')).createSync();
         Directory(path.join(root.path, 'app-2.26.26')).createSync();
         Directory(path.join(root.path, '.staging-2.27.0')).createSync();
         Directory(path.join(root.path, '.failed-2.26.99')).createSync();
-        File(path.join(root.path, 'ttplay.exe.old.123')).writeAsStringSync('old');
-        File(path.join(root.path, 'ttplay.exe.new.123')).writeAsStringSync('new');
+        File(path.join(root.path, 'dsplay.exe.old.123')).writeAsStringSync('old');
+        File(path.join(root.path, 'dsplay.exe.new.123')).writeAsStringSync('new');
 
         await const LauncherManifest(
           active: '2.26.26',
@@ -303,8 +303,8 @@ void main() {
         expect(Directory(path.join(root.path, 'app-2.25.0')).existsSync(), isFalse);
         expect(Directory(path.join(root.path, '.staging-2.27.0')).existsSync(), isFalse);
         expect(Directory(path.join(root.path, '.failed-2.26.99')).existsSync(), isFalse);
-        expect(File(path.join(root.path, 'ttplay.exe.old.123')).existsSync(), isFalse);
-        expect(File(path.join(root.path, 'ttplay.exe.new.123')).existsSync(), isFalse);
+        expect(File(path.join(root.path, 'dsplay.exe.old.123')).existsSync(), isFalse);
+        expect(File(path.join(root.path, 'dsplay.exe.new.123')).existsSync(), isFalse);
 
         final manifest = await LauncherManifest.readFrom(root);
         expect(manifest?.active, '2.27.0');
@@ -316,13 +316,13 @@ void main() {
     );
 
     test('confirmRunningVersionAndCleanup in legacy mode preserves app-<ver> and deletes older dirs', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_confirm_legacy_');
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_confirm_legacy_');
       addTearDown(() => root.delete(recursive: true));
 
       Directory(path.join(root.path, 'app-2.25.0')).createSync();
       Directory(path.join(root.path, 'app-2.26.26')).createSync();
       final currentDir = Directory(path.join(root.path, 'app-2.27.0'))..createSync();
-      final currentExe = File(path.join(currentDir.path, 'ttplay.exe'))..writeAsStringSync('core-2.27.0');
+      final currentExe = File(path.join(currentDir.path, 'dsplay.exe'))..writeAsStringSync('core-2.27.0');
       Directory(path.join(root.path, '.staging-2.27.0')).createSync();
 
       await const LauncherManifest(
@@ -356,13 +356,13 @@ void main() {
     });
 
     test('confirmRunningVersionAndCleanup refreshes outer launcher when bundled binary differs', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_launcher_refresh_');
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_launcher_refresh_');
       addTearDown(() => root.delete(recursive: true));
 
       final fixedDir = Directory(path.join(root.path, 'app'))..createSync();
-      final fixedExe = File(path.join(fixedDir.path, 'ttplay.exe'))..writeAsStringSync('core');
-      final outerLauncher = File(path.join(root.path, 'ttplay.exe'))..writeAsStringSync('old-launcher');
-      final bundledLauncher = File(path.join(fixedDir.path, 'ttplay_launcher.exe'))..writeAsStringSync('new-launcher');
+      final fixedExe = File(path.join(fixedDir.path, 'dsplay.exe'))..writeAsStringSync('core');
+      final outerLauncher = File(path.join(root.path, 'dsplay.exe'))..writeAsStringSync('old-launcher');
+      final bundledLauncher = File(path.join(fixedDir.path, 'dsplay_launcher.exe'))..writeAsStringSync('new-launcher');
       await const LauncherManifest(active: '2.27.0', appVersion: '2.27.0').writeAtomically(root);
 
       final driver = WindowsLauncherUpdateDriver(
@@ -374,8 +374,8 @@ void main() {
       await driver.confirmRunningVersionAndCleanup('2.27.0');
 
       expect(outerLauncher.readAsStringSync(), 'new-launcher');
-      expect(File(path.join(root.path, 'ttplay.exe.old.8888')).existsSync(), isFalse);
-      expect(File(path.join(root.path, 'ttplay.exe.new.8888')).existsSync(), isFalse);
+      expect(File(path.join(root.path, 'dsplay.exe.old.8888')).existsSync(), isFalse);
+      expect(File(path.join(root.path, 'dsplay.exe.new.8888')).existsSync(), isFalse);
 
       // Re-running when identical leaves outer launcher intact without temp files
       await driver.confirmRunningVersionAndCleanup('2.27.0');
@@ -383,15 +383,15 @@ void main() {
       expect(bundledLauncher.existsSync(), isTrue);
     });
 
-    test('restartToApplyUpdate launches native launcher with --ttplay-wait-pid and runs exit hook', () async {
-      final root = await Directory.systemTemp.createTemp('ttplay_driver_restart_');
+    test('restartToApplyUpdate launches native launcher with --dsplay-wait-pid and runs exit hook', () async {
+      final root = await Directory.systemTemp.createTemp('dsplay_driver_restart_');
       addTearDown(() => root.delete(recursive: true));
 
-      final launcherExe = File(path.join(root.path, 'ttplay.exe'))..writeAsStringSync('launcher');
+      final launcherExe = File(path.join(root.path, 'dsplay.exe'))..writeAsStringSync('launcher');
       final pendingDir = Directory(path.join(root.path, 'app-2.27.0', 'data'))..createSync(recursive: true);
-      File(path.join(root.path, 'app-2.27.0', 'ttplay.exe')).writeAsStringSync('core');
+      File(path.join(root.path, 'app-2.27.0', 'dsplay.exe')).writeAsStringSync('core');
       File(path.join(root.path, 'app-2.27.0', 'flutter_windows.dll')).writeAsStringSync('dll');
-      File(path.join(root.path, 'app-2.27.0', 'ttplay_stream.dll')).writeAsStringSync('stream');
+      File(path.join(root.path, 'app-2.27.0', 'dsplay_stream.dll')).writeAsStringSync('stream');
       File(path.join(root.path, 'app-2.27.0', 'libmpv-2.dll')).writeAsStringSync('mpv');
       File(path.join(pendingDir.path, 'app.so')).writeAsStringSync('so');
       await const LauncherManifest(active: '2.26.26', pending: '2.27.0').writeAtomically(root);
@@ -421,7 +421,7 @@ void main() {
 
       expect(launched, isTrue);
       expect(spawnedExe, launcherExe.path);
-      expect(spawnedArgs, ['--ttplay-wait-pid=4321']);
+      expect(spawnedArgs, ['--dsplay-wait-pid=4321']);
       expect(spawnedWorkingDir, root.path);
       expect(exitHookCalled, isTrue);
     });
@@ -429,16 +429,16 @@ void main() {
     test(
       'confirmRunningVersionAndCleanup preserves valid newer pending version when backfilling missing appVersion',
       () async {
-        final root = await Directory.systemTemp.createTemp('ttplay_driver_preserve_pending_');
+        final root = await Directory.systemTemp.createTemp('dsplay_driver_preserve_pending_');
         addTearDown(() => root.delete(recursive: true));
 
         final fixedDir = Directory(path.join(root.path, 'app'))..createSync();
-        final fixedExe = File(path.join(fixedDir.path, 'ttplay.exe'))..writeAsStringSync('core-2.26.46');
+        final fixedExe = File(path.join(fixedDir.path, 'dsplay.exe'))..writeAsStringSync('core-2.26.46');
 
         final pendingDir = Directory(path.join(root.path, 'app-2.27.0', 'data'))..createSync(recursive: true);
-        File(path.join(root.path, 'app-2.27.0', 'ttplay.exe')).writeAsStringSync('core-2.27.0');
+        File(path.join(root.path, 'app-2.27.0', 'dsplay.exe')).writeAsStringSync('core-2.27.0');
         File(path.join(root.path, 'app-2.27.0', 'flutter_windows.dll')).writeAsStringSync('dll');
-        File(path.join(root.path, 'app-2.27.0', 'ttplay_stream.dll')).writeAsStringSync('stream');
+        File(path.join(root.path, 'app-2.27.0', 'dsplay_stream.dll')).writeAsStringSync('stream');
         File(path.join(root.path, 'app-2.27.0', 'libmpv-2.dll')).writeAsStringSync('mpv');
         File(path.join(pendingDir.path, 'app.so')).writeAsStringSync('so');
 

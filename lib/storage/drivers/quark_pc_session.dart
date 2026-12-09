@@ -20,7 +20,7 @@ class QuarkPcDevice {
   factory QuarkPcDevice.fromWindowsSystemId(Uint8List systemId) {
     if (systemId.isEmpty) throw ArgumentError('Empty Windows system ID');
     final digest = crypto.sha256.convert([
-      ...utf8.encode('ttplay/quark-pc/utdid/v1\x00'),
+      ...utf8.encode('dsplay/quark-pc/utdid/v1\x00'),
       ...systemId,
       ...utf8.encode('_vidhub'),
     ]).bytes;

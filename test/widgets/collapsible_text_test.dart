@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/widgets/collapsible_text.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/widgets/collapsible_text.dart';
 
 void main() {
   setUpAll(() => LocaleSettings.setLocaleSync(AppLocale.en));

@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 	"testing"
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 func TestMetadataLimitPerAccount(t *testing.T) {

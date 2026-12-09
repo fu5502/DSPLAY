@@ -1,20 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/models/media_subscription.dart';
-import 'package:ttplay/models/livetv_channel.dart';
-import 'package:ttplay/models/plex/plex_config.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
-import 'package:ttplay/services/plex_client.dart';
-import 'package:ttplay/utils/active_client_scope.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/models/media_subscription.dart';
+import 'package:dsplay/models/livetv_channel.dart';
+import 'package:dsplay/models/plex/plex_config.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
+import 'package:dsplay/services/plex_client.dart';
+import 'package:dsplay/utils/active_client_scope.dart';
 
 import '../test_helpers/http_fixtures.dart';
 

@@ -1,5 +1,5 @@
-#ifndef TTPLAY_SHARED_MPV_PLAYER_COMMON_H_
-#define TTPLAY_SHARED_MPV_PLAYER_COMMON_H_
+#ifndef DSPLAY_SHARED_MPV_PLAYER_COMMON_H_
+#define DSPLAY_SHARED_MPV_PLAYER_COMMON_H_
 
 #include <mpv/client.h>
 
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace ttplay {
+namespace dsplay {
 namespace mpv_common {
 
 using StatusCallback = std::function<void(int error)>;
@@ -790,6 +790,6 @@ inline AudioRecoveryNotice ObserveAudioRecoveryProperty(
 }
 
 }  // namespace mpv_common
-}  // namespace ttplay
+}  // namespace dsplay
 
-#endif  // TTPLAY_SHARED_MPV_PLAYER_COMMON_H_
+#endif  // DSPLAY_SHARED_MPV_PLAYER_COMMON_H_

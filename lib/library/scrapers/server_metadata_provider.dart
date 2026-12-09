@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../../services/ttplay_server.dart';
+import '../../services/dsplay_server.dart';
 import '../../session/app_session_models.dart';
 import 'scraped_metadata.dart';
 import 'scraper_http.dart';
@@ -118,7 +118,7 @@ class ServerMetadataProvider implements MetadataProvider {
        _client = client ?? (HttpClient()..connectionTimeout = const Duration(seconds: 15)),
        _ownsClient = client == null;
 
-  static const String defaultOfficialMetadataUrl = ttplayOfficialBaseUrl;
+  static const String defaultOfficialMetadataUrl = dsplayOfficialBaseUrl;
 
   static ({String serverUrl, String? accessToken, bool isOfficial}) officialEndpoint(SelfHostedSession? session) {
     final origin = Uri.tryParse(session?.serverUrl.trim() ?? '');

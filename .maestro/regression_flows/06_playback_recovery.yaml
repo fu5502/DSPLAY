@@ -1,4 +1,4 @@
-appId: com.ttai.ttplay
+appId: io.github.fu5502.dsplay
 name: Playback recovers after a transient stream failure
 tags:
   - e2e

@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/storage/drivers/local_storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/storage/drivers/local_storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -17,9 +17,9 @@ void main() {
   late File library, scan;
   setUp(() async {
     resetSharedPreferencesForTest();
-    directory = await Directory.systemTemp.createTemp('ttplay_split_test_');
-    library = File('${directory.path}/ttplay_library.db');
-    scan = File('${directory.path}/ttplay_scan.db');
+    directory = await Directory.systemTemp.createTemp('dsplay_split_test_');
+    library = File('${directory.path}/dsplay_library.db');
+    scan = File('${directory.path}/dsplay_scan.db');
   });
   tearDown(() => directory.delete(recursive: true));
 
@@ -91,9 +91,9 @@ void main() {
     await expectLater(open(library), throwsStateError);
     expect(await library.exists(), isFalse);
     await mainSaved.rename(library.path);
-    final unrelated = File('${directory.path}/second/ttplay_library.db');
+    final unrelated = File('${directory.path}/second/dsplay_library.db');
     await (await open(unrelated)).close();
-    final secondScan = File('${unrelated.parent.path}/ttplay_scan.db');
+    final secondScan = File('${unrelated.parent.path}/dsplay_scan.db');
     await secondScan.copy(scan.path);
     final before = await scan.readAsBytes();
     final reopened = await open(library);
@@ -103,7 +103,7 @@ void main() {
   });
 
   test('an old single store is preserved for offline conversion', () async {
-    final old = File('${directory.path}/ttplay_downloads.db');
+    final old = File('${directory.path}/dsplay_downloads.db');
     await old.writeAsBytes([1, 2, 3]);
     await expectLater(open(library), throwsStateError);
     expect(await library.exists(), isFalse);
@@ -213,11 +213,11 @@ void main() {
       );
       final backups = await directory
           .list()
-          .where((e) => e is Directory && e.path.contains('ttplay-backup-v48-'))
+          .where((e) => e is Directory && e.path.contains('dsplay-backup-v48-'))
           .toList();
       expect(backups, hasLength(1));
-      expect(await File('${backups.single.path}/ttplay_library.db').exists(), isTrue);
-      expect(await File('${backups.single.path}/ttplay_scan.db').exists(), withOldCache);
+      expect(await File('${backups.single.path}/dsplay_library.db').exists(), isTrue);
+      expect(await File('${backups.single.path}/dsplay_scan.db').exists(), withOldCache);
       expect(await upgraded.select(upgraded.libraryFiles).get(), hasLength(withOldCache ? 1 : 0));
       await upgraded.close();
       await scan.delete();

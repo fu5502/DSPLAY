@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/app_icon/app_icon_catalog.dart';
-import 'package:ttplay/services/app_icon/app_icon_service.dart';
-import 'package:ttplay/services/supporter/supporter_mode.dart';
-import 'package:ttplay/services/supporter/supporter_service.dart';
+import 'package:dsplay/services/app_icon/app_icon_catalog.dart';
+import 'package:dsplay/services/app_icon/app_icon_service.dart';
+import 'package:dsplay/services/supporter/supporter_mode.dart';
+import 'package:dsplay/services/supporter/supporter_service.dart';
 
-/// The native side of `com.ttai.ttplay/app_icon`, as a scoped binary-messenger
+/// The native side of `io.github.fu5502.dsplay/app_icon`, as a scoped binary-messenger
 /// handler: a launcher that can switch (or not) and remembers its icon.
 class FakeAppIconPlatform {
   bool supported = true;

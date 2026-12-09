@@ -24,9 +24,9 @@ import '../../providers/multi_server_provider.dart';
 import '../../services/media_list_playback_launcher.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
-import '../../ttplay/ttplay_external_server_client.dart';
-import '../../ttplay/ttplay_server_client.dart';
-import '../../ttplay/ttplay_session_binder.dart';
+import '../../dsplay/dsplay_external_server_client.dart';
+import '../../dsplay/dsplay_server_client.dart';
+import '../../dsplay/dsplay_session_binder.dart';
 import '../../utils/global_key_utils.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/backend_badge.dart';
@@ -197,9 +197,9 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
       }
     }
 
-    TtplaySessionBinder? binder;
+    DSPLAYSessionBinder? binder;
     try {
-      binder = context.watch<TtplaySessionBinder?>();
+      binder = context.watch<DSPLAYSessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -211,7 +211,7 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
     }
 
     for (final serverId in serverManager.selfHostedServerIds) {
-      if (serverId == LocalLibraryClient.localServerId || serverId == TtplayServerClient.primaryServerId) {
+      if (serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId) {
         continue;
       }
       if (!serverManager.isServerOnline(ServerId(serverId))) continue;
@@ -222,7 +222,7 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
 
     if (!_hasProfileRegistryScope) {
       for (final serverId in multiServer.serverIds) {
-        if (serverId == LocalLibraryClient.localServerId || serverId == TtplayServerClient.primaryServerId) {
+        if (serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId) {
           continue;
         }
         final client = multiServer.getClientForServer(ServerId(serverId));
@@ -236,12 +236,12 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
       final serverId = lib.serverId;
       if (serverId == null ||
           serverId == LocalLibraryClient.localServerId ||
-          serverId == TtplayServerClient.primaryServerId) {
+          serverId == DSPLAYServerClient.primaryServerId) {
         continue;
       }
       if (_hasProfileRegistryScope &&
           lib.backend.usesMediaBrowserApi &&
-          !TtplayExternalServerClient.isExternalServerId(serverId) &&
+          !DSPLAYExternalServerClient.isExternalServerId(serverId) &&
           !serverManager.isSelfHostedServer(serverId) &&
           !sources.containsKey(serverId)) {
         continue;

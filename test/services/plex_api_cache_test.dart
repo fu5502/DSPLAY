@@ -1,15 +1,15 @@
 import 'dart:convert';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/services/api_cache.dart';
-import 'package:ttplay/services/jellyfin_api_cache.dart';
-import 'package:ttplay/services/plex_api_cache.dart';
-import 'package:ttplay/utils/active_client_scope.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/services/api_cache.dart';
+import 'package:dsplay/services/jellyfin_api_cache.dart';
+import 'package:dsplay/services/plex_api_cache.dart';
+import 'package:dsplay/utils/active_client_scope.dart';
 import '../test_helpers/media_items.dart';
 
 void main() {

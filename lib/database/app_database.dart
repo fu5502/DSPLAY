@@ -125,7 +125,7 @@ class AppDatabase extends _$AppDatabase {
         throw StateError('缺少作品数据库，请恢复作品库备份。');
       }
       if (p.basename(file.path) == _libraryDatabaseName &&
-          await File(p.join(file.parent.path, 'ttplay_downloads.db')).exists()) {
+          await File(p.join(file.parent.path, 'dsplay_downloads.db')).exists()) {
         throw StateError('此目录仍使用旧版单库。请先备份并离线转换为作品库和扫描库。');
       }
       await _removeOrphanedDatabaseSidecars(file);
@@ -1086,11 +1086,53 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
+/// The company/product pair the app stored its profile under before it was
+/// renamed to DSPLAY. Windows derives the support directory from those strings.
+const _legacyWindowsProfileFolders = ['ttai.net', 'TTPlay'];
+
 Future<File> _resolveProductionDatabaseFile() async {
   final dbFolder = (Platform.isAndroid || Platform.isIOS)
       ? await getApplicationDocumentsDirectory()
       : await getApplicationSupportDirectory();
+  if (Platform.isWindows) await _adoptLegacyWindowsProfile(dbFolder);
   return File(p.join(dbFolder.path, _libraryDatabaseName));
+}
+
+/// Copies the pre-rename profile into [target] once.
+///
+/// The rename moved `%APPDATA%\<company>\<product>`, so a fresh install would
+/// otherwise start with an empty library while the old profile still sits on
+/// disk. Copies everything — settings, credentials, artwork, downloads and the
+/// databases — renaming the database files to their new names. An existing new
+/// profile is never touched, and a failed copy is retried on the next launch.
+Future<void> _adoptLegacyWindowsProfile(Directory target) async {
+  if (await File(p.join(target.path, _libraryDatabaseName)).exists()) return;
+  final appData = Platform.environment['APPDATA'];
+  if (appData == null || appData.isEmpty) return;
+  final legacy = Directory(p.joinAll([appData, ..._legacyWindowsProfileFolders]));
+  if (!await File(p.join(legacy.path, 'ttplay_library.db')).exists()) return;
+  try {
+    await for (final entity in legacy.list(recursive: true, followLinks: false)) {
+      final relative = p.relative(entity.path, from: legacy.path);
+      final destination = p.join(target.path, relative);
+      if (entity is Directory) {
+        await Directory(destination).create(recursive: true);
+      } else if (entity is File) {
+        await Directory(p.dirname(destination)).create(recursive: true);
+        await entity.copy(_renamedLegacyDatabase(destination));
+      }
+    }
+    appLogger.i('Adopted the pre-rename profile at ${legacy.path}');
+  } catch (error, stackTrace) {
+    appLogger.w('Could not adopt the pre-rename profile', error: error, stackTrace: stackTrace);
+  }
+}
+
+/// `ttplay_library.db(-journal)` → `dsplay_library.db(-journal)`.
+String _renamedLegacyDatabase(String path) {
+  final name = p.basename(path);
+  if (!name.startsWith('ttplay_')) return path;
+  return p.join(p.dirname(path), 'dsplay_${name.substring('ttplay_'.length)}');
 }
 
 /// Best-effort removal for sidecars left without a main database after an

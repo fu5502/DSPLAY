@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mpv/player/platform/player_android.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/mpv/player/platform/player_android.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/mock_player_channels.dart';
 import '../test_helpers/prefs.dart';
@@ -22,8 +22,8 @@ void main() {
 
   Future<void> withPlayer(Future<void> Function(PlayerAndroid player) body) async {
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/exo_player',
-      eventChannelName: 'com.ttai.ttplay/exo_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/exo_player',
+      eventChannelName: 'io.github.fu5502.dsplay/exo_player/events',
       testBody: () async {
         final player = PlayerAndroid();
         try {

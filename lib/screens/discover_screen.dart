@@ -5,7 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
-import 'package:ttplay/widgets/app_icon.dart';
+import 'package:dsplay/widgets/app_icon.dart';
 import '../widgets/server_activities_button.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -48,7 +48,7 @@ import '../library/library_scan_service.dart';
 import '../services/companion_remote/lan_pairing_service.dart';
 import '../session/app_session_controller.dart';
 import '../library_cloud/cloud_projection_engine.dart' show CloudSyncResult;
-import '../ttplay/ttplay_session_binder.dart';
+import '../dsplay/dsplay_session_binder.dart';
 import '../utils/initials_palette.dart';
 import '../services/settings_service.dart';
 import '../widgets/settings_builder.dart';
@@ -689,9 +689,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     var cloudSyncMs = -1;
     var discoverMs = -1;
 
-    TtplaySessionBinder? binder;
+    DSPLAYSessionBinder? binder;
     try {
-      binder = context.read<TtplaySessionBinder?>();
+      binder = context.read<DSPLAYSessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -813,7 +813,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
     if (confirm && mounted) {
       final session = context.read<AppSessionController?>();
-      final binder = context.read<TtplaySessionBinder?>();
+      final binder = context.read<DSPLAYSessionBinder?>();
       await session?.selectOfflineMode();
       await binder?.syncFromSession();
     }
@@ -1094,7 +1094,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       ];
     }
 
-    final deviceName = lan?.deviceName ?? 'TTPlay';
+    final deviceName = lan?.deviceName ?? 'DSPLAY';
     final discoveredCount = lan?.discoveredPeers.length ?? 0;
 
     return [
@@ -1154,21 +1154,21 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         );
       case 'self_hosted_login':
         AppSessionController? appSession;
-        TtplaySessionBinder? ttplayBinder;
+        DSPLAYSessionBinder? dsplayBinder;
         try {
           appSession = context.read<AppSessionController?>();
         } on ProviderNotFoundException {
           appSession = null;
         }
         try {
-          ttplayBinder = context.read<TtplaySessionBinder?>();
+          dsplayBinder = context.read<DSPLAYSessionBinder?>();
         } on ProviderNotFoundException {
-          ttplayBinder = null;
+          dsplayBinder = null;
         }
         final signedIn = await openAccountLogin(context);
         if (!mounted) return;
         if (signedIn == true || appSession?.isSelfHosted == true) {
-          await ttplayBinder?.syncFromSession(refreshExternalServers: true);
+          await dsplayBinder?.syncFromSession(refreshExternalServers: true);
         }
       case 'settings':
         _handleOpenSettings(context);

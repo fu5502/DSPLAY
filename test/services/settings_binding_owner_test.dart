@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/settings_binding_owner.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/services/settings_binding_owner.dart';
+import 'package:dsplay/services/settings_service.dart';
 
 import '../test_helpers/prefs.dart';
 

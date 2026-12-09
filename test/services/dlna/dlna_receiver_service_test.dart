@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:ttplay/services/dlna/dlna_receiver_service.dart';
-import 'package:ttplay/services/dlna/dlna_xml.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/services/dlna/dlna_receiver_service.dart';
+import 'package:dsplay/services/dlna/dlna_xml.dart';
+import 'package:dsplay/services/settings_service.dart';
 import 'package:xml/xml.dart';
 
 import '../../test_helpers/prefs.dart';
@@ -176,7 +176,7 @@ void main() {
         preferredPort: 0,
         stopCloseDelay: const Duration(milliseconds: 80),
         udnProvider: () async => 'test-udn-1234',
-        friendlyNameProvider: () async => 'TTPlay LivingRoom TV',
+        friendlyNameProvider: () async => 'DSPLAY LivingRoom TV',
         acquireMulticastLock: () async {
           lockAcquired++;
           return true;
@@ -202,7 +202,7 @@ void main() {
         expect(() => XmlDocument.parse(resp.body), returnsNormally);
       }
       final devXml = XmlDocument.parse((await http.get(Uri.parse('http://127.0.0.1:$port/dlna/device.xml'))).body);
-      expect(devXml.findAllElements('friendlyName').single.innerText, 'TTPlay LivingRoom TV');
+      expect(devXml.findAllElements('friendlyName').single.innerText, 'DSPLAY LivingRoom TV');
 
       // 2. ConnectionManager GetProtocolInfo
       final protoResp = await _postSoap(
@@ -488,7 +488,7 @@ void main() {
           bindAddress: InternetAddress.loopbackIPv4,
           preferredPort: 0,
           udnProvider: () async => 'prod-relay-udn',
-          friendlyNameProvider: () async => 'TTPlay Prod TV',
+          friendlyNameProvider: () async => 'DSPLAY Prod TV',
           acquireMulticastLock: () async => true,
           releaseMulticastLock: () async {},
         );
@@ -506,7 +506,7 @@ void main() {
           preferredPort: 0,
           allowLoopbackRelayTargetsForTesting: true,
           udnProvider: () async => 'test-relay-udn',
-          friendlyNameProvider: () async => 'TTPlay Relay TV',
+          friendlyNameProvider: () async => 'DSPLAY Relay TV',
           acquireMulticastLock: () async => true,
           releaseMulticastLock: () async {},
         );

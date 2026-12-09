@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/navigation/navigation_tabs.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/widgets/liquid_glass_tab_bar.dart';
+import 'package:dsplay/navigation/navigation_tabs.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/widgets/liquid_glass_tab_bar.dart';
 
 Widget _wrapDock({
   required MonoPalette palette,

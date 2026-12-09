@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/providers/companion_remote_provider.dart';
-import 'package:ttplay/services/companion_remote/companion_remote_peer_service.dart';
-import 'package:ttplay/services/settings_mutation_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/widgets/setting_tile.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/providers/companion_remote_provider.dart';
+import 'package:dsplay/services/companion_remote/companion_remote_peer_service.dart';
+import 'package:dsplay/services/settings_mutation_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/widgets/setting_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/prefs.dart';

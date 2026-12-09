@@ -7,12 +7,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/iptv/iptv_channel_cache.dart';
-import 'package:ttplay/iptv/iptv_models.dart';
-import 'package:ttplay/iptv/iptv_provider.dart';
-import 'package:ttplay/navigation/main_screen_scope.dart';
-import 'package:ttplay/screens/iptv/iptv_screen.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/iptv/iptv_channel_cache.dart';
+import 'package:dsplay/iptv/iptv_models.dart';
+import 'package:dsplay/iptv/iptv_provider.dart';
+import 'package:dsplay/navigation/main_screen_scope.dart';
+import 'package:dsplay/screens/iptv/iptv_screen.dart';
 
 import '../test_helpers/theme.dart';
 

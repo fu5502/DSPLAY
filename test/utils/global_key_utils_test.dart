@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/utils/global_key_utils.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/utils/global_key_utils.dart';
 
 void main() {
   group('buildGlobalKey', () {

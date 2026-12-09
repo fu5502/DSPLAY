@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/platform"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/platform"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 type adminLoginBody struct {

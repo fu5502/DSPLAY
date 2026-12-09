@@ -321,7 +321,7 @@ class LanPairingService extends ChangeNotifier {
     final payload = jsonEncode({
       'magic': discoveryMagic,
       'device_id': myId,
-      'device_name': _deviceName ?? 'TTPlay',
+      'device_name': _deviceName ?? 'DSPLAY',
       'platform': _platform,
       'pub_key': myPub,
       'http_port': port,
@@ -508,7 +508,7 @@ class LanPairingService extends ChangeNotifier {
           headers: const {'content-type': 'application/json'},
           body: jsonEncode({
             'device_id': myId,
-            'device_name': _deviceName ?? 'TTPlay',
+            'device_name': _deviceName ?? 'DSPLAY',
             'platform': _platform,
             'http_port': listenPort,
             'pub_key': myPub,
@@ -573,7 +573,7 @@ class LanPairingService extends ChangeNotifier {
             headers: const {'content-type': 'application/json'},
             body: jsonEncode({
               'device_id': myId,
-              'device_name': _deviceName ?? 'TTPlay',
+              'device_name': _deviceName ?? 'DSPLAY',
               'platform': _platform,
               'http_port': _listeningPort ?? discoveryPort,
               'pub_key': myPub,
@@ -726,7 +726,7 @@ class LanPairingService extends ChangeNotifier {
       if (request.method == 'GET' && path == '/lan/v1/hello') {
         await _writeJson(request.response, HttpStatus.ok, {
           'device_id': _deviceId ?? '',
-          'device_name': _deviceName ?? 'TTPlay',
+          'device_name': _deviceName ?? 'DSPLAY',
           'platform': _platform,
           'pub_key': publicKeyBase64 ?? '',
           'http_port': _listeningPort ?? discoveryPort,
@@ -804,7 +804,7 @@ class LanPairingService extends ChangeNotifier {
       await _writeJson(request.response, HttpStatus.ok, {
         'status': 'accepted',
         'device_id': myId,
-        'device_name': _deviceName ?? 'TTPlay',
+        'device_name': _deviceName ?? 'DSPLAY',
         'platform': _platform,
         'http_port': _listeningPort ?? discoveryPort,
         'pub_key': myPub,

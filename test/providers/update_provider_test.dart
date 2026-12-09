@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/providers/update_provider.dart';
-import 'package:ttplay/services/desktop_update_platform.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/providers/update_provider.dart';
+import 'package:dsplay/services/desktop_update_platform.dart';
 
 class _MockDesktopUpdateDriver implements DesktopUpdateDriver {
   @override
@@ -28,7 +28,7 @@ class _MockDesktopUpdateDriver implements DesktopUpdateDriver {
   DesktopUpdateAsset? selectAsset(List<dynamic>? rawAssets) {
     if (rawAssets == null || rawAssets.isEmpty) return null;
     for (final raw in rawAssets) {
-      if (raw is Map && raw['name'] == 'ttplay-windows-x64-update.zip') {
+      if (raw is Map && raw['name'] == 'dsplay-windows-x64-update.zip') {
         return DesktopUpdateAsset(
           name: raw['name'] as String,
           downloadUrl: raw['browser_download_url'] as String,
@@ -64,15 +64,15 @@ Map<String, dynamic> _releaseInfo({String version = '2.27.0', bool withZip = tru
   'hasUpdate': true,
   'currentVersion': '2.26.26',
   'latestVersion': version,
-  'releaseUrl': 'https://github.com/ttainet/TTPlay/releases/tag/$version',
-  'releaseName': 'TTPlay $version',
+  'releaseUrl': 'https://github.com/fu5502/DSPLAY/releases/tag/$version',
+  'releaseName': 'DSPLAY $version',
   'releaseNotes': 'Changelog for $version',
   'publishedAt': '2026-11-29T00:00:00Z',
   'assets': [
     if (withZip)
       {
-        'name': 'ttplay-windows-x64-update.zip',
-        'browser_download_url': 'https://example.com/ttplay-windows-x64-update.zip',
+        'name': 'dsplay-windows-x64-update.zip',
+        'browser_download_url': 'https://example.com/dsplay-windows-x64-update.zip',
         'size': 1024,
       },
   ],

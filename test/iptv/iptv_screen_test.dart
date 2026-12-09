@@ -7,31 +7,31 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/iptv/iptv_models.dart';
-import 'package:ttplay/iptv/iptv_provider.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library_cloud/cloud_keyring.dart';
-import 'package:ttplay/library/member_source_store.dart';
-import 'package:ttplay/navigation/main_screen_scope.dart';
-import 'package:ttplay/navigation/navigation_tabs.dart';
-import 'package:ttplay/providers/hidden_libraries_provider.dart';
-import 'package:ttplay/providers/libraries_provider.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/screens/iptv/iptv_screen.dart';
-import 'package:ttplay/services/credential_vault.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/ttplay/ttplay_session_binder.dart';
-import 'package:ttplay/utils/platform_detector.dart';
-import 'package:ttplay/widgets/side_navigation_rail.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/iptv/iptv_models.dart';
+import 'package:dsplay/iptv/iptv_provider.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/library_cloud/cloud_keyring.dart';
+import 'package:dsplay/library/member_source_store.dart';
+import 'package:dsplay/navigation/main_screen_scope.dart';
+import 'package:dsplay/navigation/navigation_tabs.dart';
+import 'package:dsplay/providers/hidden_libraries_provider.dart';
+import 'package:dsplay/providers/libraries_provider.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/screens/iptv/iptv_screen.dart';
+import 'package:dsplay/services/credential_vault.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/dsplay/dsplay_session_binder.dart';
+import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/side_navigation_rail.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,14 +71,14 @@ https://live.example.com/hunan.m3u8
     required IptvProvider provider,
     required VoidCallback onFocusSidebar,
     AppSessionController? appSession,
-    TtplaySessionBinder? binder,
+    DSPLAYSessionBinder? binder,
   }) {
     return InputModeTracker(
       child: MultiProvider(
         providers: [
           ChangeNotifierProvider<IptvProvider>.value(value: provider),
           if (appSession != null) ChangeNotifierProvider<AppSessionController>.value(value: appSession),
-          if (binder != null) ChangeNotifierProvider<TtplaySessionBinder>.value(value: binder),
+          if (binder != null) ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: binder),
         ],
         child: MaterialApp(
           theme: ThemeData(extensions: const [testMonoTokens]),
@@ -352,7 +352,7 @@ class _TvSyncIptvHarness {
   final MultiServerManager serverManager;
   final AppSessionController appSession;
   final IptvProvider iptvProvider;
-  final TtplaySessionBinder binder;
+  final DSPLAYSessionBinder binder;
 
   int changesCalls = 0;
   int playlistCalls = 0;
@@ -461,7 +461,7 @@ class _TvSyncIptvHarness {
         return http.Response.bytes(utf8.encode(harness.playlistBody), 200);
       }),
     );
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: appSession,
       serverManager: serverManager,
       localLibraryClient: localClient,

@@ -6,29 +6,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:os_media_controls/os_media_controls.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/live_tv_support.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/media/server_capabilities.dart';
-import 'package:ttplay/models/livetv_capture_buffer.dart';
-import 'package:ttplay/models/livetv_channel.dart';
-import 'package:ttplay/models/transcode_quality_preset.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/providers/multi_server_provider.dart';
-import 'package:ttplay/providers/offline_mode_provider.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/screens/video_player/live_tv_session_args.dart';
-import 'package:ttplay/screens/video_player/media_controls_screen_controller.dart';
-import 'package:ttplay/screens/video_player/wakelock_controller.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/media_controls_manager.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/offline_watch_sync_service.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/live_tv_support.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/media/server_capabilities.dart';
+import 'package:dsplay/models/livetv_capture_buffer.dart';
+import 'package:dsplay/models/livetv_channel.dart';
+import 'package:dsplay/models/transcode_quality_preset.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/providers/multi_server_provider.dart';
+import 'package:dsplay/providers/offline_mode_provider.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/screens/video_player/live_tv_session_args.dart';
+import 'package:dsplay/screens/video_player/media_controls_screen_controller.dart';
+import 'package:dsplay/screens/video_player/wakelock_controller.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/media_controls_manager.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/offline_watch_sync_service.dart';
+import 'package:dsplay/services/settings_service.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -77,8 +77,8 @@ void main() {
     final shell = _LiveShell();
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       // The shell has no live server to tune. Refusing the core keeps the
       // screen's own initialization settling on a short failure instead of a
       // provider error, so the service layer can be driven directly below.
@@ -134,8 +134,8 @@ void main() {
     final shell = _LiveShell(client: _LiveMediaServerClient(liveTv));
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       methodHandler: (call) async => call.method == 'initialize' ? false : null,
       testBody: () async {
         final key = GlobalKey<VideoPlayerScreenState>();
@@ -176,8 +176,8 @@ void main() {
     final shell = _LiveShell(client: _LiveMediaServerClient(liveTv));
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       methodHandler: (call) async => call.method == 'initialize' ? false : null,
       testBody: () async {
         final key = GlobalKey<VideoPlayerScreenState>();
@@ -214,8 +214,8 @@ void main() {
     final shell = _LiveShell(client: _LiveMediaServerClient(liveTv));
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       methodHandler: (call) async => call.method == 'initialize' ? false : null,
       testBody: () async {
         final key = GlobalKey<VideoPlayerScreenState>();
@@ -261,8 +261,8 @@ void main() {
       addTearDown(player.close);
       final shell = _LiveShell(client: _LiveMediaServerClient(_ChannelLiveTvSupport()));
       await withMockPlayerChannels(
-        methodChannelName: 'com.ttai.ttplay/mpv_player',
-        eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+        methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+        eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
         methodHandler: (call) async => call.method == 'initialize' ? false : null,
         testBody: () async {
           final key = GlobalKey<VideoPlayerScreenState>();

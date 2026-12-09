@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/utils/future_extensions.dart';
+import 'package:dsplay/utils/future_extensions.dart';
 
 void main() {
   group('namedTimeout', () {

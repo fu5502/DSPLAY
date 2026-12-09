@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/mal/mal_anime.dart';
-import 'package:ttplay/services/trackers/mal/mal_page.dart';
+import 'package:dsplay/models/mal/mal_anime.dart';
+import 'package:dsplay/services/trackers/mal/mal_page.dart';
 
 void main() {
   group('MalPage.fromJson', () {

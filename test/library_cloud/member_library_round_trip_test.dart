@@ -1,40 +1,40 @@
 import 'document_test_views.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/services/playback_initialization_types.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/services/playback_initialization_types.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/library/library_scraper.dart';
-import 'package:ttplay/library/scrapers/scraped_metadata.dart';
-import 'package:ttplay/storage/drivers/quark_storage_driver.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/library/library_account_state.dart';
-import 'package:ttplay/library/library_scan_service.dart';
-import 'package:ttplay/library/deterministic_keys.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/library/library_scraper.dart';
+import 'package:dsplay/library/scrapers/scraped_metadata.dart';
+import 'package:dsplay/storage/drivers/quark_storage_driver.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/library/library_account_state.dart';
+import 'package:dsplay/library/library_scan_service.dart';
+import 'package:dsplay/library/deterministic_keys.dart';
 import '../test_helpers/webdav_origin.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/session/account_qr_login.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library_cloud/cloud_api_client.dart';
-import 'package:ttplay/library_cloud/member_library_sync.dart';
-import 'package:ttplay/library_cloud/member_sync_outbox.dart';
-import 'package:ttplay/library_cloud/projection_sync.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/services/credential_vault.dart';
+import 'package:dsplay/session/account_qr_login.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library_cloud/cloud_api_client.dart';
+import 'package:dsplay/library_cloud/member_library_sync.dart';
+import 'package:dsplay/library_cloud/member_sync_outbox.dart';
+import 'package:dsplay/library_cloud/projection_sync.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/services/credential_vault.dart';
 import '../test_helpers/prefs.dart';
 import '../test_helpers/backend_client_fixtures.dart';
-import 'package:ttplay/connection/connection_registry.dart';
-import 'package:ttplay/library/member_source_store.dart';
-import 'package:ttplay/iptv/iptv_models.dart';
-import 'package:ttplay/iptv/iptv_provider.dart';
+import 'package:dsplay/connection/connection_registry.dart';
+import 'package:dsplay/library/member_source_store.dart';
+import 'package:dsplay/iptv/iptv_models.dart';
+import 'package:dsplay/iptv/iptv_provider.dart';
 
 class _Traffic extends http.BaseClient {
   final inner = http.Client();
@@ -112,7 +112,7 @@ class _SeriesMetadata extends _MovieMetadata {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final url = Platform.environment['TTPLAY_TEST_MEMBER_SERVER'];
+  final url = Platform.environment['DSPLAY_TEST_MEMBER_SERVER'];
   test('guest library survives register, second-device login, resume and logout against the Go API', () async {
     final previous = HttpOverrides.current;
     HttpOverrides.global = null;
@@ -260,7 +260,7 @@ void main() {
     final restored = MemberLibrarySync(b, mb, tvApi, tv.scopeKey, tv.deviceId!, base64Decode(tv.masterKeyB64!));
     await restored.run();
     expect((await mb.registry.list()).single.secret(MountKeys.secretPassword), 'rotated-on-second-device');
-  }, skip: url == null ? 'Run Go TestFlutterMemberLibraryRoundTrip with TTPLAY_TEST_FLUTTER set' : false);
+  }, skip: url == null ? 'Run Go TestFlutterMemberLibraryRoundTrip with DSPLAY_TEST_FLUTTER set' : false);
   test('WebDAV scans and directory deltas converge over the Go API', () async {
     final overrides = HttpOverrides.current;
     HttpOverrides.global = null;
@@ -681,9 +681,9 @@ void main() {
     b.traffic.offline = true;
     await manual(b.db, b.scrape, '103');
     await expectLater(b.sync.run(), throwsA(isA<SocketException>()));
-    final backup = await Directory.systemTemp.createTemp('ttplay-main-only-');
+    final backup = await Directory.systemTemp.createTemp('dsplay-main-only-');
     addTearDown(() => backup.delete(recursive: true));
-    final mainFile = File('${backup.path}/ttplay_library.db');
+    final mainFile = File('${backup.path}/dsplay_library.db');
     await b.db.customStatement('VACUUM main INTO ?', [mainFile.path]);
     b = await device('B', '102', restoredMain: mainFile);
     expect(await b.db.select(b.db.libraryFiles).get(), isEmpty);

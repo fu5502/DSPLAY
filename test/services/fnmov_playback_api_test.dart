@@ -3,19 +3,19 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/services/fnmov_playback_api.dart';
+import 'package:dsplay/services/fnmov_playback_api.dart';
 
 void main() {
   group('FnMovPlaybackApi.buildAuthx', () {
     test('matches the FnMOV web-client protocol vector', () {
       final authx = FnMovPlaybackApi.buildAuthx(
-        body: '{"media_guid":"item-1","ip":"ip","header":{"User-Agent":["TTPlay"]}}',
+        body: '{"media_guid":"item-1","ip":"ip","header":{"User-Agent":["DSPLAY"]}}',
         nonce: '123456',
         timestamp: '1700000000000',
         path: '/v/api/v1/stream',
       );
 
-      expect(authx, 'nonce=123456&timestamp=1700000000000&sign=1a8929330b78bef59aea7ffc4275105a');
+      expect(authx, 'nonce=123456&timestamp=1700000000000&sign=bd722b8ae7af96bb8b3ac40f76143306');
     });
   });
 
@@ -54,7 +54,7 @@ void main() {
       final body = jsonDecode(captured.body) as Map<String, dynamic>;
       expect(body['media_guid'], 'item-1');
       expect(body['header'], {
-        'User-Agent': ['TTPlay'],
+        'User-Agent': ['DSPLAY'],
       });
     });
 

@@ -1,4 +1,4 @@
-import 'package:ttplay/media/playback_report_metadata.dart';
+import 'package:dsplay/media/playback_report_metadata.dart';
 
 enum PlaybackReportKind { started, progress, stopped }
 

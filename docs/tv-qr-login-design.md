@@ -30,7 +30,7 @@
 | 相机权限配置 | [Info.plist](../ios/Runner/Info.plist)、[AndroidManifest.xml](../android/app/src/main/AndroidManifest.xml) | iOS 已声明 `NSCameraUsageDescription`；Android 已声明 `android.hardware.camera` (`required="false"`)，兼容无摄像头的 Android TV |
 | 引导与手动登录 UI | [auth_screen.dart](../lib/screens/auth_screen.dart)、[self_hosted_login_screen.dart](../lib/screens/auth/self_hosted_login_screen.dart) | 首页提供「离线模式（本地）」与「自建服务器」双入口；自建目前统一推入表单页 |
 | 会话状态与存储 | [app_session_controller.dart](../lib/session/app_session_controller.dart)、[app_session_models.dart](../lib/session/app_session_models.dart)、[app_session_store.dart](../lib/session/app_session_store.dart) | `SelfHostedSession` 持久化于加密存储；`AppSessionStore.load()` 强校验 `serverUrl`、`accessToken`、`username` 均非空 |
-| 云端绑定与挂载解密 | [ttplay_session_binder.dart](../lib/ttplay/ttplay_session_binder.dart) | 通过 `householdId` 非空识别 `media_library` v1 会话，并使用 `masterKeyB64` 自动解密拉取云端媒体源 |
+| 云端绑定与挂载解密 | [dsplay_session_binder.dart](../lib/dsplay/dsplay_session_binder.dart) | 通过 `householdId` 非空识别 `media_library` v1 会话，并使用 `masterKeyB64` 自动解密拉取云端媒体源 |
 
 ### 1.2 服务端（`media_library`）现有基础
 
@@ -77,7 +77,7 @@ sequenceDiagram
     TV->>TV: 内存生成临时 X25519 (tvPriv, tvPub) 与 128-bit 口令 ht
     TV->>B: "POST /api/v1/auth/qr (ephemeral_pubkey=tvPub, handoff_token_hash=SHA256(ht))"
     B-->>TV: "返回 qr_id, poll_secret, expires_in"
-    TV->>TV: "渲染二维码 ttplay://tv-auth?v=1&r=<qr_id>&pk=<tvPub>&ht=<ht>"
+    TV->>TV: "渲染二维码 dsplay://tv-auth?v=1&r=<qr_id>&pk=<tvPub>&ht=<ht>"
     loop 每 2 秒轮询
         TV->>B: "POST /api/v1/auth/qr/{qr_id}/poll (X-QR-Poll-Secret)"
         B-->>TV: "status: pending"
@@ -124,29 +124,29 @@ sequenceDiagram
 
 目前代码库中官方服务地址分散于多处环境变量定义：
 - `PLEZY_OFFICIAL_METADATA_URL`（[server_metadata_provider.dart](../lib/library/scrapers/server_metadata_provider.dart#L120-L123)）
-- `TTPLAY_RELAY_BASE_URL`（[ttplay_server.dart](../lib/services/ttplay_server.dart#L4)）
-- `TTPLAY_LOG_UPLOAD_URL`（[log_upload_service.dart](../lib/services/log_upload_service.dart#L11-L14)，当前默认 `'https://play.ttai.net'`）
+- `DSPLAY_RELAY_BASE_URL`（[dsplay_server.dart](../lib/services/dsplay_server.dart#L4)）
+- `DSPLAY_LOG_UPLOAD_URL`（[log_upload_service.dart](../lib/services/log_upload_service.dart#L11-L14)，当前默认 `'https://github.com/fu5502/DSPLAY'`）
 
 后续需抽象统一的 `BuiltinServerConfig`（位于 `lib/session/builtin_server_config.dart`）：
 
 1. **解析优先级**：
-   1. `--dart-define=TTPLAY_OFFICIAL_BASE_URL=...`（推荐统一编译参数）
+   1. `--dart-define=DSPLAY_OFFICIAL_BASE_URL=...`（推荐统一编译参数）
    2. 兼容回退 `PLEZY_OFFICIAL_METADATA_URL`
-   3. 兼容回退 `TTPLAY_RELAY_BASE_URL`
-   4. 最终默认回落值（默认使用官方服务地址 `https://play.ttai.net`，后续变更域名仅需修改此处一处）。
+   3. 兼容回退 `DSPLAY_RELAY_BASE_URL`
+   4. 最终默认回落值（默认使用官方服务地址 `https://github.com/fu5502/DSPLAY`，后续变更域名仅需修改此处一处）。
 2. **同源比较规范（`isSameServerOrigin(a, b)`）**：
    - 使用 `SelfHostedSession.normalizeServerUrl` 归一化，解析为 `Uri`；
    - 比较小写的 `scheme`、小写的 `host`、标准化端口（`http` 默认 `80`，`https` 默认 `443`）与去掉末尾 `/` 的 `path`；
    - 例：`https://official.example.com/` 与 `https://official.example.com:443` 判为同源（走场景 1）。
 
-### 3.2 二维码 URI 规范（`ttplay://tv-auth`）
+### 3.2 二维码 URI 规范（`dsplay://tv-auth`）
 
 二维码内容采用紧凑 URI，保证客厅 2–4 米距离、普通 TV 分辨率下也能快速对焦识别。
 
 #### 1. Relay 主模式 URI（约 115 字符，QR Version 4–5，纠错等级 `M`）
 
 ```text
-ttplay://tv-auth?v=1&r=<qr_id>&pk=<base64url(32B_tvPub)>&ht=<base64url(16B_ht)>[&b=<urlEncode(relayBaseUrl)>]
+dsplay://tv-auth?v=1&r=<qr_id>&pk=<base64url(32B_tvPub)>&ht=<base64url(16B_ht)>[&b=<urlEncode(relayBaseUrl)>]
 ```
 
 - 正常发版使用默认内置域名时**省略 `b` 参数**以保持二维码极致精简。
@@ -155,14 +155,14 @@ ttplay://tv-auth?v=1&r=<qr_id>&pk=<base64url(32B_tvPub)>&ht=<base64url(16B_ht)>[
 #### 2. LAN 降级模式 URI（仅当 TV 无法连接 `B` 时生成）
 
 ```text
-ttplay://tv-auth?v=1&m=lan&ips=<ip1,ip2,ip3>&p=<port>&pk=<base64url(32B_tvPub)>&ht=<base64url(16B_ht)>&dn=<urlEncode(deviceName)>&pl=<platform>&did=<deviceId>
+dsplay://tv-auth?v=1&m=lan&ips=<ip1,ip2,ip3>&p=<port>&pk=<base64url(32B_tvPub)>&ht=<base64url(16B_ht)>&dn=<urlEncode(deviceName)>&pl=<platform>&did=<deviceId>
 ```
 
 #### 3. URI 参数定义表
 
 | 参数 | 必填 | 模式 | 格式与说明 |
 | :--- | :---: | :--- | :--- |
-| `scheme` / `host` | 是 | 通用 | 固定 `ttplay://tv-auth`（解析时同时兼容 `plezy://tv-auth`） |
+| `scheme` / `host` | 是 | 通用 | 固定 `dsplay://tv-auth`（解析时同时兼容 `plezy://tv-auth`） |
 | `v` | 是 | 通用 | 协议版本号，当前固定 `1` |
 | `m` | 否 | 通用 | 模式标记：`relay`（缺省默认）或 `lan` |
 | `r` | Relay 必填 | Relay | 服务端返回的 `qr_id`（UUID 字符串） |
@@ -200,8 +200,8 @@ ttplay://tv-auth?v=1&m=lan&ips=<ip1,ip2,ip3>&p=<port>&pk=<base64url(32B_tvPub)>&
 
 | 信封类型 | 用途与传输载体 | HKDF `salt` | HKDF `info` | AES-GCM `aad` |
 | :--- | :--- | :--- | :--- | :--- |
-| **`QrHkEnvelope`** | 封装 `MasterKey`，作为 `encrypted_hk` 上传至目标服务器 `S`（含 `S == B`） | `utf8(targetQrId)` | `ttplay-qr-hk-v1` | `ttplay-qr-hk-v1:<targetQrId>` |
-| **`QrHandoffEnvelope`** | 封装私有服交接凭证，作为 `encrypted_handoff` 投递给 `B` 或 LAN `/handoff` | `base64urlDecode(ht)` | `ttplay-qr-handoff-v1` | `ttplay-qr-handoff-v1:<relayQrIdOrLan>:<ht>` |
+| **`QrHkEnvelope`** | 封装 `MasterKey`，作为 `encrypted_hk` 上传至目标服务器 `S`（含 `S == B`） | `utf8(targetQrId)` | `dsplay-qr-hk-v1` | `dsplay-qr-hk-v1:<targetQrId>` |
+| **`QrHandoffEnvelope`** | 封装私有服交接凭证，作为 `encrypted_handoff` 投递给 `B` 或 LAN `/handoff` | `base64urlDecode(ht)` | `dsplay-qr-handoff-v1` | `dsplay-qr-handoff-v1:<relayQrIdOrLan>:<ht>` |
 
 - **`QrHkEnvelope` 明文 JSON**（即使私有服 `S` 尚未升级补齐 `username`，TV 仍可由此直接还原完整会话）：
   ```json
@@ -363,7 +363,7 @@ stateDiagram-v2
 | 类型 | 文件路径 | 职责说明 |
 | :--- | :--- | :--- |
 | 新增 | `lib/session/builtin_server_config.dart` | 统一解析内置官方域名 `B`，提供 `isSameServerOrigin` 与编译期环境变量覆盖 |
-| 新增 | `lib/session/tv_qr_auth_protocol.dart` | `ttplay://tv-auth` URI 编解码、Base64URL 工具、`QrHkEnvelope` / `QrHandoffEnvelope` 模型 |
+| 新增 | `lib/session/tv_qr_auth_protocol.dart` | `dsplay://tv-auth` URI 编解码、Base64URL 工具、`QrHkEnvelope` / `QrHandoffEnvelope` 模型 |
 | 新增 | `lib/session/tv_qr_handoff_server.dart` | 纯断外网时的 LAN 临时 HTTP 降级接收器（`/ping`、`/handoff`、局域网 IP 筛选） |
 | 新增 | `lib/screens/auth/tv_self_hosted_qr_login_screen.dart` | TV 端 10-Foot 扫码登录页（支持 Relay 主模式、LAN 自动降级、倒计时与状态联动） |
 | 新增 | `lib/screens/auth/mobile_qr_scan_screen.dart` | 手机端 `mobile_scanner` 相机扫码页（支持闪光灯、相册识别与异常提示） |
@@ -458,7 +458,7 @@ static Future<Map<String, dynamic>> openQrPayload({
 - **相机页交互**：
   - 顶部悬浮返回、手电筒开关、相册选图识别入口（可选，调用 `MobileScannerController.analyzeImage`，方便家人远程发截图扫码）；
   - 权限被拒时展示带「前往系统设置」按钮的占位引导；
-  - 捕获合法 `ttplay://tv-auth` 条码后立即防抖暂停识别，请求 `inspectTvQrPayload` 并在底部弹出 `TvQrAuthorizeSheet`。
+  - 捕获合法 `dsplay://tv-auth` 条码后立即防抖暂停识别，请求 `inspectTvQrPayload` 并在底部弹出 `TvQrAuthorizeSheet`。
 - **确认授权 Sheet**：
   - 展示目标设备卡片（图标 + TV 设备名 + 平台）、即将登录的服务器名称与 URL、当前账号名；
   - 若当前账号是户主或拥有 `PermManageMembers` 且家庭存在多个活跃成员，展示成员选择器（默认选中手机当前成员）；
@@ -474,7 +474,7 @@ static Future<Map<String, dynamic>> openQrPayload({
 | Key | 中文 (`zh`) | 英文 (`en`) |
 | :--- | :--- | :--- |
 | `session.qr.tvTitle` | 扫码登录自建服务器 | Scan to Sign In |
-| `session.qr.step1` | 1. 打开已登录自建服务器的手机端 TTPlay | 1. Open TTPlay on your signed-in phone |
+| `session.qr.step1` | 1. 打开已登录自建服务器的手机端 DSPLAY | 1. Open DSPLAY on your signed-in phone |
 | `session.qr.step2` | 2. 点击首页右上角账号菜单「扫一扫登录 TV」 | 2. Tap "Scan to Sign In on TV" from the account menu |
 | `session.qr.step3` | 3. 扫描左侧二维码并在手机端确认授权 | 3. Scan the QR code and confirm on your phone |
 | `session.qr.waitingCountdown` | 等待扫码 · 剩余 ${time} | Waiting for scan · ${time} left |

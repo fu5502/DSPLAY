@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:os_media_controls/os_media_controls.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/settings_service.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/settings_service.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -31,8 +31,8 @@ void main() {
     final player = _RefusingPlayer();
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       testBody: () async {
         final screenKey = GlobalKey<VideoPlayerScreenState>();
         await tester.pumpWidget(_screen(screenKey));

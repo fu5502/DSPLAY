@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TTPlay</string>
+	<string>DSPLAY</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<!-- tvOS takes CFBundleAlternateIcons as an array of icon names. The asset catalog compiler
@@ -47,7 +47,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>TTPlay</string>
+	<string>DSPLAY</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -60,15 +60,15 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.ttai.ttplay.play</string>
+			<string>io.github.fu5502.dsplay.play</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>ttplay</string>
+				<string>dsplay</string>
 				<string>plezy</string>
 			</array>
 		</dict>
 	</array>
-	<!-- plezy:// links reach Dart through DeepLinkPlugin (com.ttai.ttplay/deep_link);
+	<!-- plezy:// links reach Dart through DeepLinkPlugin (io.github.fu5502.dsplay/deep_link);
 	     Flutter's router must not also push them as named routes. -->
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>

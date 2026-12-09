@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/crashes"
-	"ttplay/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/crashes"
+	"io.github.fu5502/media_library/internal/security"
 )
 
 const (

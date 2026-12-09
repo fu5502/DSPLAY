@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 var (
@@ -592,7 +592,7 @@ func (s *Service) bangumiRequest(
 		u.RawQuery = query.Encode()
 	}
 	headers := map[string]string{
-		"User-Agent": "ttplay-media-server/1.0 (anime metadata lookup)",
+		"User-Agent": "dsplay-media-server/1.0 (anime metadata lookup)",
 	}
 	if strings.TrimSpace(token) != "" {
 		headers["Authorization"] = "Bearer " + strings.TrimSpace(token)

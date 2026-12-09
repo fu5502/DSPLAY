@@ -1,10 +1,10 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/media_server_client.dart';
-import 'package:ttplay/providers/download_provider.dart';
-import 'package:ttplay/utils/global_key_utils.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/media_server_client.dart';
+import 'package:dsplay/providers/download_provider.dart';
+import 'package:dsplay/utils/global_key_utils.dart';
 
 /// Seeds `downloaded_media` rows at an arbitrary [status] so tests can start
 /// from completed, downloading, or paused state.

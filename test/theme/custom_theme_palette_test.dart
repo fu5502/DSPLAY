@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/settings_export_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/theme/palette_contrast.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/settings_export_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/theme/palette_contrast.dart';
 
 import '../test_helpers/prefs.dart';
 

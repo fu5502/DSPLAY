@@ -8,7 +8,7 @@ import '../library/library_scrape_runner.dart';
 import '../library/library_settings.dart';
 import '../library_cloud/scan_session_runner.dart';
 import '../screens/storage/scraper_settings_screen.dart';
-import '../ttplay/ttplay_session_binder.dart';
+import '../dsplay/dsplay_session_binder.dart';
 import 'app_icon.dart';
 
 /// Compact top-bar indicator displaying local or cloud library scan/scrape
@@ -25,9 +25,9 @@ class LibraryStatusIndicator extends StatelessWidget {
       scans = null;
     }
 
-    TtplaySessionBinder? binder;
+    DSPLAYSessionBinder? binder;
     try {
-      binder = context.watch<TtplaySessionBinder?>();
+      binder = context.watch<DSPLAYSessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -96,7 +96,7 @@ class LibraryStatusIndicator extends StatelessWidget {
     return Tooltip(message: status.tooltip, child: content);
   }
 
-  static _LibraryStatus? _resolveStatus(LibraryScanService? scans, TtplaySessionBinder? binder) {
+  static _LibraryStatus? _resolveStatus(LibraryScanService? scans, DSPLAYSessionBinder? binder) {
     final job = scans?.update;
     final files = job?.filesSeen ?? scans?.standaloneScanFiles;
     final scanError = scans?.updateError;

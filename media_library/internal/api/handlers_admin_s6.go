@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/danmaku"
-	"ttplay/media_library/internal/metadata"
-	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/subtitles"
-	"ttplay/media_library/web"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/danmaku"
+	"io.github.fu5502/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/subtitles"
+	"io.github.fu5502/media_library/web"
 )
 
 type PlatformOverview struct {

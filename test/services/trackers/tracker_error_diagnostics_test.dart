@@ -3,21 +3,21 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/models/trackers/device_code.dart';
-import 'package:ttplay/services/trackers/anilist/anilist_client.dart';
-import 'package:ttplay/services/trackers/mal/mal_auth_service.dart';
-import 'package:ttplay/services/trackers/mal/mal_client.dart';
-import 'package:ttplay/services/trackers/oauth_proxy_client.dart';
-import 'package:ttplay/services/trackers/simkl/simkl_auth_service.dart';
-import 'package:ttplay/services/trackers/simkl/simkl_client.dart';
-import 'package:ttplay/services/trackers/tracker_connect_runner.dart';
-import 'package:ttplay/services/trackers/tracker_exceptions.dart';
-import 'package:ttplay/services/trackers/tracker_constants.dart';
-import 'package:ttplay/services/trackers/tracker_session.dart';
-import 'package:ttplay/services/trackers/trakt/trakt_auth_service.dart';
-import 'package:ttplay/services/trackers/trakt/trakt_client.dart';
-import 'package:ttplay/utils/app_logger.dart';
-import 'package:ttplay/utils/log_redaction_manager.dart';
+import 'package:dsplay/models/trackers/device_code.dart';
+import 'package:dsplay/services/trackers/anilist/anilist_client.dart';
+import 'package:dsplay/services/trackers/mal/mal_auth_service.dart';
+import 'package:dsplay/services/trackers/mal/mal_client.dart';
+import 'package:dsplay/services/trackers/oauth_proxy_client.dart';
+import 'package:dsplay/services/trackers/simkl/simkl_auth_service.dart';
+import 'package:dsplay/services/trackers/simkl/simkl_client.dart';
+import 'package:dsplay/services/trackers/tracker_connect_runner.dart';
+import 'package:dsplay/services/trackers/tracker_exceptions.dart';
+import 'package:dsplay/services/trackers/tracker_constants.dart';
+import 'package:dsplay/services/trackers/tracker_session.dart';
+import 'package:dsplay/services/trackers/trakt/trakt_auth_service.dart';
+import 'package:dsplay/services/trackers/trakt/trakt_client.dart';
+import 'package:dsplay/utils/app_logger.dart';
+import 'package:dsplay/utils/log_redaction_manager.dart';
 
 const _canaries = <String>[
   'fint-access-Q7w9',

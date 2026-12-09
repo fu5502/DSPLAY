@@ -1,9 +1,9 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/screens/video_player/playback_diagnostics_logger.dart';
-import 'package:ttplay/utils/app_logger.dart' as logging;
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/screens/video_player/playback_diagnostics_logger.dart';
+import 'package:dsplay/utils/app_logger.dart' as logging;
 
 class _RecordingLogOutput extends LogOutput {
   final List<String> lines = [];

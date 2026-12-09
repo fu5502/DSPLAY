@@ -5,10 +5,10 @@ project(runner LANGUAGES CXX)
 # registered by the runner subdirectory.
 include(CTest)
 
-set(BINARY_NAME "ttplay")
+set(BINARY_NAME "dsplay")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "com.ttai.ttplay")
+set(APPLICATION_ID "io.github.fu5502.dsplay")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -152,9 +152,9 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
 endif()
 
 # Bundle the Rust native streaming engine when built.
-set(TTPLAY_STREAM_SO "${CMAKE_CURRENT_SOURCE_DIR}/../native/ttplay_stream/target/release/libttplay_stream.so")
-if(EXISTS "${TTPLAY_STREAM_SO}")
-  install(FILES "${TTPLAY_STREAM_SO}"
+set(DSPLAY_STREAM_SO "${CMAKE_CURRENT_SOURCE_DIR}/../native/dsplay_stream/target/release/libdsplay_stream.so")
+if(EXISTS "${DSPLAY_STREAM_SO}")
+  install(FILES "${DSPLAY_STREAM_SO}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()

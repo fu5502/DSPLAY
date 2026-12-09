@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
 
 /// Contract tests for the Jellyfin/Emby dialect discriminator.
 ///

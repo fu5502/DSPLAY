@@ -13,22 +13,22 @@ import (
 	"sync"
 	"time"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/applog"
-	"ttplay/media_library/internal/clientlogs"
-	"ttplay/media_library/internal/crashes"
-	"ttplay/media_library/internal/danmaku"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/drive"
-	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/feed"
-	"ttplay/media_library/internal/keyring"
-	"ttplay/media_library/internal/library"
-	"ttplay/media_library/internal/metadata"
-	"ttplay/media_library/internal/platform"
-	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/subtitles"
-	"ttplay/media_library/internal/userdata"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/applog"
+	"io.github.fu5502/media_library/internal/clientlogs"
+	"io.github.fu5502/media_library/internal/crashes"
+	"io.github.fu5502/media_library/internal/danmaku"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/drive"
+	"io.github.fu5502/media_library/internal/events"
+	"io.github.fu5502/media_library/internal/feed"
+	"io.github.fu5502/media_library/internal/keyring"
+	"io.github.fu5502/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/platform"
+	"io.github.fu5502/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/subtitles"
+	"io.github.fu5502/media_library/internal/userdata"
 )
 
 const (
@@ -36,7 +36,7 @@ const (
 	currentProtocolVersion = 1
 )
 
-// ServerVersion is injected at link time via `-ldflags "-X ttplay/media_library/internal/api.ServerVersion=..."`.
+// ServerVersion is injected at link time via `-ldflags "-X io.github.fu5502/media_library/internal/api.ServerVersion=..."`.
 var ServerVersion = "dev"
 
 // CurrentServerVersion returns the trimmed server build version string.
@@ -501,7 +501,7 @@ func (s *Server) withProtocolVersionCheck(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		if strings.HasPrefix(p, "/api/v1/") && p != "/api/v1/public/bootstrap" && p != "/api/v1/health" {
-			if raw := strings.TrimSpace(r.Header.Get("X-TTPlay-Client")); raw != "" {
+			if raw := strings.TrimSpace(r.Header.Get("X-DSPLAY-Client")); raw != "" {
 				parts := strings.Split(raw, "/")
 				if len(parts) >= 3 {
 					if ver, err := strconv.Atoi(strings.TrimSpace(parts[2])); err == nil {

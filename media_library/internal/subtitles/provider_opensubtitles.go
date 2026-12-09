@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 type openSubSearchResp struct {
@@ -115,7 +115,7 @@ func (s *Service) searchOpenSubtitles(ctx context.Context, cfg db.ServerSettings
 	u.RawQuery = q.Encode()
 	headers := map[string]string{
 		"Api-Key":    cfg.OpenSubtitlesAPIKey,
-		"User-Agent": "TTPlay v1.0",
+		"User-Agent": "DSPLAY v1.0",
 		"Accept":     "application/json",
 	}
 	body, _, status, err := s.doRequestBytes(ctx, http.MethodGet, u.String(), cfg.MetadataProxy, headers, nil)
@@ -200,7 +200,7 @@ func (s *Service) downloadOpenSubtitles(ctx context.Context, cfg db.ServerSettin
 	dlEndpoint := strings.TrimRight(cfg.OpenSubtitlesAPIBase, "/") + "/download"
 	headers := map[string]string{
 		"Api-Key":    cfg.OpenSubtitlesAPIKey,
-		"User-Agent": "TTPlay v1.0",
+		"User-Agent": "DSPLAY v1.0",
 		"Accept":     "application/json",
 	}
 	respBody, _, status, err := s.doRequestBytes(

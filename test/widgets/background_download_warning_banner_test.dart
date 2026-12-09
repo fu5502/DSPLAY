@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/services/background_work_diagnostics_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/widgets/background_download_warning_banner.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/services/background_work_diagnostics_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/widgets/background_download_warning_banner.dart';
 
 import '../test_helpers/prefs.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.ttai.ttplay/device.background-warning-test');
+  const channel = MethodChannel('io.github.fu5502.dsplay/device.background-warning-test');
   late Map<String, Object?> signals;
   late List<MethodCall> calls;
 

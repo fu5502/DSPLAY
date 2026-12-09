@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/models/plex/plex_metadata_preferences.dart';
-import 'package:ttplay/services/plex_mappers.dart';
+import 'package:dsplay/models/plex/plex_metadata_preferences.dart';
+import 'package:dsplay/services/plex_mappers.dart';
 
 void main() {
   group('PlexMetadataPreferences', () {

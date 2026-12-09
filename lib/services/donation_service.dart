@@ -1,6 +1,6 @@
 class DonationService {
   static const String donationUrl = '';
 
-  /// Suppressed in TTPlay builds.
+  /// Suppressed in DSPLAY builds.
   static bool get isEnabled => false;
 }

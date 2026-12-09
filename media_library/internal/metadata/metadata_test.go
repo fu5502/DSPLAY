@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func openTestMetadataService(t *testing.T) (*Service, *db.Store) {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/vault"
 
 	_ "modernc.org/sqlite"
 )

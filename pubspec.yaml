@@ -1,7 +1,7 @@
-name: ttplay
-description: "TTPlay - Cross-platform smart media library and universal player (based on Plezy)"
+name: dsplay
+description: "DSPLAY - Cross-platform smart media library and universal player (based on Plezy)"
 publish_to: "none"
-version: 2.26.51+210
+version: 2.27.0+211
 
 environment:
   # Dart floor stays 3.12: freezed 3.x emits `final` constructor parameters,
@@ -143,10 +143,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/licenses/SpatialAudioBridge.txt
-    - assets/ttplay.png
+    - assets/dsplay.png
     - assets/login-glacier.webp
-    - assets/ttplay_icon.png
-    - assets/ttplay_adaptive_foreground.png
+    - assets/dsplay_icon.png
+    - assets/dsplay_adaptive_foreground.png
     - assets/default_user_avatar.png
     - assets/plex_chevron.svg
     - assets/jellyfin_icon.svg

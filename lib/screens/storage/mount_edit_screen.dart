@@ -22,7 +22,7 @@ import '../../storage/oauth_drive_provider.dart';
 import '../../storage/storage_driver.dart';
 import '../../storage/storage_mount.dart';
 import '../../storage/storage_path.dart';
-import '../../ttplay/ttplay_session_binder.dart';
+import '../../dsplay/dsplay_session_binder.dart';
 import '../../utils/platform_detector.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/desktop_top_bar.dart';
@@ -354,9 +354,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
     }
     final manager = context.read<MountManager>();
     final scans = context.read<LibraryScanService>();
-    TtplaySessionBinder? binder;
+    DSPLAYSessionBinder? binder;
     try {
-      binder = context.read<TtplaySessionBinder?>();
+      binder = context.read<DSPLAYSessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -950,9 +950,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
     if (mounted && saved == true) _finishSave(route);
   }
 
-  bool _hasTtplayAccount(BuildContext context) {
+  bool _hasDSPLAYAccount(BuildContext context) {
     try {
-      return context.watch<TtplaySessionBinder?>()?.cloudApiClient != null;
+      return context.watch<DSPLAYSessionBinder?>()?.cloudApiClient != null;
     } on ProviderNotFoundException {
       return false;
     }
@@ -961,7 +961,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
   Widget _picker() {
     final phone = PlatformDetector.isPhone(context);
     final allowPc = _canUseQuarkPc(context);
-    final signedIn = _hasTtplayAccount(context);
+    final signedIn = _hasDSPLAYAccount(context);
     final colors = storageThemeColors(context);
     final theme = Theme.of(context);
 
@@ -1129,7 +1129,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
           desktopCard(StorageKind.smb),
           desktopCard(StorageKind.webdav),
         ]),
-        groupHeader('云盘存储', badge: signedIn ? null : '网盘授权需登录 TTPlay'),
+        groupHeader('云盘存储', badge: signedIn ? null : '网盘授权需登录 DSPLAY'),
         grid([
           desktopCard(StorageKind.quark),
           for (final provider in cloudProviders) desktopCard(StorageKind.oauthDrive, provider: provider),

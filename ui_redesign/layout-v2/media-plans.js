@@ -1,4 +1,4 @@
-/* TTPlay 媒体页面布局评审。每组三项依次用于 A、B、C 版。 */
+/* DSPLAY 媒体页面布局评审。每组三项依次用于 A、B、C 版。 */
 (() => {
   const plans = window.layoutPlans || (window.layoutPlans = {});
   function choices(items) {

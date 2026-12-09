@@ -6,16 +6,16 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/library/deterministic_keys.dart';
-import 'package:ttplay/storage/drivers/guangyapan_api.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_driver.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/drivers/pan139_api.dart';
-import 'package:ttplay/storage/drivers/pan189_api.dart';
-import 'package:ttplay/storage/oauth_drive_provider.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/storage/stream_proxy.dart';
+import 'package:dsplay/library/deterministic_keys.dart';
+import 'package:dsplay/storage/drivers/guangyapan_api.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_driver.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/drivers/pan139_api.dart';
+import 'package:dsplay/storage/drivers/pan189_api.dart';
+import 'package:dsplay/storage/oauth_drive_provider.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/storage/stream_proxy.dart';
 
 void main() {
   group('OAuthDriveGrant & DeterministicKeys for new cloud drives', () {
@@ -532,12 +532,14 @@ void main() {
       expect(items[0].isDirectory, isTrue);
       expect(items[1].size, 2048);
 
-      final link = await driver.resolveDirectPlayback(items[1]);
-      expect(link.link.url.toString(), 'https://dl.guangyapan.com/ep01.mp4');
+      await withClock(Clock.fixed(now), () async {
+        final link = await driver.resolveDirectPlayback(items[1]);
+        expect(link.link.url.toString(), 'https://dl.guangyapan.com/ep01.mp4');
 
-      final quota = await driver.probeAccount();
-      expect(quota.usedBytes, 5000);
-      expect(quota.totalBytes, 200000);
+        final quota = await driver.probeAccount();
+        expect(quota.usedBytes, 5000);
+        expect(quota.totalBytes, 200000);
+      });
     });
   });
 

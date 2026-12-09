@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef TTPLAY_FFMPEG_AUDIO_BUFFER_H_
-#define TTPLAY_FFMPEG_AUDIO_BUFFER_H_
+#ifndef DSPLAY_FFMPEG_AUDIO_BUFFER_H_
+#define DSPLAY_FFMPEG_AUDIO_BUFFER_H_
 
 #include <limits.h>
 #include <stdint.h>
 
-namespace ttplay {
+namespace dsplay {
 namespace ffmpeg {
 
 inline bool CheckedAudioByteCount(int sample_count, int channel_count, int bytes_per_sample, int* byte_count) {
@@ -43,6 +43,6 @@ inline bool CheckedAddByteCount(int current_size, int additional_size, int* tota
 }
 
 }  // namespace ffmpeg
-}  // namespace ttplay
+}  // namespace dsplay
 
-#endif  // TTPLAY_FFMPEG_AUDIO_BUFFER_H_
+#endif  // DSPLAY_FFMPEG_AUDIO_BUFFER_H_

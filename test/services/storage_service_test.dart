@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/media/library_query.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/media/library_query.dart';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/storage_service.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/storage_service.dart';
 
 import '../test_helpers/prefs.dart';
 

@@ -26,7 +26,7 @@ import 'app_logger.dart';
 /// Schannel) and is left alone.
 abstract final class CertificateTrust {
   @visibleForTesting
-  static const MethodChannel channel = MethodChannel('com.ttai.ttplay/user_certificates');
+  static const MethodChannel channel = MethodChannel('io.github.fu5502.dsplay/user_certificates');
 
   /// Parent domains of every hard-coded HTTPS endpoint, matched together with
   /// their subdomains. Kept equal to the `<domain-config>` in
@@ -44,7 +44,7 @@ abstract final class CertificateTrust {
     // Redirect target of github.com release asset downloads, never written in source.
     'githubusercontent.com',
     'image.tmdb.org',
-    'ttai.net',
+    'io.github.fu5502',
   };
 
   static SecurityContext? _userAuthorities;

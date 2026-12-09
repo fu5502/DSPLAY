@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/models/shader_preset.dart';
-import 'package:ttplay/mpv/player/player.dart';
-import 'package:ttplay/services/shader_asset_loader.dart';
-import 'package:ttplay/services/shader_service.dart';
+import 'package:dsplay/models/shader_preset.dart';
+import 'package:dsplay/mpv/player/player.dart';
+import 'package:dsplay/services/shader_asset_loader.dart';
+import 'package:dsplay/services/shader_service.dart';
 
 import '../test_helpers/io_fakes.dart';
 

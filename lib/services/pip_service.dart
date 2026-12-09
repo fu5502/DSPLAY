@@ -2,10 +2,10 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:ttplay/i18n/strings.g.dart';
+import 'package:dsplay/i18n/strings.g.dart';
 
 class PipService {
-  static const MethodChannel _channel = MethodChannel('com.ttai.ttplay/pip');
+  static const MethodChannel _channel = MethodChannel('io.github.fu5502.dsplay/pip');
 
   /// PiP is only implemented natively on Android, iOS, and macOS.
   static bool get _isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;

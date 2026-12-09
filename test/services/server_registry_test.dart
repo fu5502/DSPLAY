@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/plex_auth_service.dart';
-import 'package:ttplay/services/server_registry.dart';
-import 'package:ttplay/services/storage_service.dart';
+import 'package:dsplay/services/plex_auth_service.dart';
+import 'package:dsplay/services/server_registry.dart';
+import 'package:dsplay/services/storage_service.dart';
 
 import '../test_helpers/prefs.dart';
 

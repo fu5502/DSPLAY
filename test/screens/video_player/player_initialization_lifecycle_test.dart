@@ -3,15 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/focus/focusable_button.dart';
-import 'package:ttplay/providers/playback_state_provider.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/media/media_source_info.dart';
-import 'package:ttplay/services/playback_coordinator.dart';
-import 'package:ttplay/services/playback_subtitle_resolver.dart';
-import 'package:ttplay/screens/video_player_screen.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/subtitle_preference.dart';
+import 'package:dsplay/focus/focusable_button.dart';
+import 'package:dsplay/providers/playback_state_provider.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/media/media_source_info.dart';
+import 'package:dsplay/services/playback_coordinator.dart';
+import 'package:dsplay/services/playback_subtitle_resolver.dart';
+import 'package:dsplay/screens/video_player_screen.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/subtitle_preference.dart';
 import 'package:provider/provider.dart';
 
 import '../../test_helpers/media_items.dart';
@@ -345,8 +345,8 @@ void main() {
     var initializeCount = 0;
 
     await withMockPlayerChannels(
-      methodChannelName: 'com.ttai.ttplay/mpv_player',
-      eventChannelName: 'com.ttai.ttplay/mpv_player/events',
+      methodChannelName: 'io.github.fu5502.dsplay/mpv_player',
+      eventChannelName: 'io.github.fu5502.dsplay/mpv_player/events',
       methodHandler: (call) {
         calls.add(call);
         switch (call.method) {

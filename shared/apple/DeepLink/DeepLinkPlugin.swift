@@ -5,7 +5,7 @@
   import FlutterMacOS
 #endif
 
-/// Answers `com.ttai.ttplay/deep_link` on iOS, iPadOS, tvOS and macOS: hands every `plezy:` URL the
+/// Answers `io.github.fu5502.dsplay/deep_link` on iOS, iPadOS, tvOS and macOS: hands every `plezy:` URL the
 /// system opens the app with to Dart unchanged.
 ///
 /// Dart owns the link grammar (lib/services/deep_links/deep_link.dart), so only the scheme is
@@ -13,7 +13,7 @@
 /// switches the engine to live delivery, after which `onLink` delivers each new link and only a
 /// `true` reply clears it. Compiled into the iOS, tvOS and macOS Runners.
 final class DeepLinkPlugin: NSObject, FlutterPlugin {
-  private static let schemes: Set<String> = ["ttplay", "plezy"]
+  private static let schemes: Set<String> = ["dsplay", "plezy"]
   // Process-wide so a link received before a (re)created engine registers is not lost.
   private static let delivery = DeepLinkDeliveryCoordinator()
   private static var channel: FlutterMethodChannel?
@@ -24,7 +24,7 @@ final class DeepLinkPlugin: NSObject, FlutterPlugin {
     #else
       let messenger = registrar.messenger()
     #endif
-    let channel = FlutterMethodChannel(name: "com.ttai.ttplay/deep_link", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "io.github.fu5502.dsplay/deep_link", binaryMessenger: messenger)
     Self.channel = channel
     delivery.bindEngine()
     let instance = DeepLinkPlugin()
@@ -36,7 +36,7 @@ final class DeepLinkPlugin: NSObject, FlutterPlugin {
     #endif
   }
 
-  /// The string Dart receives for `url`, or nil when it is not a TTPlay link.
+  /// The string Dart receives for `url`, or nil when it is not a DSPLAY link.
   static func forwardedLink(for url: URL) -> String? {
     guard let scheme = url.scheme?.lowercased(), schemes.contains(scheme) else { return nil }
     return url.absoluteString

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_browser_dialect.dart';
-import 'package:ttplay/services/jellyfin_lan_discovery_service.dart';
-import 'package:ttplay/utils/udp_broadcast_sockets.dart';
+import 'package:dsplay/media/media_browser_dialect.dart';
+import 'package:dsplay/services/jellyfin_lan_discovery_service.dart';
+import 'package:dsplay/utils/udp_broadcast_sockets.dart';
 
 void main() {
   group('JellyfinLanDiscoveryService', () {

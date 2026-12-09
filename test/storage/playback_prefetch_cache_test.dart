@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
-import 'package:ttplay/storage/http_range_reader.dart';
-import 'package:ttplay/storage/playback_prefetch_cache.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/utils/app_logger.dart' as logging;
+import 'package:dsplay/storage/http_range_reader.dart';
+import 'package:dsplay/storage/playback_prefetch_cache.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/utils/app_logger.dart' as logging;
 
 class _RecordingLogOutput extends LogOutput {
   final List<String> lines = [];

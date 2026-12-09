@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:ttplay/media/ids.dart';
+import 'package:dsplay/media/ids.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/mixins/deletion_aware.dart';
-import 'package:ttplay/utils/deletion_notifier.dart';
+import 'package:dsplay/mixins/deletion_aware.dart';
+import 'package:dsplay/utils/deletion_notifier.dart';
 
 class _Probe extends StatefulWidget {
   const _Probe({this.onState, this.serverIdOverride, this.globalKeysOverride, required this.itemIdsOverride});

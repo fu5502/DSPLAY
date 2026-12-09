@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/models/sync_config_entry.dart';
-import 'package:ttplay/services/cloud_synced_settings_bridge.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/sync_config_store.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/models/sync_config_entry.dart';
+import 'package:dsplay/services/cloud_synced_settings_bridge.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/sync_config_store.dart';
 
 import '../test_helpers/prefs.dart';
 

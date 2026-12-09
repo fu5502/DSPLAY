@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/models/livetv_capture_buffer.dart';
-import 'package:ttplay/utils/formatters.dart';
-import 'package:ttplay/widgets/video_controls/widgets/live_timeline_bar.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/models/livetv_capture_buffer.dart';
+import 'package:dsplay/utils/formatters.dart';
+import 'package:dsplay/widgets/video_controls/widgets/live_timeline_bar.dart';
 
 import '../test_helpers/watch_together_fakes.dart';
 

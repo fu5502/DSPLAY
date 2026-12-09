@@ -4,23 +4,23 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ttplay/storage/drivers/oauth_drive_grant.dart';
-import 'package:ttplay/storage/drivers/quark_fn_oauth.dart';
-import 'package:ttplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/drivers/oauth_drive_grant.dart';
+import 'package:dsplay/storage/drivers/quark_fn_oauth.dart';
+import 'package:dsplay/storage/storage_driver.dart';
 
 void main() {
   test('tryParseQuarkFnCallbackUrl extracts nonce and error only for matching callback URL', () {
-    expect(tryParseQuarkFnCallbackUrl('https://ttplay.local/oauth/quark-fn/callback?nonce=n-123'), (
+    expect(tryParseQuarkFnCallbackUrl('https://dsplay.local/oauth/quark-fn/callback?nonce=n-123'), (
       nonce: 'n-123',
       error: null,
     ));
-    expect(tryParseQuarkFnCallbackUrl('https://ttplay.local/oauth/quark-fn/callback?error=access_denied'), (
+    expect(tryParseQuarkFnCallbackUrl('https://dsplay.local/oauth/quark-fn/callback?error=access_denied'), (
       nonce: null,
       error: 'access_denied',
     ));
     expect(tryParseQuarkFnCallbackUrl('https://pan.quark.cn/open/v1/oauth/authorize?nonce=n-123'), isNull);
-    expect(tryParseQuarkFnCallbackUrl('https://evil.ttplay.local/oauth/quark-fn/callback?nonce=n-123'), isNull);
-    expect(tryParseQuarkFnCallbackUrl('http://ttplay.local/oauth/quark-fn/callback?nonce=n-123'), isNull);
+    expect(tryParseQuarkFnCallbackUrl('https://evil.dsplay.local/oauth/quark-fn/callback?nonce=n-123'), isNull);
+    expect(tryParseQuarkFnCallbackUrl('http://dsplay.local/oauth/quark-fn/callback?nonce=n-123'), isNull);
   });
 
   test('fetchQuarkFnAuthUrl parses pan.quark.cn URL and rejects invalid gateway responses', () async {

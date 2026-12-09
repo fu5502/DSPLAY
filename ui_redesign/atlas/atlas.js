@@ -34,7 +34,7 @@
    get('modes').innerHTML=Object.entries(views).map(([key,v])=>'<button data-mode="'+key+'" aria-pressed="'+(state.mode===key)+'">'+v+'</button>').join('');
    renderTree();if(changed&&!get('findPage').value){const active=get('tree').querySelector('[aria-current=page]');if(active){const tree=get('tree'),r=active.getBoundingClientRect(),t=tree.getBoundingClientRect();if(r.bottom>t.bottom||r.top<t.top)tree.scrollTop+=r.top-t.top-60}}
    get('note').textContent=p.overrides?.[d]?.notes||p.notes;get('platformNote').textContent=(d==='phone'&&p.group==='播放器'?'手机播放面板按横屏布局，给视频画面和辅助面板分别留出空间。':deviceTips[d]);
-   document.title=p.title+' · '+devices[d]+' · TTPlay 界面图册';renderBoard();renderSources();
+   document.title=p.title+' · '+devices[d]+' · DSPLAY 界面图册';renderBoard();renderSources();
  }
  function renderTree(){
    const search=get('findPage').value.trim().toLowerCase();const list=available(state.device);

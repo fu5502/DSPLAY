@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/utils/rating_utils.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/utils/rating_utils.dart';
 
 void main() {
   setUpAll(() => LocaleSettings.setLocaleRaw('en'));

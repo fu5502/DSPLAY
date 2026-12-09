@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/media/media_version.dart';
-import 'package:ttplay/media/media_version_preference.dart';
+import 'package:dsplay/media/media_version.dart';
+import 'package:dsplay/media/media_version_preference.dart';
 
 void main() {
   const versions = [

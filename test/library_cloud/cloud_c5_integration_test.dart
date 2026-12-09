@@ -4,31 +4,31 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/library/scrapers/server_metadata_provider.dart';
-import 'package:ttplay/library_cloud/cloud_keyring.dart';
-import 'package:ttplay/media/media_backend.dart';
-import 'package:ttplay/media/media_item.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/media/work_identity.dart';
-import 'package:ttplay/media/work_skip_settings.dart';
-import 'package:ttplay/models/sync_config_entry.dart';
-import 'package:ttplay/mpv/mpv.dart';
-import 'package:ttplay/services/cloud_synced_settings_bridge.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/sync_config_store.dart';
-import 'package:ttplay/services/work_playback_prefs_store.dart';
-import 'package:ttplay/services/work_skip_settings_store.dart';
-import 'package:ttplay/services/work_track_prefs_store.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/ttplay/ttplay_session_binder.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/library/scrapers/server_metadata_provider.dart';
+import 'package:dsplay/library_cloud/cloud_keyring.dart';
+import 'package:dsplay/media/media_backend.dart';
+import 'package:dsplay/media/media_item.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/media/work_identity.dart';
+import 'package:dsplay/media/work_skip_settings.dart';
+import 'package:dsplay/models/sync_config_entry.dart';
+import 'package:dsplay/mpv/mpv.dart';
+import 'package:dsplay/services/cloud_synced_settings_bridge.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/sync_config_store.dart';
+import 'package:dsplay/services/work_playback_prefs_store.dart';
+import 'package:dsplay/services/work_skip_settings_store.dart';
+import 'package:dsplay/services/work_track_prefs_store.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/dsplay/dsplay_session_binder.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -99,7 +99,7 @@ void main() {
   });
 
   test(
-    'TtplaySessionBinder pulls only personal state, uploads by work key and preserves the local library on logout',
+    'DSPLAYSessionBinder pulls only personal state, uploads by work key and preserves the local library on logout',
     () async {
       resetSharedPreferencesForTest();
       final prevOverrides = HttpOverrides.current;
@@ -265,7 +265,7 @@ void main() {
       addTearDown(settingsSyncBridge.detach);
 
       var localLibraryMutatedCalls = 0;
-      final binder = TtplaySessionBinder(
+      final binder = DSPLAYSessionBinder(
         sessionController: sessionController,
         serverManager: serverManager,
         localLibraryClient: localClient,
@@ -283,7 +283,7 @@ void main() {
 
       // Verify all poster artwork routes through our media_library server (never direct to TMDB).
       final proxiedThumb = localClient.thumbnailUrl('/abc123.jpg', width: 500);
-      expect(proxiedThumb, startsWith('https://play.ttai.net/api/v1/public/metadata/artwork?src=%2Fabc123.jpg'));
+      expect(proxiedThumb, startsWith('https://github.com/fu5502/DSPLAY/api/v1/public/metadata/artwork?src=%2Fabc123.jpg'));
       expect(proxiedThumb, isNot(contains('usr_tok')));
       expect(proxiedThumb, isNot(contains('image.tmdb.org')));
 

@@ -3,14 +3,14 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:ttplay/mpv/player/player.dart';
-import 'package:ttplay/mpv/player/player_state.dart';
-import 'package:ttplay/providers/shader_provider.dart';
-import 'package:ttplay/screens/video_player/visual_effects_controller.dart';
-import 'package:ttplay/services/ambient_lighting_service.dart';
-import 'package:ttplay/services/settings_service.dart';
-import 'package:ttplay/services/video_filter_manager.dart';
-import 'package:ttplay/widgets/video_controls/widgets/player_toast_indicator.dart';
+import 'package:dsplay/mpv/player/player.dart';
+import 'package:dsplay/mpv/player/player_state.dart';
+import 'package:dsplay/providers/shader_provider.dart';
+import 'package:dsplay/screens/video_player/visual_effects_controller.dart';
+import 'package:dsplay/services/ambient_lighting_service.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/services/video_filter_manager.dart';
+import 'package:dsplay/widgets/video_controls/widgets/player_toast_indicator.dart';
 
 import '../../test_helpers/io_fakes.dart';
 import '../../test_helpers/media_items.dart';

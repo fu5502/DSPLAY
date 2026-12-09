@@ -7,22 +7,22 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/database/download_operations.dart';
-import 'package:ttplay/database/tvos_database_recovery_store.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/main.dart';
-import 'package:ttplay/media/ids.dart';
-import 'package:ttplay/models/download_models.dart';
-import 'package:ttplay/providers/theme_provider.dart';
-import 'package:ttplay/services/base_shared_preferences_service.dart';
-import 'package:ttplay/services/prefs_recovery.dart';
-import 'package:ttplay/services/settings_service.dart' as settings;
-import 'package:ttplay/services/startup_diagnostics.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/dialogs.dart';
-import 'package:ttplay/utils/layout_constants.dart';
-import 'package:ttplay/widgets/startup_failure_view.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/database/download_operations.dart';
+import 'package:dsplay/database/tvos_database_recovery_store.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/main.dart';
+import 'package:dsplay/media/ids.dart';
+import 'package:dsplay/models/download_models.dart';
+import 'package:dsplay/providers/theme_provider.dart';
+import 'package:dsplay/services/base_shared_preferences_service.dart';
+import 'package:dsplay/services/prefs_recovery.dart';
+import 'package:dsplay/services/settings_service.dart' as settings;
+import 'package:dsplay/services/startup_diagnostics.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/dialogs.dart';
+import 'package:dsplay/utils/layout_constants.dart';
+import 'package:dsplay/widgets/startup_failure_view.dart';
 
 import 'test_helpers/download_fixtures.dart';
 import 'test_helpers/prefs.dart';
@@ -84,7 +84,7 @@ void main() {
   });
 
   // The window behind Flutter already holds the launch colour: on Android
-  // `TTPlayActivity` restores the persisted one and the television resource
+  // `DSPLAYActivity` restores the persisted one and the television resource
   // qualifier pins the default to black. Anything the loading frame paints
   // over it lasts the whole gate, so #1833 saw a near-white #F7F7F8 sheet in
   // place of a black TV splash.
@@ -601,7 +601,7 @@ void main() {
   test('storage-full lazy database open discards native work before retrying', () async {
     resetSharedPreferencesForTest();
     final tempDir = await Directory.systemTemp.createTemp('plezy_startup_storage_full_');
-    final file = File('${tempDir.path}/ttplay_downloads.db');
+    final file = File('${tempDir.path}/dsplay_downloads.db');
     final prefs = await BaseSharedPreferencesService.sharedCache();
     final failedOpen = _OpenTrackingInterceptor(
       failure: const FileSystemException('write failed: No space left on device'),
@@ -678,7 +678,7 @@ void main() {
   test('post-recovery download failure closes the reopened database before rethrowing', () async {
     resetSharedPreferencesForTest();
     final tempDir = await Directory.systemTemp.createTemp('plezy_startup_recovery_update_failure_');
-    final file = File('${tempDir.path}/ttplay_downloads.db');
+    final file = File('${tempDir.path}/dsplay_downloads.db');
     final prefs = await BaseSharedPreferencesService.sharedCache();
     final failedOpen = _OpenTrackingInterceptor(
       failure: const FileSystemException('write failed: No space left on device'),
@@ -729,7 +729,7 @@ void main() {
   test('non-storage lazy database-open errors bypass download recovery', () async {
     resetSharedPreferencesForTest();
     final tempDir = await Directory.systemTemp.createTemp('plezy_startup_open_error_');
-    final file = File('${tempDir.path}/ttplay_downloads.db');
+    final file = File('${tempDir.path}/dsplay_downloads.db');
     final prefs = await BaseSharedPreferencesService.sharedCache();
     final error = StateError('injected database setup failure');
     final failedOpen = _OpenTrackingInterceptor(failure: error);

@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "TTPlay"
+    "title": "DSPLAY"
   },
   "appIcon": {
     "title": "App icon",
@@ -9,8 +9,8 @@
     "locked": "Part of the Theme & Icon Pack",
     "lockedHint": "Alternate icons are part of the Theme & Icon Pack.",
     "changeFailed": "Couldn't change the app icon",
-    "launcherHint": "The new icon appears on your home screen once you leave TTPlay.",
-    "tvLauncherHint": "The new banner appears once you leave TTPlay. Android TV can keep showing the old one until the TV restarts.",
+    "launcherHint": "The new icon appears on your home screen once you leave DSPLAY.",
+    "tvLauncherHint": "The new banner appears once you leave DSPLAY. Android TV can keep showing the old one until the TV restarts.",
     "names": {
       "midnight": "Midnight",
       "ember": "Ember",
@@ -53,7 +53,7 @@
     "quickConnectWaiting": "Waiting for approval…",
     "quickConnectCancel": "Cancel",
     "quickConnectExpired": "Quick Connect expired. Try again.",
-    "localDataRecoveryRequired": "TTPlay could not safely recover local sign-in and pending playback data. Please sign in again.",
+    "localDataRecoveryRequired": "DSPLAY could not safely recover local sign-in and pending playback data. Please sign in again.",
     "pinCheckRejected": "The Plex PIN check was rejected"
   },
   "common": {
@@ -159,14 +159,14 @@
     "downloadCancelled": "Download cancelled",
     "downloadFailed": "Download failed: ${error}",
     "installFailed": "Could not start installer",
-    "installPermissionRequired": "Allow TTPlay to install updates in system settings, then return here to continue.",
+    "installPermissionRequired": "Allow DSPLAY to install updates in system settings, then return here to continue.",
     "openSettings": "Open Settings",
     "retry": "Retry",
     "restartToUpdate": "Restart to Update",
     "readyToRestart": "Version ${version} is ready to apply on restart",
     "restarting": "Restarting...",
     "preparingUpdate": "Preparing update...",
-    "restartPrompt": "Restart TTPlay now to switch to version ${version}? If you choose Later, the update will be applied automatically the next time you open TTPlay.",
+    "restartPrompt": "Restart DSPLAY now to switch to version ${version}? If you choose Later, the update will be applied automatically the next time you open DSPLAY.",
     "downloadInBackground": "Download Update",
     "installUpdate": "Install Update"
   },
@@ -178,7 +178,7 @@
     "customTheme": "Custom theme",
     "customThemeDescription": "Pick every color yourself",
     "appIcons": "App icons",
-    "appIconsDescription": "Choose an alternate TTPlay icon",
+    "appIconsDescription": "Choose an alternate DSPLAY icon",
     "buy": "Buy for ${price}",
     "loadingPrice": "Loading price...",
     "restore": "Restore Purchases",
@@ -199,7 +199,7 @@
   },
   "settings": {
     "title": "Settings",
-    "supportDeveloper": "Support TTPlay",
+    "supportDeveloper": "Support DSPLAY",
     "supportDeveloperDescription": "Donate via Liberapay to fund development",
     "language": "Language",
     "theme": "Theme",
@@ -346,7 +346,7 @@
     "importSettingsDescription": "Restore preferences from a file",
     "importSettingsConfirm": "This will replace your current settings. Continue?",
     "importSettingsSuccess": "Settings imported",
-    "importSettingsInvalidFile": "This file isn't a valid TTPlay settings export",
+    "importSettingsInvalidFile": "This file isn't a valid DSPLAY settings export",
     "importSettingsNoUser": "Sign in before importing settings",
     "shortcutsReset": "Shortcuts reset to defaults",
     "resetShortcutsConfirm": "This will replace your custom shortcuts with the defaults. Continue?",
@@ -492,7 +492,7 @@
     "forceTvMode": "Force TV mode",
     "forceTvModeDescription": "Force TV layout. For devices that don't auto-detect. Requires restart.",
     "startInFullscreen": "Start in fullscreen",
-    "startInFullscreenDescription": "Open TTPlay in fullscreen mode at launch",
+    "startInFullscreenDescription": "Open DSPLAY in fullscreen mode at launch",
     "exitFullscreenOnPlayerClose": "Exit fullscreen on player close",
     "exitFullscreenOnPlayerCloseDescription": "Automatically exit fullscreen when closing the video player",
     "autoHidePerformanceOverlay": "Auto-Hide Performance Overlay",
@@ -542,7 +542,7 @@
     "playerScopeGlobal": "Everywhere",
     "playerScopeLibrary": "Per library",
     "playerScopeTitle": "Per show or movie",
-    "exportDialogTitle": "Export TTPlay settings"
+    "exportDialogTitle": "Export DSPLAY settings"
   },
   "themeEditor": {
     "builtIn": "Built-in",
@@ -783,8 +783,8 @@
       "one": "${n} other episode is stored in the same file and will be deleted too:",
       "other": "${n} other episodes are stored in the same file and will be deleted too:"
     },
-    "deleteScopeUnverifiedProbeFailed": "TTPlay could not check which files this will remove, so it may delete more than the item named above. Cancel and try again, or delete anyway.",
-    "deleteScopeUnverifiedNoFileInfo": "Your server did not provide file details for this item, so TTPlay cannot check which files this will remove. It may delete more than the item named above.",
+    "deleteScopeUnverifiedProbeFailed": "DSPLAY could not check which files this will remove, so it may delete more than the item named above. Cancel and try again, or delete anyway.",
+    "deleteScopeUnverifiedNoFileInfo": "Your server did not provide file details for this item, so DSPLAY cannot check which files this will remove. It may delete more than the item named above.",
     "mediaDeletedSuccessfully": "Media item deleted successfully",
     "mediaFailedToDelete": "Failed to delete media item",
     "rate": "Rate",
@@ -1070,7 +1070,7 @@
     "confirmAction": "Confirm Action"
   },
   "profiles": {
-    "addPlezyProfile": "Add TTPlay profile",
+    "addPlezyProfile": "Add DSPLAY profile",
     "switchingProfile": "Switching profile…",
     "deleteThisProfileTitle": "Delete this profile?",
     "deleteThisProfileMessage": "Remove ${displayName}. Connections aren't affected.",
@@ -1147,14 +1147,14 @@
     "accessDeniedMany": "${count} servers refused access for this account",
     "signInAgain": "Sign in again",
     "editMediaBrowserTitle": "Edit ${product} connection",
-    "editMediaBrowserIntro": "Add or remove URLs for ${serverName}. TTPlay will use the reachable URL with the lowest latency."
+    "editMediaBrowserIntro": "Add or remove URLs for ${serverName}. DSPLAY will use the reachable URL with the lowest latency."
   },
   "accountPreferences": {
     "sectionTitle": "Account preferences",
     "hubSubtitleSingle": "Audio, subtitle and library options saved on ${account}",
     "hubSubtitleMultiple": "Audio, subtitle and library options saved on ${count} accounts",
     "pickAccount": "Every account stores its own preferences. Pick the one to edit.",
-    "storedOnAccount": "These options are saved on the account itself, so every app signed in to it uses them — including TTPlay on your other devices.",
+    "storedOnAccount": "These options are saved on the account itself, so every app signed in to it uses them — including DSPLAY on your other devices.",
     "noAccounts": "No accounts to configure",
     "noAccountsHint": "Sign in to Plex, or connect a Jellyfin or Emby server, and the preferences stored on that account show up here.",
     "unavailable": "Can't reach this account",
@@ -1416,7 +1416,7 @@
     "sourceCode": "Source Code",
     "upstreamProject": "Based on Plezy",
     "upstreamProjectDescription": "Independently developed on top of the open-source Plezy project",
-    "copyright": "© 2026 TTPlay"
+    "copyright": "© 2026 DSPLAY"
   },
   "serverSelection": {
     "noServersFoundForAccount": "No servers found for ${username} (${email})",
@@ -1436,9 +1436,9 @@
     "uploadLogs": "Upload Logs"
   },
   "startup": {
-    "failedTitle": "TTPlay could not start",
+    "failedTitle": "DSPLAY could not start",
     "failedBody": "Something went wrong during startup. The details below identify what failed.",
-    "failedBodyRepairable": "TTPlay's saved settings file is damaged and has to be rebuilt before TTPlay can start. Retrying will not help — choose Repair storage.",
+    "failedBodyRepairable": "DSPLAY's saved settings file is damaged and has to be rebuilt before DSPLAY can start. Retrying will not help — choose Repair storage.",
     "phaseLabel": "Step",
     "showDetails": "Show details",
     "hideDetails": "Hide details",
@@ -1447,16 +1447,16 @@
     "uploadDetails": "Upload details",
     "repairStorage": "Repair storage",
     "repairTitle": "Repair stored data?",
-    "repairBodyCommon": "TTPlay's settings file is damaged and cannot be read. Repairing resets every setting to its default.",
+    "repairBodyCommon": "DSPLAY's settings file is damaged and cannot be read. Repairing resets every setting to its default.",
     "repairBodyOneCredential": "One saved sign-in is damaged and cannot be read. Repairing removes just that one; your other settings are left alone.",
     "repairBodySignInsKept": "Your servers and profiles should stay signed in.",
     "repairBodySignInsLost": "The key protecting your saved sign-ins cannot be recovered from this file, so you will have to sign in to every server and profile again. Nothing on your media server is affected.",
-    "repairBodySessionsUncertain": "Trackers (MAL, AniList, Simkl, Trakt) and Seerr are stored separately and may or may not survive. TTPlay will tell you exactly what it kept.",
+    "repairBodySessionsUncertain": "Trackers (MAL, AniList, Simkl, Trakt) and Seerr are stored separately and may or may not survive. DSPLAY will tell you exactly what it kept.",
     "repairConfirm": "Repair",
     "repairSucceeded": "Storage repaired",
     "repairNeedsRestart": "Storage repaired — restart required",
-    "restartRequiredBody": "Your data was repaired, but TTPlay has to start fresh before it can use it. Close TTPlay and open it again.",
-    "quitPlezy": "Quit TTPlay",
+    "restartRequiredBody": "Your data was repaired, but DSPLAY has to start fresh before it can use it. Close DSPLAY and open it again.",
+    "quitPlezy": "Quit DSPLAY",
     "repairFailed": "Repair failed",
     "repairKeptSignIns": "Your servers and profiles are still signed in.",
     "repairLostSignIns": "The key protecting your saved sign-ins could not be recovered. You will have to sign in to every server and profile again.",
@@ -1465,7 +1465,7 @@
     "backupWarning": "It contains your sign-in credentials. Do not upload or share it.",
     "deleteBackup": "Delete copy",
     "backupDeleted": "Copy deleted.",
-    "previousFailureTitle": "TTPlay failed to start last time"
+    "previousFailureTitle": "DSPLAY failed to start last time"
   },
   "licenses": {
     "relatedPackages": "Related Packages",
@@ -1867,7 +1867,7 @@
     "codeCopied": "Room code copied",
     "shareInvite": "Share Invite",
     "inviteCopied": "Invite copied. Paste it into a message.",
-    "inviteMessage": "Join my Watch Together room in TTPlay: open Watch Together, choose Join Room and enter ${code}.",
+    "inviteMessage": "Join my Watch Together room in DSPLAY: open Watch Together, choose Join Room and enter ${code}.",
     "openSessionControls": "Open Watch Together session controls",
     "reconnecting": "Reconnecting...",
     "reconnectingDescription": "The connection dropped. You rejoin the room automatically.",
@@ -1893,7 +1893,7 @@
     "chooseAnotherCopy": "Choose Another Copy",
     "dontPlay": "Don't Play",
     "unavailableTitle": "You don't have this video",
-    "unavailableDescription": "TTPlay couldn't find it in your libraries. Pick a copy yourself or search again.",
+    "unavailableDescription": "DSPLAY couldn't find it in your libraries. Pick a copy yourself or search again.",
     "chooseCopy": "Choose a Copy",
     "searchAgain": "Search Again",
     "noCandidates": "No copies found in your libraries.",
@@ -1993,7 +1993,7 @@
       "relayFull": "Watch Together is busy right now. Try again later.",
       "unreachable": "Couldn't reach the Watch Together relay. Check your connection.",
       "rateLimited": "Too many attempts. Wait a moment and try again.",
-      "clientBlocked": "This version of TTPlay can't use the relay. Update the app.",
+      "clientBlocked": "This version of DSPLAY can't use the relay. Update the app.",
       "forbidden": "Only the host can do that.",
       "notInRoom": "You're not in a room.",
       "alreadyInRoom": "You're already in a room.",
@@ -2091,14 +2091,14 @@
       "bannerAction": "Details",
       "sheetTitle": "Background downloads are blocked",
       "sheetTitleDegraded": "Background downloads may be limited",
-      "sheetIntro": "Android is preventing TTPlay from downloading reliably in the background.",
-      "sheetIntroDegraded": "Your device is limiting when TTPlay can download in the background.",
-      "reasonBackgroundRestricted": "TTPlay's background usage is restricted. Set its battery or background usage to \"Unrestricted\".",
-      "reasonStandbyRestricted": "Android has put TTPlay in a restricted standby state. Set its battery usage to \"Unrestricted\".",
+      "sheetIntro": "Android is preventing DSPLAY from downloading reliably in the background.",
+      "sheetIntroDegraded": "Your device is limiting when DSPLAY can download in the background.",
+      "reasonBackgroundRestricted": "DSPLAY's background usage is restricted. Set its battery or background usage to \"Unrestricted\".",
+      "reasonStandbyRestricted": "Android has put DSPLAY in a restricted standby state. Set its battery usage to \"Unrestricted\".",
       "reasonDownloadChannelBlocked": "Download notifications are turned off, so progress and controls may be unavailable.",
       "reasonNotificationsDisabled": "Notifications are turned off. On Android 13 or newer, they are required for long background downloads.",
       "reasonDataSaver": "Data Saver is on, which blocks background downloads on mobile data. Downloads should still run on Wi-Fi.",
-      "reasonOemUnknown": "Downloads repeatedly stopped while TTPlay was in the background. Check TTPlay's battery or background usage settings.",
+      "reasonOemUnknown": "Downloads repeatedly stopped while DSPLAY was in the background. Check DSPLAY's battery or background usage settings.",
       "openSettings": "Open settings",
       "stillNotWorking": "Device-specific help",
       "stillNotWorkingDescription": "See steps for your device, or send a log from Settings › View Logs if the issue continues.",
@@ -2221,14 +2221,14 @@
       "connecting": "Connecting...",
       "searchingForDevices": "Looking for devices...",
       "noDevicesFound": "No devices found on your network",
-      "noDevicesHint": "Open TTPlay on desktop and use the same Wi-Fi",
+      "noDevicesHint": "Open DSPLAY on desktop and use the same Wi-Fi",
       "availableDevices": "Available Devices",
       "manualConnection": "Manual Connection",
       "cryptoInitFailed": "Couldn't start secure LAN connection. Enable LAN discovery or wait for LAN pairing initialization.",
       "validationHostRequired": "Please enter host address",
       "validationHostFormat": "Format must be IP:port (e.g., 192.168.1.100:48632)",
       "connectionTimedOut": "Connection timed out. Use the same network on both devices.",
-      "sessionNotFound": "Device not found. Make sure TTPlay is running on the host.",
+      "sessionNotFound": "Device not found. Make sure DSPLAY is running on the host.",
       "authFailed": "Authentication failed. Pair and trust this device on your LAN first.",
       "failedToConnect": "Failed to connect: ${error}",
       "tapToTrustAndConnect": "Untrusted · Tap to trust & connect",
@@ -2479,11 +2479,11 @@
     "connected": "Connected",
     "connectedAs": "Connected as @${username}",
     "disconnectConfirm": "Disconnect Trakt account?",
-    "disconnectConfirmBody": "TTPlay will stop sending events to Trakt. You can reconnect any time.",
+    "disconnectConfirmBody": "DSPLAY will stop sending events to Trakt. You can reconnect any time.",
     "scrobble": "Real-time scrobbling",
     "scrobbleDescription": "Send play, pause, and stop events to Trakt during playback.",
     "watchedSync": "Sync watched status",
-    "watchedSyncDescription": "When you mark items as watched in TTPlay, they are also marked as watched on Trakt."
+    "watchedSyncDescription": "When you mark items as watched in DSPLAY, they are also marked as watched on Trakt."
   },
   "seerr": {
     "title": "Seerr",
@@ -2495,10 +2495,10 @@
     "signInWithEmby": "Sign in with Emby",
     "signInWithLocal": "Use a local account",
     "email": "Email",
-    "noSignInMethods": "This Seerr instance offers no sign-in method TTPlay supports.",
+    "noSignInMethods": "This Seerr instance offers no sign-in method DSPLAY supports.",
     "instance": "Instance",
     "disconnectConfirm": "Disconnect Seerr?",
-    "disconnectConfirmBody": "TTPlay will forget this Seerr instance. Reconnect any time.",
+    "disconnectConfirmBody": "DSPLAY will forget this Seerr instance. Reconnect any time.",
     "request": "Request",
     "request4k": "Request in 4K",
     "seasons": "Seasons",
@@ -2523,7 +2523,7 @@
     "statusBlocklisted": "Blocklisted",
     "couldNotReach": "Could not reach ${url}: ${error}",
     "noInstanceAtUrl": "No Seerr instance at ${url} (HTTP ${status})",
-    "behindAuthProxy": "An authenticating reverse proxy (SSO or HTTP auth) answered instead of Seerr. TTPlay cannot sign in through it: let Seerr's /api/v1 path bypass the proxy for this app, or use an address that reaches Seerr directly.",
+    "behindAuthProxy": "An authenticating reverse proxy (SSO or HTTP auth) answered instead of Seerr. DSPLAY cannot sign in through it: let Seerr's /api/v1 path bypass the proxy for this app, or use an address that reaches Seerr directly.",
     "invalidUrl": "Enter a server address like https://seerr.example.com",
     "quickConnectUnsupported": "This Seerr instance does not support Quick Connect. It needs Seerr 3.4 or newer.",
     "notInitialized": "This Seerr instance has not completed first-run setup",
@@ -2546,7 +2546,7 @@
     "scrobble": "Track progress automatically",
     "scrobbleDescription": "Update your list when you finish an episode or movie.",
     "disconnectConfirm": "Disconnect ${service}?",
-    "disconnectConfirmBody": "TTPlay will stop updating ${service}. Reconnect any time.",
+    "disconnectConfirmBody": "DSPLAY will stop updating ${service}. Reconnect any time.",
     "connectFailed": "Couldn't connect to ${service}. Try again.",
     "names": {
       "mal": "MyAnimeList",
@@ -2557,10 +2557,10 @@
     },
     "simklReconnect": {
       "title": "Reconnect Simkl",
-      "subtitle": "Simkl is retiring the sign-in method this connection uses. Reconnecting opens simkl.com to approve TTPlay — TTPlay never sees your password. Your watch history stays on Simkl."
+      "subtitle": "Simkl is retiring the sign-in method this connection uses. Reconnecting opens simkl.com to approve DSPLAY — DSPLAY never sees your password. Your watch history stays on Simkl."
     },
     "deviceCode": {
-      "title": "Activate TTPlay on ${service}",
+      "title": "Activate DSPLAY on ${service}",
       "instructions": "Scan the QR code, or visit the address below and enter this code:",
       "openToActivate": "Open ${service} to activate",
       "copyCode": "Copy activation code",
@@ -2641,7 +2641,7 @@
     "redirectUnsupportedEnterFinal": "The server redirected to an unsupported URL. Enter the final ${product} URL directly."
   },
   "deepLinks": {
-    "invalid": "This TTPlay link isn't valid.",
+    "invalid": "This DSPLAY link isn't valid.",
     "profileNotFound": "No profile matches \"${profile}\".",
     "serverUnavailable": "Couldn't reach the server for this link.",
     "notFound": "Couldn't find this title in your libraries.",
@@ -2833,7 +2833,7 @@
     "mediaSources": "Local Mounts",
     "scraperSettingsDescription": "Official metadata service & language preference",
     "metadataServiceTitle": "Official Metadata Service",
-    "metadataServiceOfficial": "Connected to TTPlay Official Metadata Service",
+    "metadataServiceOfficial": "Connected to DSPLAY Official Metadata Service",
     "metadataServiceSelfHosted": "Connected to Server Metadata Service",
     "metadataServiceManagedHint": "TMDB, Douban, Bangumi, proxy, and artwork relay are managed centrally by the official metadata server.",
     "metadataServerTest": "Test server connection",
@@ -2962,7 +2962,7 @@
     "cameraPermissionRequired": "Camera permission is required to scan QR codes.",
     "cameraError": "Camera error: ${error}",
     "qrErrNotSignedIn": "Not signed in to a Sync account.",
-    "qrErrInvalidUri": "Invalid QR code. Scan a TTPlay Sync sign-in QR code.",
+    "qrErrInvalidUri": "Invalid QR code. Scan a DSPLAY Sync sign-in QR code.",
     "qrErrServerMismatch": "QR code belongs to ${target}, which does not match your current server (${current}).",
     "qrErrExpired": "QR code expired. Refresh it on PC/TV and scan again.",
     "syncNow": "Sync Now",
@@ -3032,7 +3032,7 @@
     "modeOfflineTitle": "Offline Mode (Local)",
     "modeOfflineDesc": "Scan local folders, SMB, WebDAV & Quark mounts with zero setup via the official metadata service.",
     "modeSelfHostedTitle": "Self-Hosted Server",
-    "modeSelfHostedDesc": "Sign in to your TTPlay Media Server to stream server libraries, external servers, and manage sources.",
+    "modeSelfHostedDesc": "Sign in to your DSPLAY Media Server to stream server libraries, external servers, and manage sources.",
     "selfHostedLoginTitle": "Sign In to Self-Hosted Server",
     "serverUrlLabel": "Server URL",
     "serverUrlHint": "e.g. http://192.168.1.10:8090 or https://media.example.com",

@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/media/media_kind.dart';
-import 'package:ttplay/models/catalog/catalog_item.dart';
-import 'package:ttplay/models/catalog/catalog_metadata.dart';
-import 'package:ttplay/theme/mono_theme.dart';
-import 'package:ttplay/utils/external_url.dart';
-import 'package:ttplay/widgets/catalog_context_menu.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/media/media_kind.dart';
+import 'package:dsplay/models/catalog/catalog_item.dart';
+import 'package:dsplay/models/catalog/catalog_metadata.dart';
+import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/external_url.dart';
+import 'package:dsplay/widgets/catalog_context_menu.dart';
 
 const _item = CatalogItem(
   source: CatalogSourceId.trakt,
@@ -57,7 +57,7 @@ void main() {
   });
 
   group('tvOS runner', () {
-    const handoffChannel = MethodChannel('com.ttai.ttplay/external_player');
+    const handoffChannel = MethodChannel('io.github.fu5502.dsplay/external_player');
     late bool youTubeInstalled;
     late List<String> opened;
 

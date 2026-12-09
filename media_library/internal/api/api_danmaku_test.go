@@ -7,14 +7,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/events"
-	"ttplay/media_library/internal/library"
-	"ttplay/media_library/internal/metadata"
-	"ttplay/media_library/internal/platform"
-	"ttplay/media_library/internal/security"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/events"
+	"io.github.fu5502/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/metadata"
+	"io.github.fu5502/media_library/internal/platform"
+	"io.github.fu5502/media_library/internal/security"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func TestDanmakuAPIEndpoints(t *testing.T) {

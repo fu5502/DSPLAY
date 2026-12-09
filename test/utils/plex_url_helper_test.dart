@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/utils/plex_url_helper.dart';
+import 'package:dsplay/utils/plex_url_helper.dart';
 
 void main() {
   group('withPlexToken', () {

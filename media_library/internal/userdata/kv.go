@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"ttplay/media_library/internal/account"
-	"ttplay/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/account"
+	"io.github.fu5502/media_library/internal/db"
 )
 
 const (

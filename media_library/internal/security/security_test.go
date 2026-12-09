@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"ttplay/media_library/internal/db"
-	"ttplay/media_library/internal/vault"
+	"io.github.fu5502/media_library/internal/db"
+	"io.github.fu5502/media_library/internal/vault"
 )
 
 func TestHashAndVerifySecretAndTokens(t *testing.T) {

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ttplay/services/live_seek_accumulator.dart';
+import 'package:dsplay/services/live_seek_accumulator.dart';
 
 void main() {
   group('LiveSeekAccumulator', () {

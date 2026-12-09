@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logger/logger.dart';
-import 'package:ttplay/exceptions/media_server_exceptions.dart';
-import 'package:ttplay/services/diagnostic_log_uploader.dart';
-import 'package:ttplay/services/log_upload_service.dart';
-import 'package:ttplay/utils/app_logger.dart';
-import 'package:ttplay/utils/media_server_http_client.dart';
+import 'package:dsplay/exceptions/media_server_exceptions.dart';
+import 'package:dsplay/services/diagnostic_log_uploader.dart';
+import 'package:dsplay/services/log_upload_service.dart';
+import 'package:dsplay/utils/app_logger.dart';
+import 'package:dsplay/utils/media_server_http_client.dart';
 
 void main() {
   tearDown(() {
@@ -16,7 +16,7 @@ void main() {
   });
 
   test('resolveLogUploadBaseUrl defaults to hardcoded media server and trims trailing slashes', () {
-    expect(resolveLogUploadBaseUrl(), 'https://play.ttai.net');
+    expect(resolveLogUploadBaseUrl(), 'https://github.com/fu5502/DSPLAY');
 
     logUploadBaseUrlOverride = 'http://192.168.1.50:8090///';
     expect(resolveLogUploadBaseUrl(), 'http://192.168.1.50:8090');
@@ -42,7 +42,7 @@ void main() {
     addTearDown(client.close);
 
     final id = await uploadDiagnosticText(
-      'TTPlay v2.26.15\n---\n[INFO] hello',
+      'DSPLAY v2.26.15\n---\n[INFO] hello',
       client: client,
       metadataHeaders: {'X-Client-Device': '客厅电视盒子', 'X-Client-Platform': 'android', 'X-Client-Is-TV': 'true'},
     );
@@ -51,13 +51,13 @@ void main() {
     expect(captured, isNotNull);
     expect(captured!.url, Uri.parse('http://192.168.1.10:8090/logs'));
     expect(captured!.headers['Content-Type'] ?? captured!.headers['content-type'], startsWith('text/plain'));
-    expect(captured!.headers['User-Agent'] ?? captured!.headers['user-agent'], 'TTPlay/DiagnosticUploader');
+    expect(captured!.headers['User-Agent'] ?? captured!.headers['user-agent'], 'DSPLAY/DiagnosticUploader');
     expect(captured!.headers['X-Client-Device'] ?? captured!.headers['x-client-device'], Uri.encodeComponent('客厅电视盒子'));
     expect(captured!.headers['X-Client-Platform'] ?? captured!.headers['x-client-platform'], 'android');
   });
 
   test('uploadDiagnosticText throws on HTTP error or missing id', () async {
-    logUploadBaseUrlOverride = 'https://play.ttai.net';
+    logUploadBaseUrlOverride = 'https://github.com/fu5502/DSPLAY';
 
     final errorClient = MediaServerHttpClient(
       client: MockClient((_) async => http.Response('{"code":500,"message":"boom"}', 500)),
@@ -80,19 +80,19 @@ void main() {
 
     final full = formatDiagnosticLogsPayload(
       logs: entries,
-      deviceHeader: 'TTPlay v2.26.21',
+      deviceHeader: 'DSPLAY v2.26.21',
       extraHeader: 'Player: mpv (playing=true, buffering=false)',
     );
-    expect(full, contains('TTPlay v2.26.21\n\nPlayer: mpv (playing=true, buffering=false)\n---\n'));
+    expect(full, contains('DSPLAY v2.26.21\n\nPlayer: mpv (playing=true, buffering=false)\n---\n'));
     expect(full.indexOf('oldest event'), lessThan(full.indexOf('newest event')));
 
     final trimmed = formatDiagnosticLogsPayload(
       logs: entries,
-      deviceHeader: 'TTPlay v2.26.21',
+      deviceHeader: 'DSPLAY v2.26.21',
       extraHeader: 'Player: mpv',
       maxBytes: 75,
     );
-    expect(trimmed, startsWith('TTPlay v2.26.21\n\nPlayer: mpv\n---\n'));
+    expect(trimmed, startsWith('DSPLAY v2.26.21\n\nPlayer: mpv\n---\n'));
     expect(trimmed, endsWith('newest event'));
     expect(trimmed, isNot(contains('oldest event')));
   });

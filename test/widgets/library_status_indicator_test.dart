@@ -9,25 +9,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:ttplay/database/app_database.dart';
-import 'package:ttplay/focus/input_mode_tracker.dart';
-import 'package:ttplay/i18n/strings.g.dart';
-import 'package:ttplay/library/library_repository.dart';
-import 'package:ttplay/library/library_scan_service.dart';
-import 'package:ttplay/library/library_scanner.dart';
-import 'package:ttplay/library/library_scrape_runner.dart';
-import 'package:ttplay/library/library_settings.dart';
-import 'package:ttplay/library/local_library_client.dart';
-import 'package:ttplay/screens/storage/scraper_settings_screen.dart';
-import 'package:ttplay/services/multi_server_manager.dart';
-import 'package:ttplay/session/app_session_controller.dart';
-import 'package:ttplay/session/app_session_models.dart';
-import 'package:ttplay/storage/mount_manager.dart';
-import 'package:ttplay/storage/mount_registry.dart';
-import 'package:ttplay/storage/storage_driver.dart';
-import 'package:ttplay/storage/storage_mount.dart';
-import 'package:ttplay/ttplay/ttplay_session_binder.dart';
-import 'package:ttplay/widgets/library_status_indicator.dart';
+import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/focus/input_mode_tracker.dart';
+import 'package:dsplay/i18n/strings.g.dart';
+import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scan_service.dart';
+import 'package:dsplay/library/library_scanner.dart';
+import 'package:dsplay/library/library_scrape_runner.dart';
+import 'package:dsplay/library/library_settings.dart';
+import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/screens/storage/scraper_settings_screen.dart';
+import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
+import 'package:dsplay/storage/mount_manager.dart';
+import 'package:dsplay/storage/mount_registry.dart';
+import 'package:dsplay/storage/storage_driver.dart';
+import 'package:dsplay/storage/storage_mount.dart';
+import 'package:dsplay/dsplay/dsplay_session_binder.dart';
+import 'package:dsplay/widgets/library_status_indicator.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/prefs.dart';
@@ -263,7 +263,7 @@ void main() {
     expect(find.byType(ScraperSettingsScreen), findsOneWidget);
   });
 
-  testWidgets('surfaces live cloud scan status and cancelling state from TtplaySessionBinder', (tester) async {
+  testWidgets('surfaces live cloud scan status and cancelling state from DSPLAYSessionBinder', (tester) async {
     resetSharedPreferencesForTest();
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -285,7 +285,7 @@ void main() {
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -338,7 +338,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<TtplaySessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(
@@ -404,7 +404,7 @@ void main() {
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -449,7 +449,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<TtplaySessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(
@@ -489,7 +489,7 @@ void main() {
   });
 
   test(
-    'TtplaySessionBinder.syncFromSession(awaitCloudSync: false) returns without waiting for slow initial account pull',
+    'DSPLAYSessionBinder.syncFromSession(awaitCloudSync: false) returns without waiting for slow initial account pull',
     () async {
       resetSharedPreferencesForTest();
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -506,7 +506,7 @@ void main() {
       addTearDown(serverManager.dispose);
       final sessionController = AppSessionController(db: db, mountManager: mounts);
       final liveSession = SelfHostedSession(
-        serverUrl: 'https://play.ttai.net',
+        serverUrl: 'https://github.com/fu5502/DSPLAY',
         username: 'alice',
         accessToken: 'usr_async',
 
@@ -514,7 +514,7 @@ void main() {
       );
       sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-      final binder = TtplaySessionBinder(
+      final binder = DSPLAYSessionBinder(
         sessionController: sessionController,
         serverManager: serverManager,
         localLibraryClient: localClient,
@@ -598,7 +598,7 @@ void main() {
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -636,7 +636,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<TtplaySessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(
@@ -687,7 +687,7 @@ void main() {
     final serverManager = MultiServerManager();
     addTearDown(serverManager.dispose);
     final sessionController = AppSessionController(db: db, mountManager: mounts);
-    final binder = TtplaySessionBinder(
+    final binder = DSPLAYSessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -698,7 +698,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<TtplaySessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(

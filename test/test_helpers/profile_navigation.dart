@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:ttplay/navigation/profile_navigation_scope.dart';
+import 'package:dsplay/navigation/profile_navigation_scope.dart';
 
 Widget withProfileNavigationScope({required Widget child}) {
   return ProfileNavigationScope(
