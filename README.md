@@ -9,7 +9,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/fu5502/DSPLAY">官方网站</a> ·
+  <a href="https://play.cfanok.com">官方网站</a> ·
   <a href="#download">下载安装</a> ·
   <a href="#ios-install">iOS 安装</a> ·
   <a href="#features">核心特性</a> ·
@@ -40,7 +40,7 @@
 <a id="download"></a>
 ## 下载与安装
 
-前往 [GitHub Releases](https://github.com/fu5502/DSPLAY/releases) 或 [产品主页](https://github.com/fu5502/DSPLAY/#download) 获取最新版本安装包：
+前往 [GitHub Releases](https://github.com/fu5502/DSPLAY/releases) 或 [产品主页](https://play.cfanok.com/#download) 获取最新版本安装包：
 
 | 平台 | 架构 / 类型 | 获取方式（Latest Release） |
 | --- | --- | --- |
