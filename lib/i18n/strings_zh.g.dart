@@ -1364,6 +1364,8 @@ class Translations$discover$zh extends Translations$discover$en {
 	@override String nextUpIn({required Object library}) => '${library} 中接下来';
 	@override String get recentlyAdded => '最近添加';
 	@override String recentlyAddedIn({required Object library}) => '${library} 中最近添加';
+	@override String get watchHistory => '观看记录';
+	@override String get recommendedForYou => '为你推荐';
 	@override String latestAlbumsIn({required Object library}) => '${library} 中的最新专辑';
 	@override String recentlyPlayedIn({required Object library}) => '${library} 中最近播放';
 	@override String mostPlayedIn({required Object library}) => '${library} 中最常播放';
@@ -2689,6 +2691,7 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String scrapeUnmatched({required Object n}) => '${n} 个未匹配';
 	@override String get scrapeAllDone => '所有条目都已刮削';
 	@override String scrapeStopped({required Object message}) => '刮削中断：${message}';
+	@override String scrapeSkipped({required Object n, required Object detail}) => '已跳过 ${n} 条刮削失败的条目：${detail}';
 	@override String get scrapeHint => '扫描只读取文件名；刮削向 TMDB、Bangumi 查询资料并归入媒体库，扫描完成后会自动进行，不会访问网盘。';
 	@override String get scanCompleted => '扫描已完成';
 	@override String scanCompletedFiles({required Object files}) => '扫描已完成（共 ${files} 个文件）';
@@ -2994,6 +2997,9 @@ class Translations$session$zh extends Translations$session$en {
 	@override String get errRequiredField => '请填写此项。';
 	@override String get errUninitializedServer => '该服务器尚未完成网页端初始化配置，请先在网页端设置管理员账号。';
 	@override String get errInvalidCredentials => '用户名或密码错误。';
+	@override String get errRegistrationClosed => '该服务器已关闭注册，请让管理员在服务器后台开启「邀请码注册」。';
+	@override String get errInvalidInvite => '邀请码无效、已用完或已过期。';
+	@override String get errAccountExists => '该用户名或邮箱已被注册。';
 	@override String errNetwork({required Object error}) => '连接失败：${error}';
 	@override String errServer({required Object error}) => '服务器返回异常：${error}';
 }
@@ -5294,6 +5300,8 @@ extension on TranslationsZh {
 			'discover.nextUpIn' => ({required Object library}) => '${library} 中接下来',
 			'discover.recentlyAdded' => '最近添加',
 			'discover.recentlyAddedIn' => ({required Object library}) => '${library} 中最近添加',
+			'discover.watchHistory' => '观看记录',
+			'discover.recommendedForYou' => '为你推荐',
 			'discover.latestAlbumsIn' => ({required Object library}) => '${library} 中的最新专辑',
 			'discover.recentlyPlayedIn' => ({required Object library}) => '${library} 中最近播放',
 			'discover.mostPlayedIn' => ({required Object library}) => '${library} 中最常播放',
@@ -5692,10 +5700,10 @@ extension on TranslationsZh {
 			'liveTv.noFavoriteChannelsHint' => '显示所有频道，然后长按某个频道将其加入收藏。',
 			'liveTv.showAllChannels' => '显示所有频道',
 			'liveTv.favoritesLoadFailed' => '无法加载收藏。请检查网络连接后重试。',
-			'liveTv.favoritesUpdateFailed' => '无法更新收藏。请检查网络连接后重试。',
-			'liveTv.joinSession' => '加入正在进行的会话',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.favoritesUpdateFailed' => '无法更新收藏。请检查网络连接后重试。',
+			'liveTv.joinSession' => '加入正在进行的会话',
 			'liveTv.watchFromStart' => ({required Object minutes}) => '从头观看（${minutes}分钟前开始）',
 			'liveTv.watchLive' => '观看直播',
 			'liveTv.goToLive' => '跳至直播',
@@ -6206,10 +6214,10 @@ extension on TranslationsZh {
 			'companionRemote.remote.tabDownloads' => '下载',
 			'companionRemote.remote.tabSettings' => '设置',
 			'companionRemote.remote.previous' => '上一个',
-			'companionRemote.remote.playPause' => '播放/暂停',
-			'companionRemote.remote.next' => '下一个',
 			_ => null,
 		} ?? switch (path) {
+			'companionRemote.remote.playPause' => '播放/暂停',
+			'companionRemote.remote.next' => '下一个',
 			'companionRemote.remote.seekBack' => '快退',
 			'companionRemote.remote.stop' => '停止',
 			'companionRemote.remote.seekForward' => '快进',
@@ -6697,6 +6705,7 @@ extension on TranslationsZh {
 			'storage.scrapeUnmatched' => ({required Object n}) => '${n} 个未匹配',
 			'storage.scrapeAllDone' => '所有条目都已刮削',
 			'storage.scrapeStopped' => ({required Object message}) => '刮削中断：${message}',
+			'storage.scrapeSkipped' => ({required Object n, required Object detail}) => '已跳过 ${n} 条刮削失败的条目：${detail}',
 			'storage.scrapeHint' => '扫描只读取文件名；刮削向 TMDB、Bangumi 查询资料并归入媒体库，扫描完成后会自动进行，不会访问网盘。',
 			'storage.scanCompleted' => '扫描已完成',
 			'storage.scanCompletedFiles' => ({required Object files}) => '扫描已完成（共 ${files} 个文件）',
@@ -6719,11 +6728,11 @@ extension on TranslationsZh {
 			'storage.kindSeries' => '剧集',
 			'storage.unidentified' => '未识别',
 			'storage.versionCount' => ({required Object n}) => '${n} 个版本',
+			_ => null,
+		} ?? switch (path) {
 			'storage.episodeCount' => ({required Object n}) => '${n} 集',
 			'storage.emptyShelf' => '这里还没有内容',
 			'storage.localLibraryName' => '媒体库',
-			_ => null,
-		} ?? switch (path) {
 			'storage.defaultProfileName' => '我',
 			'storage.sortTitle' => '标题',
 			'storage.sortYear' => '年份',
@@ -6968,6 +6977,9 @@ extension on TranslationsZh {
 			'session.errRequiredField' => '请填写此项。',
 			'session.errUninitializedServer' => '该服务器尚未完成网页端初始化配置，请先在网页端设置管理员账号。',
 			'session.errInvalidCredentials' => '用户名或密码错误。',
+			'session.errRegistrationClosed' => '该服务器已关闭注册，请让管理员在服务器后台开启「邀请码注册」。',
+			'session.errInvalidInvite' => '邀请码无效、已用完或已过期。',
+			'session.errAccountExists' => '该用户名或邮箱已被注册。',
 			'session.errNetwork' => ({required Object error}) => '连接失败：${error}',
 			'session.errServer' => ({required Object error}) => '服务器返回异常：${error}',
 			'serverAdmin.mountsTitle' => '服务端挂载源',

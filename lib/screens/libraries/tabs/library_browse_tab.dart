@@ -2547,6 +2547,13 @@ class _PendingScrapeHeader extends StatelessWidget {
           ? t.storage.scrapeNoKey
           : t.storage.scrapeStopped(message: note);
       statusColor = scheme.error;
+    } else if (!isSelfHosted && (scrapeStatus?.failed ?? 0) > 0) {
+      leadingIcon = AppIcon(Symbols.error_outline_rounded, size: 16, color: scheme.tertiary);
+      statusText = t.storage.scrapeSkipped(
+        n: scrapeStatus!.failed,
+        detail: scrapeStatus.firstFailure ?? '',
+      );
+      statusColor = scheme.tertiary;
     } else {
       leadingIcon = AppIcon(Symbols.auto_awesome_rounded, size: 16, color: scheme.onSurfaceVariant);
       statusText = totalSize > 0

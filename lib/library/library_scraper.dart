@@ -21,6 +21,8 @@ class ScrapeSummary {
     this.unmatched = 0,
     this.merged = 0,
     this.skipped = 0,
+    this.failed = 0,
+    this.firstFailure,
     this.stoppedBy,
     this.stoppedByMissingKey = false,
   });
@@ -34,6 +36,13 @@ class ScrapeSummary {
   /// Titles left queued because no source that could look them up is
   /// configured. They are tried again once one is.
   final int skipped;
+
+  /// Titles whose write failed (for example a database constraint). They keep
+  /// their place in the queue; the rest of the batch is still processed.
+  final int failed;
+
+  /// The first of those failures, as "title: error", for the UI to show.
+  final String? firstFailure;
 
   /// Set when scraping stopped early: a missing or rejected API key, or the
   /// network being down. The titles not reached stay queued.
@@ -246,6 +255,8 @@ class LibraryScraper {
     var unmatched = 0;
     var merged = 0;
     var skipped = 0;
+    var failed = 0;
+    String? firstFailure;
     for (final (index, item) in queue.indexed) {
       if (isCancelled?.call() ?? false) break;
       onProgress?.call(index, queue.length);
@@ -288,13 +299,29 @@ class LibraryScraper {
           unmatched: unmatched,
           merged: merged,
           skipped: skipped,
+          failed: failed,
+          firstFailure: firstFailure,
           stoppedBy: e.message,
           stoppedByMissingKey: e.isMissingKey,
         );
+      } on Object catch (e, st) {
+        // A database write failed for this title (for example a foreign-key
+        // constraint). Skip it and keep the rest of the queue moving instead
+        // of aborting the whole run.
+        failed++;
+        firstFailure ??= '${item.title}: $e';
+        appLogger.w('Scraping "${item.title}" skipped after an error', error: e, stackTrace: st);
       }
     }
     onProgress?.call(queue.length, queue.length);
-    return ScrapeSummary(matched: matched, unmatched: unmatched, merged: merged, skipped: skipped);
+    return ScrapeSummary(
+      matched: matched,
+      unmatched: unmatched,
+      merged: merged,
+      skipped: skipped,
+      failed: failed,
+      firstFailure: firstFailure,
+    );
   }
 
   Future<ScrapeOutcome> _refreshKnown(LibraryItemRow item, {required bool refreshMatched}) async {
@@ -328,6 +355,7 @@ class LibraryScraper {
       return ScrapeOutcome.skipped;
     }
     var title = item.title;
+    var current = item;
     final candidatePendingFiles = isShow ? await _pendingVideoFileIds(item) : const <int>{};
     var filledEpisodes = 0;
     try {
@@ -335,7 +363,8 @@ class LibraryScraper {
         final details = provider is ServerMetadataProvider
             ? await provider.workFor(provider: seasonProvider!, kind: isShow ? 'show' : 'movie', id: id)
             : (isShow ? await provider.show(id) : await provider.movie(id));
-        await _apply(item, details, folder: await _folderOf(item));
+        final appliedId = await _apply(current, details, folder: await _folderOf(current));
+        current = await _rowById(appliedId) ?? current;
         title = details.title;
         if (provider is ServerMetadataProvider) {
           final updatedTarget = _seasonProviderAndIdForWork(details);
@@ -346,7 +375,7 @@ class LibraryScraper {
       }
       if (isShow) {
         filledEpisodes = await _fillSeasons(
-          item,
+          current,
           provider,
           id,
           title,
@@ -356,8 +385,8 @@ class LibraryScraper {
         if (filledEpisodes > 0) {
           final latestType = (await (_db.select(
             _db.libraryItems,
-          )..where((t) => t.id.equals(item.id))).getSingleOrNull())?.libraryType;
-          if (latestType != null) await _repo.setLibraryType(item.id, latestType);
+          )..where((t) => t.id.equals(current.id))).getSingleOrNull())?.libraryType;
+          if (latestType != null) await _repo.setLibraryType(current.id, latestType);
         }
       }
     } on ScrapeException catch (e) {
@@ -368,9 +397,9 @@ class LibraryScraper {
       }
       rethrow;
     }
-    final newlyMatchedFiles = await _setFilesState(item, LibraryMatchStates.matched);
+    final newlyMatchedFiles = await _setFilesState(current, LibraryMatchStates.matched);
     final markedUnmatched = isShow
-        ? await _markRemainingPendingFilesUnmatched(item, onlyFileIds: candidatePendingFiles)
+        ? await _markRemainingPendingFilesUnmatched(current, onlyFileIds: candidatePendingFiles)
         : 0;
     if (!refreshMatched && filledEpisodes == 0 && newlyMatchedFiles == 0) {
       return markedUnmatched > 0 ? ScrapeOutcome.unmatched : ScrapeOutcome.skipped;
@@ -528,20 +557,22 @@ class LibraryScraper {
       imdbId: details.imdbId,
       bangumiId: details.bangumiId,
       doubanId: details.doubanId,
+      tvdbId: details.tvdbId,
     );
     if (target != null) return _mergeInto(item, target);
 
     final isShow = item.kind == LibraryKinds.show;
     final candidatePendingFiles = isShow ? await _pendingVideoFileIds(item) : const <int>{};
-    await _apply(item, details, folder: await _folderOf(item));
+    final appliedId = await _apply(item, details, folder: await _folderOf(item));
+    final applied = await _rowById(appliedId) ?? item;
     if (isShow) {
       final seasonTarget = _seasonProviderAndIdForWork(details);
       if (seasonTarget != null) {
-        await _fillSeasons(item, server, seasonTarget.id, details.title, seasonProvider: seasonTarget.provider);
+        await _fillSeasons(applied, server, seasonTarget.id, details.title, seasonProvider: seasonTarget.provider);
       }
     }
-    await _setFilesState(item, LibraryMatchStates.matched);
-    if (isShow) await _markRemainingPendingFilesUnmatched(item, onlyFileIds: candidatePendingFiles);
+    await _setFilesState(applied, LibraryMatchStates.matched);
+    if (isShow) await _markRemainingPendingFilesUnmatched(applied, onlyFileIds: candidatePendingFiles);
     return ScrapeOutcome.matched;
   }
 
@@ -560,10 +591,11 @@ class LibraryScraper {
 
     final details = isShow ? await provider.show(candidate.id) : await provider.movie(candidate.id);
     final candidatePendingFiles = isShow ? await _pendingVideoFileIds(item) : const <int>{};
-    await _apply(item, details, folder: await _folderOf(item));
-    if (isShow) await _fillSeasons(item, provider, candidate.id, details.title);
-    await _setFilesState(item, LibraryMatchStates.matched);
-    if (isShow) await _markRemainingPendingFilesUnmatched(item, onlyFileIds: candidatePendingFiles);
+    final appliedId = await _apply(item, details, folder: await _folderOf(item));
+    final applied = await _rowById(appliedId) ?? item;
+    if (isShow) await _fillSeasons(applied, provider, candidate.id, details.title);
+    await _setFilesState(applied, LibraryMatchStates.matched);
+    if (isShow) await _markRemainingPendingFilesUnmatched(applied, onlyFileIds: candidatePendingFiles);
     return ScrapeOutcome.matched;
   }
 
@@ -710,12 +742,20 @@ class LibraryScraper {
       imdbId: details.imdbId,
       bangumiId: details.bangumiId,
       doubanId: details.doubanId,
+      tvdbId: details.tvdbId,
     );
     final seasonTarget = _seasonProviderAndIdForWork(details) ?? (provider: candidate.source, id: candidate.id);
     if (target != null) {
       await _mergeInto(item, target);
-      await _apply(target, details, folder: await _folderOf(target), locked: true, libraryType: libraryType);
-      final latestTarget = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(target.id))).getSingle();
+      final appliedId = await _apply(
+        target,
+        details,
+        folder: await _folderOf(target),
+        locked: true,
+        libraryType: libraryType,
+      );
+      final latestTarget = await _rowById(appliedId);
+      if (latestTarget == null) return null;
       if (isShow) {
         await _fillSeasons(
           latestTarget,
@@ -728,12 +768,20 @@ class LibraryScraper {
       await _setFilesState(latestTarget, LibraryMatchStates.matched, locked: true);
       return latestTarget.workKey;
     }
-    await _apply(item, details, folder: await _folderOf(item), locked: true, libraryType: libraryType);
+    final appliedId = await _apply(
+      item,
+      details,
+      folder: await _folderOf(item),
+      locked: true,
+      libraryType: libraryType,
+    );
+    final applied = await _rowById(appliedId);
+    if (applied == null) return null;
     if (isShow) {
-      await _fillSeasons(item, provider, seasonTarget.id, details.title, seasonProvider: seasonTarget.provider);
+      await _fillSeasons(applied, provider, seasonTarget.id, details.title, seasonProvider: seasonTarget.provider);
     }
-    await _setFilesState(item, LibraryMatchStates.matched, locked: true);
-    return (await (_db.select(_db.libraryItems)..where((r) => r.id.equals(item.id))).getSingleOrNull())?.workKey;
+    await _setFilesState(applied, LibraryMatchStates.matched, locked: true);
+    return applied.workKey;
   }
 
   // ─── Matching ──────────────────────────────────────────────────────────
@@ -795,6 +843,7 @@ class LibraryScraper {
     String? imdbId,
     String? bangumiId,
     String? doubanId,
+    String? tvdbId,
   }) async {
     LibraryItemRow? existing;
     if (tmdbId != null) {
@@ -808,6 +857,9 @@ class LibraryScraper {
     }
     if (existing == null && doubanId != null) {
       existing = await _repo.findByExternalId(kind: item.kind, doubanId: doubanId);
+    }
+    if (existing == null && tvdbId != null) {
+      existing = await _repo.findByExternalId(kind: item.kind, tvdbId: tvdbId);
     }
     return existing == null || existing.id == item.id ? null : existing;
   }
@@ -845,16 +897,19 @@ class LibraryScraper {
         tmdbId: details.tmdbId,
         imdbId: details.imdbId,
         bangumiId: details.bangumiId,
+        tvdbId: details.tvdbId,
       );
       if (target != null) {
         final outcome = await _mergeInto(item, target);
-        await _repo.updateItem(target.id, const LibraryItemsCompanion(locked: Value(true)));
-        await _setFilesState(target, LibraryMatchStates.matched, locked: true);
+        final lockedId = await _repo.updateItem(target.id, const LibraryItemsCompanion(locked: Value(true)));
+        final lockedRow = await _rowById(lockedId);
+        if (lockedRow != null) await _setFilesState(lockedRow, LibraryMatchStates.matched, locked: true);
         return outcome;
       }
 
-      await _apply(item, details, folder: await _folderOf(item), locked: true);
-      await _setFilesState(item, LibraryMatchStates.matched, locked: true);
+      final appliedId = await _apply(item, details, folder: await _folderOf(item), locked: true);
+      final applied = await _rowById(appliedId) ?? item;
+      await _setFilesState(applied, LibraryMatchStates.matched, locked: true);
       return ScrapeOutcome.matched;
     }
 
@@ -875,18 +930,23 @@ class LibraryScraper {
         tmdbId: details.tmdbId,
         imdbId: details.imdbId,
         bangumiId: details.bangumiId,
+        tvdbId: details.tvdbId,
       );
       if (target != null) {
         final outcome = await _mergeInto(item, target);
-        await _repo.updateItem(target.id, const LibraryItemsCompanion(locked: Value(true)));
-        await _fillEpisodesFromNfo(target, pendingOnly: true);
-        await _setFilesState(target, LibraryMatchStates.matched, locked: true);
+        final lockedId = await _repo.updateItem(target.id, const LibraryItemsCompanion(locked: Value(true)));
+        final lockedRow = await _rowById(lockedId);
+        if (lockedRow != null) {
+          await _fillEpisodesFromNfo(lockedRow, pendingOnly: true);
+          await _setFilesState(lockedRow, LibraryMatchStates.matched, locked: true);
+        }
         return outcome;
       }
 
-      await _apply(item, details, folder: folder, locked: true);
-      await _fillEpisodesFromNfo(item);
-      await _setFilesState(item, LibraryMatchStates.matched, locked: true);
+      final appliedId = await _apply(item, details, folder: folder, locked: true);
+      final applied = await _rowById(appliedId) ?? item;
+      await _fillEpisodesFromNfo(applied);
+      await _setFilesState(applied, LibraryMatchStates.matched, locked: true);
       return ScrapeOutcome.matched;
     }
 
@@ -916,7 +976,11 @@ class LibraryScraper {
 
   // ─── Applying ──────────────────────────────────────────────────────────
 
-  Future<void> _apply(
+  /// Applies [details] to [item] and returns the id that owns the title
+  /// afterwards. Writing the work key can fold the row into an existing title
+  /// (same key), deleting [item]; the returned id is the survivor, and every
+  /// relation written here is attached to it.
+  Future<int> _apply(
     LibraryItemRow item,
     ScrapedTitle details, {
     String? folder,
@@ -945,7 +1009,7 @@ class LibraryScraper {
       year: details.year ?? item.year,
     );
     final dynamicArt = _usesDynamicArtwork(effectiveWorkKey ?? item.workKey);
-    await _repo.updateItem(
+    final effectiveId = await _repo.updateItem(
       item.id,
       LibraryItemsCompanion(
         title: Value(title),
@@ -976,8 +1040,8 @@ class LibraryScraper {
         scrapedAt: Value(_now()),
       ),
     );
-    await _repo.setGenres(item.id, details.genres);
-    await _repo.setCredits(item.id, [
+    await _repo.setGenres(effectiveId, details.genres);
+    await _repo.setCredits(effectiveId, [
       for (final credit in details.credits)
         (
           name: credit.name,
@@ -987,10 +1051,11 @@ class LibraryScraper {
           photoSource: credit.photoUrl,
         ),
     ]);
-    await _repo.setLibraryType(item.id, effectiveLibraryType);
+    await _repo.setLibraryType(effectiveId, effectiveLibraryType);
     if (details.collectionTitle case final String collectionTitle when item.kind == LibraryKinds.movie) {
-      await _addToCollection(item.id, collectionTitle, details.collectionId);
+      await _addToCollection(effectiveId, collectionTitle, details.collectionId);
     }
+    return effectiveId;
   }
 
   Future<void> _addToCollection(int itemId, String title, String? tmdbId) async {
@@ -1692,7 +1757,15 @@ class LibraryScraper {
   /// Folds [duplicate] into [target]: two file names that turned out to be
   /// the same title. Files move over; for shows, seasons and episodes are
   /// re-parented or merged by number.
+  Future<LibraryItemRow?> _rowById(int id) =>
+      (_db.select(_db.libraryItems)..where((t) => t.id.equals(id))).getSingleOrNull();
+
   Future<ScrapeOutcome> _mergeInto(LibraryItemRow duplicate, LibraryItemRow target) async {
+    // A target restored from the media documents has a negative id: it exists
+    // only in `library_items`, not in `library_catalog_entries`. Moving files
+    // onto it writes `library_files.item_id`, whose cross-file foreign key
+    // requires the catalog row, so anchor the document first.
+    if (target.id < 0) await _repo.documents.anchor(target.id);
     await _db.transaction(() async {
       if (duplicate.kind == LibraryKinds.movie) {
         await _moveFiles(duplicate.id, target.id);

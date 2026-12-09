@@ -3407,6 +3407,12 @@ class Translations$discover$en {
 	/// en: 'Recently Added in ${library}'
 	String recentlyAddedIn({required Object library}) => 'Recently Added in ${library}';
 
+	/// en: 'Watch History'
+	String get watchHistory => 'Watch History';
+
+	/// en: 'Recommended for You'
+	String get recommendedForYou => 'Recommended for You';
+
 	/// en: 'Latest Albums in ${library}'
 	String latestAlbumsIn({required Object library}) => 'Latest Albums in ${library}';
 
@@ -6772,6 +6778,9 @@ class Translations$storage$en {
 	/// en: 'Lookup stopped: ${message}'
 	String scrapeStopped({required Object message}) => 'Lookup stopped: ${message}';
 
+	/// en: 'Skipped ${n} titles that failed to scrape: ${detail}'
+	String scrapeSkipped({required Object n, required Object detail}) => 'Skipped ${n} titles that failed to scrape: ${detail}';
+
 	/// en: 'Scanning only reads file names. Lookup asks TMDB and Bangumi and sorts titles into the library; it runs by itself after a scan and does not touch your drives.'
 	String get scrapeHint => 'Scanning only reads file names. Lookup asks TMDB and Bangumi and sorts titles into the library; it runs by itself after a scan and does not touch your drives.';
 
@@ -7614,6 +7623,15 @@ class Translations$session$en {
 
 	/// en: 'Invalid username or password.'
 	String get errInvalidCredentials => 'Invalid username or password.';
+
+	/// en: 'This server has registration turned off. Ask the administrator to enable invite registration.'
+	String get errRegistrationClosed => 'This server has registration turned off. Ask the administrator to enable invite registration.';
+
+	/// en: 'That invite code is invalid, used up, or expired.'
+	String get errInvalidInvite => 'That invite code is invalid, used up, or expired.';
+
+	/// en: 'That username or email is already registered.'
+	String get errAccountExists => 'That username or email is already registered.';
 
 	/// en: 'Connection failed: ${error}'
 	String errNetwork({required Object error}) => 'Connection failed: ${error}';
@@ -11275,6 +11293,8 @@ extension on Translations {
 			'discover.nextUpIn' => ({required Object library}) => 'Next Up in ${library}',
 			'discover.recentlyAdded' => 'Recently Added',
 			'discover.recentlyAddedIn' => ({required Object library}) => 'Recently Added in ${library}',
+			'discover.watchHistory' => 'Watch History',
+			'discover.recommendedForYou' => 'Recommended for You',
 			'discover.latestAlbumsIn' => ({required Object library}) => 'Latest Albums in ${library}',
 			'discover.recentlyPlayedIn' => ({required Object library}) => 'Recently Played in ${library}',
 			'discover.mostPlayedIn' => ({required Object library}) => 'Most Played in ${library}',
@@ -11670,10 +11690,10 @@ extension on Translations {
 			'liveTv.watchChannel' => 'Watch Channel',
 			'liveTv.favorites' => 'Favorites',
 			'liveTv.reorderFavorites' => 'Reorder Favorites',
-			'liveTv.noFavoriteChannels' => 'No favorite channels',
-			'liveTv.noFavoriteChannelsHint' => 'Show all channels, then long-press a channel to add it to your favorites.',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.noFavoriteChannels' => 'No favorite channels',
+			'liveTv.noFavoriteChannelsHint' => 'Show all channels, then long-press a channel to add it to your favorites.',
 			'liveTv.showAllChannels' => 'Show All Channels',
 			'liveTv.favoritesLoadFailed' => 'Could not load favorites. Check your connection and try again.',
 			'liveTv.favoritesUpdateFailed' => 'Could not update favorites. Check your connection and try again.',
@@ -12184,10 +12204,10 @@ extension on Translations {
 			'companionRemote.remote.tabNavigation' => 'Tab Navigation',
 			'companionRemote.remote.tabDiscover' => 'Discover',
 			'companionRemote.remote.tabLibraries' => 'Libraries',
-			'companionRemote.remote.tabSearch' => 'Search',
-			'companionRemote.remote.tabDownloads' => 'Downloads',
 			_ => null,
 		} ?? switch (path) {
+			'companionRemote.remote.tabSearch' => 'Search',
+			'companionRemote.remote.tabDownloads' => 'Downloads',
 			'companionRemote.remote.tabSettings' => 'Settings',
 			'companionRemote.remote.previous' => 'Previous',
 			'companionRemote.remote.playPause' => 'Play/Pause',
@@ -12680,6 +12700,7 @@ extension on Translations {
 			'storage.scrapeUnmatched' => ({required Object n}) => '${n} not found',
 			'storage.scrapeAllDone' => 'Every title has metadata',
 			'storage.scrapeStopped' => ({required Object message}) => 'Lookup stopped: ${message}',
+			'storage.scrapeSkipped' => ({required Object n, required Object detail}) => 'Skipped ${n} titles that failed to scrape: ${detail}',
 			'storage.scrapeHint' => 'Scanning only reads file names. Lookup asks TMDB and Bangumi and sorts titles into the library; it runs by itself after a scan and does not touch your drives.',
 			'storage.scanCompleted' => 'Scan finished',
 			'storage.scanCompletedFiles' => ({required Object files}) => 'Scan finished (${files} files)',
@@ -12697,11 +12718,11 @@ extension on Translations {
 			'storage.quarkModePc' => 'PC client',
 			'storage.quarkModeTv' => 'TV',
 			'storage.quarkModeHelp' => 'Currently only PC client sign-in is supported; credentials sync encrypted across your signed-in devices.',
+			_ => null,
+		} ?? switch (path) {
 			'storage.unmatchedTitles' => 'Unmatched',
 			'storage.category' => 'Category',
 			'storage.kindSeries' => 'Series',
-			_ => null,
-		} ?? switch (path) {
 			'storage.unidentified' => 'Unidentified',
 			'storage.versionCount' => ({required Object n}) => '${n} versions',
 			'storage.episodeCount' => ({required Object n}) => '${n} episodes',
@@ -12951,6 +12972,9 @@ extension on Translations {
 			'session.errRequiredField' => 'This field is required.',
 			'session.errUninitializedServer' => 'This server has not completed initial Web setup yet.',
 			'session.errInvalidCredentials' => 'Invalid username or password.',
+			'session.errRegistrationClosed' => 'This server has registration turned off. Ask the administrator to enable invite registration.',
+			'session.errInvalidInvite' => 'That invite code is invalid, used up, or expired.',
+			'session.errAccountExists' => 'That username or email is already registered.',
 			'session.errNetwork' => ({required Object error}) => 'Connection failed: ${error}',
 			'session.errServer' => ({required Object error}) => 'Server error: ${error}',
 			'serverAdmin.mountsTitle' => 'Server Mounts',

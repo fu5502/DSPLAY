@@ -62,6 +62,9 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
     SelfHostedAuthErrorKind.invalidCredentials => t.session.errInvalidCredentials,
     SelfHostedAuthErrorKind.network => t.session.errNetwork(error: e.message),
     SelfHostedAuthErrorKind.serverError => t.session.errServer(error: e.message),
+    SelfHostedAuthErrorKind.registrationClosed => t.session.errRegistrationClosed,
+    SelfHostedAuthErrorKind.invalidInvite => t.session.errInvalidInvite,
+    SelfHostedAuthErrorKind.accountExists => t.session.errAccountExists,
   };
 
   Future<void> _testConnection() async {
@@ -216,6 +219,12 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
                           _isRegisterMode = sel.first;
                           _errorMessage = null;
                         }),
+                ),
+              ] else ...[
+                const SizedBox(height: 10),
+                Text(
+                  t.session.errRegistrationClosed,
+                  style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                 ),
               ],
               const SizedBox(height: 16),

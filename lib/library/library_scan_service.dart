@@ -15,10 +15,16 @@ import 'library_repository.dart';
 import 'library_scanner.dart';
 
 class LibraryScrapeOutcome {
-  const LibraryScrapeOutcome({this.note, this.hasChanges = false});
+  const LibraryScrapeOutcome({this.note, this.hasChanges = false, this.failed = 0, this.firstFailure});
 
   final String? note;
   final bool hasChanges;
+
+  /// Titles whose write failed but were skipped so the rest could continue.
+  final int failed;
+
+  /// The first skipped failure, as "title: error".
+  final String? firstFailure;
 }
 
 /// Looks up metadata for every title waiting for it. Returns the outcome with
@@ -76,7 +82,15 @@ class MountScanStatus {
 /// What the UI shows for metadata lookup, which covers the whole library
 /// rather than one mount.
 class LibraryScrapeStatus {
-  const LibraryScrapeStatus({this.running = false, this.done = 0, this.total = 0, this.note, this.runs = 0});
+  const LibraryScrapeStatus({
+    this.running = false,
+    this.done = 0,
+    this.total = 0,
+    this.note,
+    this.runs = 0,
+    this.failed = 0,
+    this.firstFailure,
+  });
 
   final bool running;
   final int done;
@@ -87,6 +101,12 @@ class LibraryScrapeStatus {
 
   /// Counts finished runs, so views can tell that the library changed.
   final int runs;
+
+  /// Titles skipped after a write error in the last run.
+  final int failed;
+
+  /// The first skipped failure, as "title: error".
+  final String? firstFailure;
 }
 
 /// Runs library scans and metadata lookups and publishes their progress.
@@ -875,6 +895,8 @@ class LibraryScanService extends ChangeNotifier {
     if (!silent) _publishScrape(LibraryScrapeStatus(running: true, runs: _scrapeStatus.runs));
     String? note;
     var hasChanges = false;
+    var failed = 0;
+    String? firstFailure;
     try {
       final outcome = await scrape!(
         retryUnmatched: retryUnmatched,
@@ -905,6 +927,8 @@ class LibraryScanService extends ChangeNotifier {
       );
       note = outcome.note;
       hasChanges = outcome.hasChanges;
+      failed = outcome.failed;
+      firstFailure = outcome.firstFailure;
     } catch (e) {
       note = '$e';
     }
@@ -912,7 +936,12 @@ class LibraryScanService extends ChangeNotifier {
       if (hasChanges && job != null) job._hasScrapeChanges = true;
       if (!silent) {
         _publishScrape(
-          LibraryScrapeStatus(note: isCancelled() ? null : note, runs: _scrapeStatus.runs + (hasChanges ? 1 : 0)),
+          LibraryScrapeStatus(
+            note: isCancelled() ? null : note,
+            runs: _scrapeStatus.runs + (hasChanges ? 1 : 0),
+            failed: failed,
+            firstFailure: firstFailure,
+          ),
         );
       }
       if (hasChanges) {
@@ -928,7 +957,9 @@ class LibraryScanService extends ChangeNotifier {
     }
     if (job != null && !isCancelled()) job._error ??= note;
     if (!silent) {
-      _publishScrape(LibraryScrapeStatus(note: isCancelled() ? null : note, runs: _scrapeStatus.runs + 1));
+      _publishScrape(
+        LibraryScrapeStatus(note: isCancelled() ? null : note, runs: _scrapeStatus.runs + 1, failed: failed, firstFailure: firstFailure),
+      );
     }
     if (job?._refreshWhenFinished != true && hasChanges) _libraryChanged();
     if (job != null) {

@@ -531,8 +531,14 @@ class LibraryRepository {
     return id;
   });
 
-  Future<void> updateItem(int id, LibraryItemsCompanion changes, {bool preserveUpdatedAt = false}) async {
-    await _db.transaction(() async {
+  /// Writes [changes] and returns the id that now owns the row.
+  ///
+  /// Refreshing the hierarchy work key can fold this row into an existing
+  /// title with the same key, deleting it. Callers that write relations
+  /// (genres, credits, shelf, files) must use the returned id: the one they
+  /// passed may no longer exist and its foreign keys will fail.
+  Future<int> updateItem(int id, LibraryItemsCompanion changes, {bool preserveUpdatedAt = false}) async {
+    return _db.transaction(() async {
       await documents.anchor(id);
       final previous = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(id))).getSingleOrNull();
       final effective = (preserveUpdatedAt && changes.updatedAt.present)
@@ -550,12 +556,13 @@ class LibraryRepository {
           !changes.seasonNumber.present &&
           !changes.episodeNumber.present &&
           !changes.tmdbId.present) {
-        return;
+        return id;
       }
       final effectiveId = await _refreshHierarchyWorkKeys(id);
       final current = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(effectiveId))).getSingleOrNull();
       if (previous != null && current != null) await _watchStates.addTmdbIdentity(previous, current);
       await _watchStates.restoreItemAndChildren(effectiveId);
+      return effectiveId;
     });
   }
 
@@ -705,6 +712,7 @@ class LibraryRepository {
     String? bangumiId,
     String? imdbId,
     String? doubanId,
+    String? tvdbId,
   }) async {
     final items = _db.libraryItems;
     final Expression<bool> idMatch;
@@ -716,6 +724,8 @@ class LibraryRepository {
       idMatch = items.doubanId.equals(doubanId);
     } else if (imdbId != null) {
       idMatch = items.imdbId.equals(imdbId);
+    } else if (tvdbId != null) {
+      idMatch = items.tvdbId.equals(tvdbId);
     } else {
       return null;
     }
@@ -730,8 +740,12 @@ class LibraryRepository {
         ? 'bangumi'
         : doubanId != null
         ? 'douban'
-        : 'imdb';
-    return (await documents.byKey('$provider:$kind:${tmdbId ?? bangumiId ?? doubanId ?? imdbId}'))?.item;
+        : imdbId != null
+        ? 'imdb'
+        : 'tvdb';
+    return (await documents.byKey(
+      '$provider:$kind:${tmdbId ?? bangumiId ?? doubanId ?? imdbId ?? tvdbId}',
+    ))?.item;
   }
 
   /// Finds a movie or show by the name a file gave it: its sort title or one
@@ -1296,6 +1310,111 @@ class LibraryRepository {
     }
 
     return null;
+  }
+
+  /// Everything the user has played — finished titles included — most recent
+  /// first. Unlike [continueWatching] this is a record, not a resume shelf: it
+  /// keeps finished movies and episodes and never suggests the next one.
+  Future<List<LibraryItemView>> watchHistory({
+    int limit = 20,
+    Set<String> excludedLibraryTypes = const {},
+  }) async {
+    if (limit <= 0) return const [];
+    final items = _db.libraryItems;
+    final states = _db.libraryUserStates;
+    final recency = coalesce([states.lastPlayedAt, states.updatedAt]);
+    var filter =
+        (states.lastPlayedAt.isNotNull() | states.watched.equals(true)) &
+        items.kind.isIn([LibraryKinds.movie, LibraryKinds.episode]) &
+        _visibilityFilter();
+    if (excludedLibraryTypes.isNotEmpty) {
+      filter = filter & items.libraryType.isNotIn(excludedLibraryTypes);
+    }
+    final rows =
+        await (_leafViewSelect()
+              ..where(filter)
+              ..orderBy([OrderingTerm.desc(recency), OrderingTerm.desc(items.id)])
+              ..limit(limit))
+            .get();
+    return _details.views(rows.map(_toLeafView).toList(growable: false));
+  }
+
+  /// Unwatched movies and shows picked from the genres the user watches most,
+  /// then topped up with the best-rated unwatched titles so a fresh library
+  /// still gets a shelf.
+  Future<List<LibraryItemView>> recommendations({
+    int limit = 20,
+    Set<String> excludedLibraryTypes = const {},
+  }) async {
+    if (limit <= 0) return const [];
+    final seenIds = <int>{};
+    final picked = <int>[];
+
+    Future<void> fill(String sql, List<Variable<Object>> variables) async {
+      final rows = await _db.customSelect(sql, variables: variables).get();
+      for (final row in rows) {
+        if (picked.length >= limit) return;
+        final id = row.read<int>('id');
+        if (seenIds.add(id)) picked.add(id);
+      }
+    }
+
+    final genreIds = await _watchedGenreIds();
+    if (genreIds.isNotEmpty) {
+      final placeholders = List.filled(genreIds.length, '?').join(', ');
+      await fill(
+        'SELECT e.id FROM library_catalog_entries e '
+        'JOIN library_item_genres g ON g.item_id = e.id '
+        "WHERE e.kind IN ('movie','show') AND e.library_type <> 'pending' "
+        'AND g.genre_id IN ($placeholders) '
+        'AND e.id NOT IN (SELECT item_id FROM library_user_states WHERE watched = 1 OR position_ms > 0) '
+        'GROUP BY e.id '
+        'ORDER BY COUNT(*) DESC, e.rating IS NULL, e.rating DESC, e.source_added_at DESC '
+        'LIMIT ?',
+        [for (final id in genreIds) Variable.withInt(id), Variable.withInt(limit)],
+      );
+    }
+    if (picked.length < limit) {
+      await fill(
+        'SELECT id FROM library_catalog_entries '
+        "WHERE kind IN ('movie','show') AND library_type <> 'pending' "
+        'AND id NOT IN (SELECT item_id FROM library_user_states WHERE watched = 1 OR position_ms > 0) '
+        'ORDER BY rating IS NULL, rating DESC, source_added_at DESC, id DESC '
+        'LIMIT ?',
+        [Variable.withInt(limit)],
+      );
+    }
+    if (picked.isEmpty) return const [];
+
+    final items = _db.libraryItems;
+    var filter = items.id.isIn(picked) & _visibilityFilter();
+    if (excludedLibraryTypes.isNotEmpty) {
+      filter = filter & items.libraryType.isNotIn(excludedLibraryTypes);
+    }
+    final rows = await (_leafViewSelect()..where(filter)).get();
+    final byId = {for (final row in rows) row.readTable(items).id: _toLeafView(row)};
+    final ordered = [for (final id in picked) ?byId[id]];
+    return _details.views(ordered);
+  }
+
+  /// The genres of the works behind the user's most recent playback, most
+  /// watched first. Episodes borrow their show's genres.
+  Future<List<int>> _watchedGenreIds({int max = 5}) async {
+    if (max <= 0) return const [];
+    final rows = await _db
+        .customSelect(
+          'SELECT g.genre_id, COUNT(*) AS uses '
+          'FROM library_user_states us '
+          'JOIN library_catalog_entries e ON e.id = us.item_id '
+          'JOIN library_item_genres g ON g.item_id = COALESCE(e.show_id, e.id) '
+          'WHERE us.position_ms > 0 OR us.watched = 1 '
+          'GROUP BY g.genre_id '
+          'ORDER BY uses DESC, g.genre_id ASC '
+          'LIMIT ?',
+          variables: [Variable.withInt(max)],
+        )
+        .get();
+    return [for (final row in rows) row.read<int>('genre_id')];
   }
 
   /// Release years present on a shelf, newest first.

@@ -153,14 +153,19 @@ void main() {
     expect(await db.select(db.workWatchStates).get(), hasLength(1));
   });
 
-  test('unmatched and missing external identity never create new state', () async {
+  test('unmatched and missing external identity keep state local, never as work state', () async {
     for (final id in [await movie(scraped: false), await movie(tmdb: null)]) {
       await repo.setProgress(id, positionMs: 120000, durationMs: 3600000);
       await repo.markWatched(id, watched: true);
       await repo.setFavorite(id, favorite: true);
     }
     expect(await db.select(db.workWatchStates).get(), isEmpty);
-    expect(await db.select(db.libraryUserStates).get(), isEmpty);
+    // Progress, watched and favorite are recorded on the local row itself;
+    // there is simply no work key to mirror them under yet.
+    final states = await db.select(db.libraryUserStates).get();
+    expect(states, hasLength(2));
+    expect(states.every((s) => s.watched), isTrue);
+    expect(states.every((s) => s.favorite), isTrue);
   });
 
   test('progress at 100% stays resumable and only manual markWatched persists watched across rebuild', () async {

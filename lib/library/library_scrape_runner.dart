@@ -335,7 +335,12 @@ class LibraryScrapeRunner {
         onProgress: onProgress,
       );
       final note = summary.stoppedByMissingKey ? noTmdbKey : summary.stoppedBy;
-      return LibraryScrapeOutcome(note: note, hasChanges: summary.hasChanges);
+      return LibraryScrapeOutcome(
+        note: note,
+        hasChanges: summary.hasChanges,
+        failed: summary.failed,
+        firstFailure: summary.firstFailure,
+      );
     }, isCancelled: isCancelled);
   }
 }

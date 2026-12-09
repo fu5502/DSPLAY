@@ -506,10 +506,9 @@ void main() {
       addTearDown(serverManager.dispose);
       final sessionController = AppSessionController(db: db, mountManager: mounts);
       final liveSession = SelfHostedSession(
-        serverUrl: 'https://github.com/fu5502/DSPLAY',
+        serverUrl: 'https://library.example.test',
         username: 'alice',
         accessToken: 'usr_async',
-
         accountId: 'mem_1',
       );
       sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);

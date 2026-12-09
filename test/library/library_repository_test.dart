@@ -303,6 +303,74 @@ void main() {
       expect(rows.first.state!.positionMs, 30000);
     });
 
+    test('a title that has not been scraped yet still records progress', () async {
+      final id = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.movie,
+          libraryType: 'pending',
+          title: 'Unmatched Film',
+          sortTitle: 'unmatched film',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      await repo.setProgress(id, positionMs: 60000, durationMs: 3600000);
+
+      final state = await (db.select(db.libraryUserStates)..where((t) => t.itemId.equals(id))).getSingleOrNull();
+      expect(state, isNotNull, reason: 'an unmatched title has no work identity, but its progress is real');
+      expect(state!.positionMs, 60000);
+      expect((await repo.continueWatching()).map((v) => v.item.id), contains(id));
+    });
+
+    test('a restored document records progress after being anchored', () async {
+      await db.customStatement(
+        "INSERT INTO library_items(scope,media_id,snapshot,overlay,local_details) "
+        "VALUES('guest','nfo:movie:some.film:2024','{}','{}','{}')",
+      );
+      final document = await repo.documents.byKey('nfo:movie:some.film:2024');
+      expect(document, isNotNull);
+      final id = document!.item.id;
+      expect(id, lessThan(0));
+
+      await repo.setProgress(id, positionMs: 120000, durationMs: 5400000);
+
+      final state = await (db.select(db.libraryUserStates)..where((t) => t.itemId.equals(id))).getSingleOrNull();
+      expect(state, isNotNull);
+      expect(state!.positionMs, 120000);
+      final anchored = await (db.select(db.libraryItems)..where((t) => t.id.equals(id))).getSingleOrNull();
+      expect(anchored, isNotNull, reason: 'writing state anchors the document into the catalog');
+    });
+
+    test('progress recorded before scraping moves onto the work afterwards', () async {
+      final id = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.movie,
+          libraryType: 'pending',
+          title: 'Soon Matched',
+          sortTitle: 'soon matched',
+          addedAt: 1,
+          updatedAt: 1,
+        ),
+      );
+      await repo.setProgress(id, positionMs: 90000, durationMs: 3600000);
+
+      // Scraping gives the row a work identity; the progress it recorded while
+      // unmatched must survive the projection instead of being erased.
+      await repo.updateItem(
+        id,
+        const LibraryItemsCompanion(
+          libraryType: Value('movie'),
+          tmdbId: Value('777'),
+          metadataSource: Value('tmdb'),
+          scrapedAt: Value(1),
+        ),
+      );
+
+      final state = await (db.select(db.libraryUserStates)..where((t) => t.itemId.equals(id))).getSingleOrNull();
+      expect(state, isNotNull);
+      expect(state!.positionMs, 90000);
+    });
+
     test(
       'progress does not auto-mark watched; only manual markWatched marks watched and clears resume point',
       () async {
@@ -894,6 +962,42 @@ void main() {
       });
 
       expect(await repo.pruneOrphanMountSources(), 0);
+    });
+  });
+
+  group('home rows', () {
+    test('watch history keeps finished titles, newest first', () async {
+      final a = await addTitle('A');
+      final b = await addTitle('B');
+      await addTitle('Never Played');
+      await timed(() => repo.setProgress(a, positionMs: 60000, durationMs: 600000));
+      await timed(() => repo.markWatched(b, watched: true));
+
+      final rows = await repo.watchHistory();
+      expect(rows.map((v) => v.item.title), ['B', 'A']);
+    });
+
+    test('recommendations prefer the genres the user watches, never seen', () async {
+      final watched = await addTitle('Watched', rating: 7);
+      await repo.setGenres(watched, ['科幻']);
+      await repo.setProgress(watched, positionMs: 60000, durationMs: 600000);
+
+      final sciFi = await addTitle('SciFi Pick', rating: 8);
+      await repo.setGenres(sciFi, ['科幻']);
+      final romance = await addTitle('Romance Pick', rating: 9);
+      await repo.setGenres(romance, ['爱情']);
+
+      final rows = await repo.recommendations(limit: 2);
+      expect(rows.first.item.title, 'SciFi Pick', reason: 'watched genre ranks first');
+      expect(rows.map((v) => v.item.title), containsAll(['SciFi Pick', 'Romance Pick']));
+      expect(rows.map((v) => v.item.title), isNot(contains('Watched')));
+    });
+
+    test('recommendations top up with high-rated unwatched titles without history', () async {
+      await addTitle('Low', rating: 4);
+      await addTitle('High', rating: 9);
+      final rows = await repo.recommendations(limit: 1);
+      expect(rows.single.item.title, 'High');
     });
   });
 }

@@ -82,6 +82,8 @@ void configureLocalLibraryClientLabels(LocalLibraryClient local) {
     ..recentlyAddedAllTitle = t.discover.recentlyAdded
     ..recentlyAddedTitle = t.storage.recentlyAdded(shelf: '{shelf}')
     ..continueWatchingTitle = t.storage.continueWatching
+    ..watchHistoryTitle = t.discover.watchHistory
+    ..recommendedTitle = t.discover.recommendedForYou
     ..offlineStatusLabel = t.storage.statusOffline;
 }
 
@@ -114,6 +116,8 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   static const List<String> shelves = lib.LibraryTypes.shelves;
 
   static const String _hubContinue = 'local.continuewatching';
+  static const String _hubHistory = 'local.history';
+  static const String _hubRecommended = 'local.recommended';
   static const String _hubRecentAll = 'local.recent';
   static const String _hubRecentPrefix = 'local.recent.';
   static const String _collectionPrefix = 'list-';
@@ -836,6 +840,8 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   String recentlyAddedAllTitle = 'Recently Added';
   String recentlyAddedTitle = 'Recently added in {shelf}';
   String continueWatchingTitle = 'Continue watching';
+  String watchHistoryTitle = 'Watch History';
+  String recommendedTitle = 'Recommended for You';
 
   Future<MediaHub?> _recentHub(String shelf, int limit) async {
     final rows = await _repo.recentlyAdded(libraryType: shelf, limit: limit);
@@ -877,6 +883,47 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
             serverId: localServerId,
             serverName: serverName,
           ),
+        );
+      }
+
+      final historySw = Stopwatch()..start();
+      final history = await _repo.watchHistory(limit: limit);
+      if (history.isNotEmpty) {
+        hubs.add(
+          MediaHub(
+            id: _hubHistory,
+            title: watchHistoryTitle,
+            type: 'mixed',
+            items: await _toItems(history),
+            size: history.length,
+            more: history.length >= limit,
+            serverId: localServerId,
+            serverName: serverName,
+          ),
+        );
+      }
+      final historyMs = historySw.elapsedMilliseconds;
+
+      final recommendedSw = Stopwatch()..start();
+      final recommendations = await _repo.recommendations(limit: limit);
+      if (recommendations.isNotEmpty) {
+        hubs.add(
+          MediaHub(
+            id: _hubRecommended,
+            title: recommendedTitle,
+            type: 'mixed',
+            items: await _toItems(recommendations),
+            size: recommendations.length,
+            more: recommendations.length >= limit,
+            serverId: localServerId,
+            serverName: serverName,
+          ),
+        );
+      }
+      if (debugLoggingEnabled) {
+        appLogger.d(
+          'LocalLibrary timing (playbackHubs): history=${historyMs}ms(${history.length}) '
+          'recommended=${recommendedSw.elapsedMilliseconds}ms(${recommendations.length})',
         );
       }
     }
@@ -932,6 +979,8 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   @override
   Future<List<MediaItem>> fetchMoreHubItems(String hubId, {int? limit}) async {
     if (hubId == _hubContinue) return fetchContinueWatching(count: limit ?? 100);
+    if (hubId == _hubHistory) return _toItems(await _repo.watchHistory(limit: limit ?? 200));
+    if (hubId == _hubRecommended) return _toItems(await _repo.recommendations(limit: limit ?? 200));
     if (hubId == _hubRecentAll) {
       return _toItems(await _repo.recentlyAdded(limit: limit ?? 200));
     }

@@ -525,7 +525,7 @@ void main() {
     expect((await repo.versionsOf(episode.item.id)).single.path, '/Docs/Chernobyl.mkv');
   });
 
-  test('unmatched titles can be found without saving watch state', () async {
+  test('unmatched titles can be found and keep progress locally', () async {
     driver.files.add('/Movies/Home Video 2019.mkv');
     await scan();
     await scraper.scrapePending();
@@ -542,7 +542,8 @@ void main() {
     expect(await repo.recentlyAdded(), isEmpty, reason: 'no row of blank posters on the home screen');
 
     await repo.setProgress(title.id, positionMs: 60000, durationMs: 3600000);
-    expect(await repo.continueWatching(), isEmpty);
+    // No work identity yet: the resume point stays local to this title…
+    expect((await repo.continueWatching()).single.item.id, title.id);
     expect(await db.select(db.workWatchStates).get(), isEmpty);
   });
 
@@ -572,7 +573,7 @@ void main() {
     expect(restored.state!.durationMs, 7200000);
   });
 
-  test('unmatched progress is ignored when titles are merged', () async {
+  test('unmatched progress follows a title when it is merged', () async {
     driver.files
       ..add('/A/流浪地球2 (2023).mkv')
       ..add('/B/The.Wandering.Earth.II.2023.2160p.mkv');
@@ -588,7 +589,11 @@ void main() {
 
     final movie = (await items(LibraryKinds.movie)).single;
     expect(movie.tmdbId, '842675');
-    expect(await repo.continueWatching(), isEmpty);
+    // The English copy was watched before either copy had metadata. Merging
+    // must carry that resume point onto the surviving title instead of
+    // dropping it.
+    expect((await repo.continueWatching()).single.state!.positionMs, 600000);
+    expect(await db.select(db.workWatchStates).get(), hasLength(1));
   });
 
   test('unmatched progress is ignored when a movie turns into a show', () async {
@@ -821,6 +826,50 @@ void main() {
     expect(summary.matched, 1);
     expect(bangumi.calls, isEmpty);
     expect(tmdb.calls, ['show:繁花:']);
+  });
+
+  test('a title matching a restored document merges without a foreign-key failure', () async {
+    // A work restored from the media documents exists only as a negative-id
+    // document row. Moving files onto it writes library_files.item_id, which
+    // the scan database validates against library_catalog_entries: without
+    // anchoring the document first the merge threw
+    // SQLiteException(787) and aborted the whole scrape.
+    await db.customStatement(
+      "INSERT INTO library_items(scope,media_id,snapshot,overlay,local_details) "
+      "VALUES('guest','tmdb:movie:438631','{}','{}','{}')",
+    );
+    final document = await repo.documents.byKey('tmdb:movie:438631');
+    expect(document, isNotNull);
+    final documentId = document!.item.id;
+    expect(documentId, lessThan(0));
+
+    driver.files.add('/Movies/Dune.2021.1080p.mkv');
+    await scan();
+    tmdb.results['dune'] = [tmdb.hit('438631', '沙丘', year: 2021, original: 'Dune')];
+    tmdb.details['438631'] = const ScrapedTitle(
+      source: 'tmdb',
+      tmdbId: '438631',
+      title: '沙丘',
+      originalTitle: 'Dune',
+      year: 2021,
+      genres: ['科幻'],
+      credits: [ScrapedCredit(name: 'Timothée Chalamet', job: 'actor', character: 'Paul', tmdbId: '1')],
+    );
+
+    final summary = await scraper.scrapePending();
+    expect(summary.failed, 0);
+    expect(summary.firstFailure, isNull);
+    expect(summary.merged, 1);
+
+    final files = await db.select(db.libraryFiles).get();
+    expect(files, hasLength(1));
+    expect(files.single.itemId, documentId, reason: 'the file now belongs to the restored work');
+    expect(files.single.matchState, LibraryMatchStates.matched);
+
+    final anchored = await (db.select(
+      db.libraryItems,
+    )..where((t) => t.id.equals(documentId))).getSingleOrNull();
+    expect(anchored, isNotNull, reason: 'the document was anchored into the catalog entries');
   });
 }
 

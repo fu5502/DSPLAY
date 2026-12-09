@@ -215,27 +215,47 @@ class LibraryWatchStateStore {
     final identity = await _identity(item);
     final binding = await (db.select(db.libraryWorkBindings)..where((t) => t.itemId.equals(item.id))).getSingleOrNull();
     if (identity == null) {
+      // Not scraped yet (or without any external id). Keep whatever state the
+      // item recorded locally — progress and favorites are meaningful before a
+      // title has been matched — and drop only the stale work binding.
       if (binding != null) {
-        await (db.delete(db.libraryUserStates)..where((t) => t.itemId.equals(item.id))).go();
         await (db.delete(db.libraryWorkBindings)..where((t) => t.itemId.equals(item.id))).go();
       }
       return null;
     }
     final key = identity.work.stateKey(season: identity.season, episode: identity.episode);
-    final saved = await read(key);
     if (binding?.stateKey != key) {
-      await (db.delete(db.libraryUserStates)..where((t) => t.itemId.equals(item.id))).go();
+      // The title just gained a work identity. Its first binding carries the
+      // progress it recorded while unmatched into the work instead of erasing
+      // it — but only for a movie or an episode, whose state keeps its shape.
+      // A row that turned into a show (or a show-level state) would otherwise
+      // leave a meaningless work-wide resume point.
+      final carriesLocalState = item.kind == LibraryKinds.movie || item.kind == LibraryKinds.episode;
+      final local = binding == null && carriesLocalState
+          ? await (db.select(db.libraryUserStates)..where((t) => t.itemId.equals(item.id))).getSingleOrNull()
+          : null;
+      if (local != null) {
+        await _persist(identity, local);
+      } else {
+        await (db.delete(db.libraryUserStates)..where((t) => t.itemId.equals(item.id))).go();
+      }
       await db
           .into(db.libraryWorkBindings)
           .insertOnConflictUpdate(LibraryWorkBindingsCompanion.insert(itemId: Value(item.id), stateKey: key));
     }
+    final saved = await read(key);
     if (saved != null) await _project(item.id, saved);
     return key;
   }
 
+  /// Prepares an item for a state write. Titles without a work identity yet
+  /// (unscraped or skipped) still record their own progress; the identity only
+  /// decides whether that state is mirrored into the cross-scan work store.
   Future<bool> prepareWrite(int itemId) async {
     final item = await _item(itemId);
-    return item != null && await _restore(item) != null;
+    if (item == null) return false;
+    await _restore(item);
+    return true;
   }
 
   /// A newly supplied TMDB id can refine a known IMDb or Bangumi match. Carry

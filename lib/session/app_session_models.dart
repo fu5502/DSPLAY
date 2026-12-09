@@ -125,7 +125,16 @@ class SelfHostedSession {
   );
 }
 
-enum SelfHostedAuthErrorKind { invalidUrl, invalidCredentials, uninitializedServer, network, serverError }
+enum SelfHostedAuthErrorKind {
+  invalidUrl,
+  invalidCredentials,
+  uninitializedServer,
+  network,
+  serverError,
+  registrationClosed,
+  invalidInvite,
+  accountExists,
+}
 
 class SelfHostedAuthException implements Exception {
   const SelfHostedAuthException(this.kind, this.message, {this.statusCode});

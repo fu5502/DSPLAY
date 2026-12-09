@@ -383,7 +383,7 @@ class AppSessionController extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 15));
 
-      final body = _decodeAuthBody(resp);
+      final body = _decodeAuthBody(resp, registering: true);
       final token = body['access_token'] as String? ?? '';
       if (token.isEmpty) {
         throw const SelfHostedAuthException(SelfHostedAuthErrorKind.serverError, 'Missing access token in response');
@@ -450,24 +450,49 @@ class AppSessionController extends ChangeNotifier {
     return (deviceId: deviceId, deviceClass: deviceClass, platform: platform, name: deviceName);
   }
 
-  Map<String, dynamic> _decodeAuthBody(http.Response resp) {
+  Map<String, dynamic> _decodeAuthBody(http.Response resp, {bool registering = false}) {
     Map<String, dynamic>? body;
     try {
       final decoded = jsonDecode(resp.body);
       if (decoded is Map) body = Map<String, dynamic>.from(decoded);
     } catch (_) {}
 
+    final code = body?['error'] as String?;
+    final message = (body?['message'] as String?) ?? code;
+    // Registration refusals are not bad credentials: the server says why it
+    // will not create the account, and the UI shows that instead.
+    if (registering && code == 'registration_closed') {
+      throw SelfHostedAuthException(
+        SelfHostedAuthErrorKind.registrationClosed,
+        message ?? 'Registration is closed',
+        statusCode: resp.statusCode,
+      );
+    }
+    if (registering && code == 'invalid_invite') {
+      throw SelfHostedAuthException(
+        SelfHostedAuthErrorKind.invalidInvite,
+        message ?? 'Invalid or expired invite code',
+        statusCode: resp.statusCode,
+      );
+    }
+    if (resp.statusCode == HttpStatus.conflict) {
+      throw SelfHostedAuthException(
+        SelfHostedAuthErrorKind.accountExists,
+        message ?? 'Username or email already exists',
+        statusCode: resp.statusCode,
+      );
+    }
     if (resp.statusCode == HttpStatus.unauthorized || resp.statusCode == HttpStatus.forbidden) {
       throw SelfHostedAuthException(
         SelfHostedAuthErrorKind.invalidCredentials,
-        (body?['message'] as String?) ?? (body?['error'] as String?) ?? 'Invalid username or password',
+        message ?? 'Invalid username or password',
         statusCode: resp.statusCode,
       );
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300 || body == null || body['code'] != 0) {
       throw SelfHostedAuthException(
         SelfHostedAuthErrorKind.serverError,
-        (body?['message'] as String?) ?? (body?['error'] as String?) ?? 'HTTP ${resp.statusCode}',
+        message ?? 'HTTP ${resp.statusCode}',
         statusCode: resp.statusCode,
       );
     }
