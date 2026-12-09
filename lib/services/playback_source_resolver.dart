@@ -53,6 +53,7 @@ class PlaybackSourceResolver {
         sourceKind: sourceKind,
         sessionIdentifier: options.sessionIdentifier,
         trackStreamUrl: metadata.kind == MediaKind.track ? result.videoUrl : null,
+        result: result,
       ),
     );
   }
@@ -63,11 +64,15 @@ class PlaybackSourceResolver {
   /// header would reach the next track's stream naming the wrong session
   /// (PMS refuses a music transcode start for that with HTTP 400), and it
   /// would make every track's headers differ from the rest of its server's.
+  ///
+  /// [result.videoHeaders] layers last: one backend's media route can require
+  /// a header shape its API routes reject (FnMOV's HLS takes the bare token).
   Map<String, String>? _streamHeaders({
     required MediaServerClient? client,
     required PlaybackSourceKind sourceKind,
     String? sessionIdentifier,
     String? trackStreamUrl,
+    required PlaybackInitializationResult result,
   }) {
     if (client == null || sourceKind == PlaybackSourceKind.localFile) return null;
 
@@ -77,6 +82,7 @@ class PlaybackSourceResolver {
         Uri.tryParse(trackStreamUrl ?? '')?.queryParameters['X-Plex-Session-Identifier'] != sessionIdentifier) {
       headers['X-Plex-Session-Identifier'] = sessionIdentifier;
     }
+    headers.addAll(result.videoHeaders ?? const {});
     return headers;
   }
 

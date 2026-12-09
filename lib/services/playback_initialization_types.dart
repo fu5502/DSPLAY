@@ -189,6 +189,15 @@ class PlaybackInitializationResult {
   /// The [StreamQuality.id] [videoUrl] plays, or [StreamQuality.original].
   final String streamQuality;
 
+  /// Header overrides for fetching [videoUrl] itself, layered over the
+  /// client's [MediaServerClient.streamHeaders].
+  ///
+  /// A backend whose media routes disagree with its API routes needs this:
+  /// FnMOV's HLS playlist rejects the `MediaBrowser ...` Authorization value
+  /// every other route expects and only accepts the bare access token. Null
+  /// keeps the client's own headers (the normal case).
+  final Map<String, String>? videoHeaders;
+
   /// True when [videoUrl] points at a downloaded/local copy. This is a media
   /// source detail, not a statement about whether server reporting is possible.
   bool get usesLocalMedia => isOffline;
@@ -217,6 +226,7 @@ class PlaybackInitializationResult {
     this.selectedMediaSourceId,
     this.streamQualities = const [],
     this.streamQuality = StreamQuality.original,
+    this.videoHeaders,
   });
 }
 

@@ -71,4 +71,95 @@ void main() {
       expect(url, isNull);
     });
   });
+
+  group('FnMovPlaybackApi.resolveDiscImageHlsUrl', () {
+    MockClient server(List<http.Request> seen, {int playCode = 0, Object? playLink = '/v/media/hls/master.m3u8'}) {
+      return MockClient((request) async {
+        seen.add(request);
+        if (request.url.path == '/v/api/v1/stream') {
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'video_stream': {'guid': 'video-guid', 'codec_name': 'hevc'},
+                'audio_streams': [
+                  {'guid': 'audio-0', 'channels': 8},
+                  {'guid': 'audio-1', 'channels': 2},
+                ],
+                'qualities': [
+                  {'bitrate': 45000000, 'resolution': '2160'},
+                  {'bitrate': 8000000, 'resolution': '1080'},
+                  {'bitrate': 4000000, 'resolution': '720'},
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'code': playCode,
+            'data': playLink == null ? null : {'play_link': playLink},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+    }
+
+    test('returns the absolutized HLS link of the requested rendition', () async {
+      final seen = <http.Request>[];
+      final url = await FnMovPlaybackApi.resolveDiscImageHlsUrl(
+        baseUrl: 'http://fnmov.example:8005',
+        accessToken: 'token-1',
+        itemId: 'item-1',
+        maxBitrateBps: 5000000,
+        audioListIndex: 1,
+        client: server(seen),
+      );
+
+      expect(url, 'http://fnmov.example:8005/v/media/hls/master.m3u8');
+      final playBody = jsonDecode(seen.last.body) as Map<String, dynamic>;
+      expect(playBody['media_guid'], 'item-1');
+      expect(playBody['video_guid'], 'video-guid');
+      // hevc sources are asked for in hevc so the server can remux.
+      expect(playBody['video_encoder'], 'hevc');
+      // 8 Mbps exceeds the 5 Mbps cap; 4 Mbps is the first that fits.
+      expect(playBody['bitrate'], 4000000);
+      expect(playBody['resolution'], '720');
+      expect(playBody['audio_encoder'], 'aac');
+      expect(playBody['audio_guid'], 'audio-1');
+      expect(playBody['channels'], 2);
+      expect(playBody['subtitle_guid'], '_no_display_');
+    });
+
+    test('keeps the largest rendition when no cap is given', () async {
+      final seen = <http.Request>[];
+      await FnMovPlaybackApi.resolveDiscImageHlsUrl(
+        baseUrl: 'http://fnmov.example:8005',
+        accessToken: 'token-1',
+        itemId: 'item-1',
+        client: server(seen),
+      );
+
+      final playBody = jsonDecode(seen.last.body) as Map<String, dynamic>;
+      expect(playBody['bitrate'], 45000000);
+      expect(playBody['resolution'], '2160');
+      // Surround is capped to what the AAC encoder can carry.
+      expect(playBody['channels'], 6);
+    });
+
+    test('returns null when FnMOV declines the play request', () async {
+      final seen = <http.Request>[];
+      final url = await FnMovPlaybackApi.resolveDiscImageHlsUrl(
+        baseUrl: 'http://fnmov.example:8005',
+        accessToken: 'token-1',
+        itemId: 'item-1',
+        client: server(seen, playCode: 8192, playLink: null),
+      );
+
+      expect(url, isNull);
+    });
+  });
 }

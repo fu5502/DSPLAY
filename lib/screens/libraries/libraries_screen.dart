@@ -54,15 +54,28 @@ bool _isPendingLibrary(MediaLibrary library) =>
 bool _isPendingGlobalKey(String? key) =>
     key == LocalLibraryClient.pendingLibraryGlobalKey || key == DSPLAYServerClient.pendingLibraryGlobalKey;
 
+/// Whether [library] belongs to a FnMOV (飞牛影视) server.
+///
+/// The Jellyfin client keys its FnMOV quirks off the same name heuristic
+/// (`_isFnMovServer`); the library screen needs it because FnMOV serves no
+/// per-library recommendation feed beyond a single "Recently Added" row.
+bool isFnMovLibrary(MediaLibrary library) {
+  final name = (library.serverName ?? '').toLowerCase();
+  return name.contains('fnmov') || name.contains('飞牛');
+}
+
 List<LibraryTabType> visibleLibraryTabs(MediaLibrary library) {
   if (_isPendingLibrary(library)) return const [LibraryTabType.browse];
   if (library.isShared) return [LibraryTabType.browse, LibraryTabType.playlists];
-  // Genres filter the library's own type; only movie and show libraries
-  // browse a type both backends tag with genres.
+  // FnMOV answers the Recommended hub set with one "Recently Added" row and
+  // nothing else, so that tab is a single row above an empty page. Its
+  // libraries show the full grid instead; Browse already lists everything.
+  final hidesRecommended = isFnMovLibrary(library);
   final hasGenres = library.kind == MediaKind.movie || library.kind == MediaKind.show;
   return [
     for (final tab in LibraryTabType.values)
-      if (tab != LibraryTabType.genres || hasGenres) tab,
+      if (tab != LibraryTabType.genres || hasGenres)
+        if (!hidesRecommended || tab != LibraryTabType.recommended) tab,
   ];
 }
 
@@ -565,13 +578,15 @@ class _LibrariesScreenState extends State<LibrariesScreen>
 
     // Restore saved tab by name. FnMOV only serves a sparse recommendation
     // feed for a library (usually a single "Recently Added" row), so its
-    // libraries open on the full grid unless the user picked a tab before.
+    // libraries open on the full grid and never restore onto a tab this
+    // library does not show (a stored "recommended" from an older build).
     final savedTabName = storage.getLibraryTab(libraryGlobalKey);
     final savedType = LibraryTabType.values.where((t) => t.name == savedTabName).firstOrNull;
-    final serverName = selectedLibrary.serverName ?? '';
-    final isFnMovLibrary = serverName.toLowerCase().contains('fnmov') || serverName.contains('飞牛');
-    final defaultType = savedType ?? (isFnMovLibrary ? LibraryTabType.browse : null);
-    final targetTabIndex = defaultType != null ? _visibleTabs.indexOf(defaultType) : -1;
+    final isFnMov = isFnMovLibrary(selectedLibrary);
+    final restoreType = savedType != null && _visibleTabs.contains(savedType)
+        ? savedType
+        : (isFnMov ? LibraryTabType.browse : null);
+    final targetTabIndex = restoreType != null ? _visibleTabs.indexOf(restoreType) : -1;
     if (targetTabIndex >= 0 && targetTabIndex != tabController.index) {
       // Set flag to prevent _onTabChanged from triggering focus
       _isRestoringTab = true;

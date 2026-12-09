@@ -110,6 +110,16 @@ const _jellyfinMovies = MediaLibrary(
   kind: MediaKind.movie,
   serverId: 'server-c',
 );
+// FnMOV serves one "Recently Added" row for Recommended and nothing else, so
+// that tab is never shown; the library opens on the full grid instead.
+const _fnMovLibrary = MediaLibrary(
+  id: 'fn-movies',
+  backend: MediaBackend.jellyfin,
+  title: '外语电影',
+  kind: MediaKind.movie,
+  serverId: 'server-c',
+  serverName: 'FnMOV',
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -233,6 +243,48 @@ void main() {
     expect(harness.controller(tester).index, 0);
     final storage = await StorageService.getInstance();
     expect(storage.getLibraryTab(_sharedLibrary.globalKey), LibraryTabType.browse.name);
+  });
+
+  test('visibleLibraryTabs drops Recommended for FnMOV libraries only', () {
+    expect(visibleLibraryTabs(_libraryA), LibraryTabType.values);
+    expect(visibleLibraryTabs(_fnMovLibrary), [
+      LibraryTabType.browse,
+      LibraryTabType.collections,
+      LibraryTabType.playlists,
+      LibraryTabType.genres,
+    ]);
+    // A name that merely contains "飞牛" (the UI label) counts too.
+    expect(
+      visibleLibraryTabs(
+        const MediaLibrary(
+          id: 'fn',
+          backend: MediaBackend.jellyfin,
+          title: 'Movies',
+          kind: MediaKind.movie,
+          serverName: '飞牛影视',
+        ),
+      ),
+      isNot(contains(LibraryTabType.recommended)),
+    );
+  });
+
+  testWidgets('an FnMOV library opens on Browse, ignoring a stale saved Recommended tab', (tester) async {
+    final client = _PagedClient('server-c');
+    final preferences = _GatedPreferences({
+      'selected_library_key': _fnMovLibrary.globalKey,
+      'library_tab_${_fnMovLibrary.globalKey}': LibraryTabType.recommended.name,
+    });
+    final harness = await _Harness.create(preferences, clients: [client], libraryOrder: const [_fnMovLibrary]);
+    addTearDown(harness.dispose);
+
+    // The paged browse grid never quiesces enough for pumpAndSettle.
+    await harness.pump(tester, settle: false);
+    await pumpRequestFrames(tester);
+
+    expect(find.text(t.libraries.tabs.recommended), findsNothing);
+    expect(find.text(t.libraries.tabs.browse), findsOneWidget);
+    expect(harness.controller(tester).index, 0);
+    expect(client.pageRequestCount, greaterThan(0));
   });
 
   testWidgets('restoration applies a saved first tab', (tester) async {

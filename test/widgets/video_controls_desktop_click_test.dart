@@ -52,6 +52,7 @@ void main() {
   late ValueNotifier<bool> hasFirstFrame;
   late int playPauseRequests;
   late List<Duration> seekRequests;
+  late List<String> windowCalls;
 
   setUp(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
@@ -68,8 +69,9 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(windowChannel, (
       call,
     ) async {
+      windowCalls.add(call.method);
       return switch (call.method) {
-        'isAlwaysOnTop' || 'isMaximized' => false,
+        'isAlwaysOnTop' || 'isMaximized' || 'isFullScreen' => false,
         _ => null,
       };
     });
@@ -88,6 +90,7 @@ void main() {
     hasFirstFrame = ValueNotifier<bool>(true);
     playPauseRequests = 0;
     seekRequests = [];
+    windowCalls = [];
   });
 
   tearDown(() async {
@@ -177,6 +180,28 @@ void main() {
   }
 
   const videoCentre = Offset(640, 360);
+
+  testWidgets('dragging the picture moves the window instead of toggling playback', (tester) async {
+    await pumpControls(tester, clickTogglesPlayback: true);
+    windowCalls.clear();
+
+    // A held left button that travels past the pan slop hands the drag to the
+    // window manager; the same input used to land as a click on the video.
+    final gesture = await tester.startGesture(videoCentre, kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    await gesture.moveBy(const Offset(48, 32));
+    await tester.pump();
+    await gesture.moveBy(const Offset(48, 32));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 100));
+    chrome.cancelAutoHide();
+
+    expect(windowCalls, contains('startDragging'));
+    expect(playPauseRequests, 0, reason: 'a drag is not a click');
+
+    await unmountControls(tester);
+  });
 
   testWidgets('a click that misses the bar controls does not toggle playback', (tester) async {
     await pumpControls(tester, clickTogglesPlayback: true);

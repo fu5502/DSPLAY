@@ -137,6 +137,37 @@ void main() {
     expect(context.streamHeaders, containsPair('X-Plex-Session-Identifier', 'playback-session-id'));
   });
 
+  test('a result header override replaces the client Authorization value', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final manager = MultiServerManager();
+    addTearDown(() async {
+      manager.dispose();
+      await db.close();
+    });
+
+    final client = _PlaybackClient(
+      clientBackend: MediaBackend.jellyfin,
+      result: PlaybackInitializationResult(
+        availableVersions: const [],
+        videoUrl: 'https://fnmov.example/v/media/hls/master.m3u8',
+        videoHeaders: const {'Authorization': 'bare-token'},
+      ),
+    );
+    manager.debugRegisterClientForTesting(client, online: true);
+
+    final context = await PlaybackSourceResolver(serverManager: manager, database: db).resolve(
+      PlaybackInitializationOptions(
+        metadata: testMediaItem(id: 'item-1', backend: MediaBackend.jellyfin, kind: MediaKind.movie, serverId: 'srv'),
+        selectedMediaIndex: 0,
+        qualityPreset: TranscodeQualityPreset.original,
+      ),
+      offlineLibraryMode: false,
+    );
+
+    expect(context.streamHeaders, containsPair('Authorization', 'bare-token'));
+    expect(context.streamHeaders, containsPair('X-Test', 'token'));
+  });
+
   test('non-plex direct playback does not add plex session header', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final manager = MultiServerManager();

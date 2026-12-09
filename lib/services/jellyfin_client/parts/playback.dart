@@ -285,6 +285,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     final streamItemId = _mergedMovieOwnerId(metadata.id, options.selectedMediaSourceId) ?? metadata.id;
 
     String? videoUrl;
+    Map<String, String>? videoHeaders;
     String? playSessionId;
     var playMethod = 'DirectPlay';
     var isTranscoding = false;
@@ -448,19 +449,44 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     // resolves the URL inside the .strm file. Only take this path for .strm
     // sources so ordinary Jellyfin playback is untouched.
     final sourcePath = bundle.selectedSource['Path'];
-    if (!isTrack &&
-        sourcePath is String &&
-        sourcePath.toLowerCase().endsWith('.strm') &&
-        dialect == MediaBrowserDialect.jellyfin) {
-      final directUrl = await FnMovPlaybackApi.resolveDirectUrl(
-        baseUrl: connection.baseUrl,
-        accessToken: connection.accessToken,
-        itemId: streamItemId,
-      );
-      if (directUrl != null && directUrl.isNotEmpty) {
-        videoUrl = directUrl;
-        isTranscoding = false;
-        fallbackReason = null;
+    if (!isTrack && sourcePath is String && dialect == MediaBrowserDialect.jellyfin) {
+      final lowerPath = sourcePath.trim().toLowerCase();
+      final isDiscImage = lowerPath.endsWith('.iso') || (bundle.container ?? '').toLowerCase() == 'iso';
+      if (lowerPath.endsWith('.strm')) {
+        final directUrl = await FnMovPlaybackApi.resolveDirectUrl(
+          baseUrl: connection.baseUrl,
+          accessToken: connection.accessToken,
+          itemId: streamItemId,
+        );
+        if (directUrl != null && directUrl.isNotEmpty) {
+          videoUrl = directUrl;
+          isTranscoding = false;
+          fallbackReason = null;
+        }
+      } else if (isDiscImage) {
+        // A disc image is a UDF volume, not a video stream: handing its bytes
+        // to the player's demuxer fails with `mpeg: read_timestamp() failed in
+        // the middle`. FnMOV's own player asks `/play/play` for an HLS
+        // playlist the server transcodes and never fetches the image itself;
+        // its playlist and segments accept only the bare access token as
+        // Authorization, so [videoHeaders] replaces the MediaBrowser value
+        // this client sends everywhere else.
+        final hlsUrl = await FnMovPlaybackApi.resolveDiscImageHlsUrl(
+          baseUrl: connection.baseUrl,
+          accessToken: connection.accessToken,
+          itemId: streamItemId,
+          maxBitrateBps: maxStreamingBitrate,
+          audioListIndex: _fnMovAudioListIndex(mediaInfo, effectiveAudioStreamId),
+        );
+        if (hlsUrl != null && hlsUrl.isNotEmpty) {
+          videoUrl = hlsUrl;
+          // Not a burn-in transcode: the HLS carries no subtitles, so the
+          // sidecars stay client-rendered exactly as on a direct play.
+          isTranscoding = false;
+          fallbackReason = null;
+          playMethod = 'DirectPlay';
+          videoHeaders = {'Authorization': connection.accessToken};
+        }
       }
     }
 
@@ -476,7 +502,16 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
       playSessionId: playSessionId,
       playMethod: playMethod,
       selectedMediaIndex: bundle.selectedSourceIndex,
+      videoHeaders: videoHeaders,
     );
+  }
+
+  /// Position of [streamId] among the item's audio tracks, which is how
+  /// FnMOV's `audio_streams` list is ordered (audio only, video excluded).
+  int _fnMovAudioListIndex(MediaSourceInfo mediaInfo, int? streamId) {
+    if (streamId == null) return 0;
+    final index = mediaInfo.audioTracks.indexWhere((track) => track.id == streamId);
+    return index < 0 ? 0 : index;
   }
 
   /// [position] is ignored: a MediaBrowser item is never stacked across

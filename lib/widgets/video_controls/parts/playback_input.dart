@@ -918,10 +918,34 @@ extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
   void _handleLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
     if (_windowDragStarted || !PlatformDetector.isDesktopOS()) return;
     if (details.offsetFromOrigin.distance < _windowDragLongPressSlop) return;
+    _startWindowDrag();
+  }
+
+  /// Desktop: drag the window as soon as the held button moves, without the
+  /// long-press delay the 2x-speed gesture needs. The pan recognizer wins the
+  /// arena only once the pointer travels past its slop, so a plain click still
+  /// reaches the tap handler.
+  void _handleDesktopDragStart() {
+    if (!PlatformDetector.isDesktopOS()) return;
+    _startWindowDrag();
+  }
+
+  void _startWindowDrag() {
+    if (_windowDragStarted) return;
     if (FullscreenStateManager().isFullscreen) return;
     _windowDragStarted = true;
     if (_isLongPressing) _handleLongPressEnd();
     unawaited(windowManager.startDragging());
+  }
+
+  /// The window manager takes over the pointer for a native move loop, so the
+  /// release never reaches Flutter. Reset from the next hover or up event:
+  /// leaving [_windowDragStarted] set would swallow every later drag request,
+  /// and leaving the 2x rate on would keep the film sped up after the move.
+  void _resetWindowDragState() {
+    if (!_windowDragStarted) return;
+    _windowDragStarted = false;
+    if (_isLongPressing) _handleLongPressEnd();
   }
 
   /// Handle long-press end - restore original speed

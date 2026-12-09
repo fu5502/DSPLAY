@@ -1265,6 +1265,9 @@ class PlexVideoControlsState extends State<PlexVideoControls>
   @override
   Widget build(BuildContext context) {
     final isMobile = PlatformDetector.isMobile(context) && !PlatformDetector.isTV();
+    // Windows pointer input only: a touch pan would steal swipes from zones
+    // that own them, and no touch platform can drag a desktop window.
+    final isDesktop = PlatformDetector.isDesktopOS();
     // Auto-hide only fades the performance card out; the same flag also has to
     // stop its 500 ms native stats poll, which would otherwise keep running
     // behind a fully transparent widget.
@@ -1290,10 +1293,13 @@ class PlexVideoControlsState extends State<PlexVideoControls>
               _cancelAutoSkipFromUserInteraction();
               if (isMobile) _handleTouchPointerDown(event);
             },
-            onPointerHover: (_) => _cancelAutoSkipFromUserInteraction(),
+            onPointerHover: (_) {
+              _resetWindowDragState();
+              _cancelAutoSkipFromUserInteraction();
+            },
             onPointerMove: isMobile ? _handleTouchPointerMove : null,
-            onPointerUp: isMobile ? _handleTouchPointerUp : null,
-            onPointerCancel: isMobile ? _handleTouchPointerCancel : null,
+            onPointerUp: isMobile ? _handleTouchPointerUp : (_) => _resetWindowDragState(),
+            onPointerCancel: isMobile ? _handleTouchPointerCancel : (_) => _resetWindowDragState(),
             onPointerSignal: _handlePointerSignal,
             onPointerPanZoomStart: (_) => _cancelAutoSkipFromUserInteraction(),
             child: MouseRegion(
@@ -1316,6 +1322,15 @@ class PlexVideoControlsState extends State<PlexVideoControls>
                       child: GestureDetector(
                         excludeFromSemantics: true,
                         onTap: _handleOuterTap,
+                        // Desktop: a held left button that starts moving drags
+                        // the window immediately; holding still keeps the
+                        // long-press 2x-speed job (the pan recognizer wins only
+                        // after its own slop).
+                        // Touch surfaces keep their gestures: a pan there
+                        // would swallow swipes the skip zones never claimed.
+                        onPanStart: isDesktop ? (_) => _handleDesktopDragStart() : null,
+                        onPanEnd: isDesktop ? (_) => _resetWindowDragState() : null,
+                        onPanCancel: isDesktop ? _resetWindowDragState : null,
                         onLongPressStart: (_) => _handleLongPressStart(),
                         onLongPressMoveUpdate: _handleLongPressMoveUpdate,
                         onLongPressEnd: (_) => _handleLongPressEnd(),
@@ -1371,6 +1386,15 @@ class PlexVideoControlsState extends State<PlexVideoControls>
                                     return GestureDetector(
                                       onTapUp: (details) =>
                                           _handleControlsOverlayTap(details, renderBoxSizeOf(context)),
+                                      // The chrome covers the picture whenever the
+                                      // pointer moves, so the drag has to work
+                                      // here too. Sliders and buttons win the
+                                      // arena first (their horizontal drag accepts
+                                      // at half this pan's slop), keeping seeks
+                                      // and taps intact.
+                                      onPanStart: isDesktop ? (_) => _handleDesktopDragStart() : null,
+                                      onPanEnd: isDesktop ? (_) => _resetWindowDragState() : null,
+                                      onPanCancel: isDesktop ? _resetWindowDragState : null,
                                       onLongPressStart: (_) => _handleLongPressStart(),
                                       onLongPressMoveUpdate: _handleLongPressMoveUpdate,
                                       onLongPressEnd: (_) => _handleLongPressEnd(),
