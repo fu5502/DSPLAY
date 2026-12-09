@@ -23,6 +23,7 @@ import '../services/scrub_preview_source.dart';
 import 'media_item.dart';
 import 'media_kind.dart';
 import 'media_library.dart';
+import 'media_version.dart';
 import 'media_person.dart';
 import 'media_playlist.dart';
 import 'playback_report_metadata.dart';
@@ -89,6 +90,17 @@ abstract interface class GracefullyCloseable {
 abstract interface class StreamQualityClient {
   Future<bool> offersStreamQualities(MediaItem item, {String? mediaSourceId});
   Future<List<StreamQuality>> streamQualitiesOf(MediaItem item, {String? mediaSourceId});
+}
+
+/// Optional capability for backends whose item payload does not carry file
+/// sizes, but whose own API can report them.
+///
+/// FnMOV is the motivating case: `MediaSources.Size` is always absent, yet the
+/// version picker should still name how large each file is. Implementations
+/// must return [versions] untouched when they have nothing to add or when the
+/// lookup fails — the size is a label, never a reason to fail a picker.
+abstract interface class VersionFileSizeClient {
+  Future<List<MediaVersion>> withVersionFileSizes(MediaItem item, List<MediaVersion> versions);
 }
 
 /// Per-leg outcome sink for hub fetches.

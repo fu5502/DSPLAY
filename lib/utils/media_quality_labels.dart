@@ -3,7 +3,6 @@ import '../media/media_stream.dart';
 import '../media/media_version.dart';
 import 'codec_utils.dart';
 import 'resolution_label.dart';
-import 'formatters.dart';
 
 List<String> buildMediaQualityLabels(MediaItem item, {int versionIndex = 0}) {
   final version = _selectedVersion(item.mediaVersions, versionIndex);
@@ -51,17 +50,7 @@ List<String> buildMediaVideoLabels(MediaItem item, {int versionIndex = 0, int? p
 }
 
 String? buildMediaSizeLabel(MediaItem item, {int versionIndex = 0}) {
-  final version = _selectedVersion(item.mediaVersions, versionIndex);
-  if (version == null || version.parts.isEmpty) return null;
-
-  var totalBytes = 0;
-  for (final part in version.parts) {
-    final sizeBytes = part.sizeBytes;
-    if (sizeBytes == null || sizeBytes <= 0) return null;
-    totalBytes += sizeBytes;
-  }
-
-  return ByteFormatter.formatBytes(totalBytes);
+  return _selectedVersion(item.mediaVersions, versionIndex)?.sizeLabel;
 }
 
 String _formatDolbyVision(MediaStream stream) {

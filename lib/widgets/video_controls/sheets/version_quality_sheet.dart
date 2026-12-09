@@ -158,7 +158,7 @@ class _VersionColumn extends StatelessWidget {
         return _SelectionTile(
           key: scope.keyFor(index),
           label: version.displayLabel,
-          subtitle: version.description,
+          subtitle: version.pickerSubtitle,
           isSelected: isSelected,
           onTap: () => onSelected(index),
         );

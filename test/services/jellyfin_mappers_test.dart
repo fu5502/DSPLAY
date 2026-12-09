@@ -78,7 +78,6 @@ void main() {
       expect(item.roles![0].tag, 'Leo');
       expect(item.roles![0].role, 'Cobb');
       expect(item.roles![0].thumbPath, '/Items/p1/Images/Primary?tag=tag1');
-
       // Tick conversion: 100ns ticks → ms.
       expect(item.durationMs, 8880000); // 8880s in ms
       expect(item.viewOffsetMs, 3000000); // 3000s in ms
@@ -95,6 +94,24 @@ void main() {
 
       expect(item.serverId, _serverId);
       expect(item.serverName, 'Home');
+    });
+
+    test('derives the year from PremiereDate when ProductionYear is absent', () {
+      // FnMOV never returns ProductionYear, even when the field is requested;
+      // cards and the detail header would otherwise lose the release year.
+      final item = JellyfinMappers.mediaItem(
+        {
+          'Id': 'fnmov-1',
+          'Name': '过家家',
+          'Type': 'Movie',
+          'PremiereDate': '2026-01-01T00:00:00.0000000Z',
+        },
+        serverId: ServerId(_serverId),
+        absolutizer: null,
+      )!;
+
+      expect(item.year, 2026);
+      expect(item.originallyAvailableAt, '2026-01-01');
     });
 
     test('Emby dialect stamps backend and preserves opaque item and media source ids', () {

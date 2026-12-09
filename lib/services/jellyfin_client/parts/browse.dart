@@ -294,6 +294,12 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
   /// case-insensitive model binder. Null = not probed yet.
   bool? _useLowerCaseQueryKeys;
   final Map<String, String> _singleItemTypeFallbacks = {};
+
+  /// FnMOV container id → the single leaf type that container yields, resolved
+  /// once for paged playback-descendant reads. FnMOV rejects a multi-type
+  /// `IncludeItemTypes`, and `Video` returns Series containers rather than the
+  /// episodes inside them, so a page has to bind one of `Episode` / `Movie`.
+  final Map<String, String> _fnMovLeafTypeByParent = {};
   static const Duration _dedupedMovieLibraryTtl = Duration(minutes: 5);
   static const int _movieCompletenessPageSize = 200;
   static const int _movieCompletenessMaxItems = 5000;
@@ -379,6 +385,19 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     };
     final translator = JellyfinLibraryQueryTranslator(userId: connection.userId, parentId: libraryId, fields: fields);
     final params = translator.toQueryParameters(query);
+    // FnMOV answers every `/Users/{id}/Views` entry without a CollectionType,
+    // so [JellyfinMappers] browses each library as a movie+show union. FnMOV
+    // rejects a multi-type `IncludeItemTypes` outright, and the one-type-at-a-
+    // time fallback in [_getItemsPage] then locks onto the first leaf type that
+    // answers: a show library returns its one stray Movie and looks like a
+    // single-item library. Its `Video` filter is the library-wide superset
+    // (movies and Series alike, verified on every FnMOV view), so ask for that
+    // instead of a union the server cannot express.
+    if (_isFnMovServer &&
+        query.includeKinds.contains(MediaKind.movie) &&
+        query.includeKinds.contains(MediaKind.show)) {
+      params['IncludeItemTypes'] = 'Video';
+    }
     // MusicAlbum is a folder-like DTO. Asking for UserData makes Jellyfin
     // compute recursive play state for every album, which is prohibitively
     // expensive on large music libraries. The IsUnplayed query filter still
@@ -1468,11 +1487,13 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
   ///
   @override
   Future<List<MediaItem>> fetchPlayableDescendants(String parentId, {AbortController? abort}) async {
-    final items = await _fetchAllPlayableDescendants(
-      parentId,
-      includeItemTypes: _playableDescendantTypes,
-      abort: abort,
-    );
+    final items = _isFnMovServer
+        ? await _fetchAllFnMovPlayableDescendants(parentId, abort: abort)
+        : await _fetchAllPlayableDescendants(
+            parentId,
+            includeItemTypes: _playableDescendantTypes,
+            abort: abort,
+          );
     abort?.throwIfAborted();
     if (items.isNotEmpty) return items;
     // Jellyfin links music to artists via *tags*, not the folder tree — a
@@ -1487,6 +1508,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
   /// Jellyfin's generic `Video` / `MusicVideo` kinds for home-video libraries,
   /// but deliberately excludes `Audio` so folder playback never starts music.
   Future<List<MediaItem>> fetchPlayableFolderDescendants(String parentId, {AbortController? abort}) {
+    if (_isFnMovServer) return _fetchAllFnMovPlayableDescendants(parentId, abort: abort);
     return _fetchAllPlayableDescendants(parentId, includeItemTypes: _playableFolderDescendantTypes, abort: abort);
   }
 
@@ -1498,6 +1520,29 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     required int limit,
     AbortController? abort,
   }) async {
+    if (_isFnMovServer) {
+      // FnMOV's folder-descendant multi-type list works only because it
+      // contains `Video`, which answers with Series containers as well — a
+      // shuffle queue of Series rows cannot start playback. Draw movies and
+      // episodes separately and interleave them.
+      final movies = await _fetchPlayableDescendantsPage(
+        libraryId,
+        start: 0,
+        size: limit,
+        abort: abort,
+        includeItemTypes: 'Movie',
+        randomOrder: true,
+      );
+      final episodes = await _fetchPlayableDescendantsPage(
+        libraryId,
+        start: 0,
+        size: limit,
+        abort: abort,
+        includeItemTypes: 'Episode',
+        randomOrder: true,
+      );
+      return _interleave(movies.items, episodes.items, limit);
+    }
     final page = await _fetchPlayableDescendantsPage(
       libraryId,
       start: 0,
@@ -1507,6 +1552,29 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       randomOrder: true,
     );
     return page.items;
+  }
+
+  /// Alternates [movies] and [episodes] so a capped shuffle draw contains both
+  /// without discarding one type when the other fills the whole limit.
+  static List<MediaItem> _interleave(List<MediaItem> movies, List<MediaItem> episodes, int limit) {
+    final merged = <MediaItem>[];
+    for (var i = 0; merged.length < limit && (i < movies.length || i < episodes.length); i++) {
+      if (i < movies.length) merged.add(movies[i]);
+      if (merged.length < limit && i < episodes.length) merged.add(episodes[i]);
+    }
+    return merged;
+  }
+
+  /// FnMOV answers a multi-type `IncludeItemTypes` list (without `Video`) with
+  /// nothing, so its playable leaves have to be requested one type at a time:
+  /// `Episode` for show/season containers, `Movie` for movie folders.
+  Future<List<MediaItem>> _fetchAllFnMovPlayableDescendants(String parentId, {AbortController? abort}) async {
+    final items = <MediaItem>[];
+    for (final type in const ['Episode', 'Movie']) {
+      items.addAll(await _fetchAllPlayableDescendants(parentId, includeItemTypes: type, abort: abort));
+      abort?.throwIfAborted();
+    }
+    return items;
   }
 
   Future<List<MediaItem>> _fetchAllPlayableDescendants(
@@ -1535,7 +1603,20 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     int? start,
     int? size,
     AbortController? abort,
-  }) {
+  }) async {
+    if (_isFnMovServer) {
+      final type = _fnMovLeafTypeByParent[parentId] ?? await _resolveFnMovLeafType(parentId, abort: abort);
+      if (type == null) {
+        return LibraryPage<MediaItem>(items: const [], totalCount: 0, offset: start ?? 0);
+      }
+      return _fetchPlayableDescendantsPage(
+        parentId,
+        start: start,
+        size: size,
+        abort: abort,
+        includeItemTypes: type,
+      );
+    }
     return _fetchPlayableDescendantsPage(
       parentId,
       start: start,
@@ -1543,6 +1624,24 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       abort: abort,
       includeItemTypes: _playableDescendantTypes,
     );
+  }
+
+  /// Binds an FnMOV container to its single leaf type so every page of the
+  /// same list keeps one server offset space. Episodes win: a show or season
+  /// yields them, and a movie folder reports none.
+  Future<String?> _resolveFnMovLeafType(String parentId, {AbortController? abort}) async {
+    for (final type in const ['Episode', 'Movie']) {
+      final page = await _fetchPlayableDescendantsPage(
+        parentId,
+        start: 0,
+        size: 1,
+        abort: abort,
+        includeItemTypes: type,
+      );
+      if (page.items.isNotEmpty || page.totalCount > 0) return _fnMovLeafTypeByParent[parentId] = type;
+      abort?.throwIfAborted();
+    }
+    return null;
   }
 
   Future<LibraryPage<MediaItem>> _fetchPlayableDescendantsPage(

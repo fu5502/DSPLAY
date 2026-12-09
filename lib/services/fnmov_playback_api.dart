@@ -69,6 +69,39 @@ class FnMovPlaybackApi {
     }
   }
 
+  /// Returns the on-disk byte size FnMOV reports for [itemId], or null when
+  /// the server did not answer with one.
+  ///
+  /// FnMOV omits `MediaSources.Size` from every Jellyfin-shaped item payload,
+  /// but the same `/stream` call the web player makes carries
+  /// `file_stream.size`. Used to label versions in pickers; callers must
+  /// tolerate null and must not block UI on it.
+  static Future<int?> resolveFileSize({
+    required String baseUrl,
+    required String accessToken,
+    required String itemId,
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final ownsClient = client == null;
+    try {
+      final data = await _postSigned(httpClient, baseUrl, accessToken, _endpoint, {
+        'media_guid': itemId,
+        'ip': Uuid().v4(),
+        'header': {
+          'User-Agent': ['DSPLAY'],
+        },
+      });
+      final file = data?['file_stream'];
+      final size = file is Map ? file['size'] : null;
+      return size is num && size > 0 ? size.toInt() : null;
+    } catch (_) {
+      return null;
+    } finally {
+      if (ownsClient) httpClient.close();
+    }
+  }
+
   /// Asks FnMOV's web player for an HLS playlist of [itemId] and returns its
   /// URL, or null when FnMOV cannot serve one.
   ///
@@ -203,7 +236,6 @@ class FnMovPlaybackApi {
     final data = decoded['data'];
     return data is Map<String, dynamic> ? data : null;
   }
-
 
   /// Builds the `authx` header value. Kept pure for tests so the protocol
   /// vector can be pinned without a live FnMOV server.

@@ -1,10 +1,59 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dsplay/media/media_part.dart';
 import 'package:dsplay/media/media_version.dart';
 
 void main() {
   MediaVersion version(String resolution, String codec, String container, {String id = ''}) {
     return MediaVersion(id: id, videoResolution: resolution, videoCodec: codec, container: container);
   }
+
+  group('MediaVersion size labels', () {
+    test('sums every part into one human-readable size', () {
+      final v = MediaVersion(
+        id: 'v1',
+        parts: const [
+          MediaPart(id: 'p1', sizeBytes: 1024 * 1024 * 1024),
+          MediaPart(id: 'p2', sizeBytes: 512 * 1024 * 1024),
+        ],
+      );
+
+      expect(v.sizeLabel, '1.50 GB');
+    });
+
+    test('has no size label when any part is missing a size', () {
+      const v = MediaVersion(
+        id: 'v1',
+        parts: [
+          MediaPart(id: 'p1', sizeBytes: 1024),
+          MediaPart(id: 'p2'),
+        ],
+      );
+
+      expect(v.sizeLabel, isNull);
+    });
+
+    test('appends the size to a description for the picker subtitle', () {
+      const v = MediaVersion(
+        id: 'v1',
+        description: '电影.mkv',
+        parts: [MediaPart(id: 'p1', sizeBytes: 2 * 1024 * 1024 * 1024)],
+      );
+
+      expect(v.pickerSubtitle, '电影.mkv · 2.00 GB');
+    });
+
+    test('falls back to the bare description or size when the other is absent', () {
+      expect(const MediaVersion(id: 'v1', description: 'a.mkv').pickerSubtitle, 'a.mkv');
+      expect(
+        const MediaVersion(
+          id: 'v2',
+          parts: [MediaPart(id: 'p', sizeBytes: 1024 * 1024)],
+        ).pickerSubtitle,
+        '1.0 MB',
+      );
+      expect(const MediaVersion(id: 'v3').pickerSubtitle, isNull);
+    });
+  });
 
   group('MediaVersion.findMatchingIndex', () {
     test('exact match globally outranks an earlier resolution+codec match', () {

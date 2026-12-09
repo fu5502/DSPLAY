@@ -236,7 +236,7 @@ class JellyfinMappers {
       // it over the album artist. Only set when it actually differs.
       originalTitle: item['OriginalTitle'] as String? ?? _trackArtistsOriginalTitle(item),
       studio: _firstStudioName(item['Studios']),
-      year: item['ProductionYear'] as int?,
+      year: flexibleInt(item['ProductionYear']) ?? _yearFromIsoDate(item['PremiereDate']),
       originallyAvailableAt: jellyfinIsoToYmd(item['PremiereDate'] as String?),
       contentRating: item['OfficialRating'] as String?,
       // Music mirrors the episode hierarchy, matching Plex's parent chain:
@@ -467,6 +467,16 @@ class JellyfinMappers {
   static String? _firstString(Object? list) {
     if (list is List && list.isNotEmpty && list.first is String) return list.first as String;
     return null;
+  }
+
+  /// FnMOV never reports `ProductionYear` (it stays absent even when the field
+  /// is requested) but does report `PremiereDate`; derive the release year from
+  /// that date so cards and the detail header keep their year.
+  static int? _yearFromIsoDate(Object? value) {
+    if (value is! String) return null;
+    final raw = value.trim();
+    if (raw.length < 4) return null;
+    return int.tryParse(raw.substring(0, 4));
   }
 
   static String? _firstStudioName(Object? list) {

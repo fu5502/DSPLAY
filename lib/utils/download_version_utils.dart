@@ -97,7 +97,7 @@ Future<int?> showVersionPickerDialog(
       versions.length,
       (index) => (icon: Symbols.video_file_rounded, label: versions[index].displayLabel, value: index),
     ),
-    subtitleOf: (index) => versions[index].description,
+    subtitleOf: (index) => versions[index].pickerSubtitle,
   );
 }
 

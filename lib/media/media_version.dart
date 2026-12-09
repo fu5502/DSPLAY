@@ -120,6 +120,33 @@ class MediaVersion {
     return label;
   }
 
+  /// Total size of every part, formatted ("12.4 GB"), or null when the
+  /// backend did not report a size for one of them.
+  ///
+  /// FnMOV leaves `MediaSources.Size` out entirely; the Jellyfin client fills
+  /// [parts] from its web-player API before pickers are shown, so this getter
+  /// is also the one place both the server and local file paths read.
+  String? get sizeLabel {
+    if (parts.isEmpty) return null;
+    var totalBytes = 0;
+    for (final part in parts) {
+      final sizeBytes = part.sizeBytes;
+      if (sizeBytes == null || sizeBytes <= 0) return null;
+      totalBytes += sizeBytes;
+    }
+    return totalBytes > 0 ? ByteFormatter.formatBytes(totalBytes) : null;
+  }
+
+  /// Second line for pickers: [description] when present, with the file size
+  /// appended so sources that share a name, resolution and codec are still
+  /// distinguishable at a glance.
+  String? get pickerSubtitle {
+    final size = sizeLabel;
+    final note = description?.trim();
+    if (note == null || note.isEmpty) return size;
+    return size == null ? note : '$note · $size';
+  }
+
   /// Version signature used for matching equivalent versions across episodes.
   /// Format: "resolution:codec:container".
   String get signature {

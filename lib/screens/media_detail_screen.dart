@@ -1729,6 +1729,26 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     }
   }
 
+  /// Fill in per-version file sizes for backends that omit them from the item
+  /// payload (FnMOV), so the desktop version cards and the split-Play picker
+  /// can name how large each file is.
+  ///
+  /// Best-effort and off the paint path: the cards render without sizes and
+  /// gain them when the lookup lands. Never throws into the screen.
+  Future<void> _enrichVersionFileSizes(MediaItem item, MediaServerClient client) async {
+    final versions = item.mediaVersions;
+    if (client is! VersionFileSizeClient || versions == null || versions.length < 2) return;
+    try {
+      final enriched = await (client as VersionFileSizeClient).withVersionFileSizes(item, versions);
+      if (identical(enriched, versions) || !_canUseDetail) return;
+      final current = _fullMetadata;
+      if (current == null || current.globalKey != item.globalKey) return;
+      setState(() => _fullMetadata = current.copyWith(mediaVersions: enriched));
+    } catch (e) {
+      appLogger.w('Could not load version file sizes for ${item.title}: $e');
+    }
+  }
+
   Future<void> _loadFullMetadata() async {
     if (!_canUseDetail) return;
     _invalidatePlaybackProbes(refreshItems: true);
@@ -1837,6 +1857,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
 
       if (!_canUseDetail) return;
       final base = publish(metadata ?? _metadata, onDeckEpisode: result.onDeckEpisode, onDeckSettled: true);
+      unawaited(_enrichVersionFileSizes(base, client));
 
       if (base.isShow) {
         unawaited(_loadSeasons());
@@ -3699,11 +3720,11 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                   else if (_episodes.isNotEmpty)
                                     (PlatformDetector.isDesktopNonTv(context)
                                         ? (_desktopEpGridMode
-                                            ? _buildDesktopEpisodesGrid()
-                                            : _buildDesktopEpisodeStillGrid())
+                                              ? _buildDesktopEpisodesGrid()
+                                              : _buildDesktopEpisodeStillGrid())
                                         : (!PlatformDetector.isTV() && _desktopEpGridMode
-                                            ? _buildDesktopEpisodesGrid()
-                                            : _buildEpisodesList()))
+                                              ? _buildDesktopEpisodesGrid()
+                                              : _buildEpisodesList()))
                                   else
                                     _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
                                 ],
@@ -3719,11 +3740,11 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                 else if (_episodes.isNotEmpty)
                                   (PlatformDetector.isDesktopNonTv(context)
                                       ? (_desktopEpGridMode
-                                          ? _buildDesktopEpisodesGrid()
-                                          : _buildDesktopEpisodeStillGrid())
+                                            ? _buildDesktopEpisodesGrid()
+                                            : _buildDesktopEpisodeStillGrid())
                                       : (!PlatformDetector.isTV() && _desktopEpGridMode
-                                          ? _buildDesktopEpisodesGrid()
-                                          : _buildEpisodesList()))
+                                            ? _buildDesktopEpisodesGrid()
+                                            : _buildEpisodesList()))
                                 else
                                   _sectionEmpty(context, t.messages.noEpisodesFoundGeneral),
                                 SizedBox(height: isTv ? 24 : 12),
@@ -5069,11 +5090,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     );
   }
 
-  Widget _buildDesktopSideBySideHeroContent(
-    BuildContext context,
-    MediaItem metadata,
-    BoxConstraints constraints,
-  ) {
+  Widget _buildDesktopSideBySideHeroContent(BuildContext context, MediaItem metadata, BoxConstraints constraints) {
     final th = maybeTokens(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -5133,20 +5150,19 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   height: logoHeight,
                   availableWidth: rightWidth,
                   alignment: Alignment.centerLeft,
-                  titleBuilder: (context, title) => _buildDetailTitle(
-                    context,
-                    title,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    shadowBlur: 8,
-                  ),
+                  titleBuilder: (context, title) =>
+                      _buildDetailTitle(context, title, fontSize: 32, fontWeight: FontWeight.w800, shadowBlur: 8),
                 ),
                 const SizedBox(height: 10),
                 if (strip.isNotEmpty)
                   Wrap(spacing: _HeroChips.spacing, runSpacing: _HeroChips.spacing, children: strip),
                 if (genreChips.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Wrap(spacing: _HeroChips.spacing, runSpacing: _HeroChips.spacing, children: genreChips.take(4).toList()),
+                  Wrap(
+                    spacing: _HeroChips.spacing,
+                    runSpacing: _HeroChips.spacing,
+                    children: genreChips.take(4).toList(),
+                  ),
                 ],
                 const SizedBox(height: 14),
                 SizedBox(height: actionHeight, child: _buildActionButtons(metadata)),
@@ -5172,9 +5188,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         future: resolveSavedMediaVersionFor(metadata, keepMissingLocalFile: true),
         builder: (context, snapshot) {
           final savedSourceId = snapshot.data?.sourceId;
-          final activeIdx = savedSourceId != null
-              ? math.max(0, versions.indexWhere((v) => v.id == savedSourceId))
-              : 0;
+          final activeIdx = savedSourceId != null ? math.max(0, versions.indexWhere((v) => v.id == savedSourceId)) : 0;
           final activeVersion = versions[activeIdx.clamp(0, versions.length - 1)];
           final activePart = activeVersion.parts.firstOrNull;
           final sizeLabel = buildMediaSizeLabel(metadata, versionIndex: activeIdx);
@@ -5198,9 +5212,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                         return _DesktopHoverCard(
                           borderRadius: BorderRadius.circular(12),
                           onTap: versions.length > 1
-                              ? () => unawaited(
-                                  saveMediaVersionPreferenceFor(metadata, index: i, versions: versions),
-                                )
+                              ? () => unawaited(saveMediaVersionPreferenceFor(metadata, index: i, versions: versions))
                               : null,
                           builder: (hovered) => AnimatedContainer(
                             duration: const Duration(milliseconds: 140),
@@ -5268,10 +5280,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                       const SizedBox(height: 2),
                                       Text(
                                         versionMeta.join(' · '),
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                        ),
+                                        style: TextStyle(fontSize: 11, color: th?.textMuted ?? scheme.onSurfaceVariant),
                                       ),
                                     ],
                                   ],
@@ -5307,11 +5316,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                         const SizedBox(width: 8),
                       ],
                       if (sizeLabel != null) ...[
-                        V3StatusPill(
-                          label: sizeLabel,
-                          color: accent,
-                          showDot: false,
-                        ),
+                        V3StatusPill(label: sizeLabel, color: accent, showDot: false),
                         const SizedBox(width: 10),
                       ],
                       if (activePart?.file != null)
@@ -5542,9 +5547,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       imagePath: null,
                       localFilePath: localPosterPath,
                       fit: BoxFit.cover,
-                      errorWidget: (_, _, _) => const PlaceholderContainer(
-                        child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28),
-                      ),
+                      errorWidget: (_, _, _) =>
+                          const PlaceholderContainer(child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28)),
                     );
                   } else if (ep.thumbPath != null) {
                     stillImage = OptimizedMediaImage.thumb(
@@ -5552,22 +5556,16 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       imagePath: ep.thumbPath,
                       fit: BoxFit.cover,
                       placeholder: (_, _) => const PlaceholderContainer(),
-                      errorWidget: (_, _, _) => const PlaceholderContainer(
-                        child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28),
-                      ),
+                      errorWidget: (_, _, _) =>
+                          const PlaceholderContainer(child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28)),
                     );
                   } else {
-                    stillImage = const PlaceholderContainer(
-                      child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28),
-                    );
+                    stillImage = const PlaceholderContainer(child: AppIcon(Symbols.movie_rounded, fill: 1, size: 28));
                   }
 
                   if (shouldBlur) {
                     stillImage = ClipRect(
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                        child: stillImage,
-                      ),
+                      child: ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: stillImage),
                     );
                   }
 
@@ -5662,8 +5660,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                               color: const Color(0xCC0E1016),
                                               borderRadius: BorderRadius.circular(5),
                                               border: Border.all(
-                                                color: (hasProgress ? accent : (th?.good ?? Colors.green))
-                                                    .withValues(alpha: 0.55),
+                                                color: (hasProgress ? accent : (th?.good ?? Colors.green)).withValues(
+                                                  alpha: 0.55,
+                                                ),
                                               ),
                                             ),
                                             child: Text(
@@ -5690,11 +5689,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                           color: accent.withValues(alpha: 0.92),
                                           shape: BoxShape.circle,
                                           boxShadow: const [
-                                            BoxShadow(
-                                              color: Color(0x55000000),
-                                              blurRadius: 10,
-                                              offset: Offset(0, 3),
-                                            ),
+                                            BoxShadow(color: Color(0x55000000), blurRadius: 10, offset: Offset(0, 3)),
                                           ],
                                         ),
                                         child: Icon(
@@ -5954,10 +5949,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                   ep.displayTitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                  ),
+                                  style: TextStyle(fontSize: 12, color: th?.textMuted ?? scheme.onSurfaceVariant),
                                 ),
                               ],
                             ),
@@ -6153,12 +6145,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
 }
 
 class _DesktopHoverCard extends StatefulWidget {
-  const _DesktopHoverCard({
-    super.key,
-    required this.borderRadius,
-    required this.onTap,
-    required this.builder,
-  });
+  const _DesktopHoverCard({super.key, required this.borderRadius, required this.onTap, required this.builder});
 
   final BorderRadius borderRadius;
   final VoidCallback? onTap;

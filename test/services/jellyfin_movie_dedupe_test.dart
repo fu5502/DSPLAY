@@ -32,6 +32,16 @@ Map<String, Object?> _source(String id, int height, {String? path}) => {
   ],
 };
 
+Map<String, Object?> _episode(String id, String name, String seriesId, int index) => {
+  'Id': id,
+  'Name': name,
+  'Type': 'Episode',
+  'SeriesId': seriesId,
+  'ParentId': seriesId,
+  'ParentIndexNumber': 1,
+  'IndexNumber': index,
+};
+
 void main() {
   test('a movie library collapses duplicate ProviderIds and serves stable pages', () async {
     var requests = 0;
@@ -242,6 +252,212 @@ void main() {
 
     expect(page.items.map((item) => item.id), ['copy-a']);
     expect(page.totalCount, 1);
+  });
+
+  test('an FnMOV show library browses the movie+show union as Video', () async {
+    // FnMOV views carry no CollectionType, so Browse asks for a movie+show
+    // union. The server rejects a multi-type list, and probing one type at a
+    // time picked Movie first — a show library with one stray movie then
+    // looked like a single-item library. `Video` is FnMOV's library-wide
+    // superset and returns every title.
+    final requestedTypes = <String>[];
+    final client = JellyfinClient.forTesting(
+      connection: testJellyfinConnection(baseUrl: 'https://fnmov.example:8005', serverName: 'FnMOV'),
+      httpClient: MockClient((request) async {
+        final query = request.url.queryParameters;
+        final types = query['includeItemTypes'] ?? query['IncludeItemTypes'] ?? '';
+        requestedTypes.add(types);
+        if (types == 'Video') {
+          return http.Response(
+            jsonEncode({
+              'Items': [
+                _movie('movie-1', '孤勇者', '1', 'tt1'),
+                for (var i = 0; i < 22; i++) {'Id': 'series-$i', 'Name': '国产剧 $i', 'Type': 'Series'},
+              ],
+              'TotalRecordCount': 23,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'Items': [_movie('movie-1', '孤勇者', '1', 'tt1')],
+            'TotalRecordCount': 1,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    final page = await client.fetchLibraryPagedContent(
+      'shows',
+      query: const LibraryQuery(offset: 0, limit: 100, includeKinds: [MediaKind.movie, MediaKind.show]),
+    );
+
+    expect(requestedTypes, contains('Video'));
+    expect(requestedTypes, isNot(contains('Movie,Series')));
+    expect(page.items, hasLength(23));
+    expect(page.items.where((item) => item.kind == MediaKind.show), hasLength(22));
+    expect(page.totalCount, 23);
+  });
+
+  test('an FnMOV container expands its playable leaves one type at a time', () async {
+    // FnMOV answers `Movie,Episode,Audio` with nothing, so play-all and
+    // downloads used to come back empty. Episodes and movies are queried
+    // separately and merged.
+    final requestedTypes = <String>[];
+    final client = JellyfinClient.forTesting(
+      connection: testJellyfinConnection(baseUrl: 'https://fnmov.example:8005', serverName: 'FnMOV'),
+      httpClient: MockClient((request) async {
+        final query = request.url.queryParameters;
+        final types = query['IncludeItemTypes'] ?? query['includeItemTypes'] ?? '';
+        requestedTypes.add(types);
+        final items = switch (types) {
+          'Episode' => [for (var i = 0; i < 3; i++) _episode('ep-$i', '第 ${i + 1} 集', 'show-1', i + 1)],
+          'Movie' => [_movie('movie-1', '孤勇者', '1', 'tt1')],
+          _ => const <Map<String, Object?>>[],
+        };
+        return http.Response(
+          jsonEncode({'Items': items, 'TotalRecordCount': items.length}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    final leaves = await client.fetchPlayableDescendants('show-1');
+
+    expect(requestedTypes, isNot(contains('Movie,Episode,Audio')));
+    expect(leaves.map((item) => item.id), ['ep-0', 'ep-1', 'ep-2', 'movie-1']);
+    expect(leaves.where((item) => item.kind == MediaKind.episode), hasLength(3));
+  });
+
+  test('an FnMOV library shuffle draws movies and episodes, never Series rows', () async {
+    final client = JellyfinClient.forTesting(
+      connection: testJellyfinConnection(baseUrl: 'https://fnmov.example:8005', serverName: 'FnMOV'),
+      httpClient: MockClient((request) async {
+        final query = request.url.queryParameters;
+        final types = query['IncludeItemTypes'] ?? query['includeItemTypes'] ?? '';
+        expect(query['SortBy'], 'Random');
+        final items = switch (types) {
+          'Movie' => [_movie('movie-1', '孤勇者', '1', 'tt1'), _movie('movie-2', '门牙', '2', 'tt2')],
+          'Episode' => [_episode('ep-1', '第 1 集', 'show-1', 1), _episode('ep-2', '第 2 集', 'show-1', 2)],
+          _ => const <Map<String, Object?>>[],
+        };
+        return http.Response(
+          jsonEncode({'Items': items, 'TotalRecordCount': items.length}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    final items = await client.fetchRandomLibraryVideos('shows', limit: 3);
+
+    expect(items.map((item) => item.id), ['movie-1', 'ep-1', 'movie-2']);
+    expect(items.any((item) => item.kind == MediaKind.show), isFalse);
+  });
+
+  test('an FnMOV show pages episodes under one resolved leaf type', () async {
+    final requests = <String>[];
+    final client = JellyfinClient.forTesting(
+      connection: testJellyfinConnection(baseUrl: 'https://fnmov.example:8005', serverName: 'FnMOV'),
+      httpClient: MockClient((request) async {
+        final query = request.url.queryParameters;
+        final types = query['IncludeItemTypes'] ?? query['includeItemTypes'] ?? '';
+        final start = int.parse(query['StartIndex'] ?? '0');
+        final limit = int.parse(query['Limit'] ?? '0');
+        requests.add('$types:$start:$limit');
+        final all = [for (var i = 0; i < 5; i++) _episode('ep-$i', '第 ${i + 1} 集', 'show-1', i + 1)];
+        final slice = types == 'Episode' ? all.skip(start).take(limit).toList() : const <Map<String, Object?>>[];
+        return http.Response(
+          jsonEncode({'Items': slice, 'TotalRecordCount': types == 'Episode' ? 5 : 0}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    final page = await client.fetchPlayableDescendantsPage('show-1', start: 2, size: 2);
+
+    expect(page.items.map((item) => item.id), ['ep-2', 'ep-3']);
+    expect(page.totalCount, 5);
+    expect(requests, ['Episode:0:1', 'Episode:2:2']);
+  });
+
+  test('FnMOV movie copies get their file sizes from the web-player API', () async {
+    // FnMOV never puts `Size` on MediaSources, so a two-copy movie used to
+    // show two indistinguishable picker rows. The `/stream` call its own web
+    // player makes reports `file_stream.size`; `withVersionFileSizes` reads it
+    // per owning row.
+    const copyASize = 3 * 1024 * 1024 * 1024;
+    const copyBSize = 1536 * 1024 * 1024;
+    final postedGuids = <String>[];
+    Map<String, Object?> movieRow(String id, String path) => {
+      ..._movie(id, '深度安静', '1239037', 'tt0000001', sources: [_source('shared', 2160, path: path)]),
+      'Path': path,
+    };
+    final client = JellyfinClient.forTesting(
+      connection: testJellyfinConnection(baseUrl: 'https://fnmov.example:8005', serverName: 'FnMOV'),
+      httpClient: MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/v/api/v1/stream') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final guid = body['media_guid'] as String;
+          postedGuids.add(guid);
+          final size = guid == 'copy-a' ? copyASize : copyBSize;
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'file_stream': {'size': size},
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/Users/user-1/Items/copy-a') {
+          return http.Response(
+            jsonEncode(movieRow('copy-a', '/media/深度安静 (2026) - 2160p.mkv')),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        expect(request.url.path, '/Items');
+        final rows = [
+          movieRow('copy-a', '/media/深度安静 (2026) - 2160p.mkv'),
+          movieRow('copy-b', '/media/深度安静.AAC-UBWEB.mkv'),
+        ];
+        return http.Response(
+          jsonEncode({'Items': rows, 'TotalRecordCount': 2}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    final page = await client.fetchLibraryPagedContent(
+      'movies',
+      query: const LibraryQuery(offset: 0, limit: 50, includeKinds: [MediaKind.movie, MediaKind.show]),
+    );
+    expect(page.items.single.mediaVersions, hasLength(2));
+
+    final detail = await client.fetchItem('copy-a');
+    final versions = detail!.mediaVersions!;
+    expect(versions.map((version) => version.sizeLabel), [isNull, isNull]);
+
+    final enriched = await client.withVersionFileSizes(detail, versions);
+
+    expect(enriched.map((version) => version.sizeLabel), ['3.00 GB', '1.50 GB']);
+    expect(postedGuids.toSet(), {'copy-a', 'copy-b'});
+    expect(enriched.map((version) => version.parts.single.sizeBytes), [copyASize, copyBSize]);
   });
 
   test('the Recently Added hub row collapses copies and resolves the selected one', () async {
