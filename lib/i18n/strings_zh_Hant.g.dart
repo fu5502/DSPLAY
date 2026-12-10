@@ -2682,6 +2682,22 @@ class _Translations$storage$zh_Hant extends Translations$storage$zh {
 	@override String get noMatchResults => '沒有結果';
 	@override String get mediaSources => '本地掛載';
 	@override String get scraperSettingsDescription => '官方中繼資料服務與刮削語言偏好';
+	@override String get metadataServiceTitle => '官方中繼資料服務';
+	@override String get metadataServiceOfficial => '目前使用 DSPLAY 官方通用中繼資料服務';
+	@override String get metadataServiceSelfHosted => '目前使用自建伺服器中繼資料服務';
+	@override String get metadataServiceCustom => '目前使用自建中繼資料伺服器';
+	@override String get metadataServiceManagedHint => 'TMDB、豆瓣、Bangumi、代理與圖片轉發均由官方中繼資料伺服器統一提供，本機免設定金鑰。';
+	@override String get metadataServerTest => '測試中繼資料服務';
+	@override String metadataServerTestOk({required Object works, required Object seasons, required Object people}) => '連線正常 · TMDB 已就緒（已快取 ${works} 部作品、${seasons} 季劇集、${people} 位演職員）';
+	@override String get metadataServerTestNoKey => '已連上伺服器，但管理員尚未在 Web 控制台設定 TMDB API Key。';
+	@override String get metadataServerTitle => '中繼資料伺服器';
+	@override String get metadataServerUrl => '伺服器位址';
+	@override String get metadataServerToken => '存取權杖（選填）';
+	@override String get metadataServerHint => '伺服器需在 Web 管理後台設定 TMDB API Key；如需匿名存取，請在伺服器開啟公開中繼資料。建議使用 HTTPS 位址。';
+	@override String get metadataServerInvalidUrl => '請輸入以 http:// 或 https:// 開頭的有效位址';
+	@override String get metadataServerSaved => '已儲存，新的刮削與封面請求將使用此伺服器';
+	@override String get metadataServerUseOfficial => '還原官方伺服器';
+	@override String get metadataServerOfficialTokenHint => '登入同一台自建伺服器時可留空，將自動使用登入權杖。';
 	@override String get statusProbeFailed => '驗證失敗';
 	@override String get addScanFolder => '新增目錄';
 	@override String get allFolders => '全部目錄（掃描整盤）';
@@ -6254,6 +6270,22 @@ extension on TranslationsZhHant {
 			'storage.noMatchResults' => '沒有結果',
 			'storage.mediaSources' => '本地掛載',
 			'storage.scraperSettingsDescription' => '官方中繼資料服務與刮削語言偏好',
+			'storage.metadataServiceTitle' => '官方中繼資料服務',
+			'storage.metadataServiceOfficial' => '目前使用 DSPLAY 官方通用中繼資料服務',
+			'storage.metadataServiceSelfHosted' => '目前使用自建伺服器中繼資料服務',
+			'storage.metadataServiceCustom' => '目前使用自建中繼資料伺服器',
+			'storage.metadataServiceManagedHint' => 'TMDB、豆瓣、Bangumi、代理與圖片轉發均由官方中繼資料伺服器統一提供，本機免設定金鑰。',
+			'storage.metadataServerTest' => '測試中繼資料服務',
+			'storage.metadataServerTestOk' => ({required Object works, required Object seasons, required Object people}) => '連線正常 · TMDB 已就緒（已快取 ${works} 部作品、${seasons} 季劇集、${people} 位演職員）',
+			'storage.metadataServerTestNoKey' => '已連上伺服器，但管理員尚未在 Web 控制台設定 TMDB API Key。',
+			'storage.metadataServerTitle' => '中繼資料伺服器',
+			'storage.metadataServerUrl' => '伺服器位址',
+			'storage.metadataServerToken' => '存取權杖（選填）',
+			'storage.metadataServerHint' => '伺服器需在 Web 管理後台設定 TMDB API Key；如需匿名存取，請在伺服器開啟公開中繼資料。建議使用 HTTPS 位址。',
+			'storage.metadataServerInvalidUrl' => '請輸入以 http:// 或 https:// 開頭的有效位址',
+			'storage.metadataServerSaved' => '已儲存，新的刮削與封面請求將使用此伺服器',
+			'storage.metadataServerUseOfficial' => '還原官方伺服器',
+			'storage.metadataServerOfficialTokenHint' => '登入同一台自建伺服器時可留空，將自動使用登入權杖。',
 			'storage.statusProbeFailed' => '驗證失敗',
 			'storage.addScanFolder' => '新增目錄',
 			'storage.allFolders' => '全部目錄（掃描整盤）',
@@ -6272,6 +6304,8 @@ extension on TranslationsZhHant {
 			'session.selfHostedLoginTitle' => '登入自建伺服器',
 			'session.serverUrlLabel' => '伺服器位址',
 			'session.serverUrlHint' => '例如 http://192.168.1.10:8090 或 https://media.example.com',
+			_ => null,
+		} ?? switch (path) {
 			'session.usernameLabel' => '使用者名稱',
 			'session.passwordLabel' => '密碼',
 			'session.testServer' => '測試連線',
@@ -6288,8 +6322,6 @@ extension on TranslationsZhHant {
 			'session.menuModeSelfHostedTitle' => '自建伺服器',
 			'session.menuModeSelfHostedSubtitle' => ({required Object user, required Object server}) => '${user} @ ${server}',
 			'session.archiveHint' => '從離線模式切換為自建後，本機掛載來源與媒體庫會自動安全封存，切回離線模式即可恢復。',
-			_ => null,
-		} ?? switch (path) {
 			'session.errInvalidUrl' => '請輸入有效的 http:// 或 https:// 伺服器位址。',
 			'session.errRequiredField' => '請填寫此項。',
 			'session.errUninitializedServer' => '此伺服器尚未完成網頁端初始化設定，請先於網頁端設定管理員帳號。',

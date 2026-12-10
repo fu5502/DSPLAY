@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../iptv/iptv_provider.dart';
 import '../library/deterministic_keys.dart';
+import '../library/library_settings.dart';
 import '../library/local_library_client.dart';
 import '../library/scrapers/server_metadata_provider.dart';
 import '../library_cloud/cloud_api_client.dart';
@@ -72,6 +73,37 @@ class DSPLAYSessionBinder extends ChangeNotifier {
     } catch (_) {
       /* Old session disconnected during transition. */
     }
+  }
+
+  /// Resolves the metadata endpoint for [session] from the saved scraper
+  /// settings and applies it to [localLibraryClient].
+  ///
+  /// A self-hosted server saved by the user wins over the official service; a
+  /// failed settings read falls back to the official endpoint.
+  Future<void> _applyMetadataEndpoint(SelfHostedSession? session) async {
+    final generation = ++_metadataEndpointGeneration;
+    ScraperSettings settings;
+    try {
+      settings = await LibrarySettingsStore(localLibraryClient.repository.database).loadScraper();
+    } catch (e) {
+      appLogger.w('Failed to load metadata server settings: $e');
+      settings = const ScraperSettings();
+    }
+    if (_disposed || generation != _metadataEndpointGeneration) return;
+    final endpoint = ServerMetadataProvider.resolveEndpoint(
+      session,
+      overrideUrl: settings.metadataServerUrl,
+      overrideToken: settings.metadataAccessToken,
+    );
+    localLibraryClient.metadataServerUrl = endpoint.serverUrl;
+    localLibraryClient.metadataAccessToken = endpoint.accessToken;
+  }
+
+  /// Re-resolves the metadata server for the current session and saved
+  /// settings. Call this after the user saves scraper settings.
+  Future<void> refreshMetadataEndpoint() async {
+    await _applyMetadataEndpoint(sessionController.selfHostedSession);
+    if (!_disposed) notifyListeners();
   }
 
   final AppSessionController sessionController;
@@ -168,6 +200,7 @@ class DSPLAYSessionBinder extends ChangeNotifier {
 
   int _syncGeneration = 0;
   bool _disposed = false;
+  int _metadataEndpointGeneration = 0;
   Future<void>? _pendingProjectionRefresh;
   Timer? _startupCloudSyncTimer;
   Timer? _batchSyncTimer;
@@ -795,6 +828,7 @@ class DSPLAYSessionBinder extends ChangeNotifier {
     final metadata = ServerMetadataProvider.officialEndpoint(session);
     localLibraryClient.metadataServerUrl = metadata.serverUrl;
     localLibraryClient.metadataAccessToken = metadata.accessToken;
+    unawaited(_applyMetadataEndpoint(session));
     final outbox = session.accountId == null
         ? null
         : MemberSyncOutbox(localLibraryClient.repository.database, cloudApi, session.scopeKey);
@@ -835,6 +869,7 @@ class DSPLAYSessionBinder extends ChangeNotifier {
     localLibraryClient.cloudUserDataBridge = null;
     localLibraryClient.metadataServerUrl = ServerMetadataProvider.defaultOfficialMetadataUrl;
     localLibraryClient.metadataAccessToken = null;
+    unawaited(_applyMetadataEndpoint(null));
     _cloudApiClient?.close();
     unawaited(_memberLibrary?.close());
     _memberLibrary = null;

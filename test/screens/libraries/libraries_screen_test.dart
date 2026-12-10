@@ -629,6 +629,22 @@ void main() {
     expect(_rowState(tester, 'B').widget.hub.items.map((item) => item.id), ['B-0', 'B-1']);
   });
 
+  test('visibleLibraryTabs drops Recommended for local shelves and keeps Browse first', () {
+    for (final shelf in [LibraryTypes.movie, LibraryTypes.show, LibraryTypes.anime, LibraryTypes.variety]) {
+      final tabs = visibleLibraryTabs(
+        MediaLibrary(
+          id: shelf,
+          backend: MediaBackend.jellyfin,
+          title: shelf,
+          kind: MediaKind.movie,
+          serverId: LocalLibraryClient.localServerId,
+        ),
+      );
+      expect(tabs, isNot(contains(LibraryTabType.recommended)), reason: shelf);
+      expect(tabs.first, LibraryTabType.browse, reason: shelf);
+    }
+  });
+
   test('visibleLibraryTabs returns only browse for the local pending library', () {
     const pendingLibrary = MediaLibrary(
       id: LibraryTypes.pending,
@@ -783,7 +799,10 @@ void main() {
 
       expect(retryUnmatchedCalls, 2);
       expect(find.byType(TabChipStrip), findsOneWidget);
-      expect(find.text(t.libraries.tabs.recommended), findsOneWidget);
+      // A local shelf opens on Browse; its home is the category rows, so it
+      // carries no Recommended tab.
+      expect(find.text(t.libraries.tabs.browse), findsOneWidget);
+      expect(find.text(t.libraries.tabs.recommended), findsNothing);
       expect(find.text(t.storage.scrapeAllDone), findsOneWidget);
     },
   );

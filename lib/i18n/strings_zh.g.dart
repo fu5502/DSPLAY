@@ -2745,6 +2745,15 @@ class Translations$storage$zh extends Translations$storage$en {
 	@override String get metadataServiceTitle => '官方元数据服务';
 	@override String get metadataServiceOfficial => '当前使用 DSPLAY 官方通用元数据服务';
 	@override String get metadataServiceSelfHosted => '当前使用自建服务器元数据服务';
+	@override String get metadataServiceCustom => '当前使用自建元数据服务器';
+	@override String get metadataServerTitle => '元数据服务器';
+	@override String get metadataServerUrl => '服务器地址';
+	@override String get metadataServerToken => '访问令牌（可选）';
+	@override String get metadataServerHint => '服务端需在 Web 管理后台配置 TMDB API Key；如需匿名访问，请在服务端开启公开元数据。建议使用 HTTPS 地址。';
+	@override String get metadataServerInvalidUrl => '请输入以 http:// 或 https:// 开头的有效地址';
+	@override String get metadataServerSaved => '已保存，新的刮削与封面请求将使用该服务器';
+	@override String get metadataServerUseOfficial => '恢复官方服务器';
+	@override String get metadataServerOfficialTokenHint => '登录同一台自建服务器时可留空，将自动使用登录令牌';
 	@override String get metadataServiceManagedHint => 'TMDB、豆瓣、Bangumi、代理与图片转发均由官方元数据服务端统一提供，本地免配密钥。';
 	@override String get metadataServerTest => '测试元数据服务';
 	@override String metadataServerTestOk({required Object works, required Object seasons, required Object people}) => '连接正常 · TMDB 已就绪（已缓存 ${works} 部作品、${seasons} 季剧集、${people} 位演职员）';
@@ -6761,6 +6770,15 @@ extension on TranslationsZh {
 			'storage.metadataServiceTitle' => '官方元数据服务',
 			'storage.metadataServiceOfficial' => '当前使用 DSPLAY 官方通用元数据服务',
 			'storage.metadataServiceSelfHosted' => '当前使用自建服务器元数据服务',
+			'storage.metadataServiceCustom' => '当前使用自建元数据服务器',
+			'storage.metadataServerTitle' => '元数据服务器',
+			'storage.metadataServerUrl' => '服务器地址',
+			'storage.metadataServerToken' => '访问令牌（可选）',
+			'storage.metadataServerHint' => '服务端需在 Web 管理后台配置 TMDB API Key；如需匿名访问，请在服务端开启公开元数据。建议使用 HTTPS 地址。',
+			'storage.metadataServerInvalidUrl' => '请输入以 http:// 或 https:// 开头的有效地址',
+			'storage.metadataServerSaved' => '已保存，新的刮削与封面请求将使用该服务器',
+			'storage.metadataServerUseOfficial' => '恢复官方服务器',
+			'storage.metadataServerOfficialTokenHint' => '登录同一台自建服务器时可留空，将自动使用登录令牌',
 			'storage.metadataServiceManagedHint' => 'TMDB、豆瓣、Bangumi、代理与图片转发均由官方元数据服务端统一提供，本地免配密钥。',
 			'storage.metadataServerTest' => '测试元数据服务',
 			'storage.metadataServerTestOk' => ({required Object works, required Object seasons, required Object people}) => '连接正常 · TMDB 已就绪（已缓存 ${works} 部作品、${seasons} 季剧集、${people} 位演职员）',

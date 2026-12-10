@@ -148,20 +148,115 @@ void main() {
       await mounts.dispose();
     });
     final hubs = await client.fetchGlobalHubs(includePlaybackHubs: false);
-    expect(hubs.map((h) => h.id), ['local.recent', 'local.recent.show']);
-    final recentItems = hubs.first.items;
-    expect(recentItems.map((item) => (item.title, item.addedAt)), [
+    // Home carries one row per category: the empty movie shelf contributes
+    // nothing and the mixed "recently added" row is gone.
+    expect(hubs.map((h) => h.id), ['local.recent.show']);
+    expect(hubs.single.title.toLowerCase(), contains('show'));
+    expect(hubs.single.items.map((item) => (item.title, item.addedAt)), [
       ('The Wire', 6),
       ('Severance', 0),
       ('Breaking Bad', 0),
       ('Zero', null),
     ]);
-    expect(hubs.last.items.map((item) => (item.title, item.addedAt)), [
-      ('The Wire', 6),
-      ('Severance', 0),
-      ('Breaking Bad', 0),
-      ('Zero', null),
+  });
+
+  test('a library tab shows continue watching, recent, history and recommendations for its shelf only', () async {
+    Future<int> addTitle(String title, {String libraryType = 'movie', double? rating, String? tmdbId}) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      return repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.movie,
+          libraryType: libraryType,
+          title: title,
+          sortTitle: LibraryRepository.sortTitleFor(title),
+          rating: Value(rating),
+          tmdbId: Value(tmdbId ?? title),
+          scrapedAt: const Value(1),
+          metadataSource: const Value('tmdb'),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+
+    final resuming = await addTitle('Resuming');
+    final finished = await addTitle('Finished');
+    await addTitle('Pick A', rating: 8);
+    await addTitle('Pick B', rating: 7);
+    final animeResuming = await addTitle('Anime Resuming', libraryType: 'anime');
+    await repo.setProgress(resuming, positionMs: 60000, durationMs: 600000);
+    await repo.markWatched(finished, watched: true);
+    await repo.setProgress(animeResuming, positionMs: 60000, durationMs: 600000);
+
+    final mounts = MountManager(MountRegistry(db));
+    final client = LocalLibraryClient(repository: repo, mounts: mounts);
+    addTearDown(() async {
+      client.close();
+      await mounts.dispose();
+    });
+
+    final hubs = await client.fetchLibraryHubs('movie', libraryName: 'Movies');
+    expect(hubs.map((hub) => hub.id), [
+      'local.continuewatching.movie',
+      'local.recent.movie',
+      'local.history.movie',
+      'local.recommended.movie',
     ]);
+    expect(hubs.first.items.map((item) => item.title), ['Resuming']);
+    expect(hubs[2].items.map((item) => item.title), containsAll(['Resuming', 'Finished']));
+    expect(hubs[2].items.map((item) => item.title), isNot(contains('Anime Resuming')));
+    expect(hubs.last.items.map((item) => item.title), containsAll(['Pick A', 'Pick B']));
+    expect(hubs.last.items.map((item) => item.title), isNot(contains('Anime Resuming')));
+
+    // The pending shelf is not a real shelf: it stays a single recent row.
+    await addTitle('Pending Pick', libraryType: LibraryTypes.pending);
+    final pending = await client.fetchLibraryHubs(LibraryTypes.pending, libraryName: 'Pending');
+    expect(pending.map((hub) => hub.id), ['local.recent.pending']);
+  });
+
+  test('home hubs carry one row per category and no playback or recommendation rows', () async {
+    Future<int> addTitle(String title, {String libraryType = 'movie'}) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      return repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: libraryType == 'show' ? LibraryKinds.show : LibraryKinds.movie,
+          libraryType: libraryType,
+          title: title,
+          sortTitle: LibraryRepository.sortTitleFor(title),
+          tmdbId: Value(title),
+          scrapedAt: const Value(1),
+          metadataSource: const Value('tmdb'),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+
+    final resuming = await addTitle('Resuming');
+    await addTitle('Anime Pick', libraryType: 'anime');
+    await addTitle('Variety Pick', libraryType: 'variety');
+    await repo.setProgress(resuming, positionMs: 60000, durationMs: 600000);
+
+    final mounts = MountManager(MountRegistry(db));
+    final client = LocalLibraryClient(repository: repo, mounts: mounts);
+    addTearDown(() async {
+      client.close();
+      await mounts.dispose();
+    });
+
+    final hubs = await client.fetchGlobalHubs();
+    // Shelf order, empty shelves dropped, mixed "recently added" gone.
+    expect(hubs.map((hub) => hub.id), ['local.recent.movie', 'local.recent.anime', 'local.recent.variety']);
+    expect(hubs.map((hub) => hub.title.toLowerCase()), [
+      contains('movie'),
+      contains('anime'),
+      contains('variety'),
+    ]);
+    // The home screen synthesises its own Continue Watching row, so the
+    // backend feed must not add a second one, nor history/recommendations.
+    expect(hubs.where((hub) => hub.isContinueWatchingHub), isEmpty);
+    expect(hubs.map((hub) => hub.id), isNot(contains('local.history')));
+    expect(hubs.map((hub) => hub.id), isNot(contains('local.recommended')));
   });
 
   group('auto classification', () {

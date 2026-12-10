@@ -851,7 +851,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
           padding: MediaCard.gridCardPadding,
           child: Column(
             mainAxisSize: .min,
-            crossAxisAlignment: .start,
+            crossAxisAlignment: .center,
             children: [
               if (posterHeight != null)
                 SizedBox(width: double.infinity, height: posterHeight, child: poster)
@@ -869,6 +869,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
                 _ClickableText(
                   text: item.displayTitle,
                   style: MediaCard._gridTitleStyle,
+                  textAlign: TextAlign.center,
                   onTap: () => _navigateToFocusedDetail(context, item, isOffline: widget.isOffline),
                 )
               else
@@ -881,11 +882,12 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
                     },
                     maxLines: 1,
                     overflow: .ellipsis,
+                    textAlign: TextAlign.center,
                     style: MediaCard._gridTitleStyle,
                   ),
                 ),
               if (item is MediaPlaylist)
-                _MediaCardHelpers.buildPlaylistMeta(context, item)
+                _MediaCardHelpers.buildPlaylistMeta(context, item, textAlign: TextAlign.center)
               else if (item is MediaItem)
                 _MediaCardHelpers.buildMetadataSubtitle(
                   context,
@@ -893,6 +895,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
                   isOffline: widget.isOffline,
                   enableDetailLinks: widget.onTap == null,
                   showTitleImplied: _impliesShowTitle(item),
+                  textAlign: TextAlign.center,
                   catalogItem: _catalogItem,
                   resumeSource: widget.isInContinueWatching ? item.serverName : null,
                 ),
@@ -1578,20 +1581,20 @@ class _MediaCardHelpers {
   static TextStyle? _captionStyle(BuildContext context) =>
       _captionMetricsStyle(context)?.copyWith(color: tokens(context).textMuted);
 
-  static Widget _caption(BuildContext context, String text) => ExcludeSemantics(
-    child: Text(text, maxLines: 1, overflow: .ellipsis, style: _captionStyle(context)),
+  static Widget _caption(BuildContext context, String text, {TextAlign? textAlign}) => ExcludeSemantics(
+    child: Text(text, maxLines: 1, overflow: .ellipsis, textAlign: textAlign, style: _captionStyle(context)),
   );
 
   /// A card without a caption still occupies the caption line. Grid cells
   /// reserve it ([MediaCard.gridCaptionBandHeight]); dropping it would hand
   /// the line to the Expanded artwork and crop it.
-  static Widget _emptyCaption(BuildContext context) => _caption(context, '');
+  static Widget _emptyCaption(BuildContext context, {TextAlign? textAlign}) => _caption(context, '', textAlign: textAlign);
 
-  static Widget buildPlaylistMeta(BuildContext context, MediaPlaylist playlist) {
+  static Widget buildPlaylistMeta(BuildContext context, MediaPlaylist playlist, {TextAlign? textAlign}) {
     if (playlist.leafCount != null && playlist.leafCount! > 0) {
-      return _caption(context, t.playlists.itemCount(count: playlist.leafCount!));
+      return _caption(context, t.playlists.itemCount(count: playlist.leafCount!), textAlign: textAlign);
     }
-    return _emptyCaption(context);
+    return _emptyCaption(context, textAlign: textAlign);
   }
 
   /// Builds metadata subtitle (for collections, episodes, movies, shows)
@@ -1603,6 +1606,7 @@ class _MediaCardHelpers {
     bool showTitleImplied = false,
     CatalogItem? catalogItem,
     String? resumeSource,
+    TextAlign? textAlign,
   }) {
     final catalogMetadata = catalogItem == null
         ? ''
@@ -1623,12 +1627,13 @@ class _MediaCardHelpers {
         enableDetailLinks: true,
         isOffline: isOffline,
         resumeSource: resumeSource,
+        textAlign: textAlign,
       );
     }
 
     final text = _metadataSubtitleText(mi, catalogMetadata: catalogMetadata, showTitleImplied: showTitleImplied);
-    if (resumeSource != null) return _caption(context, [?text, resumeSource].join(' · '));
-    return text == null ? _emptyCaption(context) : _caption(context, text);
+    if (resumeSource != null) return _caption(context, [?text, resumeSource].join(' · '), textAlign: textAlign);
+    return text == null ? _emptyCaption(context, textAlign: textAlign) : _caption(context, text, textAlign: textAlign);
   }
 
   static String? _metadataSubtitleText(
@@ -1879,8 +1884,42 @@ Widget _buildEpisodeSubtitleRow(
   required bool enableDetailLinks,
   required bool isOffline,
   String? resumeSource,
+  TextAlign? textAlign,
 }) {
   final seasonLabel = 'S${mi.parentIndex}';
+  final title = resumeSource ?? mi.displaySubtitle ?? mi.displayTitle;
+  // Centred cards shrink the row to its content and centre it; the season
+  // label stays a link, and Flexible keeps a long episode title ellipsised.
+  if (textAlign == TextAlign.center) {
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (enableDetailLinks)
+            _ClickableText(
+              text: seasonLabel,
+              style: style,
+              onTap: () => _navigateToFocusedDetail(context, mi, isOffline: isOffline),
+            )
+          else
+            ExcludeSemantics(child: Text(seasonLabel, style: style)),
+          ExcludeSemantics(child: Text('${_episodeNumberSuffix(mi)} · ', style: style)),
+          Flexible(
+            child: ExcludeSemantics(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: .ellipsis,
+                textAlign: TextAlign.center,
+                style: style,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   return Row(
     children: [
       if (enableDetailLinks)
@@ -1895,7 +1934,7 @@ Widget _buildEpisodeSubtitleRow(
       Expanded(
         child: ExcludeSemantics(
           child: Text(
-            resumeSource ?? mi.displaySubtitle ?? mi.displayTitle,
+            title,
             maxLines: 1,
             overflow: .ellipsis,
             style: style,
@@ -1937,9 +1976,10 @@ void _navigateToFocusedDetail(BuildContext context, MediaItem item, {bool isOffl
 class _ClickableText extends StatefulWidget {
   final String text;
   final TextStyle? style;
+  final TextAlign? textAlign;
   final VoidCallback onTap;
 
-  const _ClickableText({required this.text, this.style, required this.onTap});
+  const _ClickableText({required this.text, this.style, this.textAlign, required this.onTap});
 
   @override
   State<_ClickableText> createState() => _ClickableTextState();
@@ -1962,6 +2002,7 @@ class _ClickableTextState extends State<_ClickableText> {
         widget.text,
         maxLines: 1,
         overflow: .ellipsis,
+        textAlign: widget.textAlign,
         style: isKeyboard
             ? baseStyle
             : baseStyle.copyWith(

@@ -891,15 +891,12 @@ void main() {
       required Map<String, dynamic> sources,
       Map<String, dynamic> pending = const {},
     }) async {
-      await db.customStatement(
-        'INSERT INTO library_items(scope,media_id,overlay,pending) VALUES(?,?,?,?)',
-        [
-          'guest',
-          mediaId,
-          jsonEncode({'media_id': mediaId, 'library_type': 'movie', 'sources': sources}),
-          jsonEncode(pending),
-        ],
-      );
+      await db.customStatement('INSERT INTO library_items(scope,media_id,overlay,pending) VALUES(?,?,?,?)', [
+        'guest',
+        mediaId,
+        jsonEncode({'media_id': mediaId, 'library_type': 'movie', 'sources': sources}),
+        jsonEncode(pending),
+      ]);
     }
 
     test('drops a removed mount\'s source and staged edit, keeps live ones', () async {
@@ -948,18 +945,24 @@ void main() {
         'member:range-1',
         'guest',
       ]);
-      await addDocument('tmdb:movie:2', sources: {
-        'remote:1': {'mount': 'member:range-1', 'path': '/remote.mkv'},
-      });
+      await addDocument(
+        'tmdb:movie:2',
+        sources: {
+          'remote:1': {'mount': 'member:range-1', 'path': '/remote.mkv'},
+        },
+      );
 
       expect(await repo.pruneOrphanMountSources(), 0);
     });
 
     test('leaves a library whose sources all resolve untouched', () async {
       final live = await addVideo('/movies/live.mkv');
-      await addDocument('tmdb:movie:3', sources: {
-        'local:$live': {'mount': 'm1', 'path': '/movies/live.mkv'},
-      });
+      await addDocument(
+        'tmdb:movie:3',
+        sources: {
+          'local:$live': {'mount': 'm1', 'path': '/movies/live.mkv'},
+        },
+      );
 
       expect(await repo.pruneOrphanMountSources(), 0);
     });
@@ -998,6 +1001,29 @@ void main() {
       await addTitle('High', rating: 9);
       final rows = await repo.recommendations(limit: 1);
       expect(rows.single.item.title, 'High');
+    });
+
+    test('watch history can be scoped to one shelf', () async {
+      final movie = await addTitle('Movie Night');
+      final anime = await addTitle('Anime Night', libraryType: 'anime');
+      await timed(() => repo.setProgress(movie, positionMs: 60000, durationMs: 600000));
+      await timed(() => repo.setProgress(anime, positionMs: 60000, durationMs: 600000));
+
+      expect((await repo.watchHistory()).map((v) => v.item.title), containsAll(['Movie Night', 'Anime Night']));
+      expect((await repo.watchHistory(libraryType: 'movie')).map((v) => v.item.title), ['Movie Night']);
+      expect((await repo.watchHistory(libraryType: 'anime')).map((v) => v.item.title), ['Anime Night']);
+    });
+
+    test('recommendations can be scoped to one shelf', () async {
+      await addTitle('Movie Pick', rating: 9);
+      await addTitle('Anime Pick', libraryType: 'anime', rating: 9);
+      await addTitle('Anime Backfill', libraryType: 'anime', rating: 1);
+
+      final movieRows = await repo.recommendations(limit: 10, libraryType: 'movie');
+      expect(movieRows.map((v) => v.item.title), ['Movie Pick']);
+
+      final animeRows = await repo.recommendations(limit: 10, libraryType: 'anime');
+      expect(animeRows.map((v) => v.item.title), ['Anime Pick', 'Anime Backfill']);
     });
   });
 }

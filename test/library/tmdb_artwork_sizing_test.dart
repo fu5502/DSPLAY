@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dsplay/database/app_database.dart';
@@ -180,6 +180,31 @@ void main() {
         ),
       );
       expect(logoHiRes.queryParameters['size'], 'original');
+    });
+
+    test('douban works use the poster for backdrops instead of a known 404', () async {
+      final repo = LibraryRepository(db);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final id = await repo.insertItem(
+        LibraryItemsCompanion.insert(
+          kind: LibraryKinds.movie,
+          libraryType: LibraryTypes.movie,
+          title: '不说话知道你姓啥',
+          sortTitle: '不说话知道你姓啥',
+          workKey: const Value('douban:movie:37825263'),
+          doubanId: const Value('37825263'),
+          metadataSource: const Value('douban'),
+          scrapedAt: const Value(1),
+          addedAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final item = await client.fetchItem('$id');
+      expect(item, isNotNull);
+      expect(item!.thumbPath, contains('type=poster'));
+      expect(item.artPath, contains('type=poster'), reason: 'douban never has a backdrop');
+      expect(item.artPath, isNot(contains('type=backdrop')));
     });
   });
 }

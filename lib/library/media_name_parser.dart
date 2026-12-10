@@ -143,6 +143,17 @@ abstract final class MediaNameParser {
 
   static final RegExp _year = RegExp(r'(?<![0-9A-Za-z])(19[0-9]{2}|20[0-9]{2})(?![0-9A-Za-z])');
 
+  /// A Chinese release date in front of a title ("2023年11月03日",
+  /// "2023年11.03", "2023年11月"). The year is kept, the rest of the date is
+  /// not part of the title. A day or month component is required so titles
+  /// that merely start with a year ("2023年的夏天") are not touched.
+  static final RegExp _leadingChineseDate = RegExp(
+    r'^\s*[\[(【（]?((?:19|20)\d{2})\s*年\s*'
+    r'(?:\d{1,2}\s*月(?:\s*\d{1,2}\s*日?)?'
+    r'|\d{1,2}\s*(?:[.\-_/]\s*\d{1,2}\s*日?|\s+\d{1,2}\s*日?))'
+    r'[\])】）]?[\s._\-]*',
+  );
+
   /// A year at the very start, alone or bracketed, then a separator, then a
   /// CJK character. Only CJK titles qualify: "2001.A.Space.Odyssey" and
   /// "2046" are titles that start with a number, and with Latin letters the
@@ -196,9 +207,17 @@ abstract final class MediaNameParser {
     final standard = _parseStandard(name);
     if (standard != null) return standard;
 
+    // "2023年11.03 不说话知道你姓啥": a Chinese release date is not the title.
+    final chineseDate = _leadingChineseDate.firstMatch(name);
+    int? chineseDateYear;
+    if (chineseDate != null && name.substring(chineseDate.end).trim().isNotEmpty) {
+      chineseDateYear = int.parse(chineseDate.group(1)!);
+      name = name.substring(chineseDate.end);
+    }
+
     // "2023.超级马里奥兄弟大电影": a release year in front of a Chinese title.
     final lead = _leadingYear.firstMatch(name);
-    final leadingYear = lead == null ? null : int.parse(lead.group(1)!);
+    final leadingYear = chineseDateYear ?? (lead == null ? null : int.parse(lead.group(1)!));
     if (lead != null) name = name.substring(lead.end);
 
     // ─── Fansub brackets ────────────────────────────────────────────────

@@ -32,6 +32,18 @@ import 'package:dsplay/dsplay/dsplay_session_binder.dart';
 
 import '../test_helpers/prefs.dart';
 
+/// Cloud pushes travel through an async bridge. Waiting for the effect keeps
+/// these assertions reliable on a loaded machine instead of racing a fixed delay.
+Future<void> waitForPush(bool Function() condition, String description) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) {
+      fail('timed out waiting for $description');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -167,7 +179,7 @@ void main() {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
 
-      server.listen((req) async {
+      Future<void> handle(HttpRequest req) async {
         final path = req.uri.path;
         final bodyText = await utf8.decoder.bind(req).join();
         requested.add(path);
@@ -245,6 +257,16 @@ void main() {
           req.response.statusCode = 404;
         }
         await req.response.close();
+      }
+
+      server.listen((req) async {
+        try {
+          await handle(req);
+        } on HttpException {
+          // The test finished and the mock server was force-closed mid-request.
+        } on IOException {
+          // Same, for a response cut off during teardown.
+        }
       });
 
       final session = SelfHostedSession(
@@ -309,7 +331,12 @@ void main() {
         MediaItem(id: '$localItemId', backend: MediaBackend.jellyfin, kind: MediaKind.movie, title: 'Interstellar'),
         true,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await waitForPush(
+        () =>
+            pushedProgress.any((p) => p['work_key'] == 'tmdb:movie:157336' && p['position_ms'] == 180000) &&
+            pushedFavorites.contains('tmdb:movie:157336'),
+        'movie progress and favorite pushes',
+      );
       expect(pushedProgress.any((p) => p['work_key'] == 'tmdb:movie:157336' && p['position_ms'] == 180000), isTrue);
       expect(pushedFavorites, contains('tmdb:movie:157336'));
 
@@ -404,7 +431,17 @@ void main() {
       expect(ep1Item.viewOffsetMs, pos42.inMilliseconds);
 
       await localClient.markWatched(ep1Item);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await waitForPush(
+        () => pushedProgress.any(
+          (p) =>
+              p['work_key'] == 'tmdb:show:203483' &&
+              p['season_number'] == 1 &&
+              p['episode_number'] == 1 &&
+              p['position_ms'] == 0 &&
+              p['watched'] == true,
+        ),
+        'watched push',
+      );
       expect(
         pushedProgress.any(
           (p) =>
@@ -455,7 +492,20 @@ void main() {
       await playbackStore.saveSubtitleOffsetForItem(localMovieMedia, 250);
       await playbackStore.saveSubtitleOffsetForItem(localMovieMedia, 0);
       await settings.write(SettingsService.autoPlayNextEpisode, false);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await waitForPush(
+        () =>
+            deletedKvs.any(
+              (d) => d.scope == 'account' && d.namespace == 'work.sub_offset' && d.key == 'tmdb:movie:157336',
+            ) &&
+            pushedKvs.any(
+              (p) =>
+                  p.scope == 'account' &&
+                  p.namespace == 'app.prefs' &&
+                  p.key == SettingsService.autoPlayNextEpisode.key &&
+                  p.body['value']?['v'] == false,
+            ),
+        'work and app pref pushes',
+      );
 
       expect(
         pushedKvs.any((p) => p.scope == 'account' && p.namespace == 'work.skip' && p.key == 'tmdb:movie:157336'),
@@ -497,7 +547,7 @@ void main() {
         items: [localMovieMedia],
       );
       expect(colId, isNotNull);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await waitForPush(() => createdLists.isNotEmpty && listEntriesAdded.isNotEmpty, 'collection push');
       expect(createdLists.single['title'], 'Nolan Collection');
       expect(createdLists.single['shared'], isFalse);
       expect(listEntriesAdded.single.body['work_key'], 'tmdb:movie:157336');
@@ -508,7 +558,7 @@ void main() {
       );
       final pl = await localClient.createPlaylist(title: 'Weekend Watch', items: [localMovieMedia]);
       expect(pl, isNotNull);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await waitForPush(() => listEntriesRemoved.isNotEmpty && deletedListIds.isNotEmpty, 'playlist push');
       expect(listEntriesRemoved.single.entryKey, 'tmdb:movie:157336');
       expect(deletedListIds, [createdLists.first['client_id']]);
       expect(createdLists.length, 2);

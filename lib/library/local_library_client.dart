@@ -268,15 +268,34 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     return [for (final view in views) await _toItem(view, ancestors, withDetails: withDetails)];
   }
 
+  /// Scrapers occasionally store only `release_date` (or the server returns a
+  /// date without a year), so the year is derived from it instead of vanishing
+  /// from every shelf and detail page.
+  static int? _yearOfDate(String? date) {
+    final text = date?.trim();
+    if (text == null || text.length < 4) return null;
+    final year = int.tryParse(text.substring(0, 4));
+    return (year != null && year > 1800 && year < 2200) ? year : null;
+  }
+
   static ({String title, int? year}) _presentRowTitle(LibraryItemRow row) {
+    final year = row.year ?? _yearOfDate(row.releaseDate);
     if (row.workKey != null && row.title == row.workKey) {
       final nfo = DeterministicKeys.parseNfoWorkKey(row.workKey);
-      if (nfo != null) return (title: nfo.title, year: row.year ?? nfo.year);
+      if (nfo != null) return (title: nfo.title, year: year ?? nfo.year);
       if (DeterministicKeys.isRawProviderWorkKey(row.workKey)) {
-        return (title: '正在加载片名…', year: row.year);
+        return (title: '正在加载片名…', year: year);
       }
     }
-    return (title: row.title, year: row.year);
+    return (title: row.title, year: year);
+  }
+
+  /// Douban and Bangumi only publish a poster: asking the metadata proxy for
+  /// their backdrop or logo always ends in a 404. Fall back to the poster for
+  /// backdrops, and skip the dynamic logo entirely.
+  static bool _sourceHasNoBackdrop(String? workKey) {
+    final key = workKey ?? '';
+    return key.startsWith('douban:') || key.startsWith('bangumi:') || key.startsWith('bgm:');
   }
 
   static String? _artworkPathFor(LibraryItemRow? target, String? workKey, String type) {
@@ -286,7 +305,9 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
       _ => target?.posterSource,
     };
     if (stored != null && stored.startsWith('mount:')) return stored;
-    final dynamicPath = DeterministicKeys.workArtworkPath(workKey, type);
+    final noBackdrop = _sourceHasNoBackdrop(workKey);
+    if (noBackdrop && type == 'logo') return stored;
+    final dynamicPath = DeterministicKeys.workArtworkPath(workKey, noBackdrop && type == 'backdrop' ? 'poster' : type);
     if (dynamicPath != null) return dynamicPath;
     return stored;
   }
@@ -867,83 +888,11 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   }) async {
     final totalSw = Stopwatch()..start();
     final hubs = <MediaHub>[];
-    var continueMs = 0;
-    if (includePlaybackHubs) {
-      final sw = Stopwatch()..start();
-      final resume = await fetchContinueWatching(count: limit);
-      continueMs = sw.elapsedMilliseconds;
-      if (resume.isNotEmpty) {
-        hubs.add(
-          MediaHub(
-            id: _hubContinue,
-            title: continueWatchingTitle,
-            type: 'mixed',
-            items: resume,
-            size: resume.length,
-            serverId: localServerId,
-            serverName: serverName,
-          ),
-        );
-      }
-
-      final historySw = Stopwatch()..start();
-      final history = await _repo.watchHistory(limit: limit);
-      if (history.isNotEmpty) {
-        hubs.add(
-          MediaHub(
-            id: _hubHistory,
-            title: watchHistoryTitle,
-            type: 'mixed',
-            items: await _toItems(history),
-            size: history.length,
-            more: history.length >= limit,
-            serverId: localServerId,
-            serverName: serverName,
-          ),
-        );
-      }
-      final historyMs = historySw.elapsedMilliseconds;
-
-      final recommendedSw = Stopwatch()..start();
-      final recommendations = await _repo.recommendations(limit: limit);
-      if (recommendations.isNotEmpty) {
-        hubs.add(
-          MediaHub(
-            id: _hubRecommended,
-            title: recommendedTitle,
-            type: 'mixed',
-            items: await _toItems(recommendations),
-            size: recommendations.length,
-            more: recommendations.length >= limit,
-            serverId: localServerId,
-            serverName: serverName,
-          ),
-        );
-      }
-      if (debugLoggingEnabled) {
-        appLogger.d(
-          'LocalLibrary timing (playbackHubs): history=${historyMs}ms(${history.length}) '
-          'recommended=${recommendedSw.elapsedMilliseconds}ms(${recommendations.length})',
-        );
-      }
-    }
-    final recentSw = Stopwatch()..start();
-    final allRecentRows = await _repo.recentlyAdded(limit: limit);
-    if (allRecentRows.isNotEmpty) {
-      hubs.add(
-        MediaHub(
-          id: _hubRecentAll,
-          title: recentlyAddedAllTitle,
-          type: 'mixed',
-          items: await _toItems(allRecentRows),
-          size: allRecentRows.length,
-          more: allRecentRows.length >= limit,
-          serverId: localServerId,
-          serverName: serverName,
-        ),
-      );
-    }
-    final allRecentMs = recentSw.elapsedMilliseconds;
+    // Home shows one row per category (movies, shows, anime, variety,
+    // documentaries) under the banner and the synthesized Continue Watching
+    // row, so the global feed carries exactly those rows: no mixed
+    // "recently added" duplicate, no watch-history or recommendation rows.
+    // Those stay available per shelf through [fetchLibraryHubs].
     final shelfTimings = <String>[];
     for (final shelf in shelves) {
       final shelfSw = Stopwatch()..start();
@@ -956,7 +905,6 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     if (debugLoggingEnabled) {
       appLogger.d(
         'LocalLibrary timing (globalHubs): total=${totalSw.elapsedMilliseconds}ms '
-        'continue=${continueMs}ms allRecent=${allRecentMs}ms(${allRecentRows.length}) '
         'shelves=[${shelfTimings.join(', ')}] hubs=${hubs.length}',
       );
     }
@@ -972,15 +920,109 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     MediaKind? libraryKind,
     HubFetchDiagnostics? diagnostics,
   }) async {
-    final hub = await _recentHub(libraryId, limit);
-    return [?hub];
+    final hubs = <MediaHub>[];
+    // Only real shelves (movies/shows/...) have playback and personal rows;
+    // the pending shelf stays a plain "recently added" list.
+    final shelfScoped = shelves.contains(libraryId);
+    final otherShelves = shelves.where((shelf) => shelf != libraryId).toSet();
+    if (includePlaybackHubs && shelfScoped) {
+      // Playback and personal shelves are scoped to this library: continue
+      // watching excludes every other shelf, history and recommendations are
+      // filtered by library type in SQL.
+      final resume = await fetchContinueWatching(count: limit, excludedLibraryIds: otherShelves);
+      if (resume.isNotEmpty) {
+        hubs.add(
+          MediaHub(
+            id: '$_hubContinue.$libraryId',
+            identifier: 'home.continue',
+            title: continueWatchingTitle,
+            type: 'mixed',
+            items: resume,
+            size: resume.length,
+            libraryId: libraryId,
+            serverId: localServerId,
+            serverName: serverName,
+          ),
+        );
+      }
+    }
+
+    final recent = await _recentHub(libraryId, limit);
+    if (recent != null) hubs.add(recent);
+    if (!includePlaybackHubs || !shelfScoped) return hubs;
+
+    final history = await _repo.watchHistory(limit: limit, libraryType: libraryId);
+    if (history.isNotEmpty) {
+      hubs.add(
+        MediaHub(
+          id: '$_hubHistory.$libraryId',
+          identifier: 'home.history',
+          title: watchHistoryTitle,
+          type: 'mixed',
+          items: await _toItems(history),
+          size: history.length,
+          more: history.length >= limit,
+          libraryId: libraryId,
+          serverId: localServerId,
+          serverName: serverName,
+        ),
+      );
+    }
+
+    final recommended = await _repo.recommendations(limit: limit, libraryType: libraryId);
+    if (recommended.isNotEmpty) {
+      hubs.add(
+        MediaHub(
+          id: '$_hubRecommended.$libraryId',
+          identifier: 'home.recommended',
+          title: recommendedTitle,
+          type: 'mixed',
+          items: await _toItems(recommended),
+          size: recommended.length,
+          more: recommended.length >= limit,
+          libraryId: libraryId,
+          serverId: localServerId,
+          serverName: serverName,
+        ),
+      );
+    }
+    return hubs;
   }
+
+  /// The shelf a hub id was scoped to (`local.history.movie` → `movie`), or
+  /// the empty string for the global hub (`local.history`), or null when the
+  /// id belongs to another hub family.
+  static String? _shelfOf(String hubId, String prefix) {
+    if (hubId == prefix) return '';
+    if (!hubId.startsWith('$prefix.')) return null;
+    final shelf = hubId.substring(prefix.length + 1);
+    return shelves.contains(shelf) ? shelf : null;
+  }
+
+  Set<String> _otherShelves(String shelf) => shelf.isEmpty ? const {} : shelves.where((s) => s != shelf).toSet();
 
   @override
   Future<List<MediaItem>> fetchMoreHubItems(String hubId, {int? limit}) async {
-    if (hubId == _hubContinue) return fetchContinueWatching(count: limit ?? 100);
-    if (hubId == _hubHistory) return _toItems(await _repo.watchHistory(limit: limit ?? 200));
-    if (hubId == _hubRecommended) return _toItems(await _repo.recommendations(limit: limit ?? 200));
+    final continueShelf = _shelfOf(hubId, _hubContinue);
+    if (continueShelf != null) {
+      return fetchContinueWatching(count: limit ?? 100, excludedLibraryIds: _otherShelves(continueShelf));
+    }
+    final historyShelf = _shelfOf(hubId, _hubHistory);
+    if (historyShelf != null) {
+      final rows = await _repo.watchHistory(
+        limit: limit ?? 200,
+        libraryType: historyShelf.isEmpty ? null : historyShelf,
+      );
+      return _toItems(rows);
+    }
+    final recommendedShelf = _shelfOf(hubId, _hubRecommended);
+    if (recommendedShelf != null) {
+      final rows = await _repo.recommendations(
+        limit: limit ?? 200,
+        libraryType: recommendedShelf.isEmpty ? null : recommendedShelf,
+      );
+      return _toItems(rows);
+    }
     if (hubId == _hubRecentAll) {
       return _toItems(await _repo.recentlyAdded(limit: limit ?? 200));
     }

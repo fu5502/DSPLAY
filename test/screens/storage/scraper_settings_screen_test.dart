@@ -103,6 +103,84 @@ void main() {
     expect((await store.loadScraper()).language, 'ja-JP');
   });
 
+  testWidgets('a self-hosted metadata server can be saved and cleared', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final store = LibrarySettingsStore(db);
+    final mounts = MountManager(MountRegistry(db));
+    final repo = LibraryRepository(db);
+    final runner = LibraryScrapeRunner(
+      database: db,
+      repository: repo,
+      settings: store,
+      mounts: mounts,
+      resolveMetadataEndpoint: () async {
+        final settings = await store.loadScraper();
+        return ServerMetadataProvider.resolveEndpoint(
+          null,
+          overrideUrl: settings.metadataServerUrl,
+          overrideToken: settings.metadataAccessToken,
+        );
+      },
+    );
+    final sessionController = AppSessionController(db: db, mountManager: mounts);
+    sessionController.debugSetStateForTesting(mode: AppLoginMode.offline);
+
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      sessionController.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: InputModeTracker(
+          child: MultiProvider(
+            providers: [
+              Provider<LibrarySettingsStore>.value(value: store),
+              Provider<LibraryScrapeRunner>.value(value: runner),
+              ChangeNotifierProvider<AppSessionController>.value(value: sessionController),
+            ],
+            child: const MaterialApp(home: ScraperSettingsScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(t.storage.metadataServerTitle));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(2));
+    await tester.enterText(fields.first, 'https://metadata.example.test/');
+    await tester.enterText(fields.last, 'secret-token');
+    await tester.tap(find.text(t.common.save));
+    await tester.pumpAndSettle();
+
+    final saved = await store.loadScraper();
+    expect(saved.metadataServerUrl, 'https://metadata.example.test/');
+    expect(saved.metadataAccessToken, 'secret-token');
+    final resolved = await runner.resolveActiveMetadataEndpoint();
+    expect(resolved.serverUrl, 'https://metadata.example.test');
+    expect(resolved.accessToken, 'secret-token');
+    expect(find.text(t.storage.metadataServiceCustom), findsOneWidget);
+
+    await tester.tap(find.text(t.storage.metadataServerTitle));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.storage.metadataServerUseOfficial));
+    await tester.pumpAndSettle();
+
+    final cleared = await store.loadScraper();
+    expect(cleared.metadataServerUrl, isEmpty);
+    expect(cleared.metadataAccessToken, isEmpty);
+    expect(find.text(t.storage.metadataServiceOfficial), findsOneWidget);
+  });
+
   testWidgets('Signed-in account with a legacy server still shows the official metadata endpoint', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));

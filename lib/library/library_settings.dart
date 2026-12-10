@@ -11,6 +11,8 @@ class ScraperSettings {
     this.language = defaultLanguage,
     this.proxy = '',
     this.bangumiEnabled = true,
+    this.metadataServerUrl = '',
+    this.metadataAccessToken = '',
   });
 
   static const String defaultLanguage = 'zh-CN';
@@ -31,12 +33,40 @@ class ScraperSettings {
   /// Whether anime is looked up on Bangumi before TMDB.
   final bool bangumiEnabled;
 
+  /// A self-hosted metadata server base URL. Empty means the official service.
+  final String metadataServerUrl;
+
+  /// Optional Bearer token for [metadataServerUrl].
+  final String metadataAccessToken;
+
   bool get hasTmdb => tmdbApiKey.trim().isNotEmpty;
+
+  bool get hasCustomMetadataServer => metadataServerUrl.trim().isNotEmpty;
 
   String get effectiveTmdbApiBase => tmdbApiBase.trim().isEmpty ? TmdbProvider.defaultApiBase : tmdbApiBase.trim();
 
   String get effectiveTmdbImageBase =>
       tmdbImageBase.trim().isEmpty ? TmdbProvider.defaultImageBase : tmdbImageBase.trim();
+
+  ScraperSettings copyWith({
+    String? tmdbApiKey,
+    String? tmdbApiBase,
+    String? tmdbImageBase,
+    String? language,
+    String? proxy,
+    bool? bangumiEnabled,
+    String? metadataServerUrl,
+    String? metadataAccessToken,
+  }) => ScraperSettings(
+    tmdbApiKey: tmdbApiKey ?? this.tmdbApiKey,
+    tmdbApiBase: tmdbApiBase ?? this.tmdbApiBase,
+    tmdbImageBase: tmdbImageBase ?? this.tmdbImageBase,
+    language: language ?? this.language,
+    proxy: proxy ?? this.proxy,
+    bangumiEnabled: bangumiEnabled ?? this.bangumiEnabled,
+    metadataServerUrl: metadataServerUrl ?? this.metadataServerUrl,
+    metadataAccessToken: metadataAccessToken ?? this.metadataAccessToken,
+  );
 }
 
 /// Persists [ScraperSettings] in the `library_settings` table.
@@ -51,10 +81,13 @@ class LibrarySettingsStore {
   static const String _language = 'scraper.language';
   static const String _proxy = 'scraper.proxy';
   static const String _bangumiEnabled = 'scraper.bangumi.enabled';
+  static const String _metadataServerUrl = 'scraper.metadata.serverUrl';
+  static const String _metadataAccessToken = 'scraper.metadata.accessToken';
 
   Future<ScraperSettings> loadScraper() async {
     final rows = {for (final row in await _db.select(_db.librarySettings).get()) row.key: row.value};
     final storedKey = rows[_tmdbApiKey];
+    final storedToken = rows[_metadataAccessToken];
     return ScraperSettings(
       // A key that no longer decrypts reads as "not set"; the user re-enters it.
       tmdbApiKey: storedKey == null ? '' : await CredentialVault.reveal(storedKey) ?? '',
@@ -63,6 +96,8 @@ class LibrarySettingsStore {
       language: rows[_language] ?? ScraperSettings.defaultLanguage,
       proxy: rows[_proxy] ?? '',
       bangumiEnabled: rows[_bangumiEnabled] != 'false',
+      metadataServerUrl: rows[_metadataServerUrl] ?? '',
+      metadataAccessToken: storedToken == null ? '' : await CredentialVault.reveal(storedToken) ?? '',
     );
   }
 
@@ -88,6 +123,7 @@ class LibrarySettingsStore {
 
   Future<void> saveScraper(ScraperSettings settings) async {
     final key = settings.tmdbApiKey.trim();
+    final token = settings.metadataAccessToken.trim();
     final values = {
       _tmdbApiKey: key.isEmpty ? '' : await CredentialVault.protect(key),
       _tmdbApiBase: settings.tmdbApiBase.trim(),
@@ -95,6 +131,8 @@ class LibrarySettingsStore {
       _language: settings.language.trim().isEmpty ? ScraperSettings.defaultLanguage : settings.language.trim(),
       _proxy: settings.proxy.trim(),
       _bangumiEnabled: '${settings.bangumiEnabled}',
+      _metadataServerUrl: settings.metadataServerUrl.trim(),
+      _metadataAccessToken: token.isEmpty ? '' : await CredentialVault.protect(token),
     };
     await _db.transaction(() async {
       for (final entry in values.entries) {

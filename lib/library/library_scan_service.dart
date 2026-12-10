@@ -958,7 +958,12 @@ class LibraryScanService extends ChangeNotifier {
     if (job != null && !isCancelled()) job._error ??= note;
     if (!silent) {
       _publishScrape(
-        LibraryScrapeStatus(note: isCancelled() ? null : note, runs: _scrapeStatus.runs + 1, failed: failed, firstFailure: firstFailure),
+        LibraryScrapeStatus(
+          note: isCancelled() ? null : note,
+          runs: _scrapeStatus.runs + 1,
+          failed: failed,
+          firstFailure: firstFailure,
+        ),
       );
     }
     if (job?._refreshWhenFinished != true && hasChanges) _libraryChanged();

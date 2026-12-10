@@ -6940,6 +6940,33 @@ class Translations$storage$en {
 	/// en: 'Connected to Server Metadata Service'
 	String get metadataServiceSelfHosted => 'Connected to Server Metadata Service';
 
+	/// en: 'Currently using a self-hosted metadata server'
+	String get metadataServiceCustom => 'Currently using a self-hosted metadata server';
+
+	/// en: 'Metadata Server'
+	String get metadataServerTitle => 'Metadata Server';
+
+	/// en: 'Server address'
+	String get metadataServerUrl => 'Server address';
+
+	/// en: 'Access token (optional)'
+	String get metadataServerToken => 'Access token (optional)';
+
+	/// en: 'Configure a TMDB API key in the server's Web admin console. To allow anonymous access, enable public metadata on the server. Use an HTTPS address reachable from this device.'
+	String get metadataServerHint => 'Configure a TMDB API key in the server\'s Web admin console. To allow anonymous access, enable public metadata on the server. Use an HTTPS address reachable from this device.';
+
+	/// en: 'Enter a valid address starting with http:// or https://'
+	String get metadataServerInvalidUrl => 'Enter a valid address starting with http:// or https://';
+
+	/// en: 'Saved. New scraping and artwork requests will use this server'
+	String get metadataServerSaved => 'Saved. New scraping and artwork requests will use this server';
+
+	/// en: 'Restore official server'
+	String get metadataServerUseOfficial => 'Restore official server';
+
+	/// en: 'Leave empty when signed in to the same self-hosted server; the login token will be used automatically.'
+	String get metadataServerOfficialTokenHint => 'Leave empty when signed in to the same self-hosted server; the login token will be used automatically.';
+
 	/// en: 'TMDB, Douban, Bangumi, proxy, and artwork relay are managed centrally by the official metadata server.'
 	String get metadataServiceManagedHint => 'TMDB, Douban, Bangumi, proxy, and artwork relay are managed centrally by the official metadata server.';
 
@@ -12756,6 +12783,15 @@ extension on Translations {
 			'storage.metadataServiceTitle' => 'Official Metadata Service',
 			'storage.metadataServiceOfficial' => 'Connected to DSPLAY Official Metadata Service',
 			'storage.metadataServiceSelfHosted' => 'Connected to Server Metadata Service',
+			'storage.metadataServiceCustom' => 'Currently using a self-hosted metadata server',
+			'storage.metadataServerTitle' => 'Metadata Server',
+			'storage.metadataServerUrl' => 'Server address',
+			'storage.metadataServerToken' => 'Access token (optional)',
+			'storage.metadataServerHint' => 'Configure a TMDB API key in the server\'s Web admin console. To allow anonymous access, enable public metadata on the server. Use an HTTPS address reachable from this device.',
+			'storage.metadataServerInvalidUrl' => 'Enter a valid address starting with http:// or https://',
+			'storage.metadataServerSaved' => 'Saved. New scraping and artwork requests will use this server',
+			'storage.metadataServerUseOfficial' => 'Restore official server',
+			'storage.metadataServerOfficialTokenHint' => 'Leave empty when signed in to the same self-hosted server; the login token will be used automatically.',
 			'storage.metadataServiceManagedHint' => 'TMDB, Douban, Bangumi, proxy, and artwork relay are managed centrally by the official metadata server.',
 			'storage.metadataServerTest' => 'Test server connection',
 			'storage.metadataServerTestOk' => ({required Object works, required Object seasons, required Object people}) => 'Connected · TMDB ready (cache: ${works} works, ${seasons} seasons, ${people} people)',

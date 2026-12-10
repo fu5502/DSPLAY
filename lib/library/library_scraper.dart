@@ -11,6 +11,7 @@ import 'deterministic_keys.dart';
 import 'library_repository.dart';
 import 'scrapers/nfo_reader.dart';
 import 'scrapers/scraped_metadata.dart';
+import 'scrapers/scraper_http.dart' show yearOfDate;
 import 'scrapers/server_metadata_provider.dart';
 
 typedef MountTextReader = Future<String?> Function(String mountId, String path);
@@ -201,6 +202,10 @@ class LibraryScraper {
     final items = _db.libraryItems;
     final files = _db.libraryFiles;
     final pending = items.metadataSource.isNull() & items.scrapedAt.isNull();
+    // A title that carries provider ids but no metadata (scrapedAt 0) is a
+    // placeholder that must be looked up again: older aborted scans left rows
+    // whose title is the raw work key forever, and nothing re-queued them.
+    final neverScraped = pending | (items.scrapedAt.isNotNull() & items.scrapedAt.equals(0));
 
     JoinedSelectStatement<HasResultSet, dynamic> mountedTitlesQuery({required bool pendingOnly}) {
       final parents = _db.alias(items, pendingOnly ? 'scrape_parent_pending' : 'scrape_parent_all');
@@ -216,7 +221,7 @@ class LibraryScraper {
     }
 
     final pendingMountedTitles = mountedTitlesQuery(pendingOnly: true);
-    final allMountedTitles = refreshMatched ? mountedTitlesQuery(pendingOnly: false) : null;
+    final allMountedTitles = mountedTitlesQuery(pendingOnly: false);
     final queue =
         await (_db.select(items)
               ..where((t) {
@@ -224,28 +229,30 @@ class LibraryScraper {
                 if (mountIds == null) {
                   if (!refreshMatched) {
                     return isTitle &
-                        ((pending & t.locked.equals(false)) |
+                        ((neverScraped & t.locked.equals(false)) |
                             (t.metadataSource.isNotNull() & t.id.isInQuery(pendingMountedTitles)));
                   }
                   final refreshAge = refreshBeforeMs == null
                       ? const Constant(true)
                       : (t.scrapedAt.isNull() | t.scrapedAt.isSmallerThanValue(refreshBeforeMs));
                   return isTitle &
-                      ((pending & t.locked.equals(false)) |
+                      ((neverScraped & t.locked.equals(false)) |
                           (t.metadataSource.isNotNull() &
                               (t.id.isInQuery(pendingMountedTitles) |
-                                  (t.id.isInQuery(allMountedTitles!) & t.locked.equals(false) & refreshAge))));
+                                  (t.id.isInQuery(allMountedTitles) & t.locked.equals(false) & refreshAge))));
                 }
                 if (!refreshMatched) {
-                  return isTitle & t.id.isInQuery(pendingMountedTitles);
+                  return isTitle &
+                      (t.id.isInQuery(pendingMountedTitles) |
+                          (neverScraped & t.locked.equals(false) & t.id.isInQuery(allMountedTitles)));
                 }
                 if (refreshBeforeMs == null) {
-                  return isTitle & t.id.isInQuery(allMountedTitles!) & t.locked.equals(false);
+                  return isTitle & t.id.isInQuery(allMountedTitles) & t.locked.equals(false);
                 }
                 return isTitle &
                     (((t.locked.equals(false) | t.metadataSource.isNotNull()) & t.id.isInQuery(pendingMountedTitles)) |
                         (t.locked.equals(false) &
-                            t.id.isInQuery(allMountedTitles!) &
+                            t.id.isInQuery(allMountedTitles) &
                             (t.scrapedAt.isNull() | t.scrapedAt.isSmallerThanValue(refreshBeforeMs))));
               })
               ..orderBy([(t) => OrderingTerm.asc(t.id)]))
@@ -278,7 +285,8 @@ class LibraryScraper {
           skipped++;
           continue;
         }
-        final outcome = latest.metadataSource != null
+        final hasMetadata = latest.metadataSource != null && latest.scrapedAt != null && latest.scrapedAt! > 0;
+        final outcome = hasMetadata
             ? await _refreshKnown(latest, refreshMatched: shouldRefreshItem)
             : await scrapeItem(latest.id, allowKindChange: allowKindChange);
         switch (outcome) {
@@ -442,6 +450,40 @@ class LibraryScraper {
     final providers = await _providersFor(item);
     if (providers.isEmpty) return ScrapeOutcome.skipped;
 
+    // A placeholder row carries provider ids but no metadata, so its title is
+    // still the raw work key and searching by it finds nothing. Ask the
+    // provider for the id it already knows instead.
+    final known = _providerAndIdFor(item);
+    final knownProvider = known == null ? null : providers.where((p) => p.source == known.provider).firstOrNull;
+    if (known != null && knownProvider != null) {
+      try {
+        final isShow = item.kind == LibraryKinds.show;
+        final details = isShow ? await knownProvider.show(known.id) : await knownProvider.movie(known.id);
+        final target = await _existingWithIds(
+          item,
+          tmdbId: details.tmdbId,
+          imdbId: details.imdbId,
+          bangumiId: details.bangumiId,
+          doubanId: details.doubanId,
+          tvdbId: details.tvdbId,
+        );
+        if (target != null) {
+          return await _mergeInto(item, await _ensureMetadataOnTarget(target, details, item));
+        }
+        final candidatePendingFiles = isShow ? await _pendingVideoFileIds(item) : const <int>{};
+        final appliedId = await _apply(item, details, folder: await _folderOf(item));
+        final applied = await _rowById(appliedId) ?? item;
+        if (isShow) await _fillSeasons(applied, knownProvider, known.id, details.title);
+        await _setFilesState(applied, LibraryMatchStates.matched);
+        if (isShow) await _markRemainingPendingFilesUnmatched(applied, onlyFileIds: candidatePendingFiles);
+        return ScrapeOutcome.matched;
+      } on ScrapeException catch (e) {
+        if (!_shouldFallbackFrom(knownProvider)) rethrow;
+        _bangumiUnreachable = true;
+        appLogger.w('Bangumi id lookup failed for "${item.title}", falling back: ${e.message}');
+      }
+    }
+
     final guessedShow = item.kind == LibraryKinds.show;
     var match = await _findMatch(providers, item, isShow: guessedShow);
     if (match == null && await canChangeKind(item.id)) {
@@ -559,7 +601,7 @@ class LibraryScraper {
       doubanId: details.doubanId,
       tvdbId: details.tvdbId,
     );
-    if (target != null) return _mergeInto(item, target);
+    if (target != null) return _mergeInto(item, await _ensureMetadataOnTarget(target, details, item));
 
     final isShow = item.kind == LibraryKinds.show;
     final candidatePendingFiles = isShow ? await _pendingVideoFileIds(item) : const <int>{};
@@ -582,14 +624,14 @@ class LibraryScraper {
     ScrapedCandidate candidate,
   ) async {
     final isShow = item.kind == LibraryKinds.show;
+    final details = isShow ? await provider.show(candidate.id) : await provider.movie(candidate.id);
     final target = await _existingWithIds(
       item,
       tmdbId: provider.source == 'tmdb' ? candidate.id : null,
       bangumiId: provider.source == 'bangumi' ? candidate.id : null,
     );
-    if (target != null) return _mergeInto(item, target);
+    if (target != null) return _mergeInto(item, await _ensureMetadataOnTarget(target, details, item));
 
-    final details = isShow ? await provider.show(candidate.id) : await provider.movie(candidate.id);
     final candidatePendingFiles = isShow ? await _pendingVideoFileIds(item) : const <int>{};
     final appliedId = await _apply(item, details, folder: await _folderOf(item));
     final applied = await _rowById(appliedId) ?? item;
@@ -900,8 +942,9 @@ class LibraryScraper {
         tvdbId: details.tvdbId,
       );
       if (target != null) {
-        final outcome = await _mergeInto(item, target);
-        final lockedId = await _repo.updateItem(target.id, const LibraryItemsCompanion(locked: Value(true)));
+        final prepared = await _ensureMetadataOnTarget(target, details, item, locked: true);
+        final outcome = await _mergeInto(item, prepared);
+        final lockedId = await _repo.updateItem(prepared.id, const LibraryItemsCompanion(locked: Value(true)));
         final lockedRow = await _rowById(lockedId);
         if (lockedRow != null) await _setFilesState(lockedRow, LibraryMatchStates.matched, locked: true);
         return outcome;
@@ -933,8 +976,9 @@ class LibraryScraper {
         tvdbId: details.tvdbId,
       );
       if (target != null) {
-        final outcome = await _mergeInto(item, target);
-        final lockedId = await _repo.updateItem(target.id, const LibraryItemsCompanion(locked: Value(true)));
+        final prepared = await _ensureMetadataOnTarget(target, details, item, locked: true);
+        final outcome = await _mergeInto(item, prepared);
+        final lockedId = await _repo.updateItem(prepared.id, const LibraryItemsCompanion(locked: Value(true)));
         final lockedRow = await _rowById(lockedId);
         if (lockedRow != null) {
           await _fillEpisodesFromNfo(lockedRow, pendingOnly: true);
@@ -996,6 +1040,9 @@ class LibraryScraper {
     };
     final title = details.title.isEmpty ? item.title : details.title;
     final effectiveLibraryType = libraryType ?? await _shelfFor(item, details);
+    // Some providers hand back only a release date; without this fallback the
+    // year column stays empty and every shelf loses the title's year.
+    final effectiveYear = details.year ?? yearOfDate(details.releaseDate) ?? item.year;
     final effectiveWorkKey = DeterministicKeys.workKeyForMatchedItem(
       kind: item.kind,
       tmdbId: details.tmdbId,
@@ -1006,7 +1053,7 @@ class LibraryScraper {
       metadataSource: details.source,
       libraryType: effectiveLibraryType,
       sortTitle: LibraryRepository.sortTitleFor(title),
-      year: details.year ?? item.year,
+      year: effectiveYear,
     );
     final dynamicArt = _usesDynamicArtwork(effectiveWorkKey ?? item.workKey);
     final effectiveId = await _repo.updateItem(
@@ -1016,7 +1063,7 @@ class LibraryScraper {
         sortTitle: Value(LibraryRepository.sortTitleFor(title)),
         originalTitle: Value(details.originalTitle),
         aliases: Value(aliases.isEmpty ? null : aliases.join('\n')),
-        year: Value(details.year ?? item.year),
+        year: Value(effectiveYear),
         releaseDate: Value(details.releaseDate),
         summary: Value(details.summary),
         tagline: Value(details.tagline),
@@ -1759,6 +1806,31 @@ class LibraryScraper {
   /// re-parented or merged by number.
   Future<LibraryItemRow?> _rowById(int id) =>
       (_db.select(_db.libraryItems)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  /// A match can land on a row that only owns the files: an aborted scan left
+  /// `scrapedAt == 0` with the raw provider work key as its title. Folding the
+  /// duplicate into such a row used to move the files over and keep the
+  /// placeholder forever ("正在加载片名…"), so the freshly fetched details are
+  /// written onto it before the merge.
+  Future<LibraryItemRow> _ensureMetadataOnTarget(
+    LibraryItemRow target,
+    ScrapedTitle details,
+    LibraryItemRow duplicate, {
+    bool locked = false,
+  }) async {
+    final hasMetadata = target.metadataSource != null && target.scrapedAt != null && target.scrapedAt! > 0;
+    if (hasMetadata) return target;
+    // Genres/credits written below need the catalog row behind a document.
+    if (target.id < 0) await _repo.documents.anchor(target.id);
+    final appliedId = await _apply(
+      target,
+      details,
+      folder: await _folderOf(duplicate),
+      locked: locked,
+      libraryType: target.libraryType,
+    );
+    return await _rowById(appliedId) ?? target;
+  }
 
   Future<ScrapeOutcome> _mergeInto(LibraryItemRow duplicate, LibraryItemRow target) async {
     // A target restored from the media documents has a negative id: it exists

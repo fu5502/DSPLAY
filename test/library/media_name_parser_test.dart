@@ -80,6 +80,10 @@ void main() {
       (name: '漫长的季节.S01E05.1080p.WEB-DL.mkv', expect: {'title': '漫长的季节', 'season': 1, 'episode': 5}),
       (name: '１９２２.第０３集.mkv', expect: {'title': '1922', 'episode': 3}),
       (name: '奔跑吧 第二十期.mp4', expect: {'title': '奔跑吧', 'episode': 20}),
+      (name: '2023年11.03 不说话知道你姓啥.mkv', expect: {'title': '不说话知道你姓啥', 'year': 2023}),
+      (name: '2023年11月03日 不说话知道你姓啥.mp4', expect: {'title': '不说话知道你姓啥', 'year': 2023}),
+      (name: '2023年11月 不说话知道你姓啥.mp4', expect: {'title': '不说话知道你姓啥', 'year': 2023}),
+      (name: '2023年的第一场雪.mkv', expect: {'title': '2023年的第一场雪'}),
     ]);
   });
 

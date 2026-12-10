@@ -1776,8 +1776,14 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       repository: _libraryRepository,
       settings: _librarySettingsStore,
       mounts: _mountManager,
-      resolveMetadataEndpoint: () async =>
-          ServerMetadataProvider.officialEndpoint(_appSessionController.selfHostedSession),
+      resolveMetadataEndpoint: () async {
+        final settings = await _librarySettingsStore.loadScraper();
+        return ServerMetadataProvider.resolveEndpoint(
+          _appSessionController.selfHostedSession,
+          overrideUrl: settings.metadataServerUrl,
+          overrideToken: settings.metadataAccessToken,
+        );
+      },
       onImageBaseUpdated: (imageBase) {
         final trimmed = imageBase.trim();
         if (trimmed.isNotEmpty) {

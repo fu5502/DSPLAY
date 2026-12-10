@@ -1089,11 +1089,16 @@ void main() {
       final clientB = LocalLibraryClient(repository: repoB, mounts: b.mounts);
       addTearDown(clientB.close);
       final hubsBeforeAnchor = await clientB.fetchGlobalHubs(includePlaybackHubs: false);
+      // Home carries one row per category, so movies and the show sit in
+      // their own rows.
+      expect(hubsBeforeAnchor.map((hub) => hub.id), ['local.recent.movie', 'local.recent.show']);
       expect(hubsBeforeAnchor.first.items.map((i) => (i.id, i.addedAt)), [
         ('${(await repoB.documents.byKey('tmdb:movie:101'))!.item.id}', 9000),
-        ('${(await repoB.documents.byKey('tmdb:show:202'))!.item.id}', 5000),
         ('${(await repoB.documents.byKey('tmdb:movie:103'))!.item.id}', 2000),
         ('${(await repoB.documents.byKey('tmdb:movie:104'))!.item.id}', null),
+      ]);
+      expect(hubsBeforeAnchor.last.items.map((i) => (i.id, i.addedAt)), [
+        ('${(await repoB.documents.byKey('tmdb:show:202'))!.item.id}', 5000),
       ]);
 
       // Anchor on B (as poster hydration does), then verify order & sourceAddedAt stay intact.

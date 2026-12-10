@@ -743,9 +743,7 @@ class LibraryRepository {
         : imdbId != null
         ? 'imdb'
         : 'tvdb';
-    return (await documents.byKey(
-      '$provider:$kind:${tmdbId ?? bangumiId ?? doubanId ?? imdbId ?? tvdbId}',
-    ))?.item;
+    return (await documents.byKey('$provider:$kind:${tmdbId ?? bangumiId ?? doubanId ?? imdbId ?? tvdbId}'))?.item;
   }
 
   /// Finds a movie or show by the name a file gave it: its sort title or one
@@ -1317,6 +1315,7 @@ class LibraryRepository {
   /// keeps finished movies and episodes and never suggests the next one.
   Future<List<LibraryItemView>> watchHistory({
     int limit = 20,
+    String? libraryType,
     Set<String> excludedLibraryTypes = const {},
   }) async {
     if (limit <= 0) return const [];
@@ -1327,6 +1326,9 @@ class LibraryRepository {
         (states.lastPlayedAt.isNotNull() | states.watched.equals(true)) &
         items.kind.isIn([LibraryKinds.movie, LibraryKinds.episode]) &
         _visibilityFilter();
+    if (libraryType != null) {
+      filter = filter & items.libraryType.equals(libraryType);
+    }
     if (excludedLibraryTypes.isNotEmpty) {
       filter = filter & items.libraryType.isNotIn(excludedLibraryTypes);
     }
@@ -1344,11 +1346,16 @@ class LibraryRepository {
   /// still gets a shelf.
   Future<List<LibraryItemView>> recommendations({
     int limit = 20,
+    String? libraryType,
     Set<String> excludedLibraryTypes = const {},
   }) async {
     if (limit <= 0) return const [];
     final seenIds = <int>{};
     final picked = <int>[];
+    // When a shelf is given, both the raw picks and the hydrated views are
+    // narrowed to it so a library tab never recommends titles from elsewhere.
+    final shelfClause = libraryType == null ? '' : 'AND e.library_type = ? ';
+    final shelfVariables = [if (libraryType != null) Variable.withString(libraryType)];
 
     Future<void> fill(String sql, List<Variable<Object>> variables) async {
       final rows = await _db.customSelect(sql, variables: variables).get();
@@ -1366,28 +1373,33 @@ class LibraryRepository {
         'SELECT e.id FROM library_catalog_entries e '
         'JOIN library_item_genres g ON g.item_id = e.id '
         "WHERE e.kind IN ('movie','show') AND e.library_type <> 'pending' "
+        '$shelfClause'
         'AND g.genre_id IN ($placeholders) '
         'AND e.id NOT IN (SELECT item_id FROM library_user_states WHERE watched = 1 OR position_ms > 0) '
         'GROUP BY e.id '
         'ORDER BY COUNT(*) DESC, e.rating IS NULL, e.rating DESC, e.source_added_at DESC '
         'LIMIT ?',
-        [for (final id in genreIds) Variable.withInt(id), Variable.withInt(limit)],
+        [...shelfVariables, for (final id in genreIds) Variable.withInt(id), Variable.withInt(limit)],
       );
     }
     if (picked.length < limit) {
       await fill(
-        'SELECT id FROM library_catalog_entries '
-        "WHERE kind IN ('movie','show') AND library_type <> 'pending' "
-        'AND id NOT IN (SELECT item_id FROM library_user_states WHERE watched = 1 OR position_ms > 0) '
-        'ORDER BY rating IS NULL, rating DESC, source_added_at DESC, id DESC '
+        'SELECT e.id FROM library_catalog_entries e '
+        "WHERE e.kind IN ('movie','show') AND e.library_type <> 'pending' "
+        '$shelfClause'
+        'AND e.id NOT IN (SELECT item_id FROM library_user_states WHERE watched = 1 OR position_ms > 0) '
+        'ORDER BY e.rating IS NULL, e.rating DESC, e.source_added_at DESC, e.id DESC '
         'LIMIT ?',
-        [Variable.withInt(limit)],
+        [...shelfVariables, Variable.withInt(limit)],
       );
     }
     if (picked.isEmpty) return const [];
 
     final items = _db.libraryItems;
     var filter = items.id.isIn(picked) & _visibilityFilter();
+    if (libraryType != null) {
+      filter = filter & items.libraryType.equals(libraryType);
+    }
     if (excludedLibraryTypes.isNotEmpty) {
       filter = filter & items.libraryType.isNotIn(excludedLibraryTypes);
     }

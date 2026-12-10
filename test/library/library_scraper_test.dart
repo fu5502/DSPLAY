@@ -866,10 +866,75 @@ void main() {
     expect(files.single.itemId, documentId, reason: 'the file now belongs to the restored work');
     expect(files.single.matchState, LibraryMatchStates.matched);
 
-    final anchored = await (db.select(
-      db.libraryItems,
-    )..where((t) => t.id.equals(documentId))).getSingleOrNull();
+    final anchored = await (db.select(db.libraryItems)..where((t) => t.id.equals(documentId))).getSingleOrNull();
     expect(anchored, isNotNull, reason: 'the document was anchored into the catalog entries');
+  });
+
+  test('a placeholder left by an aborted scan is re-queued and filled from its known id', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final id = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: LibraryKinds.movie,
+        libraryType: LibraryTypes.movie,
+        title: 'tmdb:movie:777',
+        sortTitle: 'tmdb:movie:777',
+        tmdbId: const Value('777'),
+        metadataSource: const Value('tmdb'),
+        scrapedAt: const Value(0),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+    tmdb.details['777'] = const ScrapedTitle(source: 'tmdb', tmdbId: '777', title: '正式片名', releaseDate: '2021-03-05');
+
+    final summary = await scraper.scrapePending();
+    expect(summary.stoppedBy, isNull);
+    expect(summary.matched, 1);
+    final row = await (db.select(db.libraryItems)..where((t) => t.id.equals(id))).getSingle();
+    expect(row.title, '正式片名', reason: 'the raw provider work key is replaced');
+    expect(row.year, 2021, reason: 'the year falls back to the release date');
+    expect(row.scrapedAt, greaterThan(0));
+    expect(row.metadataSource, 'tmdb');
+  });
+
+  test('merging into a metadata-less placeholder fills it instead of keeping the work key', () async {
+    driver.files.add('/Movies/Some Name (2022).mkv');
+    await scan();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final placeholderId = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: LibraryKinds.movie,
+        libraryType: LibraryTypes.movie,
+        title: 'tmdb:movie:888',
+        sortTitle: 'tmdb:movie:888',
+        tmdbId: const Value('888'),
+        metadataSource: const Value('tmdb'),
+        scrapedAt: const Value(0),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+    tmdb.results['some name'] = [tmdb.hit('888', 'Some Name', year: 2022)];
+    tmdb.details['888'] = const ScrapedTitle(
+      source: 'tmdb',
+      tmdbId: '888',
+      title: '真正的片名',
+      year: 2022,
+      summary: 'Plot.',
+      posterSource: 'https://img/p.jpg',
+    );
+
+    final summary = await scraper.scrapePending();
+    expect(summary.merged, 1);
+    final movies = await items(LibraryKinds.movie);
+    expect(movies, hasLength(1));
+    expect(movies.single.id, placeholderId, reason: 'the row that owns the metadata survives');
+    expect(movies.single.title, '真正的片名');
+    expect(movies.single.year, 2022);
+    expect(movies.single.summary, 'Plot.');
+    expect(movies.single.scrapedAt, greaterThan(0));
+    final versions = await repo.versionsOf(placeholderId);
+    expect(versions.single.matchState, LibraryMatchStates.matched);
   });
 }
 

@@ -139,6 +139,80 @@ class ServerMetadataProvider implements MetadataProvider {
     );
   }
 
+  /// Resolves the effective metadata server for the current session, honouring
+  /// a user-configured self-hosted server in [overrideUrl].
+  ///
+  /// An empty [overrideUrl] means the official service. An invalid URL falls
+  /// back to the official service. A URL that points at the official service is
+  /// treated as official, so its access token can still be inherited.
+  static ({String serverUrl, String? accessToken, bool isOfficial}) resolveEndpoint(
+    SelfHostedSession? session, {
+    String? overrideUrl,
+    String? overrideToken,
+  }) {
+    final official = officialEndpoint(session);
+    final raw = overrideUrl?.trim() ?? '';
+    if (raw.isEmpty) return official;
+
+    final normalized = normalizeServerUrl(raw);
+    final uri = _parseHttpUri(normalized);
+    if (uri == null) return official;
+
+    final explicitToken = overrideToken?.trim() ?? '';
+    if (sameServer(normalized, official.serverUrl)) {
+      return (
+        serverUrl: official.serverUrl,
+        accessToken: explicitToken.isNotEmpty ? explicitToken : official.accessToken,
+        isOfficial: true,
+      );
+    }
+
+    String? token;
+    if (explicitToken.isNotEmpty) {
+      token = explicitToken;
+    } else if (session != null && sameServer(normalized, session.serverUrl)) {
+      token = session.accessToken;
+    }
+    return (serverUrl: normalized, accessToken: token, isOfficial: false);
+  }
+
+  /// Whether [a] and [b] denote the same service: same scheme, host and port,
+  /// with trailing slashes, query and fragment ignored. Invalid URLs are not
+  /// considered the same as anything.
+  static bool sameServer(String a, String b) {
+    final ua = _parseHttpUri(a);
+    final ub = _parseHttpUri(b);
+    if (ua == null || ub == null) return false;
+    return ua.scheme == ub.scheme &&
+        ua.host == ub.host &&
+        ua.port == ub.port &&
+        _normalizedPath(ua) == _normalizedPath(ub);
+  }
+
+  static Uri? _parseHttpUri(String raw) {
+    final trimmed = raw.trim();
+    // normalizeServerUrl prefixes anything that does not start with a full
+    // scheme, which would turn a malformed "http:" into "http://http:".
+    if (trimmed.startsWith('http:') && !trimmed.startsWith('http://')) return null;
+    if (trimmed.startsWith('https:') && !trimmed.startsWith('https://')) return null;
+    if (RegExp(r'\s').hasMatch(trimmed)) return null;
+    final normalized = normalizeServerUrl(trimmed);
+    if (normalized.isEmpty) return null;
+    final uri = Uri.tryParse(normalized);
+    if (uri == null) return null;
+    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    if (uri.host.isEmpty) return null;
+    return uri;
+  }
+
+  static String _normalizedPath(Uri uri) {
+    var path = uri.path;
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return path.isEmpty ? '/' : path;
+  }
+
   static const String defaultArtworkProxyPath = '/api/v1/public/metadata/artwork';
   static const int maxBatchItems = 50;
 
@@ -548,8 +622,8 @@ class ServerMetadataProvider implements MetadataProvider {
           for (final a in aliasesRaw)
             if ('$a'.trim().isNotEmpty) '$a'.trim(),
       ],
-      year: work.integer('year'),
-      releaseDate: work.str('release_date'),
+      year: work.integer('year') ?? yearOfDate(work.str('release_date')) ?? yearOfDate(work.str('first_air_date')),
+      releaseDate: work.str('release_date') ?? work.str('first_air_date'),
       summary: work.str('summary'),
       tagline: work.str('tagline'),
       rating: work.number('rating'),

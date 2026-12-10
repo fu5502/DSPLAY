@@ -311,6 +311,48 @@ go build ./cmd/media-library
 
 </details>
 
+### 自建元数据服务器
+
+客户端默认使用 DSPLAY 官方元数据服务。如果你希望自行托管 TMDB 代理、封面缓存与账号体系，可以部署仓库内的 `media_library`（Go + React）。
+
+**Docker 部署**
+
+```bash
+docker build -t dsplay-media-library media_library
+docker run -d --name dsplay-media-library \
+  -p 8090:8090 \
+  -v dsplay-media-library-data:/data \
+  dsplay-media-library
+```
+
+容器默认监听 `0.0.0.0:8090`，数据卷 `/data` 保存 SQLite 数据库、`master.key` 与封面缓存。
+
+**二进制部署**
+
+`media_library/build.ps1` 会构建 Web 控制台、运行 Go 测试并产出 `media-library.exe`。常用启动参数：
+
+| 参数 | 环境变量 | 说明 |
+| --- | --- | --- |
+| `-addr` | `LIBRARY_ADDR` | HTTP 监听地址，默认 `:8090` |
+| `-data-dir` | `LIBRARY_DATA_DIR` | SQLite、`master.key` 与封面缓存目录，默认 `./library_data` |
+| `-tmdb-api-key` | `LIBRARY_TMDB_API_KEY` | 默认 TMDB v3 API Key 或 v4 令牌 |
+| `-admin-user` / `-admin-password` | `LIBRARY_ADMIN_USER` / `LIBRARY_ADMIN_PASSWORD` | 初始平台管理员账号 |
+
+```powershell
+cd media_library
+./build.ps1
+./media-library.exe -addr 0.0.0.0:8090 -data-dir ./library_data `
+  -tmdb-api-key "<TMDB_KEY>" -admin-user admin -admin-password "<PASSWORD>"
+```
+
+首次启动后访问 `http://<服务器地址>:8090/admin`，使用管理员账号登录并完成初始化：配置 TMDB API Key、注册方式与邀请码等。`-data-dir` 中的 SQLite 数据库、`master.key` 和封面缓存需要定期备份，其中 `master.key` 丢失后已加密的凭据将无法恢复。
+
+**客户端接入**
+
+设置 → 存储 / 刮削设置 → 元数据服务器，填入服务地址（例如 `http://<服务器地址>:8090`），可选填访问令牌；地址留空即恢复官方服务。若客户端已登录同一台自建服务器，令牌可留空，会自动使用登录令牌。服务端需在 Web 管理后台配置 TMDB API Key；如需匿名访问，请开启公开元数据。
+
+> 该服务端只提供元数据与图片代理，不扫描本地文件，也不中转视频流。自建源同样可以替换为兼容同类接口的第三方元数据服务，请自行确认其 License、反爬限制与服务条款（ToS）。
+
 <details>
 <summary>打包 Linux Flatpak</summary>
 
