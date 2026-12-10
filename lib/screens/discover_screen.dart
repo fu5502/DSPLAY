@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import '../media/ids.dart';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
@@ -1749,10 +1750,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                             gradient: LinearGradient(
                               begin: Alignment.centerLeft,
                               end: Alignment.centerRight,
-                              stops: const [0.0, 0.54, 1.0],
+                              stops: const [0.0, 0.5, 1.0],
                               colors: [
-                                theme.scaffoldBackgroundColor.withValues(alpha: 0.92),
-                                theme.scaffoldBackgroundColor.withValues(alpha: 0.45),
+                                theme.scaffoldBackgroundColor.withValues(alpha: 0.9),
+                                theme.scaffoldBackgroundColor.withValues(alpha: 0.35),
                                 Colors.transparent,
                               ],
                             ),
@@ -1770,7 +1771,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                         }
                       },
                       itemBuilder: (context, index) => Builder(
-                        builder: (itemContext) => _buildDesktopHeroItem(itemContext, _onDeck[index], heroHeight),
+                        builder: (itemContext) =>
+                            _buildDesktopHeroItem(itemContext, _onDeck[index], heroHeight),
                       ),
                     ),
                     Positioned(bottom: 16, right: 24, child: _buildHeroIndicatorBar(context)),
@@ -1799,45 +1801,15 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final pillBorder = tTokens?.outline ?? colorScheme.outlineVariant;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
+      padding: const EdgeInsets.fromLTRB(36, 28, 32, 28),
       child: Align(
-        alignment: Alignment.bottomLeft,
+        alignment: Alignment.centerLeft,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) => ClearLogoImage(
-                  client: heroClient,
-                  logoPath: heroItem.clearLogoPath,
-                  width: math.min(340.0, constraints.maxWidth),
-                  height: 70,
-                  fallbackWidth: ClearLogoImage.fallbackWidthFor(
-                    logoWidth: 340.0,
-                    available: constraints.maxWidth,
-                  ),
-                  alignment: Alignment.bottomLeft,
-                  logoToneTarget: logoToneTargetFor(
-                    surface: theme.scaffoldBackgroundColor,
-                    foreground: colorScheme.onSurface,
-                    adaptDarkOnDark: true,
-                  ),
-                  fallbackBuilder: (context) => FittingTitleText(
-                    showName,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 30,
-                      letterSpacing: -0.5,
-                    ),
-                    textAlign: TextAlign.left,
-                    alignment: Alignment.centerLeft,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -1883,29 +1855,59 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     ),
                 ],
               ),
+              const SizedBox(height: 16),
+              LayoutBuilder(
+                builder: (context, constraints) => ClearLogoImage(
+                  client: heroClient,
+                  logoPath: heroItem.clearLogoPath,
+                  width: math.min(380.0, constraints.maxWidth),
+                  height: 84,
+                  fallbackWidth: ClearLogoImage.fallbackWidthFor(
+                    logoWidth: 380.0,
+                    available: constraints.maxWidth,
+                  ),
+                  alignment: Alignment.bottomLeft,
+                  logoToneTarget: logoToneTargetFor(
+                    surface: theme.scaffoldBackgroundColor,
+                    foreground: colorScheme.onSurface,
+                    adaptDarkOnDark: true,
+                  ),
+                  fallbackBuilder: (context) => FittingTitleText(
+                    showName,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 34,
+                      letterSpacing: -0.5,
+                    ),
+                    textAlign: TextAlign.left,
+                    alignment: Alignment.centerLeft,
+                  ),
+                ),
+              ),
               if (heroItem.summary != null && !shouldHideSpoiler) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
                 Text(
                   heroItem.isEpisode && heroItem.parentIndex != null && heroItem.index != null
                       ? 'S${heroItem.parentIndex}E${heroItem.index} · ${heroItem.summary!}'
                       : heroItem.summary!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.78), fontSize: 13.5, height: 1.45),
+                  style: TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.8), fontSize: 14, height: 1.5),
                 ),
               ] else if (shouldHideSpoiler &&
                   heroItem.isEpisode &&
                   heroItem.parentIndex != null &&
                   heroItem.index != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
                 Text(
                   'S${heroItem.parentIndex}E${heroItem.index}: ${heroItem.title}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.78), fontSize: 13.5, height: 1.45),
+                  style: TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.8), fontSize: 14, height: 1.5),
                 ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               Wrap(
                 spacing: 12,
                 runSpacing: 8,
@@ -2233,7 +2235,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
   }
 
-  Widget _buildHeroArtwork(MediaItem heroItem, double heroHeight, {required Size artSize, required bool active}) {
+  Widget _buildHeroArtwork(
+    MediaItem heroItem,
+    double heroHeight, {
+    required Size artSize,
+    required bool active,
+  }) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final heroAspectRatio = screenWidth / heroHeight;
     final heroArtPaths = heroItem.heroArtCandidates(containerAspectRatio: heroAspectRatio);
@@ -2242,17 +2249,61 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     // heroClient resolves to the actual server's client (Plex or Jellyfin) so
     // each backend's transcoder builds sized URLs. Size the request to the
     // drift box, which is wider than the hero, so the art stays sharp.
-    return blurArtwork(
-      CyclingMediaBackdrop(
-        mediaKey: heroItem.globalKey,
+    Widget art(String suffix, {required Alignment alignment}) {
+      return CyclingMediaBackdrop(
+        mediaKey: '${heroItem.globalKey}$suffix',
         imagePaths: heroItem.heroRotationPaths(containerAspectRatio: heroAspectRatio),
         fallbackImagePaths: heroArtPaths,
         client: _getMediaClientForItem(heroItem),
         active: active && _isTabVisible,
         width: artSize.width,
         height: artSize.height,
+        alignment: alignment,
         fallbackColor: fallbackColor,
-      ),
+      );
+    }
+
+    // A banner is much wider than the 16:9 art, so a centre-fitted cover crops
+    // the frame down to a horizontal band and can cut a face at an edge. The
+    // centre crop is what makes the composition read correctly; the cut edges
+    // are then hidden by laying the same picture over them, heavily blurred and
+    // faded in from the sides and the bottom. The seams become soft focus
+    // rather than hard cuts. Narrower heroes show the whole frame, so they keep
+    // the plain image.
+    if (artSize.height <= 0 || artSize.width / artSize.height <= 2.0) {
+      return blurArtwork(art('', alignment: Alignment.center));
+    }
+    final blurred = ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+      child: art('#blur', alignment: Alignment.center),
+    );
+    final sideBlur = ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [Colors.white, Colors.transparent, Colors.transparent, Colors.white],
+        stops: [0.0, 0.16, 0.84, 1.0],
+      ).createShader(rect),
+      child: blurred,
+    );
+    final bottomBlur = ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.transparent, Colors.transparent, Colors.white],
+        stops: [0.0, 0.5, 1.0],
+      ).createShader(rect),
+      child: blurred,
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        art('', alignment: Alignment.center),
+        IgnorePointer(child: sideBlur),
+        IgnorePointer(child: bottomBlur),
+      ],
     );
   }
 
