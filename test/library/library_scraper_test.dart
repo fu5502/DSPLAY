@@ -616,6 +616,73 @@ void main() {
     expect(await db.select(db.workWatchStates).get(), isEmpty);
   });
 
+  test('a locked placeholder is filled from its known id and keeps its Chinese name', () async {
+    final imdb = _FakeProvider('imdb');
+    imdb.details['tt1'] = const ScrapedTitle(
+      source: 'imdb',
+      imdbId: 'tt1',
+      title: 'Possible Love',
+      originalTitle: 'Possible Love',
+      year: 2026,
+    );
+    scraper = LibraryScraper(db, repo, providers: [imdb]);
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        workKey: const Value('imdb:movie:tt1'),
+        kind: LibraryKinds.movie,
+        libraryType: LibraryTypes.movie,
+        title: 'imdb:movie:tt1',
+        sortTitle: 'imdb:movie:tt1',
+        imdbId: const Value('tt1'),
+        aliases: const Value('可能的爱'),
+        metadataSource: const Value('imdb'),
+        locked: const Value(true),
+        scrapedAt: const Value(0),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    final summary = await scraper.scrapePending();
+    expect(summary.matched, 1);
+    final row = (await items(LibraryKinds.movie)).single;
+    expect(row.title, '可能的爱');
+    expect(row.originalTitle, 'Possible Love');
+    expect(row.year, 2026);
+    expect(row.scrapedAt, isNotNull);
+    expect(imdb.calls, isEmpty, reason: 'the known id is used instead of a search');
+  });
+
+  test('an unmatched title is retried by a later automatic run', () async {
+    driver.files.add('/Movies/Late Match (2020).mkv');
+    await scan();
+
+    final first = await scraper.scrapePending();
+    expect(first.unmatched, 1);
+    final row = (await items(LibraryKinds.movie)).single;
+    expect(row.metadataSource, isNull);
+    expect(row.scrapedAt, isNotNull);
+
+    tmdb.results['late match'] = [tmdb.hit('77', 'Late Match', year: 2020)];
+    tmdb.details['77'] = const ScrapedTitle(source: 'tmdb', tmdbId: '77', title: '迟到的匹配', year: 2020);
+
+    // Inside the cooldown the automatic run leaves it alone.
+    final duringCooldown = await scraper.scrapePending();
+    expect(duringCooldown.unmatched, 0);
+    expect(duringCooldown.matched, 0);
+    expect((await items(LibraryKinds.movie)).single.title, isNot('迟到的匹配'));
+
+    // After it, the same automatic run picks the title up again.
+    await (db.update(db.libraryItems)..where((t) => t.id.equals(row.id))).write(
+      LibraryItemsCompanion(scrapedAt: Value(DateTime.now().millisecondsSinceEpoch - 31 * 60 * 1000)),
+    );
+    final retried = await scraper.scrapePending();
+    expect(retried.matched, 1);
+    expect((await items(LibraryKinds.movie)).single.title, '迟到的匹配');
+  });
+
   test('NfoReader ignores documents that are not titles', () {
     expect(NfoReader.readTitle('not xml at all'), isNull);
     expect(NfoReader.readTitle('<episodedetails><title>x</title></episodedetails>'), isNull);
@@ -625,8 +692,7 @@ void main() {
     expect((episode?.number, episode?.title, episode?.airDate), (1, 'Pilot', '2020-01-02'));
   });
 
-  test('a configuration failure stops the run and keeps the queue', () async {
-    driver.files
+  test('a configuration failure stops the run and keeps the queue', () async {    driver.files
       ..add('/Movies/A (2020).mkv')
       ..add('/Movies/B (2021).mkv');
     await scan();

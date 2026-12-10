@@ -391,7 +391,14 @@ class _PathRow extends StatelessWidget {
                       style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 2),
-                    Text(path, style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', height: 1.35)),
+                    // Drag-selectable as well as tap-to-copy: a path is the
+                    // one value people extract from this sheet.
+                    SelectionArea(
+                      child: Text(
+                        path,
+                        style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', height: 1.35),
+                      ),
+                    ),
                   ],
                 ),
               ),

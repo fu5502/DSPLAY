@@ -278,14 +278,36 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     return (year != null && year > 1800 && year < 2200) ? year : null;
   }
 
+  static final RegExp _cjk = RegExp(r'[㐀-鿿]');
+
+  /// The first stored alias written in Chinese, if any. Aliases keep the name
+  /// the file/NFO carried even after a provider overwrote the title with its
+  /// Latin name, so a Chinese name stays reachable without another scrape.
+  static String? _chineseAlias(LibraryItemRow row) {
+    for (final line in row.aliases?.split('\n') ?? const <String>[]) {
+      final text = line.trim();
+      if (text.isNotEmpty && _cjk.hasMatch(text)) return text;
+    }
+    return null;
+  }
+
   static ({String title, int? year}) _presentRowTitle(LibraryItemRow row) {
     final year = row.year ?? _yearOfDate(row.releaseDate);
     if (row.workKey != null && row.title == row.workKey) {
       final nfo = DeterministicKeys.parseNfoWorkKey(row.workKey);
       if (nfo != null) return (title: nfo.title, year: year ?? nfo.year);
+      // A placeholder with a Chinese alias already has a name to show; the
+      // scrape fills the rest of its metadata in the background.
+      final alias = _chineseAlias(row);
+      if (alias != null) return (title: alias, year: year);
       if (DeterministicKeys.isRawProviderWorkKey(row.workKey)) {
         return (title: '正在加载片名…', year: year);
       }
+    }
+    // Titles scraped in English keep their Chinese alias visible instead.
+    if (!_cjk.hasMatch(row.title)) {
+      final alias = _chineseAlias(row);
+      if (alias != null) return (title: alias, year: year);
     }
     return (title: row.title, year: year);
   }

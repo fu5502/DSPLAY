@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 /// way before the file name — the part that tells two paths apart.
 ///
 /// Built from plain rows and texts, so it also works inside dialogs that
-/// size themselves to their content.
+/// size themselves to their content. The path can be drag-selected with the
+/// mouse (or long-pressed) so it can be copied without a dedicated button.
 class PathText extends StatelessWidget {
   const PathText(this.path, {super.key});
 
@@ -20,11 +21,13 @@ class PathText extends StatelessWidget {
     Text part(String text) => Text(text, style: style, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis);
     return Tooltip(
       message: path,
-      child: Row(
-        children: [
-          if (folder.isNotEmpty) Flexible(child: part(folder)),
-          Flexible(flex: 3, child: part(name)),
-        ],
+      child: SelectionArea(
+        child: Row(
+          children: [
+            if (folder.isNotEmpty) Flexible(child: part(folder)),
+            Flexible(flex: 3, child: part(name)),
+          ],
+        ),
       ),
     );
   }

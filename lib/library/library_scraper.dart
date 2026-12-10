@@ -94,9 +94,17 @@ class LibraryScraper {
     if (src == 'douban' && item.doubanId != null && item.doubanId!.isNotEmpty) {
       return (provider: 'douban', id: item.doubanId!);
     }
+    if (src == 'imdb' && item.imdbId != null && item.imdbId!.isNotEmpty) {
+      return (provider: 'imdb', id: item.imdbId!);
+    }
+    if (src == 'tvdb' && item.tvdbId != null && item.tvdbId!.isNotEmpty) {
+      return (provider: 'tvdb', id: item.tvdbId!);
+    }
     if (item.tmdbId != null && item.tmdbId!.isNotEmpty) return (provider: 'tmdb', id: item.tmdbId!);
     if (item.bangumiId != null && item.bangumiId!.isNotEmpty) return (provider: 'bangumi', id: item.bangumiId!);
     if (item.doubanId != null && item.doubanId!.isNotEmpty) return (provider: 'douban', id: item.doubanId!);
+    if (item.imdbId != null && item.imdbId!.isNotEmpty) return (provider: 'imdb', id: item.imdbId!);
+    if (item.tvdbId != null && item.tvdbId!.isNotEmpty) return (provider: 'tvdb', id: item.tvdbId!);
     return null;
   }
 
@@ -109,6 +117,11 @@ class LibraryScraper {
 
   /// Below this a search hit is not trusted and the title stays unmatched.
   static const double _acceptScore = 0.72;
+
+  /// How long an unmatched title waits before an automatic run tries it
+  /// again. Long enough not to hammer a struggling provider on every scan,
+  /// short enough that a transient outage recovers on its own.
+  static const Duration _autoRetryAfter = Duration(minutes: 30);
 
   static const List<String> _posterNames = ['poster', 'folder', 'cover', 'movie'];
   static const List<String> _backdropNames = ['fanart', 'backdrop', 'background'];
@@ -206,6 +219,21 @@ class LibraryScraper {
     // placeholder that must be looked up again: older aborted scans left rows
     // whose title is the raw work key forever, and nothing re-queued them.
     final neverScraped = pending | (items.scrapedAt.isNotNull() & items.scrapedAt.equals(0));
+    // A placeholder row can be locked (the match was pinned) yet still have no
+    // metadata at all; filling it cannot overwrite user choices, so it is
+    // queued regardless of the lock.
+    final placeholder =
+        neverScraped &
+        (items.locked.equals(false) | (items.workKey.isNotNull() & items.title.equalsExp(items.workKey)));
+    // A title the last run could not match (metadataSource still null, an
+    // attempt recorded in scrapedAt) is retried by a later automatic run once
+    // the cooldown passes: a transient upstream failure heals itself without
+    // the user pressing "重新刮削", and no failure is searched on every scan.
+    final retryBeforeMs = _now() - _autoRetryAfter.inMilliseconds;
+    final retryableFailure =
+        items.metadataSource.isNull() &
+        items.scrapedAt.isNotNull() &
+        items.scrapedAt.isSmallerThanValue(retryBeforeMs);
 
     JoinedSelectStatement<HasResultSet, dynamic> mountedTitlesQuery({required bool pendingOnly}) {
       final parents = _db.alias(items, pendingOnly ? 'scrape_parent_pending' : 'scrape_parent_all');
@@ -229,14 +257,15 @@ class LibraryScraper {
                 if (mountIds == null) {
                   if (!refreshMatched) {
                     return isTitle &
-                        ((neverScraped & t.locked.equals(false)) |
+                        (placeholder |
+                            (retryableFailure & t.locked.equals(false)) |
                             (t.metadataSource.isNotNull() & t.id.isInQuery(pendingMountedTitles)));
                   }
                   final refreshAge = refreshBeforeMs == null
                       ? const Constant(true)
                       : (t.scrapedAt.isNull() | t.scrapedAt.isSmallerThanValue(refreshBeforeMs));
                   return isTitle &
-                      ((neverScraped & t.locked.equals(false)) |
+                      ((placeholder) |
                           (t.metadataSource.isNotNull() &
                               (t.id.isInQuery(pendingMountedTitles) |
                                   (t.id.isInQuery(allMountedTitles) & t.locked.equals(false) & refreshAge))));
@@ -244,7 +273,8 @@ class LibraryScraper {
                 if (!refreshMatched) {
                   return isTitle &
                       (t.id.isInQuery(pendingMountedTitles) |
-                          (neverScraped & t.locked.equals(false) & t.id.isInQuery(allMountedTitles)));
+                          (placeholder & t.id.isInQuery(allMountedTitles)) |
+                          (retryableFailure & t.locked.equals(false) & t.id.isInQuery(allMountedTitles)));
                 }
                 if (refreshBeforeMs == null) {
                   return isTitle & t.id.isInQuery(allMountedTitles) & t.locked.equals(false);
@@ -273,7 +303,9 @@ class LibraryScraper {
           skipped++;
           continue;
         }
-        if (!refreshMatched && item.metadataSource == null && (latest.locked || latest.metadataSource != null)) {
+        if (!refreshMatched &&
+            item.metadataSource == null &&
+            (latest.metadataSource != null || (latest.locked && !_isPlaceholderRow(latest)))) {
           skipped++;
           continue;
         }
@@ -433,9 +465,15 @@ class LibraryScraper {
 
   /// Looks one movie or show up, applies what is found and files the title
   /// on its shelf. Exposed so a single title can be refreshed.
+  /// True while a row is only a raw provider key: the match is known but no
+  /// metadata was ever written, so its title is the key itself.
+  static bool _isPlaceholderRow(LibraryItemRow item) => item.workKey != null && item.title == item.workKey;
+
   Future<ScrapeOutcome> scrapeItem(int itemId, {bool allowKindChange = true}) async {
     var item = await (_db.select(_db.libraryItems)..where((t) => t.id.equals(itemId))).getSingleOrNull();
-    if (item == null || item.locked) return ScrapeOutcome.unmatched;
+    // A locked title keeps its user-pinned metadata, but a locked placeholder
+    // has none to keep: fill it instead of leaving the loading caption.
+    if (item == null || (item.locked && !_isPlaceholderRow(item))) return ScrapeOutcome.unmatched;
 
     final nfoOutcome = await _tryScrapeFromNfo(item);
     if (nfoOutcome != null) return nfoOutcome;
@@ -1020,6 +1058,20 @@ class LibraryScraper {
 
   // ─── Applying ──────────────────────────────────────────────────────────
 
+  static final RegExp _cjk = RegExp(r'[㐀-鿿]');
+
+  /// The title to show. A Chinese name wins over a Latin one: the local name
+  /// (file/NFO) and the provider aliases are both candidates, so a title
+  /// scraped in English does not hide the Chinese name the user already has.
+  static String _preferredTitle(String incoming, String current, Iterable<String> aliases) {
+    if (_cjk.hasMatch(incoming)) return incoming;
+    for (final candidate in [...aliases, current]) {
+      final text = candidate.trim();
+      if (text.isNotEmpty && text != incoming && _cjk.hasMatch(text)) return text;
+    }
+    return incoming;
+  }
+
   /// Applies [details] to [item] and returns the id that owns the title
   /// afterwards. Writing the work key can fold the row into an existing title
   /// (same key), deleting [item]; the returned id is the survivor, and every
@@ -1038,7 +1090,11 @@ class LibraryScraper {
       ...?item.aliases?.split('\n').where((a) => a.trim().isNotEmpty),
       ...details.aliases,
     };
-    final title = details.title.isEmpty ? item.title : details.title;
+    final incomingTitle = details.title.isEmpty ? item.title : details.title;
+    final title = _preferredTitle(incomingTitle, item.title, aliases);
+    // Keep the name we did not show as the original title, so nothing is lost
+    // when a Chinese alias wins over the provider's Latin name.
+    final originalTitle = details.originalTitle ?? (title != incomingTitle ? incomingTitle : null);
     final effectiveLibraryType = libraryType ?? await _shelfFor(item, details);
     // Some providers hand back only a release date; without this fallback the
     // year column stays empty and every shelf loses the title's year.
@@ -1061,7 +1117,7 @@ class LibraryScraper {
       LibraryItemsCompanion(
         title: Value(title),
         sortTitle: Value(LibraryRepository.sortTitleFor(title)),
-        originalTitle: Value(details.originalTitle),
+        originalTitle: Value(originalTitle),
         aliases: Value(aliases.isEmpty ? null : aliases.join('\n')),
         year: Value(effectiveYear),
         releaseDate: Value(details.releaseDate),
@@ -1556,7 +1612,13 @@ class LibraryScraper {
 
   Future<bool> _applyHydratedWork(LibraryItemRow root, ScrapedTitle details, {required bool needsCredits}) async {
     var hydrated = false;
-    final nextTitle = root.title == root.workKey ? details.title : null;
+    final nextTitle = root.title == root.workKey
+        ? _preferredTitle(
+            details.title.isEmpty ? root.title : details.title,
+            root.title,
+            [...?root.aliases?.split('\n'), ...details.aliases],
+          )
+        : null;
     final nextSummary = (root.summary == null || root.summary!.isEmpty) ? details.summary : null;
     final nextTagline = (root.tagline == null || root.tagline!.isEmpty) ? details.tagline : null;
     final nextOrigTitle = (root.originalTitle == null || root.originalTitle!.isEmpty) ? details.originalTitle : null;

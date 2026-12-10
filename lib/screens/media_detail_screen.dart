@@ -55,6 +55,7 @@ import '../utils/media_image_helper.dart';
 import '../utils/media_quality_labels.dart';
 import '../utils/quality_preset_labels.dart';
 import '../library/local_library_client.dart';
+import '../library/library_scan_service.dart';
 import '../media/stream_quality.dart';
 import '../storage/stream_variant.dart';
 import '../services/plex_client.dart';
@@ -397,6 +398,13 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   bool _isDeleted = false;
   StreamSubscription<LibraryChangeEvent>? _libraryContentSubscription;
 
+  /// A local scrape (automatic retry, manual match, manual rescrape) rewrites
+  /// rows while this screen may already be open. It lands as a library-change
+  /// notification, and the page re-reads its own item so the new name, synopsis
+  /// and artwork show without going back and reopening the title.
+  LibraryScanService? _scanService;
+  Timer? _libraryRefreshDebounce;
+
   bool get _canUseDetail => mounted && !_isDeleted;
   List<MediaItem>? _extras;
   List<MediaHub> _relatedHubs = [];
@@ -620,6 +628,63 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     // Exact ids are authoritative even when the producer omits its per-item
     // fanout. Advisory flags alone do not prove this detail was removed.
     if (_terminalDeletionIds.any(event.removedItemIds.contains)) _markDetailDeleted();
+  }
+
+  void _updateScanServiceListener() {
+    LibraryScanService? next;
+    try {
+      next = Provider.of<LibraryScanService?>(context, listen: false);
+    } on ProviderNotFoundException {
+      next = null;
+    }
+    if (identical(next, _scanService)) return;
+    _scanService?.removeLibraryListener(_onLocalLibraryContentRefreshed);
+    _scanService = next;
+    _scanService?.addLibraryListener(_onLocalLibraryContentRefreshed);
+  }
+
+  /// A local scrape rewrote rows while this page was open. The classifier runs
+  /// a burst of these (one per title or per five seconds), so the re-read is
+  /// coalesced; it only applies to the local library, whose rows the scraper
+  /// writes.
+  void _onLocalLibraryContentRefreshed() {
+    if (!mounted || widget.isOffline) return;
+    if (_metadata.serverId != LocalLibraryClient.localServerId) return;
+    _libraryRefreshDebounce?.cancel();
+    _libraryRefreshDebounce = Timer(const Duration(milliseconds: 700), () {
+      unawaited(_refreshAfterLocalScrape());
+    });
+  }
+
+  /// Re-reads this title from the local library so freshly scraped names,
+  /// synopsis, artwork and episode titles replace what the page was opened
+  /// with. Keeps the current season selected instead of reloading the page.
+  Future<void> _refreshAfterLocalScrape() async {
+    if (!_canUseDetail || widget.isOffline) return;
+    if (_metadata.serverId != LocalLibraryClient.localServerId) return;
+    final client = context.tryGetMediaClientForServer(ServerId(LocalLibraryClient.localServerId));
+    if (client == null) return;
+    try {
+      final refreshed = await client.fetchItem(_metadata.id);
+      if (refreshed == null || !_canUseDetail) return;
+      final base = _withFallbackLibrary(
+        refreshed.copyWith(serverId: _metadata.serverId, serverName: _metadata.serverName ?? refreshed.serverName),
+        _metadata,
+      );
+      setState(() {
+        _fullMetadata = base;
+        _patchItemEverywhere(_metadata.globalKey, base);
+      });
+      if (base.isShow && _seasons.isNotEmpty) {
+        if (_isFlattenEpisodeList) {
+          unawaited(_fetchAllEpisodes());
+        } else if (_selectedSeasonIndex >= 0 && _selectedSeasonIndex < _seasons.length) {
+          unawaited(_fetchSeasonEpisodes(_selectedSeasonIndex));
+        }
+      }
+    } catch (e) {
+      appLogger.d('Detail refresh after local scrape failed for ${_metadata.globalKey}', error: e);
+    }
   }
 
   @override
@@ -1008,6 +1073,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _updateScanServiceListener();
     final routeObserver = ProfileNavigationScope.of(context).routeObserver;
     final route = ModalRoute.of(context);
     _trackTvDetailRouteSettled(route);
@@ -1174,6 +1240,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   @override
   void dispose() {
     _libraryContentSubscription?.cancel();
+    _libraryRefreshDebounce?.cancel();
+    _scanService?.removeLibraryListener(_onLocalLibraryContentRefreshed);
+    _scanService = null;
     unawaited(_communityRatingsSubscription?.cancel());
     for (final source in _watchlistListenedSources) {
       source.watchlistChanges.removeListener(_onWatchlistSourceChanged);
@@ -5340,14 +5409,18 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(
-                                      child: Text(
-                                        activePart.file!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color: th?.textMuted ?? scheme.onSurfaceVariant,
-                                          fontFamily: 'Consolas',
-                                          fontSize: 11.5,
+                                      // Tap copies; dragging selects so the
+                                      // path can be copied by hand too.
+                                      child: SelectionArea(
+                                        child: Text(
+                                          activePart.file!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall?.copyWith(
+                                            color: th?.textMuted ?? scheme.onSurfaceVariant,
+                                            fontFamily: 'Consolas',
+                                            fontSize: 11.5,
+                                          ),
                                         ),
                                       ),
                                     ),
