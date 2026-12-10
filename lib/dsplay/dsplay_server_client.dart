@@ -695,7 +695,9 @@ class DSPLAYServerClient implements MediaServerClient, StreamQualityClient {
         hubs.add(
           MediaHub(
             id: '$_hubRecentPrefix$key',
-            title: recentlyAddedTitle.replaceAll('{shelf}', localizedTitle),
+            // Home rows are named after their category ("电影", "电视剧"), not
+            // "recently added in …".
+            title: localizedTitle,
             type: key == 'movie' ? 'movie' : 'show',
             items: sliced,
             size: sliced.length,

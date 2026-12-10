@@ -151,7 +151,7 @@ void main() {
     // Home carries one row per category: the empty movie shelf contributes
     // nothing and the mixed "recently added" row is gone.
     expect(hubs.map((h) => h.id), ['local.recent.show']);
-    expect(hubs.single.title.toLowerCase(), contains('show'));
+    expect(hubs.single.title, 'TV Shows');
     expect(hubs.single.items.map((item) => (item.title, item.addedAt)), [
       ('The Wire', 6),
       ('Severance', 0),
@@ -247,11 +247,9 @@ void main() {
     final hubs = await client.fetchGlobalHubs();
     // Shelf order, empty shelves dropped, mixed "recently added" gone.
     expect(hubs.map((hub) => hub.id), ['local.recent.movie', 'local.recent.anime', 'local.recent.variety']);
-    expect(hubs.map((hub) => hub.title.toLowerCase()), [
-      contains('movie'),
-      contains('anime'),
-      contains('variety'),
-    ]);
+    // Rows are named after their category, without the "recently added"
+    // prefix the per-library tabs keep.
+    expect(hubs.map((hub) => hub.title), ['Movies', 'Anime', 'Variety']);
     // The home screen synthesises its own Continue Watching row, so the
     // backend feed must not add a second one, nor history/recommendations.
     expect(hubs.where((hub) => hub.isContinueWatchingHub), isEmpty);

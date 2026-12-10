@@ -886,12 +886,15 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
   String watchHistoryTitle = 'Watch History';
   String recommendedTitle = 'Recommended for You';
 
-  Future<MediaHub?> _recentHub(String shelf, int limit) async {
+  Future<MediaHub?> _recentHub(String shelf, int limit, {bool bareTitle = false}) async {
     final rows = await _repo.recentlyAdded(libraryType: shelf, limit: limit);
     if (rows.isEmpty) return null;
+    final shelfTitle = shelfTitles[shelf] ?? shelf;
     return MediaHub(
       id: '$_hubRecentPrefix$shelf',
-      title: recentlyAddedTitle.replaceAll('{shelf}', shelfTitles[shelf] ?? shelf),
+      // The home feed names the row after its shelf ("电影", "电视剧"); the
+      // per-library tab keeps the descriptive "recently added in …" wording.
+      title: bareTitle ? shelfTitle : recentlyAddedTitle.replaceAll('{shelf}', shelfTitle),
       type: shelf == 'movie' ? 'movie' : 'show',
       items: await _toItems(rows),
       size: rows.length,
@@ -918,7 +921,7 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
     final shelfTimings = <String>[];
     for (final shelf in shelves) {
       final shelfSw = Stopwatch()..start();
-      final hub = await _recentHub(shelf, limit);
+      final hub = await _recentHub(shelf, limit, bareTitle: true);
       if (debugLoggingEnabled) {
         shelfTimings.add('$shelf:${shelfSw.elapsedMilliseconds}ms(${hub?.items.length ?? 0})');
       }
