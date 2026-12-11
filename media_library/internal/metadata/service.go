@@ -192,6 +192,11 @@ func IsBangumiNoiseTag(raw string) bool {
 type Service struct {
 	store        *db.Store
 	flight       *sfGroup
+	// artworkCache keeps fetched posters/backdrops on disk so the server does
+	// not re-fetch them upstream. Disable it with LIBRARY_ARTWORK_CACHE=off on
+	// hosts with little disk: the server then streams images without storing
+	// them, and clients keep their own image cache.
+	artworkCache bool
 	cooldowns    upstreamCooldowns
 	httpMu       sync.Mutex
 	httpClients  map[string]*http.Client
@@ -204,10 +209,11 @@ type Service struct {
 
 func NewService(store *db.Store) *Service {
 	return &Service{
-		store:       store,
-		flight:      &sfGroup{},
-		httpClients: make(map[string]*http.Client),
-		nowFn:       func() int64 { return time.Now().UnixMilli() },
+		store:        store,
+		flight:       &sfGroup{},
+		httpClients:  make(map[string]*http.Client),
+		nowFn:        func() int64 { return time.Now().UnixMilli() },
+		artworkCache: artworkCacheEnabledFromEnv(),
 	}
 }
 

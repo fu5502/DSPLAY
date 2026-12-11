@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -329,5 +331,40 @@ func TestFetchRemoteImageTransientRetryAndNoRetryOn404(t *testing.T) {
 	}
 	if missingHits.Load() != 1 {
 		t.Fatalf("404 must not retry, got %d hits", missingHits.Load())
+	}
+}
+
+func TestFetchRemoteImageSkipsDiskCacheWhenDisabled(t *testing.T) {
+	t.Setenv("LIBRARY_ARTWORK_CACHE", "off")
+	svc, store := openTestMetadataService(t)
+	var imgHits atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/t/p/w500/poster.jpg" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		imgHits.Add(1)
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write([]byte("\xff\xd8\xff\xe0FAKEJPEG"))
+	}))
+	defer srv.Close()
+
+	imgBase := srv.URL + "/t/p"
+	if _, err := store.UpdateServerSettings(db.ServerSettingsUpdate{TmdbImageBase: &imgBase}); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 2; i++ {
+		img, err := svc.FetchRemoteImage(context.Background(), "/poster.jpg", "w500")
+		if err != nil || len(img.Data) == 0 {
+			t.Fatalf("fetch %d failed: %v", i, err)
+		}
+	}
+	if imgHits.Load() != 2 {
+		t.Fatalf("cache disabled must re-fetch upstream every time, got %d hits", imgHits.Load())
+	}
+	if entries, err := os.ReadDir(filepath.Join(store.DataDir(), "artwork_cache")); err == nil && len(entries) > 0 {
+		t.Fatalf("cache disabled must not write artwork_cache, found %d entries", len(entries))
 	}
 }

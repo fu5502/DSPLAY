@@ -24,6 +24,17 @@ type CachedImage struct {
 	ContentType string
 }
 
+// artworkCacheEnabledFromEnv reads LIBRARY_ARTWORK_CACHE (default on). Set it
+// to off/false/0/no/disabled to proxy images without writing them to disk.
+func artworkCacheEnabledFromEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("LIBRARY_ARTWORK_CACHE"))) {
+	case "off", "false", "0", "no", "disabled":
+		return false
+	default:
+		return true
+	}
+}
+
 // ResolveRemoteImageURL resolves a TMDB relative path (e.g. "/abc.jpg") or full
 // image URL (Bangumi / custom URL) and verifies the host is permitted.
 func (s *Service) ResolveRemoteImageURL(raw string, size string) (string, error) {
@@ -105,21 +116,25 @@ func (s *Service) FetchRemoteImage(ctx context.Context, src, size string) (Cache
 	dataPath := filepath.Join(cacheDir, hashHex)
 	metaPath := dataPath + ".ct"
 
-	if data, err := os.ReadFile(dataPath); err == nil && len(data) > 0 {
-		ct := "image/jpeg"
-		if rawCT, err := os.ReadFile(metaPath); err == nil && strings.TrimSpace(string(rawCT)) != "" {
-			ct = strings.TrimSpace(string(rawCT))
-		}
-		return CachedImage{Data: data, ContentType: ct}, nil
-	}
-
-	val, sfErr := s.flight.Do("img:"+hashHex, func() (any, error) {
+	if s.artworkCache {
 		if data, err := os.ReadFile(dataPath); err == nil && len(data) > 0 {
 			ct := "image/jpeg"
 			if rawCT, err := os.ReadFile(metaPath); err == nil && strings.TrimSpace(string(rawCT)) != "" {
 				ct = strings.TrimSpace(string(rawCT))
 			}
 			return CachedImage{Data: data, ContentType: ct}, nil
+		}
+	}
+
+	val, sfErr := s.flight.Do("img:"+hashHex, func() (any, error) {
+		if s.artworkCache {
+			if data, err := os.ReadFile(dataPath); err == nil && len(data) > 0 {
+				ct := "image/jpeg"
+				if rawCT, err := os.ReadFile(metaPath); err == nil && strings.TrimSpace(string(rawCT)) != "" {
+					ct = strings.TrimSpace(string(rawCT))
+				}
+				return CachedImage{Data: data, ContentType: ct}, nil
+			}
 		}
 		cfg := s.store.GetServerSettings()
 		cli, err := s.HTTPClientForProxy(cfg.MetadataProxy)
@@ -199,9 +214,11 @@ func (s *Service) FetchRemoteImage(ctx context.Context, src, size string) (Cache
 			if !strings.HasPrefix(strings.ToLower(ct), "image/") {
 				return nil, fmt.Errorf("%w: upstream did not return an image", ErrUpstream)
 			}
-			if err := os.MkdirAll(cacheDir, 0o755); err == nil {
-				_ = os.WriteFile(dataPath, data, 0o644)
-				_ = os.WriteFile(metaPath, []byte(ct), 0o644)
+			if s.artworkCache {
+				if err := os.MkdirAll(cacheDir, 0o755); err == nil {
+					_ = os.WriteFile(dataPath, data, 0o644)
+					_ = os.WriteFile(metaPath, []byte(ct), 0o644)
+				}
 			}
 			return CachedImage{Data: data, ContentType: ct}, nil
 		}

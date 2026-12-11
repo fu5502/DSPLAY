@@ -32,12 +32,16 @@ on:
         description: Build Linux
         default: true
         type: boolean
+      server_base_url:
+        description: 'Personal build only: account/metadata server URL (e.g. https://sync.example.com). Requires an empty release_tag.'
+        default: ''
+        type: string
 
 env:
   # Only place this workflow names the SDK; .github/actions/setup-flutter-git pins the same release.
   FLUTTER_VERSION: "3.47.1"
   # Shared by every release build command; SENTRY_DIST stays per-platform.
-  RELEASE_DART_DEFINES: --dart-define=ENABLE_UPDATE_CHECK=true --dart-define=GIT_COMMIT=${{ github.sha }}
+  RELEASE_DART_DEFINES: --dart-define=ENABLE_UPDATE_CHECK=true --dart-define=GIT_COMMIT=${{ github.sha }} ${{ inputs.server_base_url != '' && format('--dart-define=DSPLAY_SERVER_BASE_URL={0}', inputs.server_base_url) || '' }}
   TRUSTED_BUILD_CACHE_VERSION: trusted-build-v1
   LINUX_APT_PACKAGES: >
     clang cmake meson ninja-build pkg-config nasm libgtk-3-dev libevdev-dev liblzma-dev
@@ -62,6 +66,13 @@ jobs:
             echo "Release builds may only run from refs/heads/main." >&2
             exit 1
           fi
+
+      - name: Keep personal server URLs out of releases
+        if: ${{ inputs.server_base_url != '' && inputs.release_tag != '' }}
+        shell: bash
+        run: |
+          echo "server_base_url is only allowed for artifact-only builds; leave release_tag empty." >&2
+          exit 1
 
   build-android:
     needs: validate-trusted-ref
