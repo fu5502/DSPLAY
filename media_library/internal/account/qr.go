@@ -372,5 +372,8 @@ func (s *Service) CleanupExpired() error {
 	if _, err := s.store.DB().Exec(`DELETE FROM qr_login_sessions WHERE expires_at <= ?`, nowMs); err != nil {
 		return err
 	}
+	if _, err := s.store.DB().Exec(`DELETE FROM email_codes WHERE expires_at <= ?`, nowMs); err != nil {
+		return err
+	}
 	return nil
 }

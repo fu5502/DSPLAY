@@ -166,6 +166,7 @@ class AppSessionController extends ChangeNotifier {
         protocolVersion: protocolVersion,
         minProtocolVersion: minProtocolVersion,
         registrationMode: regMode,
+        emailEnabled: body['email_enabled'] == true,
       );
     } on SelfHostedAuthException {
       rethrow;
@@ -423,6 +424,90 @@ class AppSessionController extends ChangeNotifier {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// Sends a password-reset code to [email]. The server answers 200 even when
+  /// the address is unknown, so the UI must not leak account existence either.
+  Future<void> requestSelfHostedPasswordReset({required String serverUrl, required String email}) async {
+    final normalized = SelfHostedSession.normalizeServerUrl(serverUrl);
+    final resp = await _httpClient
+        .post(
+          Uri.parse('$normalized/api/v1/auth/password/forgot'),
+          headers: const {'content-type': 'application/json', 'x-dsplay-client': 'plezy/client/1'},
+          body: jsonEncode({'email': email.trim()}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _ensureAuthJsonOk(resp);
+  }
+
+  /// Completes an email-code password reset. The server revokes every session
+  /// and clears E2EE key wraps, so the local encrypted library can no longer
+  /// be decrypted with the new password.
+  Future<void> resetSelfHostedPassword({
+    required String serverUrl,
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final normalized = SelfHostedSession.normalizeServerUrl(serverUrl);
+    final resp = await _httpClient
+        .post(
+          Uri.parse('$normalized/api/v1/auth/password/reset'),
+          headers: const {'content-type': 'application/json', 'x-dsplay-client': 'plezy/client/1'},
+          body: jsonEncode({'email': email.trim(), 'code': code.trim(), 'new_password': newPassword}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _ensureAuthJsonOk(resp);
+  }
+
+  /// Re-sends the verification code for the signed-in account's email.
+  Future<void> sendSelfHostedEmailCode() async {
+    final session = _selfHostedSession;
+    if (session == null) {
+      throw const SelfHostedAuthException(SelfHostedAuthErrorKind.invalidCredentials, 'Not signed in');
+    }
+    final resp = await _httpClient
+        .post(
+          Uri.parse('${session.serverUrl}/api/v1/account/email/code'),
+          headers: {'authorization': 'Bearer ${session.accessToken}', 'x-dsplay-client': 'plezy/client/1'},
+        )
+        .timeout(const Duration(seconds: 15));
+    _ensureAuthJsonOk(resp);
+  }
+
+  /// Confirms the emailed code for the signed-in account.
+  Future<void> verifySelfHostedEmail(String code) async {
+    final session = _selfHostedSession;
+    if (session == null) {
+      throw const SelfHostedAuthException(SelfHostedAuthErrorKind.invalidCredentials, 'Not signed in');
+    }
+    final resp = await _httpClient
+        .post(
+          Uri.parse('${session.serverUrl}/api/v1/account/email/verify'),
+          headers: {
+            'authorization': 'Bearer ${session.accessToken}',
+            'content-type': 'application/json',
+            'x-dsplay-client': 'plezy/client/1',
+          },
+          body: jsonEncode({'code': code.trim()}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _ensureAuthJsonOk(resp);
+  }
+
+  void _ensureAuthJsonOk(http.Response resp) {
+    Map<String, dynamic>? body;
+    try {
+      final decoded = jsonDecode(resp.body);
+      if (decoded is Map) body = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    if (resp.statusCode >= 200 && resp.statusCode < 300 && body != null && body['code'] == 0) return;
+    final message = (body?['message'] as String?) ?? (body?['error'] as String?) ?? 'HTTP ${resp.statusCode}';
+    throw SelfHostedAuthException(
+      SelfHostedAuthErrorKind.serverError,
+      message,
+      statusCode: resp.statusCode,
+    );
   }
 
   Future<({String? deviceId, String deviceClass, String platform, String name})> _resolveDeviceDescriptor() async {

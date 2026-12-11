@@ -210,6 +210,8 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/profile", s.requireUser(s.handleCurrentProfile))
 	mux.HandleFunc("GET /api/v1/auth/me", s.requireUser(s.handleUserMe))
 	mux.HandleFunc("POST /api/v1/auth/change-password", s.requireUser(s.handleUserChangePassword))
+	mux.HandleFunc("POST /api/v1/auth/password/forgot", s.handleUserForgotPassword)
+	mux.HandleFunc("POST /api/v1/auth/password/reset", s.handleUserResetPassword)
 	mux.HandleFunc("POST /api/v1/auth/recovery/wrap", s.handleUserRecoveryWrap)
 	mux.HandleFunc("POST /api/v1/auth/recovery/reset", s.handleUserRecoveryReset)
 	mux.HandleFunc("POST /api/v1/auth/delete-account", s.requireUser(s.handleUserDeleteAccount))
@@ -231,6 +233,8 @@ func (s *Server) buildMux() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/account/devices/{id}", s.requireUser(s.handleRevokeDevice))
 	mux.HandleFunc("GET /api/v1/account/sessions", s.requireUser(s.handleListSessions))
 	mux.HandleFunc("DELETE /api/v1/account/sessions/{id}", s.requireUser(s.handleRevokeSession))
+	mux.HandleFunc("POST /api/v1/account/email/code", s.requireUser(s.handleUserSendEmailCode))
+	mux.HandleFunc("POST /api/v1/account/email/verify", s.requireUser(s.handleUserVerifyEmail))
 
 	// Authenticated metadata & library identification management (S4)
 	mux.HandleFunc("GET /api/v1/metadata/search", s.requireUserMetadataQuota(s.handleUserMetadataSearch))
@@ -633,6 +637,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"protocol_version":     currentProtocolVersion,
 		"min_protocol_version": cfg.MinProtocolVersion,
 		"registration_mode":    cfg.RegistrationMode,
+		"email_enabled":        s.Acc != nil && s.Acc.MailEnabled(),
 	})
 }
 

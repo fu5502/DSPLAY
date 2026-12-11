@@ -26,6 +26,7 @@ import (
 	"io.github.fu5502/media_library/internal/events"
 
 	"io.github.fu5502/media_library/internal/library"
+	"io.github.fu5502/media_library/internal/mailer"
 	"io.github.fu5502/media_library/internal/metadata"
 	"io.github.fu5502/media_library/internal/platform"
 	"io.github.fu5502/media_library/internal/security"
@@ -133,6 +134,10 @@ func main() {
 	}
 
 	accSvc := account.NewService(store, limiter)
+	if m := mailer.NewFromEnv(); m.Enabled() {
+		accSvc.SetMailer(m)
+		applog.Infof("mailer", "transactional email enabled via %s", m.FromAddress())
+	}
 	hub := events.NewHub()
 	metaSvc := metadata.NewService(store)
 	scraper := library.NewScraper(store, metaSvc)

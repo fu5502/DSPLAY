@@ -28,6 +28,7 @@ class SelfHostedServerBootstrap {
     this.protocolVersion = 0,
     this.minProtocolVersion = 0,
     this.registrationMode = 'closed',
+    this.emailEnabled = false,
   });
 
   final String serverUrl;
@@ -38,6 +39,7 @@ class SelfHostedServerBootstrap {
   final int protocolVersion;
   final int minProtocolVersion;
   final String registrationMode; // open | invite | closed
+  final bool emailEnabled;
 
   bool get isMediaLibraryV1 => protocolVersion >= 1;
   bool get allowsRegistration => registrationMode == 'open' || registrationMode == 'invite';

@@ -12,6 +12,7 @@ import (
 
 	"io.github.fu5502/media_library/internal/db"
 	"io.github.fu5502/media_library/internal/keyring"
+	"io.github.fu5502/media_library/internal/mailer"
 	"io.github.fu5502/media_library/internal/security"
 )
 
@@ -111,6 +112,7 @@ type Service struct {
 	nowFn          func() time.Time
 	registerLimit  int
 	registerWindow time.Duration
+	mail           *mailer.Mailer
 }
 
 func NewService(store *db.Store, limiter *security.LoginLimiter) *Service {
@@ -313,6 +315,10 @@ func (s *Service) Register(req RegisterRequest, ip string) (*AuthResult, error) 
 
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+
+	if emailPtr != nil && s.MailEnabled() {
+		go s.sendRegistrationVerification(*emailPtr)
 	}
 
 	return s.buildAuthResult(rawToken, tokenID, expiresAt, accID, devID, false)

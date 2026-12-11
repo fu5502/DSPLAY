@@ -16,6 +16,19 @@ var driveSchema string
 //go:embed crash_schema.sql
 var crashSchema string
 
+//go:embed email_schema.sql
+var emailSchema string
+
+// applyEmailSchema adds the optional email-verification state used by the
+// registration and password-reset flows.
+func applyEmailSchema(tx *sql.Tx) error {
+	if err := ensureColumnTx(tx, "accounts", "email_verified", `ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(emailSchema)
+	return err
+}
+
 func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
 	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
@@ -59,13 +72,28 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	switch version {
+	case 16:
+		// Already at the current schema; nothing to migrate.
+		return tx.Commit()
 	case 15:
+		if err = applyEmailSchema(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
+			return err
+		}
 		return tx.Commit()
 	case 14:
 		if _, err = tx.Exec(crashSchema); err != nil {
 			return err
 		}
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (15,'crash_reports_and_symbols',?)", s.NowMs()); err != nil {
+			return err
+		}
+		if err = applyEmailSchema(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -80,6 +108,12 @@ func (s *Store) runMigrations() error {
 			return err
 		}
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (15,'crash_reports_and_symbols',?)", s.NowMs()); err != nil {
+			return err
+		}
+		if err = applyEmailSchema(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -129,6 +163,12 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (15,'crash_reports_and_symbols',?)", s.NowMs()); err != nil {
+		return err
+	}
+	if err = applyEmailSchema(tx); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
 		return err
 	}
 	return tx.Commit()

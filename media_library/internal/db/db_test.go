@@ -38,9 +38,9 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 		t.Fatalf("expected library.db file: %v", err)
 	}
 	ver, err := s1.SchemaVersion()
-	if err != nil || ver != 15 {
+	if err != nil || ver != 16 {
 		_ = s1.Close()
-		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
+		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
 	}
 	_ = s1.Close()
 
@@ -51,8 +51,8 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	}
 	defer s2.Close()
 	ver2, err := s2.SchemaVersion()
-	if err != nil || ver2 != 15 {
-		t.Fatalf("schema version on reopen = %d, err = %v, want 15", ver2, err)
+	if err != nil || ver2 != 16 {
+		t.Fatalf("schema version on reopen = %d, err = %v, want 16", ver2, err)
 	}
 
 	expectedTables := []string{
@@ -179,8 +179,8 @@ func TestMigrationV11ToV12(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 15 {
-		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
+	if err != nil || ver != 16 {
+		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
 	}
 
 	var lastSync sql.NullInt64
@@ -308,8 +308,8 @@ func TestMigrationV13ToV14(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 15 {
-		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
+	if err != nil || ver != 16 {
+		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
 	}
 	var count int
 	if err := store.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='drive_accounts'").Scan(&count); err != nil || count != 0 {
@@ -322,7 +322,7 @@ func TestMigrationV13ToV14(t *testing.T) {
 	}
 }
 
-func TestMigrationV14ToV15(t *testing.T) {
+func TestMigrationV14ToLatest(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "library.db")
 	rawDB, err := sql.Open("sqlite", dbPath)
@@ -352,18 +352,18 @@ func TestMigrationV14ToV15(t *testing.T) {
 	}
 	store, err := Open(dir, v)
 	if err != nil {
-		t.Fatalf("migrate v14 -> v15: %v", err)
+		t.Fatalf("migrate v14: %v", err)
 	}
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 15 {
-		t.Fatalf("schema version = %d, err = %v, want 15", ver, err)
+	if err != nil || ver != 16 {
+		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
 	}
-	for _, tbl := range []string{"drive_apps", "drive_logins", "crash_events", "crash_symbols"} {
+	for _, tbl := range []string{"drive_apps", "drive_logins", "crash_events", "crash_symbols", "email_codes"} {
 		var count int
 		if err := store.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", tbl).Scan(&count); err != nil || count != 1 {
-			t.Fatalf("missing table %s after v14 -> v15 migration: count=%d err=%v", tbl, count, err)
+			t.Fatalf("missing table %s after v14 migration: count=%d err=%v", tbl, count, err)
 		}
 	}
 	var val string
