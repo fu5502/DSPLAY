@@ -280,7 +280,7 @@ void main() {
     expect(catalogChanges, 1);
   });
 
-  for (final origin in [null, 'http://198.51.100.10:8080', 'https://play.ttai.net']) {
+  for (final origin in [null, 'http://198.51.100.10:8080', 'https://sync.cfanok.com']) {
     test('scan requests go to the official host for account origin $origin', () async {
       final session = origin == null
           ? null
@@ -298,9 +298,9 @@ void main() {
         () => runner.scrapePending(),
         createHttpClient: (_) => _CaptureMetadataRequests(inner, metadataServer.port, requests),
       );
-      final signedInOnOfficial = origin == 'https://play.ttai.net';
+      final signedInOnOfficial = origin == 'https://sync.cfanok.com';
       expect(requests, isNotEmpty);
-      expect(requests.map((u) => u.origin), everyElement('https://play.ttai.net'));
+      expect(requests.map((u) => u.origin), everyElement('https://sync.cfanok.com'));
       expect(
         requests.map((u) => u.path),
         contains(signedInOnOfficial ? '/api/v1/metadata/search' : '/api/v1/public/metadata/search'),

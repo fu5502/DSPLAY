@@ -54,8 +54,8 @@
         <domain includeSubdomains="true">githubusercontent.com</domain>
         <!-- TMDB artwork (lib/services/catalog/seerr_catalog_source.dart:163). -->
         <domain includeSubdomains="true">image.tmdb.org</domain>
-        <!-- play.ttai.net: official service (lib/services/dsplay_server.dart:2) (lib/services/dsplay_server.dart:2). -->
-        <domain includeSubdomains="true">play.ttai.net</domain>
+        <!-- cfanok.com: official service at sync.cfanok.com (lib/services/dsplay_server.dart:2). -->
+        <domain includeSubdomains="true">cfanok.com</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
