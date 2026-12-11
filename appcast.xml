@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>DSPLAY Updates</title>
+    <item>
+      <title>Version 2.27.10</title>
+      <sparkle:version>221</sparkle:version>
+      <sparkle:shortVersionString>2.27.10</sparkle:shortVersionString>
+      <sparkle:releaseNotesLink>https://github.com/fu5502/DSPLAY/releases/tag/2.27.10</sparkle:releaseNotesLink>
+    </item>
+  </channel>
+</rss>
