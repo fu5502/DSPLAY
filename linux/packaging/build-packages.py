@@ -68,6 +68,12 @@ DISTROS = {
             # package Debian only pulls in behind libegl1. The runner links it
             # directly, so it is declared directly.
             "libglvnd0",
+            # WebKitGTK 4.1 (desktop_webview_window) links GL/GLX directly and
+            # the bundled JS core needs libwayland-server; these arrived
+            # transitively before, now they are ours to declare.
+            "libgl1",
+            "libglx0",
+            "libwayland-server0",
             "libva2",
             "libva-drm2",
             "libva-wayland2",
@@ -101,6 +107,10 @@ DISTROS = {
             "libwayland-egl",
             "libglvnd",
             "libglvnd-egl",
+            # WebKitGTK 4.1 links GL/GLX directly on Fedora and its JS core
+            # needs libwayland-server.
+            "libglvnd-glx",
+            "libwayland-server",
             "libva",
             "libdrm",
             "mesa-libgbm",
