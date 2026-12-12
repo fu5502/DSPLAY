@@ -357,7 +357,11 @@ adb install -r dsplay-android-arm64-v8a.apk`}
               <div>
                 <h4 className="font-bold text-white">本地优先与隐私保护</h4>
                 <p className="mt-1.5">
-                  DSplay 是一款纯开源、本地优先的跨平台媒体库客户端。本官网为纯静态展示页面，不提供云端账号注册或控制台登录，也不收集、追踪或上传任何用户个人身份信息。客户端内您配置的媒体服务器地址、网盘 OAuth 凭证、SMB 共享密码与观影记录均仅保存在您的本地设备或您自行部署的{' '}
+                  DSplay 是一款纯开源、本地优先的跨平台媒体库客户端。本官网提供账号登录入口（
+                  <code className="rounded bg-white/10 px-1.5 py-0.5 text-zinc-200">
+                    /login
+                  </code>
+                  ），账号用于跨设备同步媒体库与观看进度，数据在客户端加密后上传，服务端只保存密文；除注册所需的邮箱外，官网不收集、不追踪其他个人身份信息。客户端内您配置的媒体服务器地址、网盘 OAuth 凭证、SMB 共享密码与本地观看记录均仅保存在您的本地设备或您自行部署的{' '}
                   <code className="rounded bg-white/10 px-1.5 py-0.5 text-zinc-200">
                     media_library
                   </code>{' '}

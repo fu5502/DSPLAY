@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, Github, Menu, Sparkles, X } from 'lucide-react'
+import { Download, Github, LogIn, Menu, Sparkles, X } from 'lucide-react'
 import { NAV_LINKS, REPO_URL } from '../data/content'
 
 interface NavbarProps {
@@ -99,6 +99,13 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
         {/* Desktop Actions */}
         <div className="hidden items-center gap-2.5 lg:flex">
           <a
+            href="/login"
+            className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium"
+          >
+            <LogIn className="h-4 w-4" />
+            <span>登录</span>
+          </a>
+          <a
             href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
@@ -161,13 +168,21 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
             ))}
           </nav>
 
-          <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-white/[0.08] pt-3">
+          <div className="mt-3 grid grid-cols-3 gap-2.5 border-t border-white/[0.08] pt-3">
+            <a
+              href="/login"
+              onClick={() => setMobileOpen(false)}
+              className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-medium"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>登录</span>
+            </a>
             <a
               href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileOpen(false)}
-              className="btn-secondary inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium"
+              className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-medium"
             >
               <Github className="h-4 w-4" />
               <span>GitHub</span>
@@ -175,7 +190,7 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
             <button
               type="button"
               onClick={handleDownloadClick}
-              className="btn-primary inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold"
+              className="btn-primary inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold"
             >
               <Download className="h-4 w-4" />
               <span>立即下载</span>
