@@ -12,6 +12,7 @@ import '../../focus/focusable_action_bar.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
+import '../../iptv/iptv_logo_resolver.dart';
 import '../../iptv/iptv_models.dart';
 import '../../iptv/iptv_playback_session.dart';
 import '../../iptv/iptv_provider.dart';
@@ -844,7 +845,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                     Expanded(
                       child: buildChannelGrid(
                         crossAxisCount: 2,
-                        mainAxisExtent: 170,
+                        mainAxisExtent: 190,
                         spacing: 10,
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                         phoneLayout: true,
@@ -1176,7 +1177,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
                           Expanded(
                             child: buildChannelGrid(
                               crossAxisCount: crossAxisCount,
-                              mainAxisExtent: PlatformDetector.isTV() ? 184 : 146,
+                              mainAxisExtent: PlatformDetector.isTV() ? 204 : 166,
                               spacing: PlatformDetector.isTV() ? 14 : 10,
                               padding: PlatformDetector.isTV()
                                   ? const EdgeInsets.fromLTRB(20, 12, 20, 48)
@@ -1383,6 +1384,8 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
     final accent = tTokens?.accent ?? scheme.primary;
     final tint = _ambientTint();
     final isDark = theme.brightness == Brightness.dark;
+    final logoUrl = IptvLogoResolver.resolve(channel);
+    final logoFallback = IptvLogoResolver.fallbackLabel(channel);
 
     String programLabel;
     String? programTimePrefix;
@@ -1446,7 +1449,7 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: isTv ? 76 : (compact ? 66 : 62),
+                height: isTv ? 96 : (compact ? 88 : 82),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1462,113 +1465,139 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
                         ),
                       ),
                     ),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(isTv ? 12 : 10, 8, isTv ? 10 : 8, 8),
+                    Positioned.fill(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(isTv ? 54 : 44, isTv ? 12 : 9, isTv ? 54 : 44, isTv ? 16 : 12),
+                        child: _ChannelHeroLogo(
+                          logoUrl: logoUrl,
+                          fallbackLabel: logoFallback,
+                          accentTint: tint,
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            scheme.surface.withValues(alpha: isDark ? 0.20 : 0.10),
+                            Colors.transparent,
+                            scheme.surface.withValues(alpha: isDark ? 0.30 : 0.16),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: isTv ? 12 : 9,
+                      top: 7,
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          _ChannelLogo(logoUrl: channel.logo, accentTint: tint, size: isTv ? 50 : 44),
-                          const Spacer(),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Builder(
-                                    builder: (_) {
-                                      final upper = channel.name.toUpperCase();
-                                      final quality = (upper.contains('4K') || upper.contains('2160'))
-                                          ? '4K'
-                                          : (upper.contains('1080') || upper.contains('FHD'))
-                                              ? '1080P'
-                                              : (upper.contains('HD') || upper.contains('720'))
-                                                  ? 'HD'
-                                                  : null;
-                                      if (quality == null) return const SizedBox.shrink();
-                                      return Padding(
-                                        padding: const EdgeInsets.only(right: 4),
-                                        child: V3StatusPill(
-                                          label: quality,
-                                          color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
-                                          backgroundColor: tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.85),
-                                          borderColor: tTokens?.outline ?? scheme.outlineVariant,
-                                          showDot: false,
-                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                          fontSize: 9,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  V3StatusPill(
-                                    label: '直播中',
-                                    color: tTokens?.liveRed ?? const Color(0xFFFF4D4F),
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    fontSize: 9.5,
-                                  ),
-                                  const SizedBox(width: 2),
-                                  ExcludeFocus(
-                                    child: IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                                      tooltip: isFavorite ? '取消收藏' : '收藏频道',
-                                      icon: AppIcon(
-                                        isFavorite ? Symbols.star_rounded : Symbols.star_outline_rounded,
-                                        size: 17,
-                                        fill: isFavorite ? 1.0 : 0.0,
-                                        color: isFavorite ? (tTokens?.warn ?? Colors.amber) : scheme.onSurfaceVariant,
-                                      ),
-                                      onPressed: onToggleFavorite,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (onPickVariant != null)
-                                    ExcludeFocus(
-                                      child: InkWell(
-                                        canRequestFocus: false,
-                                        borderRadius: BorderRadius.circular(999),
-                                        onTap: onPickVariant,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: (tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.85)),
-                                            borderRadius: BorderRadius.circular(999),
-                                            border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
-                                          ),
-                                          child: Text(
-                                            '${channel.variants.length} 线路 ▾',
-                                            style: theme.textTheme.labelSmall?.copyWith(
-                                              fontSize: 10,
-                                              color: scheme.onSurface,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  if (isTv) ...[
-                                    if (onPickVariant != null) const SizedBox(width: 6),
-                                    Container(
-                                      width: 24,
-                                      height: 24,
-                                      decoration: BoxDecoration(
-                                        color: tTokens?.accentSoft ?? accent.withValues(alpha: 0.22),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: accent.withValues(alpha: 0.4)),
-                                      ),
-                                      child: AppIcon(Symbols.play_arrow_rounded, size: 15, fill: 1, color: accent),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ],
+                          Builder(
+                            builder: (_) {
+                              final upper = channel.name.toUpperCase();
+                              final quality = (upper.contains('4K') || upper.contains('2160'))
+                                  ? '4K'
+                                  : (upper.contains('1080') || upper.contains('FHD'))
+                                      ? '1080P'
+                                      : (upper.contains('HD') || upper.contains('720'))
+                                          ? 'HD'
+                                          : null;
+                              if (quality == null) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: V3StatusPill(
+                                  label: quality,
+                                  color: tTokens?.textMuted ?? scheme.onSurfaceVariant,
+                                  backgroundColor: tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.88),
+                                  borderColor: tTokens?.outline ?? scheme.outlineVariant,
+                                  showDot: false,
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  fontSize: 9,
+                                ),
+                              );
+                            },
                           ),
+                          V3StatusPill(
+                            label: '直播中',
+                            color: tTokens?.liveRed ?? const Color(0xFFFF4D4F),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            fontSize: 9.5,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      right: 5,
+                      top: 5,
+                      child: ExcludeFocus(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.82),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: tTokens?.outline ?? scheme.outlineVariant, width: 0.8),
+                          ),
+                          child: IconButton(
+                            visualDensity: VisualDensity.compact,
+                            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            tooltip: isFavorite ? '取消收藏' : '收藏频道',
+                            icon: AppIcon(
+                              isFavorite ? Symbols.star_rounded : Symbols.star_outline_rounded,
+                              size: 17,
+                              fill: isFavorite ? 1.0 : 0.0,
+                              color: isFavorite ? (tTokens?.warn ?? Colors.amber) : scheme.onSurfaceVariant,
+                            ),
+                            onPressed: onToggleFavorite,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: isTv ? 10 : 7,
+                      bottom: 7,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onPickVariant != null)
+                            ExcludeFocus(
+                              child: InkWell(
+                                canRequestFocus: false,
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: onPickVariant,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: (tTokens?.glassStrong ?? scheme.surface.withValues(alpha: 0.88)),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
+                                  ),
+                                  child: Text(
+                                    '${channel.variants.length} 线路 ▾',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontSize: 10,
+                                      color: scheme.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (isTv) ...[
+                            if (onPickVariant != null) const SizedBox(width: 6),
+                            Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: tTokens?.accentSoft ?? accent.withValues(alpha: 0.22),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: accent.withValues(alpha: 0.4)),
+                              ),
+                              child: AppIcon(Symbols.play_arrow_rounded, size: 16, fill: 1, color: accent),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1716,44 +1745,84 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
   }
 }
 
-class _ChannelLogo extends StatelessWidget {
+class _ChannelHeroLogo extends StatelessWidget {
   final String? logoUrl;
+  final String fallbackLabel;
   final Color accentTint;
-  final double size;
 
-  const _ChannelLogo({this.logoUrl, required this.accentTint, this.size = 44});
+  const _ChannelHeroLogo({
+    this.logoUrl,
+    required this.fallbackLabel,
+    required this.accentTint,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tTokens = maybeTokens(context);
     final url = logoUrl?.trim();
+    final fallback = _LogoFallback(
+      label: fallbackLabel,
+      accentTint: accentTint,
+      fontSize: 30,
+    );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tTokens?.surface ?? const Color(0xFF1E222B),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: tTokens?.outline ?? scheme.outline, width: 0.8),
-        ),
-        child: SizedBox.square(
-          dimension: size,
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(7),
-              child: Container(
-                color: const Color(0xFF1E222B),
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox.expand(
+        child: (url != null && (url.startsWith('http://') || url.startsWith('https://')))
+            ? CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.contain,
                 alignment: Alignment.center,
-                child: (url != null && (url.startsWith('http://') || url.startsWith('https://')))
-                    ? CachedNetworkImage(
-                        imageUrl: url,
-                        fit: BoxFit.contain,
-                        placeholder: (_, _) => AppIcon(Symbols.tv_rounded, size: 22, color: accentTint),
-                        errorBuilder: (_, _, _) => AppIcon(Symbols.tv_rounded, size: 22, color: accentTint),
-                      )
-                    : AppIcon(Symbols.tv_rounded, size: 22, color: accentTint),
-              ),
+                fadeInDuration: const Duration(milliseconds: 200),
+                fadeInCurve: Curves.easeOut,
+                memCacheWidth: 900,
+                placeholder: (_, _) => fallback,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      ),
+    );
+  }
+}
+
+class _LogoFallback extends StatelessWidget {
+  final String label;
+  final Color accentTint;
+  final double fontSize;
+
+  const _LogoFallback({
+    required this.label,
+    required this.accentTint,
+    this.fontSize = 16,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = label.trim().isEmpty ? 'TV' : label.trim();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accentTint.withValues(alpha: 0.72),
+            accentTint.withValues(alpha: 0.38),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              text,
+              maxLines: 1,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+                height: 1,
+              ).copyWith(fontSize: fontSize),
             ),
           ),
         ),
