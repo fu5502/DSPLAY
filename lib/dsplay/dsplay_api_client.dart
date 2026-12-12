@@ -10,8 +10,8 @@ import '../session/app_session_models.dart';
 import '../utils/media_server_http_client.dart' show AbortController;
 
 /// External Emby or Jellyfin server registered on a self-hosted `dsplay-server`.
-class DSPLAYExternalServerSummary {
-  const DSPLAYExternalServerSummary({
+class DSplayExternalServerSummary {
+  const DSplayExternalServerSummary({
     required this.id,
     required this.name,
     required this.kind,
@@ -39,7 +39,7 @@ class DSPLAYExternalServerSummary {
   final bool hasToken;
   final bool enabled;
 
-  factory DSPLAYExternalServerSummary.fromJson(Map<String, dynamic> json) => DSPLAYExternalServerSummary(
+  factory DSplayExternalServerSummary.fromJson(Map<String, dynamic> json) => DSplayExternalServerSummary(
     id: dsplayString(json['id']) ?? '',
     name: dsplayString(json['name']) ?? '',
     kind: (dsplayString(json['kind']) ?? 'jellyfin').toLowerCase(),
@@ -56,8 +56,8 @@ class DSPLAYExternalServerSummary {
 }
 
 /// Shared authenticated JSON transport and URL helpers for `dsplay-server`.
-class DSPLAYApiClient {
-  DSPLAYApiClient({required String baseUrl, required this.accessToken, http.Client? httpClient})
+class DSplayApiClient {
+  DSplayApiClient({required String baseUrl, required this.accessToken, http.Client? httpClient})
     : baseUrl = SelfHostedSession.normalizeServerUrl(baseUrl),
       _httpClient = httpClient ?? http.Client(),
       _ownsClient = httpClient == null;
@@ -229,13 +229,13 @@ class DSPLAYApiClient {
     }
   }
 
-  Future<List<DSPLAYExternalServerSummary>> fetchExternalServers() async {
+  Future<List<DSplayExternalServerSummary>> fetchExternalServers() async {
     final resp = await getJson('/api/v1/ext-servers');
     final raw = resp['servers'];
     if (raw is! List) return const [];
     return [
       for (final item in raw)
-        ?(item is Map ? DSPLAYExternalServerSummary.fromJson(Map<String, dynamic>.from(item)) : null),
+        ?(item is Map ? DSplayExternalServerSummary.fromJson(Map<String, dynamic>.from(item)) : null),
     ];
   }
 

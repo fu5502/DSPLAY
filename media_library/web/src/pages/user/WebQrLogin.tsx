@@ -126,7 +126,7 @@ export function WebQrLogin({
     <div className="user-qr">
       <div className="user-qr-code">
         {stage === 'pending' && image ? (
-          <img src={image} alt="DSPLAY 网页用户中心登录二维码" />
+          <img src={image} alt="DSplay 网页用户中心登录二维码" />
         ) : (
           <div aria-live="polite">
             {stage === 'retry' ? (
@@ -155,7 +155,7 @@ export function WebQrLogin({
         </small>
       )}
       <p>
-        打开手机 DSPLAY，点媒体库右上角头像
+        打开手机 DSplay，点媒体库右上角头像
         <br />
         选择「扫一扫登录」
       </p>

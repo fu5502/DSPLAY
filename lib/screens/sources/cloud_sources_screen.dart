@@ -65,8 +65,8 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     unawaited(_load());
   }
 
-  CloudSourceRepository? get _repo => maybeReadDSPLAYBinder(context)?.cloudSourceRepository;
-  CloudScanSessionRunner? get _runner => maybeReadDSPLAYBinder(context)?.cloudScanRunner;
+  CloudSourceRepository? get _repo => maybeReadDSplayBinder(context)?.cloudSourceRepository;
+  CloudScanSessionRunner? get _runner => maybeReadDSplayBinder(context)?.cloudScanRunner;
 
   static bool _isScannableKind(String kind) => kind == 'quark' || kind == 'webdav' || kind == 'smb';
 
@@ -163,7 +163,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
   }
 
   Future<void> _syncProjection({bool quiet = false}) async {
-    final binder = maybeReadDSPLAYBinder(context);
+    final binder = maybeReadDSplayBinder(context);
     if (binder == null || _syncingProjection) return;
     setState(() => _syncingProjection = true);
     try {
@@ -197,7 +197,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
       context,
       _isScannableKind(created.kind) ? '已添加「${created.name}」，请按需手动触发扫描' : '已添加「${created.name}」',
     );
-    maybeReadDSPLAYBinder(context)?.markCloudSourceRecentlyVerified(sourceId: created.id);
+    maybeReadDSplayBinder(context)?.markCloudSourceRecentlyVerified(sourceId: created.id);
     await _load();
     unawaited(_syncProjection(quiet: true));
   }
@@ -215,7 +215,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     if (!mounted || updated == null) return;
 
     showSuccessSnackBar(context, '已保存「${updated.name}」的修改');
-    maybeReadDSPLAYBinder(context)?.markCloudSourceRecentlyVerified(sourceId: updated.id);
+    maybeReadDSplayBinder(context)?.markCloudSourceRecentlyVerified(sourceId: updated.id);
     await _load();
     unawaited(_syncProjection(quiet: true));
   }
@@ -453,7 +453,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
 
   StorageDriver? _buildDriverForSource(CloudSource source, Map<String, dynamic> cred) {
     final useFallback =
-        maybeReadDSPLAYBinder(
+        maybeReadDSplayBinder(
           context,
         )?.localLibraryClient.mountManager.statusOf(CloudMountMirror.mountIdForSource(source.id)) ==
         MountOnlineStatus.onlineFallback;
@@ -610,7 +610,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
   @override
   Widget build(BuildContext context) {
     final session = maybeWatchAppSession(context);
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final hasCloud = session?.isSelfHosted == true && binder?.cloudSourceRepository != null;
     if (!hasCloud) {
       return buildTvAdminBlockedScaffold(context, '家庭共享媒体源');
@@ -633,7 +633,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
         tooltip: '刷新',
         icon: const AppIcon(Symbols.refresh_rounded),
         onPressed: () {
-          unawaited(maybeReadDSPLAYBinder(context)?.probeCloudReachability());
+          unawaited(maybeReadDSplayBinder(context)?.probeCloudReachability());
           unawaited(_load());
         },
       ),
@@ -740,7 +740,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     );
   }
 
-  Widget _buildReachabilityBadge(BuildContext context, CloudSource src, DSPLAYSessionBinder? binder) {
+  Widget _buildReachabilityBadge(BuildContext context, CloudSource src, DSplaySessionBinder? binder) {
     if (binder == null) return const SizedBox.shrink();
     if (_isScannableKind(src.kind)) {
       final manager = binder.localLibraryClient.mountManager;
@@ -831,7 +831,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
     required bool isTv,
     required bool isDesktop,
     required CloudScanSessionRunner? runner,
-    required DSPLAYSessionBinder? binder,
+    required DSplaySessionBinder? binder,
   }) {
     final theme = Theme.of(context);
     final cardReadOnly = isTv || (!isDesktop && src.kind == 'quark');

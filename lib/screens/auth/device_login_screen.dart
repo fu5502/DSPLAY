@@ -65,7 +65,7 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
       if (!current(version)) return;
       active = await AccountQrLogin.start(
         api,
-        deviceName: device.deviceName ?? device.deviceModel ?? (widget.tv ? 'DSPLAY TV' : 'DSPLAY PC'),
+        deviceName: device.deviceName ?? device.deviceModel ?? (widget.tv ? 'DSplay TV' : 'DSplay PC'),
         platform: device.platform,
         deviceClass: widget.tv ? 'tv' : 'desktop',
       );
@@ -186,10 +186,10 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
 
   Widget _panel(double size) {
     final title = password
-        ? '密码登录 DSPLAY'
+        ? '密码登录 DSplay'
         : widget.tv
         ? '用手机扫码'
-        : '扫码登录 DSPLAY';
+        : '扫码登录 DSplay';
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: Column(
@@ -209,7 +209,7 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
           if (!password && !widget.tv)
             const Padding(
               padding: EdgeInsets.only(top: 14),
-              child: Text('打开手机 DSPLAY，点媒体库右上角头像\n选择「扫一扫登录」', textAlign: TextAlign.center),
+              child: Text('打开手机 DSplay，点媒体库右上角头像\n选择「扫一扫登录」', textAlign: TextAlign.center),
             ),
           const SizedBox(height: 16),
           OutlinedButton(
@@ -303,7 +303,7 @@ class _DeviceLoginState extends State<DeviceLoginScreen> {
                               ),
                               const SizedBox(height: 12),
                               const Text(
-                                '打开手机 DSPLAY，点媒体库右上角头像，\n选择「扫一扫登录」。',
+                                '打开手机 DSplay，点媒体库右上角头像，\n选择「扫一扫登录」。',
                                 style: TextStyle(color: Colors.white, fontSize: 18),
                               ),
                               const SizedBox(height: 32),

@@ -139,7 +139,7 @@ export function SourcesSection({ onOpenModal }: SourcesSectionProps) {
                 <code className="rounded bg-white/10 px-1.5 py-0.5 text-amber-300">
                   飞牛
                 </code>{' '}
-                关键字，DSPLAY 即自动开启全套兼容优化。
+                关键字，DSplay 即自动开启全套兼容优化。
               </p>
             </div>
 

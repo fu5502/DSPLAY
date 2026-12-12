@@ -21,7 +21,7 @@ void main() {
     'currentVersion': '1.0.0',
     'latestVersion': '2.0.0',
     'releaseUrl': 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0',
-    'releaseName': 'DSPLAY v2.0.0',
+    'releaseName': 'DSplay v2.0.0',
     'releaseNotes': 'Bug fixes and improvements',
   };
 

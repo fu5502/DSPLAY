@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSPLAY Desktop UI Redesign (v3 CN) — 14 Desktop Screens (1280x760)
+   DSplay Desktop UI Redesign (v3 CN) — 14 Desktop Screens (1280x760)
    ========================================================================== */
 (function () {
   const P = window.TTWideProto;
@@ -77,8 +77,8 @@
         '<aside class="d-rail">' +
           '<div class="d-rail-head">' +
             '<div class="d-brand-row">' +
-              '<img class="d-brand-ico" src="' + BRAND.dsplay + '" alt="DSPLAY">' +
-              '<span class="d-brand-name">DSPLAY</span>' +
+              '<img class="d-brand-ico" src="' + BRAND.dsplay + '" alt="DSplay">' +
+              '<span class="d-brand-name">DSplay</span>' +
             '</div>' +
             '<button class="d-icon-btn sm" title="' + (collapsed ? '展开侧栏' : '收起侧栏') + '" aria-label="' + (collapsed ? '展开侧栏' : '收起侧栏') + '" data-action="toggle" data-key="dSidebarCollapsed">' + ico('sidebar', 15) + '</button>' +
           '</div>' +
@@ -146,7 +146,7 @@
         '<div class="d-auth-scrim"></div>' +
         '<div class="d-auth-grid">' +
           '<div class="d-auth-hero">' +
-            '<div class="d-auth-brand"><img src="' + BRAND.dsplay + '" alt=""><span>DSPLAY Desktop</span></div>' +
+            '<div class="d-auth-brand"><img src="' + BRAND.dsplay + '" alt=""><span>DSplay Desktop</span></div>' +
             '<h1>私人影院，大屏与桌面无缝接力</h1>' +
             '<p>连接夸克、阿里云盘、115、本地 NAS 与 Emby / Jellyfin，自动生成中文电影海报墙并同步进度、弹幕与字幕偏好。</p>' +
             '<div class="d-auth-badges">' +
@@ -165,7 +165,7 @@
                     '<img src="' + ART.qr + '" alt="二维码">' +
                     '<div class="scan-beam"></div>' +
                   '</div>' +
-                  '<div class="d-qr-title">打开手机 DSPLAY → 点击右上角「扫一扫」</div>' +
+                  '<div class="d-qr-title">打开手机 DSplay → 点击右上角「扫一扫」</div>' +
                   '<div class="d-qr-sub">二维码有效期 03:48 · 扫码后自动恢复云端片源与观看进度</div>' +
                   '<button class="btn-primary" style="margin-top:16px;" data-action="doLogin">' + ico('scan', 16) + '<span>模拟手机扫码并登录进入</span></button>' +
                 '</div>'
@@ -1314,7 +1314,7 @@
         rows: [
           {
             title: '本机离线缓存目录',
-            sub: 'C:\\Users\\lin\\AppData\\Roaming\\DSPLAY\\downloads',
+            sub: 'C:\\Users\\lin\\AppData\\Roaming\\DSplay\\downloads',
             monoSub: true,
             keywords: '下载 目录 离线 缓存 路径',
             ctrl:
@@ -1324,7 +1324,7 @@
               '</div>'
           },
           {
-            title: '允许手机 DSPLAY 局域网遥控本桌面端',
+            title: '允许手机 DSplay 局域网遥控本桌面端',
             sub: '端口 19820 就绪，手机可随时推片与控播（设备名：书房 Windows 主机）',
             keywords: '局域网 遥控 手机 投屏 dlna 设备名称',
             toggleKey: 'remoteHostOn',
@@ -1356,7 +1356,7 @@
           },
           {
             title: '版本更新与运行日志',
-            sub: 'DSPLAY 桌面端 v2.26.46 · Windows x64 Release',
+            sub: 'DSplay 桌面端 v2.26.46 · Windows x64 Release',
             keywords: '更新 检查 版本 日志 诊断 关于',
             ctrl:
               '<div style="display:flex;gap:6px;">' +

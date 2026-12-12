@@ -3,14 +3,17 @@ import 'dart:collection';
 
 import 'package:drift/drift.dart';
 import 'package:collection/collection.dart';
+import '../connection/connection.dart';
 import '../database/app_database.dart';
 import '../library/deterministic_keys.dart';
 import '../library/media_document_schema.dart';
 import '../library/member_source_store.dart';
+import '../media/media_browser_dialect.dart';
 import '../services/credential_vault.dart';
 import '../storage/drivers/quark_storage_driver.dart';
 import '../storage/mount_manager.dart';
 import '../storage/storage_mount.dart';
+import '../utils/app_logger.dart';
 import 'cloud_api_client.dart';
 import 'cloud_keyring.dart';
 
@@ -70,6 +73,7 @@ class MemberLibrarySync {
   Future<void> _run({bool refreshConfig = false}) async {
     _check();
     await db.customStatement('INSERT OR IGNORE INTO member_library_device VALUES(1,?)', [device]);
+    if (refreshConfig) await _publishAuthorizations();
     final originDevice = (await _rows(
       'SELECT id FROM member_library_device WHERE singleton=1',
     )).single.read<String>('id');
@@ -263,6 +267,67 @@ class MemberLibrarySync {
     await _projectMediaLinks();
   }
 
+  /// Publishes the token-bearing authorization for server connections that are
+  /// already bookmarked in this account but have never published one.
+  ///
+  /// [ConnectionRegistry.upsert] writes this record when a connection is added
+  /// or re-authenticated, but a connection that predates the signed-in session
+  /// (or was bookmarked through an older client) has never had one.
+  ///
+  /// Only connections with a non-tombstone bookmark in [scope] are eligible —
+  /// the device-wide `connections` table has no account dimension, so publishing
+  /// all of it would upload one account's server token into another account
+  /// that later signs in on the same machine. A record this account already
+  /// holds (alive or deleted) is left alone: re-publishing a deleted one would
+  /// resurrect it, and overwriting a live one would replace a newer token from
+  /// another device with this device's older one.
+  Future<void> _publishAuthorizations() async {
+    final sources = MemberSourceStore(db);
+    final bookmarks = await sources.list(scope, 'connection');
+    if (bookmarks.isEmpty) return;
+    final bookmarked = {
+      for (final bookmark in bookmarks)
+        if (bookmark['id'] case final String id) id,
+    };
+    if (bookmarked.isEmpty) return;
+    final rows = await db.select(db.connections).get();
+    if (rows.isEmpty) return;
+    for (final row in rows) {
+      if (row.kind != 'jellyfin' && row.kind != 'emby') continue;
+      if (!bookmarked.contains(row.id)) continue;
+      _check();
+      try {
+        final known = await _rows('SELECT body FROM member_sync_records WHERE scope=? AND kind=? AND k=?', [
+          scope,
+          'authorization',
+          _hash(['authorization', row.id]),
+        ]);
+        if (known.isNotEmpty) continue;
+        final local = await _rows('SELECT body FROM member_source_configs WHERE scope=? AND kind=? AND id=?', [
+          scope,
+          'authorization',
+          row.id,
+        ]);
+        if (local.isNotEmpty) continue;
+        final json = jsonDecode(row.configJson) as Map<String, dynamic>;
+        final revealed = await CredentialVault.revealConnectionConfig(row.kind, json);
+        final connection = JellyfinConnection.fromConfigJson(
+          id: row.id,
+          json: revealed.config,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAt),
+          dialect: row.kind == 'emby' ? MediaBrowserDialect.emby : MediaBrowserDialect.jellyfin,
+        );
+        if (connection.accessToken.isEmpty) {
+          appLogger.w('Skipping authorization publish for ${row.id}: credential is locked on this device');
+          continue;
+        }
+        await sources.putAuthorization(connection);
+      } catch (error, stackTrace) {
+        appLogger.w('Could not publish server authorization ${row.id}', error: error, stackTrace: stackTrace);
+      }
+    }
+  }
+
   Future<void> _pullConfig() async {
     var cursor = 0;
     while (true) {
@@ -389,17 +454,31 @@ class MemberLibrarySync {
           if (receipt is! Map || receipt['applied'] is! bool || receipt['revision'] is! int) {
             throw const FormatException('Invalid source acknowledgement');
           }
+          // Rejected (stale revision): keep the edit pending and adopt the
+          // server's revision as the new base, so the next cycle rebases and
+          // retries instead of silently dropping what the user changed.
+          final applied = receipt['applied'] as bool;
           await db.customStatement(
-            '''UPDATE member_source_configs SET server_key=?,
-            op=CASE WHEN op=? THEN NULL ELSE op END
+            '''UPDATE member_source_configs SET server_key=?, revision=?,
+            op=CASE WHEN ? AND op=? THEN NULL ELSE op END
             WHERE scope=? AND kind=? AND id=?''',
-            [items[i]['key'], row.data['op'], scope, row.data['kind'], row.data['id']],
+            [
+              items[i]['key'],
+              receipt['revision'] as int,
+              applied ? 1 : 0,
+              row.data['op'],
+              scope,
+              row.data['kind'],
+              row.data['id'],
+            ],
           );
-          await db.customStatement('UPDATE member_sync_records SET dirty=1 WHERE scope=? AND kind=? AND k=?', [
-            scope,
-            row.data['kind'],
-            items[i]['key'],
-          ]);
+          if (applied) {
+            await db.customStatement('UPDATE member_sync_records SET dirty=1 WHERE scope=? AND kind=? AND k=?', [
+              scope,
+              row.data['kind'],
+              items[i]['key'],
+            ]);
+          }
         }
       });
     }
@@ -411,8 +490,8 @@ class MemberLibrarySync {
     await db.transaction(() async {
       final rows = await _rows(
         reconcileAll
-            ? "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv')"
-            : "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv') AND dirty=1",
+            ? "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv','authorization')"
+            : "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('connection','iptv','authorization') AND dirty=1",
         [scope],
       );
       for (final row in rows) {
@@ -438,8 +517,18 @@ class MemberLibrarySync {
             }
           }
         } else {
-          final payload = await _open(row), id = payload['id'] as String;
-          if (_hash([kind, id]) != k) throw const FormatException('Invalid source identity');
+          final Map<String, dynamic> payload;
+          final String id;
+          try {
+            payload = await _open(row);
+            id = payload['id'] as String;
+            if (_hash([kind, id]) != k) throw const FormatException('Invalid source identity');
+          } catch (error, stackTrace) {
+            // One corrupt or foreign record must not wedge every later sync:
+            // keep it dirty (so a fixed key can still apply) and move on.
+            appLogger.w('Skipping unreadable $kind record $k', error: error, stackTrace: stackTrace);
+            continue;
+          }
           final existing = (await _rows(
             'SELECT body,op,server_key,revision FROM member_source_configs WHERE scope=? AND kind=? AND id=?',
             [scope, kind, id],
@@ -506,7 +595,7 @@ class MemberLibrarySync {
     _check();
     final kinds = dirty.map((r) => r.read<String>('kind')).toSet();
     var mutated = false;
-    if (reconcileConfig || kinds.contains('iptv') || kinds.contains('connection')) {
+    if (reconcileConfig || kinds.contains('iptv') || kinds.contains('connection') || kinds.contains('authorization')) {
       mutated |= await _projectSources(reconcileAll: reconcileConfig);
     }
     if (reconcileConfig ||

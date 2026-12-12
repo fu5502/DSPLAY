@@ -197,9 +197,9 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
       }
     }
 
-    DSPLAYSessionBinder? binder;
+    DSplaySessionBinder? binder;
     try {
-      binder = context.watch<DSPLAYSessionBinder?>();
+      binder = context.watch<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -211,7 +211,7 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
     }
 
     for (final serverId in serverManager.selfHostedServerIds) {
-      if (serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId) {
+      if (serverId == LocalLibraryClient.localServerId || serverId == DSplayServerClient.primaryServerId) {
         continue;
       }
       if (!serverManager.isServerOnline(ServerId(serverId))) continue;
@@ -222,7 +222,7 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
 
     if (!_hasProfileRegistryScope) {
       for (final serverId in multiServer.serverIds) {
-        if (serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId) {
+        if (serverId == LocalLibraryClient.localServerId || serverId == DSplayServerClient.primaryServerId) {
           continue;
         }
         final client = multiServer.getClientForServer(ServerId(serverId));
@@ -236,12 +236,12 @@ class PhoneServersScreenState extends State<PhoneServersScreen>
       final serverId = lib.serverId;
       if (serverId == null ||
           serverId == LocalLibraryClient.localServerId ||
-          serverId == DSPLAYServerClient.primaryServerId) {
+          serverId == DSplayServerClient.primaryServerId) {
         continue;
       }
       if (_hasProfileRegistryScope &&
           lib.backend.usesMediaBrowserApi &&
-          !DSPLAYExternalServerClient.isExternalServerId(serverId) &&
+          !DSplayExternalServerClient.isExternalServerId(serverId) &&
           !serverManager.isSelfHostedServer(serverId) &&
           !sources.containsKey(serverId)) {
         continue;

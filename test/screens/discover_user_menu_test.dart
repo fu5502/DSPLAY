@@ -258,7 +258,7 @@ void main() {
         'currentVersion': '2.26.26',
         'latestVersion': '2.28.0',
         'releaseUrl': 'https://github.com/fu5502/DSPLAY/releases/tag/2.28.0',
-        'releaseName': 'DSPLAY 2.28.0',
+        'releaseName': 'DSplay 2.28.0',
         'releaseNotes': 'Notes',
         'publishedAt': '2026-11-29T00:00:00Z',
         'assets': const <Map<String, dynamic>>[],

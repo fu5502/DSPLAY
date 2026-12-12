@@ -263,7 +263,7 @@ void main() {
     expect(find.byType(ScraperSettingsScreen), findsOneWidget);
   });
 
-  testWidgets('surfaces live cloud scan status and cancelling state from DSPLAYSessionBinder', (tester) async {
+  testWidgets('surfaces live cloud scan status and cancelling state from DSplaySessionBinder', (tester) async {
     resetSharedPreferencesForTest();
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -285,7 +285,7 @@ void main() {
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -338,7 +338,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSplaySessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(
@@ -404,7 +404,7 @@ void main() {
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -449,7 +449,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSplaySessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(
@@ -489,7 +489,7 @@ void main() {
   });
 
   test(
-    'DSPLAYSessionBinder.syncFromSession(awaitCloudSync: false) returns without waiting for slow initial account pull',
+    'DSplaySessionBinder.syncFromSession(awaitCloudSync: false) returns without waiting for slow initial account pull',
     () async {
       resetSharedPreferencesForTest();
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -513,7 +513,7 @@ void main() {
       );
       sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-      final binder = DSPLAYSessionBinder(
+      final binder = DSplaySessionBinder(
         sessionController: sessionController,
         serverManager: serverManager,
         localLibraryClient: localClient,
@@ -597,7 +597,7 @@ void main() {
     );
     sessionController.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: liveSession);
 
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -635,7 +635,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSplaySessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(
@@ -686,7 +686,7 @@ void main() {
     final serverManager = MultiServerManager();
     addTearDown(serverManager.dispose);
     final sessionController = AppSessionController(db: db, mountManager: mounts);
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -697,7 +697,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LibraryScanService>.value(value: scans),
-          ChangeNotifierProvider<DSPLAYSessionBinder?>.value(value: binder),
+          ChangeNotifierProvider<DSplaySessionBinder?>.value(value: binder),
           Provider<LibrarySettingsStore>.value(value: settingsStore),
         ],
         child: InputModeTracker(

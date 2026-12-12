@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "DSPLAY"
+    "title": "DSplay"
   },
   "appIcon": {
     "title": "应用图标",
@@ -9,8 +9,8 @@
     "locked": "包含在主题与图标包中",
     "lockedHint": "备用图标包含在主题与图标包中。",
     "changeFailed": "无法更改应用图标",
-    "launcherHint": "离开 DSPLAY 后，新图标将显示在主屏幕上。",
-    "tvLauncherHint": "离开 DSPLAY 后将显示新横幅。在电视重启之前，Android TV 可能仍会显示旧横幅。",
+    "launcherHint": "离开 DSplay 后，新图标将显示在主屏幕上。",
+    "tvLauncherHint": "离开 DSplay 后将显示新横幅。在电视重启之前，Android TV 可能仍会显示旧横幅。",
     "names": {
       "midnight": "午夜",
       "ember": "余烬",
@@ -53,7 +53,7 @@
     "quickConnectWaiting": "等待批准…",
     "quickConnectCancel": "取消",
     "quickConnectExpired": "Quick Connect 已过期。请重试。",
-    "localDataRecoveryRequired": "DSPLAY 无法安全恢复本地登录状态和待处理的播放数据。请重新登录。",
+    "localDataRecoveryRequired": "DSplay 无法安全恢复本地登录状态和待处理的播放数据。请重新登录。",
     "pinCheckRejected": "Plex PIN 检查被拒绝"
   },
   "common": {
@@ -159,14 +159,14 @@
     "downloadCancelled": "已取消下载",
     "downloadFailed": "下载失败：${error}",
     "installFailed": "无法启动安装程序",
-    "installPermissionRequired": "请在系统设置中允许 DSPLAY 安装未知应用，授权后返回此处即可继续安装。",
+    "installPermissionRequired": "请在系统设置中允许 DSplay 安装未知应用，授权后返回此处即可继续安装。",
     "openSettings": "前往设置",
     "retry": "重试",
     "restartToUpdate": "重启更新",
     "readyToRestart": "版本 ${version} 已准备就绪，重启后生效",
     "restarting": "正在重启...",
     "preparingUpdate": "正在准备更新...",
-    "restartPrompt": "是否立即重启 DSPLAY 以切换至版本 ${version}？如果选择稍后，下次打开 DSPLAY 时将自动进入新版本。",
+    "restartPrompt": "是否立即重启 DSplay 以切换至版本 ${version}？如果选择稍后，下次打开 DSplay 时将自动进入新版本。",
     "downloadInBackground": "后台下载更新",
     "installUpdate": "安装更新"
   },
@@ -178,7 +178,7 @@
     "customTheme": "自定义主题",
     "customThemeDescription": "自行挑选每种颜色",
     "appIcons": "应用图标",
-    "appIconsDescription": "选择备用 DSPLAY 图标",
+    "appIconsDescription": "选择备用 DSplay 图标",
     "buy": "以 ${price} 购买",
     "loadingPrice": "正在加载价格…",
     "restore": "恢复购买",
@@ -199,7 +199,7 @@
   },
   "settings": {
     "title": "设置",
-    "supportDeveloper": "支持 DSPLAY",
+    "supportDeveloper": "支持 DSplay",
     "supportDeveloperDescription": "通过 Liberapay 捐赠支持开发",
     "language": "语言",
     "theme": "主题",
@@ -346,7 +346,7 @@
     "importSettingsDescription": "从文件恢复偏好设置",
     "importSettingsConfirm": "这将替换您当前的设置。继续吗？",
     "importSettingsSuccess": "设置已导入",
-    "importSettingsInvalidFile": "此文件不是有效的 DSPLAY 设置导出",
+    "importSettingsInvalidFile": "此文件不是有效的 DSplay 设置导出",
     "importSettingsNoUser": "导入设置前请先登录",
     "shortcutsReset": "快捷键已重置为默认值",
     "resetShortcutsConfirm": "这将用默认快捷键替换你的自定义快捷键。继续吗？",
@@ -492,7 +492,7 @@
     "forceTvMode": "强制 TV 模式",
     "forceTvModeDescription": "强制 TV 布局。适用于无法自动检测的设备。需要重启。",
     "startInFullscreen": "以全屏模式启动",
-    "startInFullscreenDescription": "启动时以全屏模式打开 DSPLAY",
+    "startInFullscreenDescription": "启动时以全屏模式打开 DSplay",
     "exitFullscreenOnPlayerClose": "关闭播放器时退出全屏",
     "exitFullscreenOnPlayerCloseDescription": "关闭视频播放器时自动退出全屏模式",
     "autoHidePerformanceOverlay": "自动隐藏性能叠加层",
@@ -542,7 +542,7 @@
     "playerScopeGlobal": "所有位置",
     "playerScopeLibrary": "按媒体库",
     "playerScopeTitle": "按剧集或电影",
-    "exportDialogTitle": "导出 DSPLAY 设置"
+    "exportDialogTitle": "导出 DSplay 设置"
   },
   "themeEditor": {
     "builtIn": "内置",
@@ -780,8 +780,8 @@
     "deleteSharedFileHeading": {
       "other": "另外 ${n} 集存储在同一个文件中，也会一并删除："
     },
-    "deleteScopeUnverifiedProbeFailed": "DSPLAY 无法确认此操作会删除哪些文件，因此删除范围可能超出上面提到的项目。请取消后重试，或仍然删除。",
-    "deleteScopeUnverifiedNoFileInfo": "你的服务器没有提供此项目的文件详情，因此 DSPLAY 无法确认此操作会删除哪些文件。删除范围可能超出上面提到的项目。",
+    "deleteScopeUnverifiedProbeFailed": "DSplay 无法确认此操作会删除哪些文件，因此删除范围可能超出上面提到的项目。请取消后重试，或仍然删除。",
+    "deleteScopeUnverifiedNoFileInfo": "你的服务器没有提供此项目的文件详情，因此 DSplay 无法确认此操作会删除哪些文件。删除范围可能超出上面提到的项目。",
     "mediaDeletedSuccessfully": "媒体项已成功删除",
     "mediaFailedToDelete": "删除媒体项失败",
     "rate": "评分",
@@ -1066,7 +1066,7 @@
     "confirmAction": "确认操作"
   },
   "profiles": {
-    "addPlezyProfile": "添加 DSPLAY 用户资料",
+    "addPlezyProfile": "添加 DSplay 用户资料",
     "switchingProfile": "正在切换用户资料…",
     "deleteThisProfileTitle": "删除此用户资料？",
     "deleteThisProfileMessage": "移除 ${displayName}。连接不会受影响。",
@@ -1143,18 +1143,20 @@
     "accessDeniedMany": "${count} 台服务器拒绝此账户访问",
     "signInAgain": "重新登录",
     "editMediaBrowserTitle": "编辑 ${product} 连接",
-    "editMediaBrowserIntro": "为 ${serverName} 添加或移除 URL。DSPLAY 会使用延迟最低且可访问的 URL。"
+    "editMediaBrowserIntro": "为 ${serverName} 添加或移除 URL。DSplay 会使用延迟最低且可访问的 URL。"
   },
   "accountPreferences": {
     "sectionTitle": "账户偏好",
     "hubSubtitleSingle": "音频、字幕和媒体库选项已保存在 ${account} 上",
     "hubSubtitleMultiple": "音频、字幕和媒体库选项已保存在 ${count} 个账户上",
     "pickAccount": "每个账户都保存自己的偏好设置。选择要编辑的账户。",
-    "storedOnAccount": "这些选项保存在账户本身，因此所有登录该账户的应用都会使用它们——包括你其他设备上的 DSPLAY。",
+    "storedOnAccount": "这些选项保存在账户本身，因此所有登录该账户的应用都会使用它们——包括你其他设备上的 DSplay。",
     "noAccounts": "没有可配置的账户",
     "noAccountsHint": "登录 Plex，或连接 Jellyfin 或 Emby 服务器，该账户上保存的偏好设置就会显示在这里。",
     "unavailable": "无法访问此账户",
     "loadFailed": "无法加载这些偏好设置",
+    "serverRejectedWrite": "服务器没有保存这次修改，可能不支持在客户端修改账号偏好设置。",
+    "serverReadOnlyHint": "该媒体服务器不支持修改账号偏好，以下设置仅供查看。",
     "noPreference": "无偏好",
     "notSet": "未设置",
     "groups": {
@@ -1413,7 +1415,7 @@
     "sourceCode": "开源仓库",
     "upstreamProject": "上游项目致谢",
     "upstreamProjectDescription": "基于开源项目 Plezy 二次开发，独立维护与演进",
-    "copyright": "© 2026 DSPLAY"
+    "copyright": "© 2026 DSplay"
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",
@@ -1433,9 +1435,9 @@
     "uploadLogs": "上传日志"
   },
   "startup": {
-    "failedTitle": "DSPLAY 无法启动",
+    "failedTitle": "DSplay 无法启动",
     "failedBody": "启动过程中出现问题。以下详情指出了失败的原因。",
-    "failedBodyRepairable": "DSPLAY 的已保存设置文件已损坏，必须先重建才能启动。重试没有用——请选择“修复存储”。",
+    "failedBodyRepairable": "DSplay 的已保存设置文件已损坏，必须先重建才能启动。重试没有用——请选择“修复存储”。",
     "phaseLabel": "步骤",
     "showDetails": "显示详情",
     "hideDetails": "隐藏详情",
@@ -1444,16 +1446,16 @@
     "uploadDetails": "上传详情",
     "repairStorage": "修复存储",
     "repairTitle": "修复已存储的数据？",
-    "repairBodyCommon": "DSPLAY 的设置文件已损坏且无法读取。修复会将所有设置重置为默认值。",
+    "repairBodyCommon": "DSplay 的设置文件已损坏且无法读取。修复会将所有设置重置为默认值。",
     "repairBodyOneCredential": "有一项已保存的登录信息已损坏且无法读取。修复只会移除这一项，其他设置保持不变。",
     "repairBodySignInsKept": "你的服务器和个人资料应保持登录状态。",
     "repairBodySignInsLost": "保护已保存登录信息的密钥无法从此文件中恢复，因此你需要重新登录每个服务器和个人资料。媒体服务器上的内容不受影响。",
-    "repairBodySessionsUncertain": "追踪服务（MAL、AniList、Simkl、Trakt）和 Seerr 是分开存储的，可能保留也可能无法保留。DSPLAY 会明确告诉你保留了哪些。",
+    "repairBodySessionsUncertain": "追踪服务（MAL、AniList、Simkl、Trakt）和 Seerr 是分开存储的，可能保留也可能无法保留。DSplay 会明确告诉你保留了哪些。",
     "repairConfirm": "修复",
     "repairSucceeded": "存储已修复",
     "repairNeedsRestart": "存储已修复 — 需要重启",
-    "restartRequiredBody": "你的数据已修复，但 DSPLAY 需要重新启动后才能使用。请关闭 DSPLAY 并重新打开。",
-    "quitPlezy": "退出 DSPLAY",
+    "restartRequiredBody": "你的数据已修复，但 DSplay 需要重新启动后才能使用。请关闭 DSplay 并重新打开。",
+    "quitPlezy": "退出 DSplay",
     "repairFailed": "修复失败",
     "repairKeptSignIns": "你的服务器和个人资料仍然保持登录状态。",
     "repairLostSignIns": "保护已保存登录信息的密钥无法恢复。你需要重新登录每个服务器和个人资料。",
@@ -1462,7 +1464,7 @@
     "backupWarning": "其中包含你的登录凭据。请勿上传或分享。",
     "deleteBackup": "删除副本",
     "backupDeleted": "副本已删除。",
-    "previousFailureTitle": "DSPLAY 上次启动失败"
+    "previousFailureTitle": "DSplay 上次启动失败"
   },
   "licenses": {
     "relatedPackages": "相关软件包",
@@ -1858,7 +1860,7 @@
     "codeCopied": "房间代码已复制",
     "shareInvite": "分享邀请",
     "inviteCopied": "邀请已复制。请将其粘贴到消息中。",
-    "inviteMessage": "加入我在 DSPLAY 中的“一起看”房间：打开“一起看”，选择“加入房间”，然后输入 ${code}。",
+    "inviteMessage": "加入我在 DSplay 中的“一起看”房间：打开“一起看”，选择“加入房间”，然后输入 ${code}。",
     "openSessionControls": "打开“一起看”会话控制",
     "reconnecting": "正在重新连接…",
     "reconnectingDescription": "连接已中断。你将自动重新加入房间。",
@@ -1884,7 +1886,7 @@
     "chooseAnotherCopy": "选择其他副本",
     "dontPlay": "不播放",
     "unavailableTitle": "你没有此视频",
-    "unavailableDescription": "DSPLAY 在你的媒体库中找不到它。请自行选择副本或重新搜索。",
+    "unavailableDescription": "DSplay 在你的媒体库中找不到它。请自行选择副本或重新搜索。",
     "chooseCopy": "选择副本",
     "searchAgain": "重新搜索",
     "noCandidates": "在你的媒体库中未找到副本。",
@@ -1983,7 +1985,7 @@
       "relayFull": "“一起看”当前繁忙。请稍后再试。",
       "unreachable": "无法连接到“一起看”中继服务器。请检查网络连接。",
       "rateLimited": "尝试次数过多。请稍等片刻后重试。",
-      "clientBlocked": "此版本的 DSPLAY 无法使用该中继服务器。请更新应用。",
+      "clientBlocked": "此版本的 DSplay 无法使用该中继服务器。请更新应用。",
       "forbidden": "只有主持人可以执行此操作。",
       "notInRoom": "你不在房间中。",
       "alreadyInRoom": "你已在房间中。",
@@ -2081,14 +2083,14 @@
       "bannerAction": "详情",
       "sheetTitle": "后台下载已被阻止",
       "sheetTitleDegraded": "后台下载可能受限",
-      "sheetIntro": "Android 正在阻止 DSPLAY 在后台稳定下载。",
-      "sheetIntroDegraded": "你的设备限制了 DSPLAY 在后台下载的时机。",
-      "reasonBackgroundRestricted": "DSPLAY 的后台使用受到限制。请将其电池用量或后台使用设置为“不受限制”。",
-      "reasonStandbyRestricted": "Android 已将 DSPLAY 置于受限待机状态。请将其电池用量设为“不受限制”。",
+      "sheetIntro": "Android 正在阻止 DSplay 在后台稳定下载。",
+      "sheetIntroDegraded": "你的设备限制了 DSplay 在后台下载的时机。",
+      "reasonBackgroundRestricted": "DSplay 的后台使用受到限制。请将其电池用量或后台使用设置为“不受限制”。",
+      "reasonStandbyRestricted": "Android 已将 DSplay 置于受限待机状态。请将其电池用量设为“不受限制”。",
       "reasonDownloadChannelBlocked": "下载通知已关闭，因此可能无法查看进度或进行控制。",
       "reasonNotificationsDisabled": "通知已关闭。在 Android 13 或更高版本中，长时间后台下载需要开启通知。",
       "reasonDataSaver": "流量节省程序已开启，会阻止使用移动数据进行后台下载。使用 Wi-Fi 时下载应仍可进行。",
-      "reasonOemUnknown": "DSPLAY 在后台时，下载曾多次停止。请检查 DSPLAY 的电池用量或后台使用设置。",
+      "reasonOemUnknown": "DSplay 在后台时，下载曾多次停止。请检查 DSplay 的电池用量或后台使用设置。",
       "openSettings": "打开设置",
       "stillNotWorking": "设备专属帮助",
       "stillNotWorkingDescription": "查看适用于你设备的操作步骤；如果问题仍然存在，请通过设置 › 查看日志发送日志。",
@@ -2211,14 +2213,14 @@
       "connecting": "正在连接…",
       "searchingForDevices": "正在搜索设备…",
       "noDevicesFound": "未在网络中找到设备",
-      "noDevicesHint": "请在桌面端打开 DSPLAY，并确保设备连接到同一 Wi-Fi 网络",
+      "noDevicesHint": "请在桌面端打开 DSplay，并确保设备连接到同一 Wi-Fi 网络",
       "availableDevices": "可用设备",
       "manualConnection": "手动连接",
       "cryptoInitFailed": "无法启动局域网安全连接，请先开启或初始化局域网设备发现。",
       "validationHostRequired": "请输入主机地址",
       "validationHostFormat": "格式必须为 IP:端口（例如 192.168.1.100:48632）",
       "connectionTimedOut": "连接超时。请在两台设备上使用同一网络。",
-      "sessionNotFound": "未找到设备。请确认 DSPLAY 正在主机上运行。",
+      "sessionNotFound": "未找到设备。请确认 DSplay 正在主机上运行。",
       "authFailed": "认证失败，请先与该设备建立局域网配对信任。",
       "failedToConnect": "连接失败：${error}",
       "tapToTrustAndConnect": "未信任 · 点击发起信任并连接",
@@ -2469,11 +2471,11 @@
     "connected": "已连接",
     "connectedAs": "已以 @${username} 身份连接",
     "disconnectConfirm": "断开 Trakt 账户？",
-    "disconnectConfirmBody": "DSPLAY 将停止向 Trakt 发送事件。你可随时重新连接。",
+    "disconnectConfirmBody": "DSplay 将停止向 Trakt 发送事件。你可随时重新连接。",
     "scrobble": "实时同步播放状态",
     "scrobbleDescription": "播放期间将播放、暂停和停止事件发送到 Trakt。",
     "watchedSync": "同步已观看状态",
-    "watchedSyncDescription": "在 DSPLAY 中将内容标记为已观看时，也会在 Trakt 上标记为已观看。"
+    "watchedSyncDescription": "在 DSplay 中将内容标记为已观看时，也会在 Trakt 上标记为已观看。"
   },
   "seerr": {
     "title": "Seerr",
@@ -2485,10 +2487,10 @@
     "signInWithEmby": "使用 Emby 登录",
     "signInWithLocal": "使用本地账户",
     "email": "邮箱",
-    "noSignInMethods": "此 Seerr 实例未提供 DSPLAY 支持的登录方式。",
+    "noSignInMethods": "此 Seerr 实例未提供 DSplay 支持的登录方式。",
     "instance": "实例",
     "disconnectConfirm": "断开 Seerr 连接？",
-    "disconnectConfirmBody": "DSPLAY 将忘记此 Seerr 实例。可随时重新连接。",
+    "disconnectConfirmBody": "DSplay 将忘记此 Seerr 实例。可随时重新连接。",
     "request": "请求",
     "request4k": "请求 4K",
     "seasons": "季",
@@ -2513,7 +2515,7 @@
     "statusBlocklisted": "已加入屏蔽列表",
     "couldNotReach": "无法连接到 ${url}：${error}",
     "noInstanceAtUrl": "${url} 上没有 Seerr 实例（HTTP ${status}）",
-    "behindAuthProxy": "响应来自需要身份验证的反向代理（SSO 或 HTTP 认证），而非 Seerr。DSPLAY 无法通过它登录：请让 Seerr 的 /api/v1 路径为此应用绕过代理，或使用可直接访问 Seerr 的地址。",
+    "behindAuthProxy": "响应来自需要身份验证的反向代理（SSO 或 HTTP 认证），而非 Seerr。DSplay 无法通过它登录：请让 Seerr 的 /api/v1 路径为此应用绕过代理，或使用可直接访问 Seerr 的地址。",
     "invalidUrl": "输入服务器地址，例如 https://seerr.example.com",
     "quickConnectUnsupported": "此 Seerr 实例不支持 Quick Connect。需要 Seerr 3.4 或更高版本。",
     "notInitialized": "此 Seerr 实例尚未完成首次运行设置",
@@ -2536,7 +2538,7 @@
     "scrobble": "自动记录进度",
     "scrobbleDescription": "观看完一集或一部电影后更新你的列表。",
     "disconnectConfirm": "断开 ${service} 连接？",
-    "disconnectConfirmBody": "DSPLAY 将停止更新 ${service}。可随时重新连接。",
+    "disconnectConfirmBody": "DSplay 将停止更新 ${service}。可随时重新连接。",
     "connectFailed": "无法连接到 ${service}。请重试。",
     "names": {
       "mal": "MyAnimeList",
@@ -2547,10 +2549,10 @@
     },
     "simklReconnect": {
       "title": "重新连接 Simkl",
-      "subtitle": "Simkl 即将停用此连接所使用的登录方式。重新连接将打开 simkl.com 以授权 DSPLAY — DSPLAY 永远不会看到你的密码。你的观看记录仍保留在 Simkl 上。"
+      "subtitle": "Simkl 即将停用此连接所使用的登录方式。重新连接将打开 simkl.com 以授权 DSplay — DSplay 永远不会看到你的密码。你的观看记录仍保留在 Simkl 上。"
     },
     "deviceCode": {
-      "title": "在 ${service} 上激活 DSPLAY",
+      "title": "在 ${service} 上激活 DSplay",
       "instructions": "扫描二维码，或访问下方地址并输入此代码：",
       "openToActivate": "打开 ${service} 以激活",
       "copyCode": "复制激活代码",
@@ -2604,7 +2606,7 @@
     "addConnectionTitleScoped": "添加到 ${name}",
     "signInWithPlexCard": "使用 Plex 登录",
     "signInWithPlexCardSubtitle": "授权此设备。共享服务器会被添加。",
-    "signInWithPlexCardSubtitleScoped": "授权一个 Plex 账户。Plex Home 用户将成为 DSPLAY 用户资料。",
+    "signInWithPlexCardSubtitleScoped": "授权一个 Plex 账户。Plex Home 用户将成为 DSplay 用户资料。",
     "connectToMediaBrowserCard": "连接到 ${product}",
     "connectToMediaBrowserCardSubtitle": "输入你的服务器 URL、用户名和密码。",
     "connectToMediaBrowserCardSubtitleScoped": "登录你的 ${product} 服务器。将绑定到 ${name}。",
@@ -2631,7 +2633,7 @@
     "redirectUnsupportedEnterFinal": "服务器重定向到了不受支持的 URL。请直接输入最终的 ${product} URL。"
   },
   "deepLinks": {
-    "invalid": "这个 DSPLAY 链接无效。",
+    "invalid": "这个 DSplay 链接无效。",
     "profileNotFound": "没有与“${profile}”匹配的用户。",
     "serverUnavailable": "无法连接到这个链接对应的服务器。",
     "notFound": "在媒体库中找不到这个条目。",
@@ -2829,7 +2831,7 @@
     "mediaSources": "本地挂载",
     "scraperSettingsDescription": "官方元数据服务与刮削语言偏好",
     "metadataServiceTitle": "官方元数据服务",
-    "metadataServiceOfficial": "当前使用 DSPLAY 官方通用元数据服务",
+    "metadataServiceOfficial": "当前使用 DSplay 官方通用元数据服务",
     "metadataServiceSelfHosted": "当前使用自建服务器元数据服务",
     "metadataServiceCustom": "当前使用自建元数据服务器",
     "metadataServerTitle": "元数据服务器",
@@ -2970,7 +2972,7 @@
     "cameraPermissionRequired": "需要授予相机权限以扫描登录二维码。",
     "cameraError": "相机无法打开：${error}",
     "qrErrNotSignedIn": "手机端尚未登录同步账号。",
-    "qrErrInvalidUri": "无法识别该二维码，请确认扫描的是 DSPLAY 同步登录二维码。",
+    "qrErrInvalidUri": "无法识别该二维码，请确认扫描的是 DSplay 同步登录二维码。",
     "qrErrServerMismatch": "二维码所属服务器 (${target}) 与当前手机端登录服务器 (${current}) 不一致，请切换至对应服务器后重试。",
     "qrErrExpired": "二维码已过期，请在电脑或电视上刷新后重新扫描。",
     "syncNow": "立即同步",
@@ -3040,7 +3042,7 @@
     "modeOfflineTitle": "离线模式（本地）",
     "modeOfflineDesc": "支持本地目录、SMB、WebDAV 与夸克网盘挂载，通过官方元数据服务直接刮削。",
     "modeSelfHostedTitle": "自建服务器",
-    "modeSelfHostedDesc": "登录自建的 DSPLAY 媒体服务器，观看服务端媒体库、外部关联库并管理挂载源。",
+    "modeSelfHostedDesc": "登录自建的 DSplay 媒体服务器，观看服务端媒体库、外部关联库并管理挂载源。",
     "selfHostedLoginTitle": "登录自建服务器",
     "serverUrlLabel": "服务器地址",
     "serverUrlHint": "例如 http://192.168.1.10:8090 或 https://media.example.com",

@@ -8,8 +8,8 @@ import '../session/app_session_models.dart';
 import '../utils/app_logger.dart';
 
 /// Server-Sent Events push channel subscribing to `dsplay-server` `/api/v1/events`.
-class DSPLAYEventChannel implements LibraryEventChannel {
-  DSPLAYEventChannel({
+class DSplayEventChannel implements LibraryEventChannel {
+  DSplayEventChannel({
     required this.serverId,
     required String baseUrl,
     required this.accessToken,
@@ -98,7 +98,7 @@ class DSPLAYEventChannel implements LibraryEventChannel {
       final response = await request.close();
       if (!_running || _disposed || gen != _generation) return;
       if (response.statusCode == HttpStatus.unauthorized || response.statusCode == HttpStatus.forbidden) {
-        appLogger.w('DSPLAYEventChannel unauthorized (${response.statusCode}); stopping SSE');
+        appLogger.w('DSplayEventChannel unauthorized (${response.statusCode}); stopping SSE');
         stop();
         return;
       }
@@ -140,7 +140,7 @@ class DSPLAYEventChannel implements LibraryEventChannel {
       }
     } catch (e) {
       if (_running && !_disposed && gen == _generation) {
-        appLogger.d('DSPLAYEventChannel disconnected: $e');
+        appLogger.d('DSplayEventChannel disconnected: $e');
       }
     } finally {
       client.close(force: true);
@@ -149,7 +149,7 @@ class DSPLAYEventChannel implements LibraryEventChannel {
 
     if (!_running || _disposed || gen != _generation) return;
     if (_retryAttempt >= _maxRetries) {
-      appLogger.d('DSPLAYEventChannel reached max retries; stopping quietly');
+      appLogger.d('DSplayEventChannel reached max retries; stopping quietly');
       _running = false;
       return;
     }

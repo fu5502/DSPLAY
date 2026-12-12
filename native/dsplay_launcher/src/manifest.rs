@@ -536,7 +536,7 @@ pub fn resolve_launch_decision(install_root: &Path) -> Result<LaunchDecision, St
     }
 
     Err(format!(
-        "No valid DSPLAY application version directory (app or app-*) found in {}",
+        "No valid DSplay application version directory (app or app-*) found in {}",
         install_root.display()
     ))
 }

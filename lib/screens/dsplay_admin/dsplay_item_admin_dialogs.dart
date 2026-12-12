@@ -14,43 +14,43 @@ import 'dsplay_admin_guard.dart';
 
 /// Opens the server-authoritative Manual Match dialog for a `dsplay-server` item
 /// on PC & mobile. Returns `true` if a match was applied.
-Future<bool> showDSPLAYManualMatchDialog(BuildContext context, MediaItem item) async {
+Future<bool> showDSplayManualMatchDialog(BuildContext context, MediaItem item) async {
   if (PlatformDetector.isTV()) return false;
-  final binder = maybeReadDSPLAYBinder(context);
+  final binder = maybeReadDSplayBinder(context);
   final admin = binder?.adminService;
   if (admin == null) return false;
   return await showDialog<bool>(
         context: context,
-        builder: (_) => _DSPLAYManualMatchDialog(admin: admin, primaryClient: binder?.primaryClient, item: item),
+        builder: (_) => _DSplayManualMatchDialog(admin: admin, primaryClient: binder?.primaryClient, item: item),
       ) ??
       false;
 }
 
 /// Opens the server-authoritative Metadata Edit dialog for a `dsplay-server` item
 /// on PC & mobile. Returns `true` if changes were saved.
-Future<bool> showDSPLAYMetadataEditDialog(BuildContext context, MediaItem item) async {
+Future<bool> showDSplayMetadataEditDialog(BuildContext context, MediaItem item) async {
   if (PlatformDetector.isTV()) return false;
-  final admin = resolveDSPLAYAdminService(context);
+  final admin = resolveDSplayAdminService(context);
   if (admin == null) return false;
   return await showDialog<bool>(
         context: context,
-        builder: (_) => _DSPLAYMetadataEditDialog(admin: admin, item: item),
+        builder: (_) => _DSplayMetadataEditDialog(admin: admin, item: item),
       ) ??
       false;
 }
 
-class _DSPLAYManualMatchDialog extends StatefulWidget {
-  const _DSPLAYManualMatchDialog({required this.admin, required this.primaryClient, required this.item});
+class _DSplayManualMatchDialog extends StatefulWidget {
+  const _DSplayManualMatchDialog({required this.admin, required this.primaryClient, required this.item});
 
-  final DSPLAYAdminService admin;
-  final DSPLAYServerClient? primaryClient;
+  final DSplayAdminService admin;
+  final DSplayServerClient? primaryClient;
   final MediaItem item;
 
   @override
-  State<_DSPLAYManualMatchDialog> createState() => _DSPLAYManualMatchDialogState();
+  State<_DSplayManualMatchDialog> createState() => _DSplayManualMatchDialogState();
 }
 
-class _DSPLAYManualMatchDialogState extends State<_DSPLAYManualMatchDialog> {
+class _DSplayManualMatchDialogState extends State<_DSplayManualMatchDialog> {
   static const List<String> _providers = ['all', 'tmdb', 'douban', 'bangumi', 'anilist', 'imdb', 'tvdb'];
   static const List<String?> _shelves = [null, 'movie', 'show', 'anime', 'variety', 'documentary'];
 
@@ -60,7 +60,7 @@ class _DSPLAYManualMatchDialogState extends State<_DSPLAYManualMatchDialog> {
   String _provider = 'all';
   String? _shelf;
   String? _filePath;
-  List<DSPLAYScrapeCandidate>? _results;
+  List<DSplayScrapeCandidate>? _results;
   String? _error;
   bool _busy = false;
 
@@ -117,7 +117,7 @@ class _DSPLAYManualMatchDialogState extends State<_DSPLAYManualMatchDialog> {
     }
   }
 
-  Future<void> _apply(DSPLAYScrapeCandidate candidate) async {
+  Future<void> _apply(DSplayScrapeCandidate candidate) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -299,17 +299,17 @@ class _DSPLAYManualMatchDialogState extends State<_DSPLAYManualMatchDialog> {
   }
 }
 
-class _DSPLAYMetadataEditDialog extends StatefulWidget {
-  const _DSPLAYMetadataEditDialog({required this.admin, required this.item});
+class _DSplayMetadataEditDialog extends StatefulWidget {
+  const _DSplayMetadataEditDialog({required this.admin, required this.item});
 
-  final DSPLAYAdminService admin;
+  final DSplayAdminService admin;
   final MediaItem item;
 
   @override
-  State<_DSPLAYMetadataEditDialog> createState() => _DSPLAYMetadataEditDialogState();
+  State<_DSplayMetadataEditDialog> createState() => _DSplayMetadataEditDialogState();
 }
 
-class _DSPLAYMetadataEditDialogState extends State<_DSPLAYMetadataEditDialog> {
+class _DSplayMetadataEditDialogState extends State<_DSplayMetadataEditDialog> {
   static const List<String> _shelves = ['movie', 'show', 'anime', 'variety', 'documentary'];
 
   final _title = TextEditingController();

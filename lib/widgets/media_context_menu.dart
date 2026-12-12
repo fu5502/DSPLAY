@@ -689,7 +689,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       if (isMovieOrShow && mediaItem.serverId == LocalLibraryClient.localServerId)
         _MenuAction(value: 'local_match', icon: Symbols.manage_search_rounded, label: t.storage.manualMatch),
       // Server-authoritative item administration for `dsplay-server` (PC & mobile only).
-      if (isMovieOrShow && mediaItem.serverId == DSPLAYServerClient.primaryServerId && !PlatformDetector.isTV()) ...[
+      if (isMovieOrShow && mediaItem.serverId == DSplayServerClient.primaryServerId && !PlatformDetector.isTV()) ...[
         _MenuAction(value: 'dsplay_match', icon: Symbols.manage_search_rounded, label: t.serverAdmin.manualMatch),
         _MenuAction(value: 'dsplay_edit_metadata', icon: Symbols.edit_rounded, label: t.serverAdmin.editMetadata),
         _MenuAction(
@@ -963,20 +963,20 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         if (context.mounted) await _handleLocalMatch(context, mediaItem);
         break;
       case 'dsplay_match':
-        if (context.mounted && await showDSPLAYManualMatchDialog(context, mediaItem)) {
+        if (context.mounted && await showDSplayManualMatchDialog(context, mediaItem)) {
           _notifyRefresh(mediaItem);
         }
         break;
       case 'dsplay_edit_metadata':
-        if (context.mounted && await showDSPLAYMetadataEditDialog(context, mediaItem)) {
+        if (context.mounted && await showDSplayMetadataEditDialog(context, mediaItem)) {
           _notifyRefresh(mediaItem);
         }
         break;
       case 'dsplay_refresh_metadata':
-        if (context.mounted) await _handleDSPLAYRefresh(context, mediaItem);
+        if (context.mounted) await _handleDSplayRefresh(context, mediaItem);
         break;
       case 'dsplay_unmatch':
-        if (context.mounted) await _handleDSPLAYUnmatch(context, mediaItem);
+        if (context.mounted) await _handleDSplayUnmatch(context, mediaItem);
         break;
       case 'remove_from_collection':
         await _handleRemoveFromCollection(context, mediaItem);
@@ -1285,8 +1285,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     if (await showManualMatchDialog(context, view.item)) _notifyRefresh(item);
   }
 
-  Future<void> _handleDSPLAYRefresh(BuildContext context, MediaItem item) async {
-    final admin = resolveDSPLAYAdminService(context);
+  Future<void> _handleDSplayRefresh(BuildContext context, MediaItem item) async {
+    final admin = resolveDSplayAdminService(context);
     if (admin == null) return;
     try {
       await admin.refreshItemMetadata(item.id);
@@ -1300,8 +1300,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     }
   }
 
-  Future<void> _handleDSPLAYUnmatch(BuildContext context, MediaItem item) async {
-    final admin = resolveDSPLAYAdminService(context);
+  Future<void> _handleDSplayUnmatch(BuildContext context, MediaItem item) async {
+    final admin = resolveDSplayAdminService(context);
     if (admin == null) return;
     final confirmed = await showConfirmDialog(
       context,

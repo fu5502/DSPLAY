@@ -15,17 +15,17 @@ import 'dsplay_admin_guard.dart';
 
 /// Server-authoritative management of external Emby / Jellyfin servers proxied
 /// separately by `dsplay-server` (PC & mobile only; hidden on TV).
-class DSPLAYExternalServersScreen extends StatefulWidget {
-  const DSPLAYExternalServersScreen({super.key});
+class DSplayExternalServersScreen extends StatefulWidget {
+  const DSplayExternalServersScreen({super.key});
 
   @override
-  State<DSPLAYExternalServersScreen> createState() => _DSPLAYExternalServersScreenState();
+  State<DSplayExternalServersScreen> createState() => _DSplayExternalServersScreenState();
 }
 
-class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScreen> {
+class _DSplayExternalServersScreenState extends State<DSplayExternalServersScreen> {
   static const double _maxWidth = 860;
 
-  List<DSPLAYExternalServerSummary> _servers = const [];
+  List<DSplayExternalServerSummary> _servers = const [];
   bool _loading = true;
   String? _error;
 
@@ -35,7 +35,7 @@ class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScree
     unawaited(_load());
   }
 
-  DSPLAYAdminService? get _admin => resolveDSPLAYAdminService(context);
+  DSplayAdminService? get _admin => resolveDSplayAdminService(context);
 
   Future<void> _load({bool silent = false}) async {
     final admin = _admin;
@@ -67,12 +67,12 @@ class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScree
   }
 
   Future<void> _syncBinderAndReload() async {
-    final binder = maybeReadDSPLAYBinder(context);
+    final binder = maybeReadDSplayBinder(context);
     await binder?.refreshExternalServers();
     if (mounted) await _load(silent: true);
   }
 
-  Future<void> _openEditor([DSPLAYExternalServerSummary? existing]) async {
+  Future<void> _openEditor([DSplayExternalServerSummary? existing]) async {
     final admin = _admin;
     if (admin == null) return;
     final saved = await showDialog<bool>(
@@ -84,7 +84,7 @@ class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScree
     }
   }
 
-  Future<void> _toggleEnabled(DSPLAYExternalServerSummary srv, bool enabled) async {
+  Future<void> _toggleEnabled(DSplayExternalServerSummary srv, bool enabled) async {
     final admin = _admin;
     if (admin == null) return;
     try {
@@ -95,7 +95,7 @@ class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScree
     }
   }
 
-  Future<void> _confirmDelete(DSPLAYExternalServerSummary srv) async {
+  Future<void> _confirmDelete(DSplayExternalServerSummary srv) async {
     final admin = _admin;
     if (admin == null) return;
     final confirmed = await showConfirmDialog(
@@ -117,8 +117,8 @@ class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScree
   @override
   Widget build(BuildContext context) {
     final session = maybeWatchAppSession(context);
-    final binder = maybeWatchDSPLAYBinder(context);
-    if (PlatformDetector.isTV() || !canUseDSPLAYAdmin(session: session, binder: binder)) {
+    final binder = maybeWatchDSplayBinder(context);
+    if (PlatformDetector.isTV() || !canUseDSplayAdmin(session: session, binder: binder)) {
       return buildTvAdminBlockedScaffold(context, t.serverAdmin.externalServersTitle);
     }
 
@@ -242,8 +242,8 @@ class _DSPLAYExternalServersScreenState extends State<DSPLAYExternalServersScree
 class _ExternalServerDialog extends StatefulWidget {
   const _ExternalServerDialog({required this.admin, this.existing});
 
-  final DSPLAYAdminService admin;
-  final DSPLAYExternalServerSummary? existing;
+  final DSplayAdminService admin;
+  final DSplayExternalServerSummary? existing;
 
   @override
   State<_ExternalServerDialog> createState() => _ExternalServerDialogState();

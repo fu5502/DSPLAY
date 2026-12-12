@@ -64,12 +64,12 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "io.github.fu5502\0"
-            VALUE "FileDescription", "DSPLAY\0"
+            VALUE "FileDescription", "DSplay\0"
             VALUE "FileVersion", "1.0.0\0"
-            VALUE "InternalName", "DSPLAY\0"
+            VALUE "InternalName", "DSplay\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 io.github.fu5502. All rights reserved.\0"
             VALUE "OriginalFilename", "dsplay.exe\0"
-            VALUE "ProductName", "DSPLAY\0"
+            VALUE "ProductName", "DSplay\0"
             VALUE "ProductVersion", "1.0.0\0"
         END
     END

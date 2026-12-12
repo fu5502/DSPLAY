@@ -14,7 +14,7 @@ enum VerticalBarEdge { left, right }
 
 enum HingeStatus { closed, partiallyOpen, fullyOpen, unknown }
 
-/// iPhone Duo layout signals bridged from `DSPLAYFlutterViewController`.
+/// iPhone Duo layout signals bridged from `DSplayFlutterViewController`.
 /// Empty on every other device and on iOS before 27.1.
 @immutable
 class IphoneDuoState {

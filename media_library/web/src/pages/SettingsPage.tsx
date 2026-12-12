@@ -1038,7 +1038,7 @@ export const SettingsPage: React.FC = () => {
                   <label>服务器显示名称</label>
                   <input
                     className="input"
-                    placeholder="DSPLAY Media Library"
+                    placeholder="DSplay Media Library"
                     value={serverName}
                     onChange={(e) => setServerName(e.target.value)}
                   />

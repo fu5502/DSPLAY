@@ -284,7 +284,7 @@ var driveResultPage = template.Must(template.New("result").Parse(`<!doctype html
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} - DSPLAY</title>
+<title>{{.Title}} - DSplay</title>
 <style>
   :root { color-scheme: light dark; }
   body {
@@ -340,7 +340,7 @@ var driveResultPage = template.Must(template.New("result").Parse(`<!doctype html
           window.close();
           setTimeout(function () {
             if (!window.closed && countdown) {
-              countdown.textContent = '浏览器限制了自动关闭，请手动关闭此标签页并返回 DSPLAY。';
+              countdown.textContent = '浏览器限制了自动关闭，请手动关闭此标签页并返回 DSplay。';
             }
           }, 350);
         }
@@ -360,7 +360,7 @@ var driveResultPage = template.Must(template.New("result").Parse(`<!doctype html
       })();
     </script>
     {{else}}
-    <p class="sub">你可以关闭此页面并返回 DSPLAY 重试。</p>
+    <p class="sub">你可以关闭此页面并返回 DSplay 重试。</p>
     {{end}}
   </main>
 </body>
@@ -423,7 +423,7 @@ func (s *Server) driveBegin(w http.ResponseWriter, r *http.Request) {
 		id, p, now,
 	).Scan(&state, &verifier)
 	if e != nil {
-		drivePage(w, 400, "授权链接已失效，请在 DSPLAY 重新开始。")
+		drivePage(w, 400, "授权链接已失效，请在 DSplay 重新开始。")
 		return
 	}
 	a, e := s.driveApp(p)
@@ -446,7 +446,7 @@ func (s *Server) driveBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, _ := res.RowsAffected()
 	if rows != 1 {
-		drivePage(w, 409, "该授权会话已结束，请在 DSPLAY 重新开始。")
+		drivePage(w, 409, "该授权会话已结束，请在 DSplay 重新开始。")
 		return
 	}
 	cookieProof := state
@@ -466,7 +466,7 @@ func (s *Server) driveCallback(w http.ResponseWriter, r *http.Request) {
 		proof = q.Get("nonce")
 	}
 	if proof == "" {
-		drivePage(w, 400, "授权未完成，请返回 DSPLAY 重新开始。")
+		drivePage(w, 400, "授权未完成，请返回 DSplay 重新开始。")
 		return
 	}
 	ck, e := r.Cookie(driveCookieName(p, proof))
@@ -523,10 +523,10 @@ func (s *Server) driveCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = s.Store.DB().Exec("UPDATE drive_logins SET status='failed' WHERE id=?", id)
-		drivePage(w, 502, "网盘授权未完成，请检查应用权限和回调地址，再回到 DSPLAY 重试。")
+		drivePage(w, 502, "网盘授权未完成，请检查应用权限和回调地址，再回到 DSplay 重试。")
 		return
 	}
-	drivePage(w, 200, "授权成功，请返回 DSPLAY 继续操作。")
+	drivePage(w, 200, "授权成功，请返回 DSplay 继续操作。")
 }
 
 var errWrongDriveAccount = errors.New("请选择原挂载绑定的网盘账号")

@@ -5,9 +5,9 @@ window.primaryLayouts = function(p,d,dev,v,ui){
  const pills=items=>'<div class="v-filterline">'+items.map((s,i)=>'<span class="'+(i?'':'chosen')+'">'+txt(s)+'</span>').join('')+'</div>';
  if(p.id==='auth-device-qr'){
   const entry={a:'打开首页右上角头像，选择「扫一扫登录 TV」。',b:'在设置中点「扫一扫登录 TV」。',c:'点首页右上角「扫码登录 TV」。'}[v];
-  const brand='<div class="v-auth-brand">'+pict('../../assets/dsplay_icon.png')+'<b>DSPLAY</b></div>';
+  const brand='<div class="v-auth-brand">'+pict('../../assets/dsplay_icon.png')+'<b>DSplay</b></div>';
   const code='<div class="v-login-code">'+pict('art/demo-qr.png')+'<small>2 分 41 秒后过期</small></div>';
-  const instructions='<div class="v-auth-steps"><div><i>1</i><span><b>用手机打开 DSPLAY</b><small>'+entry+'</small></span></div><div><i>2</i><span><b>扫码并确认设备</b><small>核对设备名称后，在手机上确认登录。</small></span></div></div>';
+  const instructions='<div class="v-auth-steps"><div><i>1</i><span><b>用手机打开 DSplay</b><small>'+entry+'</small></span></div><div><i>2</i><span><b>扫码并确认设备</b><small>核对设备名称后，在手机上确认登录。</small></span></div></div>';
   const manual=act('使用账号密码登录',v==='c','auth-password','user');
   return '<div class="v-qr-scene">'+(v==='a'?pict('v2/night-ferry.webp','v-auth-wall'):'')+brand+'<div class="v-pairing"><div class="v-pair-lead"><h2>'+txt(d.title)+'</h2>'+instructions+manual+'</div>'+code+'</div></div>';
  }
@@ -16,7 +16,7 @@ window.primaryLayouts = function(p,d,dev,v,ui){
   const f=(d.fields||[]).map(([name,hint])=>'<div><b>'+txt(name)+'</b><span>'+txt(hint)+'</span></div>').join('');
   const form=entry?(d.rows||[]).map(([name,hint],i)=>route(i?partner:'home','<i>'+icon(i?'user':'grid')+'</i><span><b>'+txt(name)+'</b><small>'+txt(hint)+'</small></span>'+icon('next'),'v-auth-choice')).join(''):'<div class="v-fields">'+f+'</div><div class="v-actions">'+act(d.actions[0],true,'home')+act(register?'已有账号':'注册账号',false,register?'auth-password':'auth-register')+'</div>';
   const copy=entry?'家庭影院':register?'创建账号':'账号登录';
-  return '<div class="v-credentials"><div class="v-credential-art">'+pict('v2/night-ferry.webp','v-photo')+'<div class="v-shade"></div><div class="v-auth-brand">'+pict('../../assets/dsplay_icon.png')+'<b>DSPLAY</b></div></div><section class="v-credential-form"><small>'+copy+'</small><h2>'+txt(d.title)+'</h2>'+((d.hint&&!entry)?'<p>'+txt(d.hint)+'</p>':'')+form+'</section></div>';
+  return '<div class="v-credentials"><div class="v-credential-art">'+pict('v2/night-ferry.webp','v-photo')+'<div class="v-shade"></div><div class="v-auth-brand">'+pict('../../assets/dsplay_icon.png')+'<b>DSplay</b></div></div><section class="v-credential-form"><small>'+copy+'</small><h2>'+txt(d.title)+'</h2>'+((d.hint&&!entry)?'<p>'+txt(d.hint)+'</p>':'')+form+'</section></div>';
  }
  if(p.id==='movie-detail'){
   const play=act(d.movie.position?'继续播放':'播放影片',true,'player','play'),more=act('更多',false,'media-actions','more');

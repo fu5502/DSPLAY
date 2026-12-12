@@ -42,7 +42,7 @@ const name = {
 };
 const platform = {
   tv: "Android TV",
-  pc: "Windows 11 · DSPLAY",
+  pc: "Windows 11 · DSplay",
   web: "Edge · Windows 11",
 };
 const paths = {
@@ -68,7 +68,7 @@ function brand(small = false) {
   return (
     '<div class="brand ' +
     (small ? "mini" : "") +
-    '"><img src="../../assets/dsplay_icon.png" alt="">DSPLAY</div>'
+    '"><img src="../../assets/dsplay_icon.png" alt="">DSplay</div>'
   );
 }
 function reset() {
@@ -146,7 +146,7 @@ function code() {
   );
 }
 function help() {
-  return '<p class="qr-help">打开手机 DSPLAY，点右上角头像<br>选择 <strong>「扫一扫登录」</strong></p>';
+  return '<p class="qr-help">打开手机 DSplay，点右上角头像<br>选择 <strong>「扫一扫登录」</strong></p>';
 }
 function fields() {
   const isAdmin = view === "admin";
@@ -191,8 +191,8 @@ function tv() {
   if (!loginOpen) return library();
   const isQr = method === "qr";
   const instructions = isQr
-    ? "打开手机 DSPLAY，点媒体库右上角头像，<br>选择「扫一扫登录」。"
-    : "使用 DSPLAY 账号，<br>同步你的片库和观看进度。";
+    ? "打开手机 DSplay，点媒体库右上角头像，<br>选择「扫一扫登录」。"
+    : "使用 DSplay 账号，<br>同步你的片库和观看进度。";
   return (
     '<section class="tv">' +
     brand() +
@@ -264,7 +264,7 @@ function pc() {
     home +
     `<div class="modal-scrim"><section class="pc-dialog" role="dialog" aria-modal="true" aria-labelledby="pc-heading">
     <button class="close-login" data-action="close" aria-label="关闭登录弹窗">×</button>
-    <h2 id="pc-heading">${qr ? "扫码登录 DSPLAY" : method === "register" ? "注册 DSPLAY" : "密码登录 DSPLAY"}</h2>
+    <h2 id="pc-heading">${qr ? "扫码登录 DSplay" : method === "register" ? "注册 DSplay" : "密码登录 DSplay"}</h2>
     ${qr ? code() + help() : fields()}
     <div class="change-method"><button class="link" data-action="${qr ? "password" : "qr"}">${qr ? "使用账号密码登录" : "使用手机扫码登录"}</button></div>
     </section></div>`

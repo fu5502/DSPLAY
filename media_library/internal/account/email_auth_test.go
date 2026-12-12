@@ -45,7 +45,7 @@ func mailCapture(t *testing.T) (*httptest.Server, chan outboundMail) {
 	}))
 	t.Cleanup(srv.Close)
 	t.Setenv("LIBRARY_MAIL_RESEND_API_KEY", "test-key")
-	t.Setenv("LIBRARY_MAIL_FROM", "DSPLAY <no-reply@mail.example.com>")
+	t.Setenv("LIBRARY_MAIL_FROM", "DSplay <no-reply@mail.example.com>")
 	t.Setenv("LIBRARY_MAIL_ENDPOINT", srv.URL)
 	return srv, mails
 }

@@ -27,7 +27,7 @@ const (
 var (
 	ErrPayloadTooLarge = errors.New("client log payload exceeds maximum allowed size")
 
-	reAppHeader = regexp.MustCompile(`(?i)^(?:DSPLAY|Plezy)\s+v?(\d.+)$`)
+	reAppHeader = regexp.MustCompile(`(?i)^(?:DSplay|Plezy)\s+v?(\d.+)$`)
 )
 
 // RecordSummary represents a stored client diagnostic log without the full body.

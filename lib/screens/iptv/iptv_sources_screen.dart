@@ -75,7 +75,7 @@ class _IptvSourcesScreenState extends State<IptvSourcesScreen> {
   }
 
   Future<void> _syncNow() async {
-    final binder = maybeReadDSPLAYBinder(context);
+    final binder = maybeReadDSplayBinder(context);
     if (binder == null || _syncing) return;
     setState(() => _syncing = true);
     try {
@@ -92,7 +92,7 @@ class _IptvSourcesScreenState extends State<IptvSourcesScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<IptvProvider>();
     final appSession = maybeWatchAppSession(context);
-    final dsplayBinder = maybeWatchDSPLAYBinder(context);
+    final dsplayBinder = maybeWatchDSplayBinder(context);
     final isSelfHosted = (appSession?.isSelfHosted ?? false) || provider.isCloudMode;
     final sources = provider.localSources;
     return SourceSettingsPage(

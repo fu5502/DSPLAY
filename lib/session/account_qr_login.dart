@@ -66,7 +66,7 @@ class AccountQrLogin {
         uri.pathSegments.length != 1 ||
         !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(uri.pathSegments.single) ||
         !uri.hasFragment) {
-      throw const FormatException('请扫描 DSPLAY 登录页上的二维码。');
+      throw const FormatException('请扫描 DSplay 登录页上的二维码。');
     }
     final id = uri.pathSegments.single;
     final pub = base64Encode(base64Url.decode(uri.fragment));

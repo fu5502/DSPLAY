@@ -13,19 +13,19 @@ import 'dsplay_admin_guard.dart';
 
 /// Server-authoritative scraper, metadata provider & task configuration screen
 /// for self-hosted `dsplay-server` (PC & mobile only; hidden on TV).
-class DSPLAYScraperSettingsScreen extends StatefulWidget {
-  const DSPLAYScraperSettingsScreen({super.key});
+class DSplayScraperSettingsScreen extends StatefulWidget {
+  const DSplayScraperSettingsScreen({super.key});
 
   @override
-  State<DSPLAYScraperSettingsScreen> createState() => _DSPLAYScraperSettingsScreenState();
+  State<DSplayScraperSettingsScreen> createState() => _DSplayScraperSettingsScreenState();
 }
 
-class _DSPLAYScraperSettingsScreenState extends State<DSPLAYScraperSettingsScreen> {
+class _DSplayScraperSettingsScreenState extends State<DSplayScraperSettingsScreen> {
   static const double _maxWidth = 860;
   static const List<String> _languages = ['zh-CN', 'zh-TW', 'zh-HK', 'en-US', 'ja-JP', 'ko-KR'];
 
-  DSPLAYServerSettings? _settings;
-  DSPLAYTaskStatus? _tasks;
+  DSplayServerSettings? _settings;
+  DSplayTaskStatus? _tasks;
   bool _loading = true;
   bool _saving = false;
   bool _testing = false;
@@ -73,9 +73,9 @@ class _DSPLAYScraperSettingsScreenState extends State<DSPLAYScraperSettingsScree
     super.dispose();
   }
 
-  DSPLAYAdminService? get _admin => resolveDSPLAYAdminService(context);
+  DSplayAdminService? get _admin => resolveDSplayAdminService(context);
 
-  void _applySettingsToForm(DSPLAYServerSettings s) {
+  void _applySettingsToForm(DSplayServerSettings s) {
     _settings = s;
     _tmdbKey.clear();
     _clearTmdbKey = false;
@@ -174,7 +174,7 @@ class _DSPLAYScraperSettingsScreenState extends State<DSPLAYScraperSettingsScree
     }
   }
 
-  Future<void> _runTest(Future<DSPLAYTestResult> Function() fn, String label) async {
+  Future<void> _runTest(Future<DSplayTestResult> Function() fn, String label) async {
     if (_testing) return;
     setState(() {
       _testing = true;
@@ -227,8 +227,8 @@ class _DSPLAYScraperSettingsScreenState extends State<DSPLAYScraperSettingsScree
   @override
   Widget build(BuildContext context) {
     final session = maybeWatchAppSession(context);
-    final binder = maybeWatchDSPLAYBinder(context);
-    if (PlatformDetector.isTV() || !canUseDSPLAYAdmin(session: session, binder: binder)) {
+    final binder = maybeWatchDSplayBinder(context);
+    if (PlatformDetector.isTV() || !canUseDSplayAdmin(session: session, binder: binder)) {
       return buildTvAdminBlockedScaffold(context, t.serverAdmin.scraperTitle);
     }
 
@@ -279,8 +279,8 @@ class _DSPLAYScraperSettingsScreenState extends State<DSPLAYScraperSettingsScree
   Widget _buildForm(BuildContext context) {
     final theme = Theme.of(context);
     final admin = _admin!;
-    final settings = _settings ?? const DSPLAYServerSettings();
-    final tasks = _tasks ?? const DSPLAYTaskStatus();
+    final settings = _settings ?? const DSplayServerSettings();
+    final tasks = _tasks ?? const DSplayTaskStatus();
 
     return Align(
       alignment: Alignment.topCenter,
@@ -543,7 +543,7 @@ class _DSPLAYScraperSettingsScreenState extends State<DSPLAYScraperSettingsScree
   }
 
   Widget _providerRow(
-    DSPLAYAdminService admin,
+    DSplayAdminService admin,
     String providerId,
     String label,
     bool value,

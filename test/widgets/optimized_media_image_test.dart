@@ -49,7 +49,7 @@ void main() {
     expect(widgetCached.cacheKey, sharedCached.cacheKey);
     expect(widgetCached.cacheKey, isNotNull);
     expect(widgetCached.headers, sharedCached.headers);
-    expect(widgetCached.headers, const {'User-Agent': 'DSPLAY'});
+    expect(widgetCached.headers, const {'User-Agent': 'DSplay'});
     expect(widgetCached.maxWidth, sharedCached.maxWidth);
     expect(widgetCached.maxWidth, isNull);
     expect(widgetCached.maxHeight, sharedCached.maxHeight);

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSPLAY Mobile UI Redesign (v3 CN) — Secondary Screens (Modules 5 to 7, Pages 16-27)
+   DSplay Mobile UI Redesign (v3 CN) — Secondary Screens (Modules 5 to 7, Pages 16-27)
    ========================================================================== */
 (function () {
   const P = window.TTMobileProto;
@@ -417,7 +417,7 @@
         '<div class="card-box" style="cursor:pointer;display:flex;align-items:center;gap:13px;" data-action="openSheet" data-sheet="syncInfo">' +
           '<div class="avatar-btn" style="width:48px;height:48px;flex-shrink:0;"><img src="' + BRAND.defaultAvatar + '" alt="默认头像"></div>' +
           '<div style="flex:1;min-width:0;">' +
-            '<div style="font-size:15.5px;font-weight:800;">' + (state.loggedIn ? '小林 (lin)' : '未登录 DSPLAY 云账号') + '</div>' +
+            '<div style="font-size:15.5px;font-weight:800;">' + (state.loggedIn ? '小林 (lin)' : '未登录 DSplay 云账号') + '</div>' +
             '<div style="font-size:11.5px;color:' + (state.loggedIn ? 'var(--good)' : 'var(--text-muted)') + ';margin-top:3px;">' + (state.loggedIn ? '已连接家庭影院 · 同步 328 部影片与 4 个源' : '点击登录，跨手机与电视同步片库和进度') + '</div>' +
           '</div>' +
           ico('chevron', 17) +
@@ -443,7 +443,7 @@
         '<div class="m3-group-title">系统</div>' +
         '<div class="m3-group">' +
           '<button class="m3-tile" data-action="openSheet" data-sheet="advancedSettings"><div class="m3-tile-ico">' + ico('shield', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">高级选项、日志与备份</div><div class="m3-tile-sub">配置导入导出、清空图片缓存、诊断日志</div></div>' + ico('chevron', 16) + '</button>' +
-          '<button class="m3-tile" data-action="toast" data-msg="当前已是最新版本 DSPLAY v2.26.46"><div class="m3-tile-ico">' + ico('info', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">检查更新与关于</div><div class="m3-tile-sub">v2.26.46 (手机重设计预览)</div></div>' + ico('chevron', 16) + '</button>' +
+          '<button class="m3-tile" data-action="toast" data-msg="当前已是最新版本 DSplay v2.26.46"><div class="m3-tile-ico">' + ico('info', 17) + '</div><div class="m3-tile-body"><div class="m3-tile-title">检查更新与关于</div><div class="m3-tile-sub">v2.26.46 (手机重设计预览)</div></div>' + ico('chevron', 16) + '</button>' +
         '</div>' +
       '</div>'
     );
@@ -570,7 +570,7 @@
       '<div style="padding:10px 0 24px;">' +
         '<div class="card-box">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-            '<div style="font-size:15px;font-weight:800;">DSPLAY 官方元数据服务</div>' +
+            '<div style="font-size:15px;font-weight:800;">DSplay 官方元数据服务</div>' +
             '<span class="sync-pill">' + (state.scraperTested ? '连通正常 · 38ms' : '免配密钥直连') + '</span>' +
           '</div>' +
           '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px;line-height:1.5;">TMDB、豆瓣评分、Bangumi 番剧与高清海报转发均由服务端统一加速提供，国内网络开箱即用。</div>' +
@@ -749,7 +749,7 @@
           '</div>' +
           (state.loggedIn
             ? '<button class="btn-secondary" style="color:var(--danger);border-color:rgba(255,98,98,0.4);" data-action="requestSignOut">退出当前云账号</button>'
-            : '<button class="btn-primary" data-action="goto" data-page="auth-login">立即登录 DSPLAY 云账号</button>')
+            : '<button class="btn-primary" data-action="goto" data-page="auth-login">立即登录 DSplay 云账号</button>')
       };
     },
     syncInfo: function (state) {

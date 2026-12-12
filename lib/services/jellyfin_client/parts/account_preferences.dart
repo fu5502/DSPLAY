@@ -80,8 +80,24 @@ mixin _JellyfinAccountPreferencesMethods on _JellyfinClientInternals {
 
     final writeResponse = await _http.post(paths.userConfiguration, body: merged);
     throwIfHttpError(writeResponse);
+    _throwIfNotAnApiResponse(writeResponse, patch);
     checkCurrent?.call();
     return fetchAccountPreferences(checkCurrent: checkCurrent);
+  }
+
+  /// Fails when a write was answered by something other than this API.
+  ///
+  /// Some Jellyfin-compatible servers (NAS media centres, for example) implement
+  /// only part of the MediaBrowser routes and serve their web UI — HTML with a
+  /// 200 — for the rest. `throwIfHttpError` sees a success, the re-read returns
+  /// the old value, and the row silently reverts. A write has no body on a
+  /// healthy server, so an HTML body can only mean "route not implemented".
+  static void _throwIfNotAnApiResponse(MediaServerResponse response, AccountPreferencesPatch patch) {
+    final contentType = response.headers['content-type']?.toLowerCase() ?? '';
+    final body = response.data;
+    final htmlBody = body is String && body.trimLeft().toLowerCase().startsWith('<');
+    if (!contentType.contains('text/html') && !htmlBody) return;
+    throw AccountPreferencesNotStoredException(patch.keys.toSet());
   }
 
   /// Read-modify-write the `DisplayPreferences` row: the `POST` replaces it, so
@@ -95,6 +111,10 @@ mixin _JellyfinAccountPreferencesMethods on _JellyfinClientInternals {
     checkCurrent?.call();
     final writeResponse = await _http.post(path, queryParameters: _displayPreferencesQuery, body: merged);
     throwIfHttpError(writeResponse);
+    _throwIfNotAnApiResponse(
+      writeResponse,
+      AccountPreferencesPatch.of(AccountPreferenceKey.rewatchingInNextUp, value),
+    );
     checkCurrent?.call();
     _rewatchingInNextUp = value;
   }

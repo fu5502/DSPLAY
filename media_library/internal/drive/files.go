@@ -18,7 +18,7 @@ const baiduAPI = "https://pan.baidu.com/rest/2.0"
 const quarkAPI = "https://open-api-drive.quark.cn"
 const pan115 = "https://proapi.115.com/open"
 const pan123 = "https://open-api.123pan.com/api"
-const driveUA = "DSPLAY/1.0"
+const driveUA = "DSplay/1.0"
 
 type Remote struct {
 	Client

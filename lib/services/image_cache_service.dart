@@ -93,7 +93,7 @@ class PlexImageCacheManager extends ce_cache.DefaultCacheManager {
 }
 
 /// Query parameters that carry a media-server credential in artwork URLs:
-/// Plex's `X-Plex-Token`, Jellyfin/Emby's `api_key`, and DSPLAY's `token`.
+/// Plex's `X-Plex-Token`, Jellyfin/Emby's `api_key`, and DSplay's `token`.
 /// Plex's photo transcoder URLs also nest one inside their percent-encoded
 /// `url=` value.
 final _artworkCredentialParam = RegExp(

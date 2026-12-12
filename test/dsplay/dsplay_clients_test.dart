@@ -61,8 +61,8 @@ class _RecordedRequest {
   final Map<String, dynamic> body;
 }
 
-class _FakeDSPLAYServer {
-  _FakeDSPLAYServer._(this._server);
+class _FakeDSplayServer {
+  _FakeDSplayServer._(this._server);
 
   final HttpServer _server;
   String validToken = 'tok-secret-123';
@@ -70,9 +70,9 @@ class _FakeDSPLAYServer {
 
   String get baseUrl => 'http://127.0.0.1:${_server.port}';
 
-  static Future<_FakeDSPLAYServer> start() async {
+  static Future<_FakeDSplayServer> start() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final fake = _FakeDSPLAYServer._(server);
+    final fake = _FakeDSplayServer._(server);
     server.listen(fake._handle);
     return fake;
   }
@@ -514,7 +514,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-  late _FakeDSPLAYServer server;
+  late _FakeDSplayServer server;
   HttpOverrides? previousHttpOverrides;
 
   setUp(() async {
@@ -522,7 +522,7 @@ void main() {
     previousHttpOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
     CredentialVault.resetKeyForTesting();
-    server = await _FakeDSPLAYServer.start();
+    server = await _FakeDSplayServer.start();
   });
 
   tearDown(() async {
@@ -530,22 +530,22 @@ void main() {
     HttpOverrides.global = previousHttpOverrides;
   });
 
-  test('DSPLAYServerClient handles health, browse, filters, metadata, search, watch state, playback & SSE', () async {
+  test('DSplayServerClient handles health, browse, filters, metadata, search, watch state, playback & SSE', () async {
     final session = SelfHostedSession(
       serverUrl: server.baseUrl,
       username: 'alice',
       accessToken: server.validToken,
       serverName: 'NAS Media',
     );
-    final api = DSPLAYApiClient(baseUrl: server.baseUrl, accessToken: server.validToken);
-    final withPending = DSPLAYServerClient(api: api, session: session, includePendingShelf: true);
-    final withoutPending = DSPLAYServerClient(api: api, session: session, includePendingShelf: false);
+    final api = DSplayApiClient(baseUrl: server.baseUrl, accessToken: server.validToken);
+    final withPending = DSplayServerClient(api: api, session: session, includePendingShelf: true);
+    final withoutPending = DSplayServerClient(api: api, session: session, includePendingShelf: false);
     addTearDown(withPending.close);
 
     expect(await withPending.checkHealth(), HealthStatus.online);
 
-    final badApi = DSPLAYApiClient(baseUrl: server.baseUrl, accessToken: 'wrong-token');
-    final badClient = DSPLAYServerClient(api: badApi, session: session);
+    final badApi = DSplayApiClient(baseUrl: server.baseUrl, accessToken: 'wrong-token');
+    final badClient = DSplayServerClient(api: badApi, session: session);
     addTearDown(badClient.close);
     expect(await badClient.checkHealth(), HealthStatus.authError);
 
@@ -623,15 +623,15 @@ void main() {
     expect(received, isNotEmpty);
   });
 
-  test('DSPLAYServerClient shares one /home request across libraries, hubs and continue watching', () async {
+  test('DSplayServerClient shares one /home request across libraries, hubs and continue watching', () async {
     final session = SelfHostedSession(
       serverUrl: server.baseUrl,
       username: 'alice',
       accessToken: server.validToken,
       serverName: 'NAS Media',
     );
-    final api = DSPLAYApiClient(baseUrl: server.baseUrl, accessToken: server.validToken);
-    final client = DSPLAYServerClient(api: api, session: session);
+    final api = DSplayApiClient(baseUrl: server.baseUrl, accessToken: server.validToken);
+    final client = DSplayServerClient(api: api, session: session);
     addTearDown(client.close);
     int homeRequests() => server.requests.where((r) => r.path == '/api/v1/home').length;
     final before = homeRequests();
@@ -662,15 +662,15 @@ void main() {
     expect(homeRequests() - before, 3);
   });
 
-  test('DSPLAYExternalServerClient maps Emby and Jellyfin dialects, browse, search, watch & playback', () async {
-    final api = DSPLAYApiClient(baseUrl: server.baseUrl, accessToken: server.validToken);
+  test('DSplayExternalServerClient maps Emby and Jellyfin dialects, browse, search, watch & playback', () async {
+    final api = DSplayApiClient(baseUrl: server.baseUrl, accessToken: server.validToken);
     addTearDown(api.close);
 
     final summaries = await api.fetchExternalServers();
     expect(summaries, hasLength(3));
 
-    final embyClient = DSPLAYExternalServerClient(api: api, server: summaries[0]);
-    final jfClient = DSPLAYExternalServerClient(api: api, server: summaries[1]);
+    final embyClient = DSplayExternalServerClient(api: api, server: summaries[0]);
+    final jfClient = DSplayExternalServerClient(api: api, server: summaries[1]);
 
     expect(embyClient.serverId.toString(), 'dsplay-ext:ext-emby');
     expect(embyClient.backend, MediaBackend.emby);
@@ -719,7 +719,7 @@ void main() {
   });
 
   test(
-    'DSPLAYSessionBinder coordinates Offline <-> Self-Hosted, ActiveProfileBinder preservation, and logout',
+    'DSplaySessionBinder coordinates Offline <-> Self-Hosted, ActiveProfileBinder preservation, and logout',
     () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       final storage = await StorageService.getInstance();
@@ -756,7 +756,7 @@ void main() {
       );
       final sessionController = AppSessionController(db: db, store: AppSessionStore(db), mountManager: mounts);
       final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
-      final dsplayBinder = DSPLAYSessionBinder(
+      final dsplayBinder = DSplaySessionBinder(
         sessionController: sessionController,
         serverManager: serverManager,
         localLibraryClient: localClient,
@@ -808,23 +808,23 @@ void main() {
       expect(serverManager.onlineServerIds, isNot(contains(LocalLibraryClient.localServerId)));
       expect(
         serverManager.onlineServerIds,
-        containsAll([DSPLAYServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
+        containsAll([DSplayServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
       );
       expect(serverManager.onlineServerIds, isNot(contains('dsplay-ext:ext-off')));
       expect(
         multiServer.onlineServerIds,
-        containsAll([DSPLAYServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
+        containsAll([DSplayServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
       );
 
       // 3. ActiveProfileBinder.rebindActive preserves self-hosted + enabled externals.
       await binder.rebindActive();
       expect(
         serverManager.onlineServerIds,
-        containsAll([DSPLAYServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
+        containsAll([DSplayServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
       );
       expect(
         multiServer.onlineServerIds,
-        containsAll([DSPLAYServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
+        containsAll([DSplayServerClient.primaryServerId, 'dsplay-ext:ext-emby', 'dsplay-ext:ext-jf']),
       );
 
       // 4. Self-Hosted -> Offline clears self-hosted servers and restores working LocalLibraryClient.
@@ -853,7 +853,7 @@ void main() {
       // 6. Logout after Self-Hosted clears all self-hosted servers without re-adding local.
       await sessionController.loginSelfHosted(serverUrl: server.baseUrl, username: 'alice', password: 'pw');
       await dsplayBinder.syncFromSession(refreshExternalServers: true);
-      expect(serverManager.isSelfHostedServer(DSPLAYServerClient.primaryServerId), isTrue);
+      expect(serverManager.isSelfHostedServer(DSplayServerClient.primaryServerId), isTrue);
 
       await sessionController.logoutToModeSelection();
       await dsplayBinder.syncFromSession();

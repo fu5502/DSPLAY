@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wrapper script for DSPLAY. Works for both:
+# Wrapper script for DSplay. Works for both:
 #   - Portable tarball (run from extracted directory)
 #   - System packages (/usr/bin/dsplay -> /opt/dsplay/)
 

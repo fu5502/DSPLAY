@@ -161,7 +161,7 @@ class _ScraperSettingsScreenState extends State<ScraperSettingsScreen> {
     if (store == null) return;
     final current = await store.loadScraper();
     await store.saveScraper(current.copyWith(metadataServerUrl: url, metadataAccessToken: token));
-    await _maybeRead<DSPLAYSessionBinder>()?.refreshMetadataEndpoint();
+    await _maybeRead<DSplaySessionBinder>()?.refreshMetadataEndpoint();
     await _load();
     if (!mounted) return;
     showSuccessSnackBar(context, t.storage.metadataServerSaved);

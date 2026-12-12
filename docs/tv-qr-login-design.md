@@ -474,7 +474,7 @@ static Future<Map<String, dynamic>> openQrPayload({
 | Key | 中文 (`zh`) | 英文 (`en`) |
 | :--- | :--- | :--- |
 | `session.qr.tvTitle` | 扫码登录自建服务器 | Scan to Sign In |
-| `session.qr.step1` | 1. 打开已登录自建服务器的手机端 DSPLAY | 1. Open DSPLAY on your signed-in phone |
+| `session.qr.step1` | 1. 打开已登录自建服务器的手机端 DSplay | 1. Open DSplay on your signed-in phone |
 | `session.qr.step2` | 2. 点击首页右上角账号菜单「扫一扫登录 TV」 | 2. Tap "Scan to Sign In on TV" from the account menu |
 | `session.qr.step3` | 3. 扫描左侧二维码并在手机端确认授权 | 3. Scan the QR code and confirm on your phone |
 | `session.qr.waitingCountdown` | 等待扫码 · 剩余 ${time} | Waiting for scan · ${time} left |

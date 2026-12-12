@@ -100,9 +100,9 @@ class _MountsScreenState extends State<MountsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      DSPLAYSessionBinder? binder;
+      DSplaySessionBinder? binder;
       try {
-        binder = context.read<DSPLAYSessionBinder?>();
+        binder = context.read<DSplaySessionBinder?>();
       } on ProviderNotFoundException {
         binder = null;
       }

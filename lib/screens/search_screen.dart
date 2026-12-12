@@ -50,7 +50,17 @@ import 'libraries/state_messages.dart';
 import 'main_screen.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.autofocus = true, this.initialQuery});
+
+  /// Whether the search field should take focus as soon as the screen opens.
+  ///
+  /// Pushed from the phone library's search box this is true so the keyboard
+  /// comes up; a query delivered by the companion remote passes false so the
+  /// on-screen keyboard never opens.
+  final bool autofocus;
+
+  /// A query to run as soon as the screen opens (companion remote search).
+  final String? initialQuery;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -105,7 +115,13 @@ class _SearchScreenState extends State<SearchScreen>
   @override
   void initState() {
     super.initState();
-    FocusUtils.requestFocusAfterBuild(this, searchFocusNode);
+    if (widget.autofocus) FocusUtils.requestFocusAfterBuild(this, searchFocusNode);
+    final initialQuery = widget.initialQuery?.trim();
+    if (initialQuery != null && initialQuery.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) submitSearchQuery(initialQuery);
+      });
+    }
     unawaited(_bindHiddenLibraries());
     unawaited(_loadRecentSearches());
   }
@@ -429,8 +445,10 @@ class _SearchScreenState extends State<SearchScreen>
 
     // Land focus on the (visible) input immediately so the D-pad remote is
     // never stranded on the hidden previous tab — while the search is in
-    // flight, when it fails, and when it returns nothing.
-    _tvTextInputController.focusInputWithoutOpening();
+    // flight, when it fails, and when it returns nothing. Skipped on phones:
+    // there focusing the editable field raises the soft keyboard the remote
+    // path must avoid (results take focus instead).
+    if (!PlatformDetector.isPhone(context)) _tvTextInputController.focusInputWithoutOpening();
 
     // Same path as the OSK Search key: jumps straight to already-matching
     // results, or cancels the debounce and runs now; the screen override arms
@@ -477,6 +495,13 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   void _navigateToSidebar() {
+    // Pushed as a phone route, "back" must leave the page (a hardware Back
+    // would otherwise be swallowed with nothing to focus behind it).
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
     MainScreenFocusScope.focusSidebarOf(context);
   }
 

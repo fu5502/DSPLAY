@@ -690,9 +690,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     var cloudSyncMs = -1;
     var discoverMs = -1;
 
-    DSPLAYSessionBinder? binder;
+    DSplaySessionBinder? binder;
     try {
-      binder = context.read<DSPLAYSessionBinder?>();
+      binder = context.read<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -814,7 +814,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
     if (confirm && mounted) {
       final session = context.read<AppSessionController?>();
-      final binder = context.read<DSPLAYSessionBinder?>();
+      final binder = context.read<DSplaySessionBinder?>();
       await session?.selectOfflineMode();
       await binder?.syncFromSession();
     }
@@ -1095,7 +1095,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       ];
     }
 
-    final deviceName = lan?.deviceName ?? 'DSPLAY';
+    final deviceName = lan?.deviceName ?? 'DSplay';
     final discoveredCount = lan?.discoveredPeers.length ?? 0;
 
     return [
@@ -1155,14 +1155,14 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         );
       case 'self_hosted_login':
         AppSessionController? appSession;
-        DSPLAYSessionBinder? dsplayBinder;
+        DSplaySessionBinder? dsplayBinder;
         try {
           appSession = context.read<AppSessionController?>();
         } on ProviderNotFoundException {
           appSession = null;
         }
         try {
-          dsplayBinder = context.read<DSPLAYSessionBinder?>();
+          dsplayBinder = context.read<DSplaySessionBinder?>();
         } on ProviderNotFoundException {
           dsplayBinder = null;
         }

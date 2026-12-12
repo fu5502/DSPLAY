@@ -6,7 +6,7 @@ interface BrandLogoProps {
   alt?: string;
 }
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 32, alt = 'DSPLAY' }) => {
+export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 32, alt = 'DSplay' }) => {
   const radius = size >= 40 ? 12 : 10;
   return (
     <span

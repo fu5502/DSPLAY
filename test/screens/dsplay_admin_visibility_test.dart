@@ -205,7 +205,7 @@ class _EnvBundle {
   final MultiServerManager serverManager;
   final MultiServerProvider multiServer;
   final AppSessionController sessionController;
-  final DSPLAYSessionBinder binder;
+  final DSplaySessionBinder binder;
   final MountManager mounts;
   final ActiveProfileProvider activeProfile;
   final PlexHomeService plexHome;
@@ -253,7 +253,7 @@ Future<_EnvBundle> _createSelfHostedEnv(_AdminMockServer server, {bool isTv = fa
 
   final serverManager = MultiServerManager();
   final multiServer = MultiServerProvider(serverManager, DataAggregationService(serverManager));
-  final binder = DSPLAYSessionBinder(
+  final binder = DSplaySessionBinder(
     sessionController: sessionController,
     serverManager: serverManager,
     localLibraryClient: LocalLibraryClient(repository: repo, mounts: mounts),
@@ -324,7 +324,7 @@ Future<void> _pumpSelfHostedSettings(WidgetTester tester, _EnvBundle env) async 
           ChangeNotifierProvider<DownloadProvider>.value(value: downloadProvider),
           ChangeNotifierProvider<AccountPreferencesController>.value(value: accountPrefs),
           ChangeNotifierProvider<AppSessionController>.value(value: env.sessionController),
-          ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: env.binder),
+          ChangeNotifierProvider<DSplaySessionBinder>.value(value: env.binder),
           ChangeNotifierProvider<MultiServerProvider>.value(value: env.multiServer),
         ],
         child: MaterialApp(
@@ -443,7 +443,7 @@ void main() {
     },
   );
 
-  testWidgets('DSPLAYExternalServersScreen toggle triggers PUT and refreshes binder external clients', (tester) async {
+  testWidgets('DSplayExternalServersScreen toggle triggers PUT and refreshes binder external clients', (tester) async {
     final env = await _createSelfHostedEnv(server, isTv: false);
     addTearDown(() => env.dispose(tester));
 
@@ -455,9 +455,9 @@ void main() {
         child: MultiProvider(
           providers: [
             ChangeNotifierProvider<AppSessionController>.value(value: env.sessionController),
-            ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: env.binder),
+            ChangeNotifierProvider<DSplaySessionBinder>.value(value: env.binder),
           ],
-          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const DSPLAYExternalServersScreen()),
+          child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const DSplayExternalServersScreen()),
         ),
       ),
     );
@@ -473,11 +473,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(server.requests.any((r) => r.method == 'PUT' && r.path == '/api/v1/ext-servers/ext1'), isTrue);
-    expect(env.serverManager.selfHostedServerIds, contains(DSPLAYServerClient.primaryServerId));
+    expect(env.serverManager.selfHostedServerIds, contains(DSplayServerClient.primaryServerId));
     expect(env.serverManager.selfHostedServerIds, isNot(contains('dsplay-ext:ext1')));
   });
 
-  testWidgets('showDSPLAYManualMatchDialog and showDSPLAYMetadataEditDialog dispatch server mutations', (tester) async {
+  testWidgets('showDSplayManualMatchDialog and showDSplayMetadataEditDialog dispatch server mutations', (tester) async {
     tester.view.physicalSize = const Size(1800, 3200);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -493,7 +493,7 @@ void main() {
       kind: MediaKind.movie,
       title: 'Inception',
       year: 2010,
-      serverId: DSPLAYServerClient.primaryServerId,
+      serverId: DSplayServerClient.primaryServerId,
     );
 
     bool? matchResult;
@@ -501,7 +501,7 @@ void main() {
 
     await tester.pumpWidget(
       TranslationProvider(
-        child: ChangeNotifierProvider<DSPLAYSessionBinder>.value(
+        child: ChangeNotifierProvider<DSplaySessionBinder>.value(
           value: env.binder,
           child: MaterialApp(
             theme: monoTheme(MonoPalette.dark),
@@ -511,13 +511,13 @@ void main() {
                   children: [
                     ElevatedButton(
                       onPressed: () async {
-                        matchResult = await showDSPLAYManualMatchDialog(context, item);
+                        matchResult = await showDSplayManualMatchDialog(context, item);
                       },
                       child: const Text('open-match'),
                     ),
                     ElevatedButton(
                       onPressed: () async {
-                        editResult = await showDSPLAYMetadataEditDialog(context, item);
+                        editResult = await showDSplayMetadataEditDialog(context, item);
                       },
                       child: const Text('open-edit'),
                     ),
@@ -581,7 +581,7 @@ void main() {
         kind: MediaKind.movie,
         title: 'Inception',
         year: 2010,
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
 
       await tester.pumpWidget(
@@ -592,7 +592,7 @@ void main() {
               ChangeNotifierProvider<ActiveProfileProvider>.value(value: stack.active),
               ChangeNotifierProvider<DownloadProvider>.value(value: downloads),
               ChangeNotifierProvider<AppSessionController>.value(value: env.sessionController),
-              ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: env.binder),
+              ChangeNotifierProvider<DSplaySessionBinder>.value(value: env.binder),
             ],
             child: MaterialApp(
               theme: monoTheme(MonoPalette.dark),

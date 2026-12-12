@@ -73,7 +73,7 @@ http.Client Function()? debugOplistHttpClientFactory;
 http.Client createOplistHttpClient() => debugOplistHttpClientFactory?.call() ?? http.Client();
 
 const Duration _oplistRequestTimeout = Duration(seconds: 20);
-const String _driveUserAgent = 'DSPLAY/1.0';
+const String _driveUserAgent = 'DSplay/1.0';
 const String _aliyunDriveInfoEndpoint = 'https://openapi.alipan.com/adrive/v1.0/user/getDriveInfo';
 const String _pan115UserInfoEndpoint = 'https://proapi.115.com/open/user/info';
 const String _pan123UserInfoEndpoint = 'https://open-api.123pan.com/api/v1/user/info';
@@ -306,8 +306,8 @@ String buildOplistMobileBootstrapJs(OplistProviderSpec spec) {
 (() => {
   const post = (type, payload) => {
     try {
-      if (window.DSPLAYOplist && typeof window.DSPLAYOplist.postMessage === 'function') {
-        window.DSPLAYOplist.postMessage(JSON.stringify({ type, payload }));
+      if (window.DSplayOplist && typeof window.DSplayOplist.postMessage === 'function') {
+        window.DSplayOplist.postMessage(JSON.stringify({ type, payload }));
       }
     } catch (_) {}
   };
@@ -349,8 +349,8 @@ String buildOplistMobileInspectJs(OplistProviderSpec spec) {
 (() => {
   const post = (type, payload) => {
     try {
-      if (window.DSPLAYOplist && typeof window.DSPLAYOplist.postMessage === 'function') {
-        window.DSPLAYOplist.postMessage(JSON.stringify({ type, payload }));
+      if (window.DSplayOplist && typeof window.DSplayOplist.postMessage === 'function') {
+        window.DSplayOplist.postMessage(JSON.stringify({ type, payload }));
       }
     } catch (_) {}
   };

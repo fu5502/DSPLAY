@@ -38,8 +38,8 @@ import 'dsplay_server_client.dart';
 
 /// Synchronizes [AppSessionController] mode transitions (`offline` vs
 /// `selfHosted`) with [MultiServerManager] and [MultiServerProvider].
-class DSPLAYSessionBinder extends ChangeNotifier {
-  DSPLAYSessionBinder({
+class DSplaySessionBinder extends ChangeNotifier {
+  DSplaySessionBinder({
     required this.sessionController,
     required this.serverManager,
     required this.localLibraryClient,
@@ -117,8 +117,8 @@ class DSPLAYSessionBinder extends ChangeNotifier {
 
   MultiServerProvider? _multiServerProvider;
   IptvProvider? _iptvProvider;
-  DSPLAYApiClient? _apiClient;
-  DSPLAYAdminService? _adminService;
+  DSplayApiClient? _apiClient;
+  DSplayAdminService? _adminService;
   MemberSyncOutbox? _watchOutbox;
   MemberLibrarySync? _memberLibrary;
   CloudApiClient? _cloudApiClient;
@@ -127,9 +127,9 @@ class DSPLAYSessionBinder extends ChangeNotifier {
   CloudProjectionSyncClient? _cloudProjectionSync;
   CloudMountMirror? _cloudMountMirror;
   CloudProjectionEngine? _cloudProjectionEngine;
-  DSPLAYServerClient? _primaryClient;
-  List<DSPLAYExternalServerClient> _externalClients = const [];
-  List<DSPLAYExternalServerSummary> _externalSummaries = const [];
+  DSplayServerClient? _primaryClient;
+  List<DSplayExternalServerClient> _externalClients = const [];
+  List<DSplayExternalServerSummary> _externalSummaries = const [];
   Set<String> _directCloudExternalServerIds = const {};
   final Set<String> _recentlyVerifiedExternalServerIds = <String>{};
   String? _boundSessionKey;
@@ -209,18 +209,18 @@ class DSPLAYSessionBinder extends ChangeNotifier {
   Timer? _memberSyncTimer;
   static const Duration _memberSyncInterval = Duration(minutes: 1);
 
-  DSPLAYApiClient? get activeApiClient => _apiClient;
-  DSPLAYAdminService? get adminService =>
-      _apiClient == null ? null : (_adminService ??= DSPLAYAdminService(_apiClient!));
+  DSplayApiClient? get activeApiClient => _apiClient;
+  DSplayAdminService? get adminService =>
+      _apiClient == null ? null : (_adminService ??= DSplayAdminService(_apiClient!));
   CloudApiClient? get cloudApiClient => _cloudApiClient;
   CloudSourceRepository? get cloudSourceRepository => _cloudSourceRepository;
   CloudScanSessionRunner? get cloudScanRunner => _cloudScanRunner;
   CloudProjectionSyncClient? get cloudProjectionSync => _cloudProjectionSync;
   CloudMountMirror? get cloudMountMirror => _cloudMountMirror;
   CloudProjectionEngine? get cloudProjectionEngine => _cloudProjectionEngine;
-  DSPLAYServerClient? get primaryClient => _primaryClient;
-  List<DSPLAYExternalServerClient> get externalClients => List.unmodifiable(_externalClients);
-  List<DSPLAYExternalServerSummary> get externalServerSummaries => List.unmodifiable(_externalSummaries);
+  DSplayServerClient? get primaryClient => _primaryClient;
+  List<DSplayExternalServerClient> get externalClients => List.unmodifiable(_externalClients);
+  List<DSplayExternalServerSummary> get externalServerSummaries => List.unmodifiable(_externalSummaries);
   bool get isSelfHostedActive => _primaryClient != null || _cloudProjectionEngine != null;
   bool get isMediaLibraryV1Active => _cloudProjectionEngine != null && _primaryClient == null;
   bool get isCloudProjectionSyncing => _activeSync != null || _cloudProjectionEngine?.isSyncing == true;
@@ -279,18 +279,18 @@ class DSPLAYSessionBinder extends ChangeNotifier {
       return;
     }
 
-    final api = DSPLAYApiClient(
+    final api = DSplayApiClient(
       baseUrl: session.serverUrl,
       accessToken: session.accessToken,
       httpClient: httpClientFactory?.call(),
     );
-    final primary = DSPLAYServerClient(
+    final primary = DSplayServerClient(
       api: api,
       session: session,
       includePendingShelf: !_isTv(),
       onRawEvent: _handleRawSseEvent,
     );
-    configureDSPLAYServerClientLabels(primary);
+    configureDSplayServerClientLabels(primary);
 
     final removedDirect = _directCloudExternalServerIds;
     _apiClient = api;
@@ -372,18 +372,18 @@ class DSPLAYSessionBinder extends ChangeNotifier {
       }
 
       if (_primaryClient == null || _boundSessionKey != sessionKey) {
-        final api = DSPLAYApiClient(
+        final api = DSplayApiClient(
           baseUrl: session.serverUrl,
           accessToken: session.accessToken,
           httpClient: httpClientFactory?.call(),
         );
-        final primary = DSPLAYServerClient(
+        final primary = DSplayServerClient(
           api: api,
           session: session,
           includePendingShelf: !_isTv(),
           onRawEvent: _handleRawSseEvent,
         );
-        configureDSPLAYServerClientLabels(primary);
+        configureDSplayServerClientLabels(primary);
 
         final removedDirect = _directCloudExternalServerIds;
         _apiClient = api;
@@ -458,7 +458,7 @@ class DSPLAYSessionBinder extends ChangeNotifier {
         return;
       }
       final enabled = summaries.where((s) => s.enabled && s.id.isNotEmpty).toList(growable: false);
-      final clients = [for (final s in enabled) DSPLAYExternalServerClient(api: api, server: s)];
+      final clients = [for (final s in enabled) DSplayExternalServerClient(api: api, server: s)];
       _externalSummaries = summaries;
       _externalClients = clients;
       _lastExternalRefreshError = null;
@@ -590,7 +590,7 @@ class DSPLAYSessionBinder extends ChangeNotifier {
       }
     }
     appLogger.d(
-      'DSPLAYBinder timing (syncCloudProjection): full=$full total=${totalSw.elapsedMilliseconds}ms '
+      'DSplayBinder timing (syncCloudProjection): full=$full total=${totalSw.elapsedMilliseconds}ms '
       'engine=${engineMs}ms pendingWait=${pendingWaitMs}ms mountExternal=${mountExternalMs}ms '
       'refreshMounts=${refreshMountsMs}ms hasChanges=${res.hasChanges}',
     );
@@ -619,7 +619,7 @@ class DSPLAYSessionBinder extends ChangeNotifier {
         _notifyLocalLibraryMutated();
         notifyListeners();
         appLogger.d(
-          'DSPLAYBinder timing (_refreshProjectedLibrary): total=${totalSw.elapsedMilliseconds}ms '
+          'DSplayBinder timing (_refreshProjectedLibrary): total=${totalSw.elapsedMilliseconds}ms '
           'mountExternal=${mountExternalMs}ms refreshMounts=${refreshMountsMs}ms',
         );
       } finally {
@@ -904,8 +904,8 @@ class DSPLAYSessionBinder extends ChangeNotifier {
     if (current == null) return;
     final next = <String>{
       for (final id in current)
-        if (id != DSPLAYServerClient.primaryServerId &&
-            !DSPLAYExternalServerClient.isExternalServerId(id) &&
+        if (id != DSplayServerClient.primaryServerId &&
+            !DSplayExternalServerClient.isExternalServerId(id) &&
             !removedDirectExternalIds.contains(id) &&
             (includeLocal || id != LocalLibraryClient.localServerId))
           id,

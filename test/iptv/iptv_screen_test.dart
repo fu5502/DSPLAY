@@ -71,14 +71,14 @@ https://live.example.com/hunan.m3u8
     required IptvProvider provider,
     required VoidCallback onFocusSidebar,
     AppSessionController? appSession,
-    DSPLAYSessionBinder? binder,
+    DSplaySessionBinder? binder,
   }) {
     return InputModeTracker(
       child: MultiProvider(
         providers: [
           ChangeNotifierProvider<IptvProvider>.value(value: provider),
           if (appSession != null) ChangeNotifierProvider<AppSessionController>.value(value: appSession),
-          if (binder != null) ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: binder),
+          if (binder != null) ChangeNotifierProvider<DSplaySessionBinder>.value(value: binder),
         ],
         child: MaterialApp(
           theme: ThemeData(extensions: const [testMonoTokens]),
@@ -352,7 +352,7 @@ class _TvSyncIptvHarness {
   final MultiServerManager serverManager;
   final AppSessionController appSession;
   final IptvProvider iptvProvider;
-  final DSPLAYSessionBinder binder;
+  final DSplaySessionBinder binder;
 
   int changesCalls = 0;
   int playlistCalls = 0;
@@ -461,7 +461,7 @@ class _TvSyncIptvHarness {
         return http.Response.bytes(utf8.encode(harness.playlistBody), 200);
       }),
     );
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: appSession,
       serverManager: serverManager,
       localLibraryClient: localClient,

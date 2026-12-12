@@ -304,16 +304,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late _FakeAdminServer server;
-  late DSPLAYApiClient api;
-  late DSPLAYAdminService admin;
+  late DSplayApiClient api;
+  late DSplayAdminService admin;
   HttpOverrides? prevOverrides;
 
   setUp(() async {
     prevOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
     server = await _FakeAdminServer.start();
-    api = DSPLAYApiClient(baseUrl: server.baseUrl, accessToken: 'admin-tok');
-    admin = DSPLAYAdminService(api);
+    api = DSplayApiClient(baseUrl: server.baseUrl, accessToken: 'admin-tok');
+    admin = DSplayAdminService(api);
   });
 
   tearDown(() async {
@@ -322,7 +322,7 @@ void main() {
     HttpOverrides.global = prevOverrides;
   });
 
-  test('DSPLAYAdminService mounts, host browse, quark QR, tasks & settings endpoints', () async {
+  test('DSplayAdminService mounts, host browse, quark QR, tasks & settings endpoints', () async {
     final mounts = await admin.listMounts();
     expect(mounts.single.id, 'm1');
     expect(mounts.single.videoCount, 42);
@@ -379,7 +379,7 @@ void main() {
     expect(await admin.clearMetadataCache(), 18);
   });
 
-  test('DSPLAYAdminService item match/edit/refresh/unmatch and external servers endpoints', () async {
+  test('DSplayAdminService item match/edit/refresh/unmatch and external servers endpoints', () async {
     final cands = await admin.searchScrapeCandidates(query: 'Minecraft', asShow: false, year: 2025, provider: 'douban');
     expect(cands.single.source, 'douban');
     expect(cands.single.id, '26149750');

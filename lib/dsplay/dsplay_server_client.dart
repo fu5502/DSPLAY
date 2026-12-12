@@ -45,7 +45,7 @@ import 'dsplay_api_client.dart';
 import 'dsplay_event_channel.dart';
 
 /// Populates localized shelf and sort titles on [client] from `t`.
-void configureDSPLAYServerClientLabels(DSPLAYServerClient client) {
+void configureDSplayServerClientLabels(DSplayServerClient client) {
   client
     ..shelfTitles = {
       'movie': t.storage.content.movie,
@@ -69,8 +69,8 @@ void configureDSPLAYServerClientLabels(DSPLAYServerClient client) {
 }
 
 /// Primary [MediaServerClient] talking to the user's self-hosted `dsplay-server`.
-class DSPLAYServerClient implements MediaServerClient, StreamQualityClient {
-  DSPLAYServerClient({
+class DSplayServerClient implements MediaServerClient, StreamQualityClient {
+  DSplayServerClient({
     required this.api,
     required this.session,
     this.includePendingShelf = true,
@@ -79,7 +79,7 @@ class DSPLAYServerClient implements MediaServerClient, StreamQualityClient {
   }) : _serverId = serverIdOverride ?? ServerId(primaryServerId),
        serverName = (session.serverName?.isNotEmpty == true)
            ? session.serverName
-           : (Uri.tryParse(session.serverUrl)?.host ?? 'DSPLAY Server');
+           : (Uri.tryParse(session.serverUrl)?.host ?? 'DSplay Server');
 
   static const String primaryServerId = 'dsplay-server';
   static String get pendingLibraryGlobalKey => buildGlobalKey(ServerId(primaryServerId), 'pending');
@@ -91,7 +91,7 @@ class DSPLAYServerClient implements MediaServerClient, StreamQualityClient {
   static const String _hubRecentPrefix = 'dsplay.recent.';
   static const String _collectionPrefix = 'list-';
 
-  final DSPLAYApiClient api;
+  final DSplayApiClient api;
   final SelfHostedSession session;
   final bool includePendingShelf;
   final void Function(String event, Map<String, dynamic> data)? onRawEvent;
@@ -208,10 +208,10 @@ class DSPLAYServerClient implements MediaServerClient, StreamQualityClient {
   bool get marksWatchedOnPlaybackStopped => true;
 
   @override
-  LiveTvSupport get liveTv => const _DSPLAYNoLiveTv();
+  LiveTvSupport get liveTv => const _DSplayNoLiveTv();
 
   @override
-  LibraryEventChannel? createLibraryEventChannel() => DSPLAYEventChannel(
+  LibraryEventChannel? createLibraryEventChannel() => DSplayEventChannel(
     serverId: serverId,
     baseUrl: api.baseUrl,
     accessToken: api.accessToken,
@@ -1728,13 +1728,13 @@ class DSPLAYServerClient implements MediaServerClient, StreamQualityClient {
   Future<Lyrics?> fetchLyrics(MediaItem track) async => null;
 }
 
-class _DSPLAYNoLiveTv implements LiveTvSupport {
-  const _DSPLAYNoLiveTv();
+class _DSplayNoLiveTv implements LiveTvSupport {
+  const _DSplayNoLiveTv();
 
   @override
   Future<bool> isAvailable() async => false;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('Live TV is not supported on DSPLAY self-hosted servers');
+      throw UnsupportedError('Live TV is not supported on DSplay self-hosted servers');
 }

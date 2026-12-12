@@ -1,4 +1,4 @@
-"""生成可直接打开的 DSPLAY 多方案布局评审 HTML。"""
+"""生成可直接打开的 DSplay 多方案布局评审 HTML。"""
 import base64
 import json
 import re
@@ -10,7 +10,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 ATLAS = HERE.parent / "atlas"
 REPO = HERE.parent.parent
-DEST = HERE.parent / "DSPLAY-多方案布局评审.html"
+DEST = HERE.parent / "DSplay-多方案布局评审.html"
 assets = {}
 
 

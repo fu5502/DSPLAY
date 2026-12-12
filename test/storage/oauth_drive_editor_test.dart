@@ -35,7 +35,7 @@ import 'package:dsplay/utils/platform_detector.dart';
 
 import '../test_helpers/prefs.dart';
 
-class _Binder extends ChangeNotifier implements DSPLAYSessionBinder {
+class _Binder extends ChangeNotifier implements DSplaySessionBinder {
   _Binder(this.cloudApiClient);
   @override
   final CloudApiClient cloudApiClient;
@@ -559,7 +559,7 @@ void main() {
   });
 
   testWidgets(
-    'Aliyun on Windows uses OpenList WebView auth without DSPLAY login, picks folder, saves, and rejects duplicates',
+    'Aliyun on Windows uses OpenList WebView auth without DSplay login, picks folder, saves, and rejects duplicates',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 1050);
       tester.view.devicePixelRatio = 1;
@@ -634,8 +634,8 @@ void main() {
       await tester.tap(find.text(OAuthDriveProvider.aliyun.label));
       await tester.pumpAndSettle();
 
-      // No DSPLAY sign-in gate is shown for OpenList WebView on Windows.
-      expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
+      // No DSplay sign-in gate is shown for OpenList WebView on Windows.
+      expect(find.text('需要先登录 DSplay 账号'), findsNothing);
       expect(find.text('授权登录'), findsOneWidget);
 
       await tester.tap(find.text('授权登录'));
@@ -680,7 +680,7 @@ void main() {
     },
   );
 
-  testWidgets('Aliyun on Linux stays off OpenList WebView path and requires DSPLAY login', (tester) async {
+  testWidgets('Aliyun on Linux stays off OpenList WebView path and requires DSplay login', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -702,11 +702,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('需要先登录 DSPLAY 账号'), findsOneWidget);
+    expect(find.text('需要先登录 DSplay 账号'), findsOneWidget);
     expect(find.text('授权登录'), findsNothing);
   });
 
-  testWidgets('115, 123, OneDrive, Baidu, and Quark FN use WebView auth on Windows without DSPLAY login', (
+  testWidgets('115, 123, OneDrive, Baidu, and Quark FN use WebView auth on Windows without DSplay login', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 1050);
@@ -750,7 +750,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('需要先登录 DSPLAY 账号'), findsNothing, reason: provider.id);
+      expect(find.text('需要先登录 DSplay 账号'), findsNothing, reason: provider.id);
       expect(find.text('授权登录'), findsOneWidget, reason: provider.id);
       await tester.tap(find.text('授权登录'));
       await tester.pumpAndSettle();
@@ -760,7 +760,7 @@ void main() {
     expect(calledProviders, providers);
   });
 
-  testWidgets('Linux keeps DSPLAY server browser OAuth flow when signed into DSPLAY', (tester) async {
+  testWidgets('Linux keeps DSplay server browser OAuth flow when signed into DSplay', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -809,7 +809,7 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: binder),
+          ChangeNotifierProvider<DSplaySessionBinder>.value(value: binder),
           Provider<MountManager>.value(value: manager),
         ],
         child: InputModeTracker(
@@ -835,7 +835,7 @@ void main() {
     expect(find.text('Linux 115'), findsOneWidget);
   });
 
-  testWidgets('天翼云盘 on Desktop authorizes via QR without DSPLAY login and saves drive_189 mount', (tester) async {
+  testWidgets('天翼云盘 on Desktop authorizes via QR without DSplay login and saves drive_189 mount', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -893,7 +893,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
+    expect(find.text('需要先登录 DSplay 账号'), findsNothing);
     expect(find.text('扫码登录'), findsOneWidget);
     await tester.tap(find.text('扫码登录'));
     await tester.pumpAndSettle();
@@ -931,7 +931,7 @@ void main() {
     expect(find.text('扫码登录'), findsNothing);
   });
 
-  testWidgets('光鸭云盘 and 中国移动云盘 use WebView auth without DSPLAY login', (tester) async {
+  testWidgets('光鸭云盘 and 中国移动云盘 use WebView auth without DSplay login', (tester) async {
     tester.view.physicalSize = const Size(1200, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -961,7 +961,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
+      expect(find.text('需要先登录 DSplay 账号'), findsNothing);
       expect(find.text('授权登录'), findsOneWidget);
       await tester.tap(find.text('授权登录'));
       await tester.pumpAndSettle();

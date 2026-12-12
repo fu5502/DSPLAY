@@ -25,9 +25,9 @@ class LibraryStatusIndicator extends StatelessWidget {
       scans = null;
     }
 
-    DSPLAYSessionBinder? binder;
+    DSplaySessionBinder? binder;
     try {
-      binder = context.watch<DSPLAYSessionBinder?>();
+      binder = context.watch<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -96,7 +96,7 @@ class LibraryStatusIndicator extends StatelessWidget {
     return Tooltip(message: status.tooltip, child: content);
   }
 
-  static _LibraryStatus? _resolveStatus(LibraryScanService? scans, DSPLAYSessionBinder? binder) {
+  static _LibraryStatus? _resolveStatus(LibraryScanService? scans, DSplaySessionBinder? binder) {
     final job = scans?.update;
     final files = job?.filesSeen ?? scans?.standaloneScanFiles;
     final scanError = scans?.updateError;

@@ -55,14 +55,14 @@ export function Footer({ version, onOpenModal }: FooterProps) {
                 基于 Plezy 与 TTPlay 二次开发与致谢
               </h3>
               <p className="mt-2.5 text-xs leading-relaxed text-zinc-400 sm:text-sm">
-                DSPLAY 基于开源项目 Plezy 与 TTPlay 进行二次开发，由本项目维护者独立开发与维护，拥有独立的应用名称、图标徽标、URL
+                DSplay 基于开源项目 Plezy 与 TTPlay 进行二次开发，由本项目维护者独立开发与维护，拥有独立的应用名称、图标徽标、URL
                 Scheme（
                 <code className="rounded bg-white/10 px-1.5 py-0.5 text-zinc-200">
                   dsplay://
                 </code>
                 ）、自托管服务端与发布体系。
                 <strong className="text-zinc-200">
-                  DSPLAY 为独立衍生版本，与上游项目无隶属或官方背书关系。
+                  DSplay 为独立衍生版本，与上游项目无隶属或官方背书关系。
                 </strong>
                 源码遵循 GNU General Public License v3.0（GPL-3.0）协议开源，该协议仅涵盖源码本身，不涵盖上游项目名称与徽标；再次分发请同时遵守
                 GPL-3.0 与仓库内 TRADEMARKS.md 规范。
@@ -118,12 +118,12 @@ export function Footer({ version, onOpenModal }: FooterProps) {
           <div className="flex items-center gap-2.5">
             <img
               src="./assets/dsplay.png"
-              alt="DSPLAY"
+              alt="DSplay"
               width={22}
               height={22}
               className="h-5.5 w-5.5 object-contain"
             />
-            <span className="font-semibold text-zinc-300">DSPLAY</span>
+            <span className="font-semibold text-zinc-300">DSplay</span>
             <span>·</span>
             <span>{version}</span>
             <span>·</span>

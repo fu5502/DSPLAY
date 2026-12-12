@@ -105,7 +105,7 @@ void main() {
           jsonEncode({
             'tag_name': 'v2.0.0',
             'html_url': 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0',
-            'name': 'DSPLAY v2.0.0',
+            'name': 'DSplay v2.0.0',
             'body': 'Release notes',
             'published_at': '2026-11-23T00:00:00Z',
             'assets': [
@@ -137,7 +137,7 @@ void main() {
     expect(result['currentVersion'], '1.0.0');
     expect(result['latestVersion'], '2.0.0');
     expect(result['releaseUrl'], 'https://github.com/fu5502/DSPLAY/releases/tag/v2.0.0');
-    expect(result['releaseName'], 'DSPLAY v2.0.0');
+    expect(result['releaseName'], 'DSplay v2.0.0');
     expect((result['assets'] as List).single['name'], 'dsplay-android-arm64-v8a.apk');
   });
 

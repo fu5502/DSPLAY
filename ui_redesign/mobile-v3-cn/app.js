@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSPLAY Mobile UI Redesign (v3 CN) — State, Router & Workbench Controller
+   DSplay Mobile UI Redesign (v3 CN) — State, Router & Workbench Controller
    ========================================================================== */
 (function () {
   const P = window.TTMobileProto;

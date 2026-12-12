@@ -88,7 +88,7 @@ void main() {
             },
             wantUrl: 'https://cdn.115.com/film.mp4',
             wantHeaderKey: 'User-Agent',
-            wantHeaderContains: 'DSPLAY/1.0',
+            wantHeaderContains: 'DSplay/1.0',
             wantRootFid: '4',
           ),
           (
@@ -200,7 +200,7 @@ void main() {
             expect(req.headers['Platform'], 'open_platform');
           }
           if (tc.provider == '115') {
-            expect(req.headers['User-Agent'], 'DSPLAY/1.0');
+            expect(req.headers['User-Agent'], 'DSplay/1.0');
           }
           return http.Response(jsonEncode(tc.listPage1), 200);
         }
@@ -315,7 +315,7 @@ void main() {
     expect(rotatedGrants.single.fnSignKey, 'fn-key');
   });
 
-  test('non-FN refresh uses DSPLAY stateless /refresh relay and recovers from conflict via syncLatestGrant', () async {
+  test('non-FN refresh uses DSplay stateless /refresh relay and recovers from conflict via syncLatestGrant', () async {
     final proxy = StreamProxy();
     addTearDown(proxy.stop);
     final apiClient = CloudApiClient(
@@ -762,7 +762,7 @@ void main() {
   });
 
   test(
-    'Aliyun grant with oplist tokenSource refreshes via renewapi without DSPLAY session and retries on 401',
+    'Aliyun grant with oplist tokenSource refreshes via renewapi without DSplay session and retries on 401',
     () async {
       final proxy = StreamProxy();
       addTearDown(proxy.stop);

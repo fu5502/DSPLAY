@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSPLAY TV UI Redesign (v3 CN) — 12 10-foot客厅大屏 Screens (1280x720)
+   DSplay TV UI Redesign (v3 CN) — 12 10-foot客厅大屏 Screens (1280x720)
    ========================================================================== */
 (function () {
   const P = window.TTWideProto;
@@ -44,8 +44,8 @@
       '<div class="tv-shell' + (expanded ? ' expanded' : '') + '">' +
         '<aside class="tv-rail">' +
           '<button class="tv-rail-brand" data-tv-focus="1" data-action="toggle" data-key="tvNavExpanded" title="展开/收起侧栏">' +
-            '<img src="' + BRAND.dsplay + '" alt="DSPLAY">' +
-            '<span class="tv-rail-lbl">DSPLAY TV</span>' +
+            '<img src="' + BRAND.dsplay + '" alt="DSplay">' +
+            '<span class="tv-rail-lbl">DSplay TV</span>' +
           '</button>' +
           '<nav class="tv-rail-nav">' +
             navItems.map(function (n) {
@@ -95,10 +95,10 @@
         '<div class="tv-auth-scrim"></div>' +
         '<div class="tv-auth-card">' +
           '<div class="tv-auth-left">' +
-            '<div class="tv-auth-logo"><img src="' + BRAND.dsplay + '" alt=""><span>DSPLAY 电视端</span></div>' +
+            '<div class="tv-auth-logo"><img src="' + BRAND.dsplay + '" alt=""><span>DSplay 电视端</span></div>' +
             '<h1>用手机扫一扫，登录这台电视</h1>' +
             '<div class="tv-auth-steps">' +
-              '<div><span>1</span>打开手机端 DSPLAY（无需与电视同一网络也可扫码）</div>' +
+              '<div><span>1</span>打开手机端 DSplay（无需与电视同一网络也可扫码）</div>' +
               '<div><span>2</span>点击媒体库右上角「扫一扫」图标对准右侧二维码</div>' +
               '<div><span>3</span>手机端确认授权，立即同步夸克/阿里网盘与观看记录</div>' +
             '</div>' +
@@ -566,7 +566,7 @@
         '<div class="tv-mount-qr-side">' +
           '<span class="spec-tag accent">手机扫码免输密码</span>' +
           '<h3 style="margin:10px 0 6px;font-size:17px;">添加新网盘或续期令牌</h3>' +
-          '<p style="font-size:12px;color:var(--text-muted);line-height:1.5;margin:0 0 14px;">电视遥控器不方便输账号密码，用手机 DSPLAY 扫一扫即可代配夸克 / 阿里云盘 / SMB 并同步上屏。</p>' +
+          '<p style="font-size:12px;color:var(--text-muted);line-height:1.5;margin:0 0 14px;">电视遥控器不方便输账号密码，用手机 DSplay 扫一扫即可代配夸克 / 阿里云盘 / SMB 并同步上屏。</p>' +
           '<div class="tv-qr-box sm"><img src="' + ART.qr + '" alt=""></div>' +
         '</div>' +
       '</div>'

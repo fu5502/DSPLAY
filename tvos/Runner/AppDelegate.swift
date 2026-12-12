@@ -5,7 +5,7 @@ import universal_gamepad
 import os_media_controls
 import wakelock_plus
 
-@objc class DSPLAYFlutterViewController: FlutterViewController {
+@objc class DSplayFlutterViewController: FlutterViewController {
   private lazy var tvRemoteChannel = FlutterBasicMessageChannel(
     name: "flutter/gamepadtouchevent",
     binaryMessenger: binaryMessenger,

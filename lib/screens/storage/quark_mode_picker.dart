@@ -57,7 +57,7 @@ class QuarkModePicker extends StatelessWidget {
         ),
     ];
 
-    final helperText = fnSelected ? '通过 DSPLAY 浏览器验证授权，本机加密保存并同步多端（推荐）' : '本机直连夸克桌面端扫码登录，支持离线与 PC 协议';
+    final helperText = fnSelected ? '通过 DSplay 浏览器验证授权，本机加密保存并同步多端（推荐）' : '本机直连夸克桌面端扫码登录，支持离线与 PC 协议';
 
     final hasMonoTokens = theme.extension<MonoTokens>() != null;
 

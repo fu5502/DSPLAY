@@ -432,8 +432,8 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
 
   bool get _isMediaBrowserLibrary => widget.library.backend.usesMediaBrowserApi;
   bool get _isLocalPendingLibrary => LocalLibraryClient.isPendingLibrary(widget.library);
-  bool get _isDSPLAYPendingLibrary => DSPLAYServerClient.isPendingLibrary(widget.library);
-  bool get _isPendingLibrary => _isLocalPendingLibrary || _isDSPLAYPendingLibrary;
+  bool get _isDSplayPendingLibrary => DSplayServerClient.isPendingLibrary(widget.library);
+  bool get _isPendingLibrary => _isLocalPendingLibrary || _isDSplayPendingLibrary;
   int get _activeFetchSize => _isMediaBrowserLibrary ? _mediaBrowserFetchSize : _fetchSize;
 
   // Focus nodes for filter chips
@@ -1863,7 +1863,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
                   height: _pendingHeaderHeight,
                   builder: (_) => _PendingScrapeHeader(
                     totalSize: totalSize,
-                    isSelfHosted: _isDSPLAYPendingLibrary,
+                    isSelfHosted: _isDSplayPendingLibrary,
                     primaryButtonFocusNode: _pendingPrimaryButtonFocusNode,
                     settingsButtonFocusNode: _pendingSettingsButtonFocusNode,
                     onRescrape: _triggerRescrape,
@@ -2422,9 +2422,9 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
   }
 
   Future<void> _triggerRescrape() async {
-    if (_isDSPLAYPendingLibrary) {
+    if (_isDSplayPendingLibrary) {
       if (PlatformDetector.isTV()) return;
-      final admin = resolveDSPLAYAdminService(context);
+      final admin = resolveDSplayAdminService(context);
       if (admin == null) return;
       try {
         await admin.triggerScrape(retryUnmatched: true);
@@ -2460,12 +2460,12 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
   }
 
   void _openScraperSettings() {
-    if (_isDSPLAYPendingLibrary) {
+    if (_isDSplayPendingLibrary) {
       if (PlatformDetector.isTV()) return;
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: RouteSettings(name: t.serverAdmin.scraperTitle),
-          builder: (_) => const DSPLAYScraperSettingsScreen(),
+          builder: (_) => const DSplayScraperSettingsScreen(),
         ),
       );
       return;
@@ -2525,7 +2525,7 @@ class _PendingScrapeHeader extends StatelessWidget {
     final scans = context.watch<LibraryScanService?>();
     final hasSettingsStore = Provider.of<LibrarySettingsStore?>(context, listen: false) != null;
     final selfHostedAdmin =
-        isSelfHosted && !PlatformDetector.isTV() && resolveDSPLAYAdminService(context, watch: true) != null;
+        isSelfHosted && !PlatformDetector.isTV() && resolveDSplayAdminService(context, watch: true) != null;
 
     final update = scans?.update;
     final scrapeStatus = scans?.scrapeStatus;

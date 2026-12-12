@@ -2178,7 +2178,7 @@ select option {
   transform: translateX(18px);
 }
 
-/* Admin Console Extensions (Consistent with DSPLAY Frosted Glass System) */
+/* Admin Console Extensions (Consistent with DSplay Frosted Glass System) */
 .page-stack {
   display: flex;
   flex-direction: column;

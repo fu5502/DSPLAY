@@ -463,7 +463,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
             builder: (ctx) {
               final serverCount =
                   _maybeWatch<MultiServerProvider>(ctx)?.serverIds
-                      .where((id) => id != LocalLibraryClient.localServerId && id != DSPLAYServerClient.primaryServerId)
+                      .where((id) => id != LocalLibraryClient.localServerId && id != DSplayServerClient.primaryServerId)
                       .length ??
                   0;
               final sub = serverCount > 0
@@ -1195,7 +1195,7 @@ class _DesktopFlatSettingsViewState extends State<DesktopFlatSettingsView> {
     final scheme = theme.colorScheme;
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final syncing = binder?.isCloudProjectionSyncing == true;
     final conflict = binder?.lastMatchConflict;
     final name = session?.nickname?.trim();

@@ -140,7 +140,7 @@ void main() {
         enableSsdp: false,
         preferredPort: 0,
         udnProvider: () async => 'test-udn-cast-screen',
-        friendlyNameProvider: () async => 'DSPLAY Test TV',
+        friendlyNameProvider: () async => 'DSplay Test TV',
         acquireMulticastLock: () async => true,
         releaseMulticastLock: () async {},
       );
@@ -224,7 +224,7 @@ void main() {
         enableSsdp: false,
         preferredPort: 0,
         udnProvider: () async => 'test-udn-dpad',
-        friendlyNameProvider: () async => 'DSPLAY Test TV',
+        friendlyNameProvider: () async => 'DSplay Test TV',
         acquireMulticastLock: () async => true,
         releaseMulticastLock: () async {},
       );
@@ -359,7 +359,7 @@ void main() {
         enableSsdp: false,
         preferredPort: 0,
         udnProvider: () async => 'test-udn-hole-punch',
-        friendlyNameProvider: () async => 'DSPLAY Test TV',
+        friendlyNameProvider: () async => 'DSplay Test TV',
         acquireMulticastLock: () async => true,
         releaseMulticastLock: () async {},
       );

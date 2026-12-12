@@ -1,6 +1,6 @@
 <h1>
-  <img src="assets/dsplay.png" alt="DSPLAY Logo" height="28" style="vertical-align: middle;" />
-  DSPLAY
+  <img src="assets/dsplay.png" alt="DSplay Logo" height="28" style="vertical-align: middle;" />
+  DSplay
 </h1>
 
 <p>
@@ -28,12 +28,12 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme-showcase.webp" alt="DSPLAY 界面预览" width="900" />
+  <img src="assets/readme-showcase.webp" alt="DSplay 界面预览" width="900" />
 </p>
 
 ---
 
-**DSPLAY** 基于开源项目 [Plezy](https://github.com/edde746/plezy) 二次开发，采用 Flutter 与原生播放内核构建，并集成自托管媒体库服务端（`media_library`）与 Rust 并发流媒体引擎（`dsplay_stream`）。支持 **Plex**、**Jellyfin**、**Emby**、**飞牛影视（FnMOV）**、主流网盘（夸克、115、123、阿里云盘、百度网盘、OneDrive）、WebDAV、SMB/NAS 与本地媒体库，在桌面端、移动端与 TV 端提供一致的 4K HDR 杜比视界直放与海报墙体验。
+**DSplay** 基于开源项目 [Plezy](https://github.com/edde746/plezy) 二次开发，采用 Flutter 与原生播放内核构建，并集成自托管媒体库服务端（`media_library`）与 Rust 并发流媒体引擎（`dsplay_stream`）。支持 **Plex**、**Jellyfin**、**Emby**、**飞牛影视（FnMOV）**、主流网盘（夸克、115、123、阿里云盘、百度网盘、OneDrive）、WebDAV、SMB/NAS 与本地媒体库，在桌面端、移动端与 TV 端提供一致的 4K HDR 杜比视界直放与海报墙体验。
 
 本仓库在 Plezy 的基础上持续增强 **FnMOV 兼容层**（含 ISO 原盘 HLS 转码播放）、**SMB 局域网发现与共享浏览**、**桌面端画面拖窗**等能力，并按自己的发布节奏产出 Windows / Android 安装包与未签名 iOS 包，详见下文。
 
@@ -95,7 +95,7 @@ chmod +x dsplay-linux-x64.AppImage
 <a id="ios-install"></a>
 ## iOS / iPadOS 安装（未签名 IPA）
 
-DSPLAY 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --release --no-codesign` 产出**未签名 IPA**，需要使用自己的证书重签后安装。
+DSplay 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --release --no-codesign` 产出**未签名 IPA**，需要使用自己的证书重签后安装。
 
 ### 获取 IPA
 
@@ -158,7 +158,7 @@ DSPLAY 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --re
 ### <img src="assets/readme_icons/downloads.svg" height="20" alt="" align="center" /> 离线下载、一起看与生态集成
 - **离线缓存**：后台队列支持暂停/恢复、自动同步规则与离线播放状态回传[^dl]
 - **Watch Together**：基于 [Open Watch Party](https://openwatch.party) 的 6 位房间码同步观影，支持自建 Relay 与房主权限交接
-- **生态与遥控**：集成 Trakt、MyAnimeList、AniList、Simkl、Seerr、MDBList、Discord Rich Presence[^desktop]、Watch Next / tvOS Top Shelf[^shelf]、DSPLAY Remote 手机遥控桌面与 TV 端，以及 [`dsplay://` 深度链接](#dsplay-links)
+- **生态与遥控**：集成 Trakt、MyAnimeList、AniList、Simkl、Seerr、MDBList、Discord Rich Presence[^desktop]、Watch Next / tvOS Top Shelf[^shelf]、DSplay Remote 手机遥控桌面与 TV 端，以及 [`dsplay://` 深度链接](#dsplay-links)
 
 [^plex]: 仅 Plex 支持。
 [^hdr]: Windows、macOS、iOS、tvOS 与 Linux（需支持色彩管理的 Wayland 合成器）提供应用内 HDR 开关；Dolby Vision 支持 Android、macOS 与 Apple TV。
@@ -176,11 +176,11 @@ DSPLAY 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --re
 <a id="fnmov"></a>
 ## 飞牛影视（FnMOV）接入
 
-DSPLAY 原生兼容飞牛 NAS 自带的 **飞牛影视（FnMOV）** 服务端，无需安装插件，也不需要额外的转码或代理服务。
+DSplay 原生兼容飞牛 NAS 自带的 **飞牛影视（FnMOV）** 服务端，无需安装插件，也不需要额外的转码或代理服务。
 
 ### 添加服务器
 
-在「添加服务器」中选择 **Jellyfin**，填入飞牛影视的访问地址与账号密码即可。FnMOV 兼容 Jellyfin 的登录与库接口，DSPLAY 会按服务器名称自动识别并启用兼容层，之后无需手动配置。
+在「添加服务器」中选择 **Jellyfin**，填入飞牛影视的访问地址与账号密码即可。FnMOV 兼容 Jellyfin 的登录与库接口，DSplay 会按服务器名称自动识别并启用兼容层，之后无需手动配置。
 
 > FnMOV 兼容层按服务端名称识别（名称包含 `FnMOV` 或 `飞牛`）。如果在飞牛后台改过服务器名称，请保留这两个关键字，否则兼容层不会启用。
 
@@ -196,23 +196,23 @@ DSPLAY 原生兼容飞牛 NAS 自带的 **飞牛影视（FnMOV）** 服务端，
 
 ### ISO 播放说明
 
-旧版本会把整张 UDF 光盘镜像的字节直接交给播放器，解复用器会报 `mpeg: read_timestamp() failed in the middle`。现在 DSPLAY 改为向 FnMOV 请求 HLS 转码流：
+旧版本会把整张 UDF 光盘镜像的字节直接交给播放器，解复用器会报 `mpeg: read_timestamp() failed in the middle`。现在 DSplay 改为向 FnMOV 请求 HLS 转码流：
 
 - 首次播放需要服务端生成播放列表，起播比普通文件慢几秒；
 - 音轨默认使用默认音轨，暂不支持在播放前切换；
 - 服务端不烧录字幕，字幕由播放器加载同目录外挂字幕；
 - 画质与 HDR 表现取决于飞牛服务端的转码能力。
 
-如果 FnMOV 播放接口解析失败，DSPLAY 会自动回落到普通 Jellyfin 播放路径，不影响其它服务器的使用。
+如果 FnMOV 播放接口解析失败，DSplay 会自动回落到普通 Jellyfin 播放路径，不影响其它服务器的使用。
 
 <a id="dsplay-links"></a>
 ## `dsplay://` 深度链接
 
-支持从桌面启动器、Home Assistant、NFC 标签或快捷指令直接唤起 DSPLAY 播放指定片源或切换频道。任意链接均可追加 `profile=<profile>` 参数（支持 Profile ID、Plex Home UUID 或不区分大小写的名称）。
+支持从桌面启动器、Home Assistant、NFC 标签或快捷指令直接唤起 DSplay 播放指定片源或切换频道。任意链接均可追加 `profile=<profile>` 参数（支持 Profile ID、Plex Home UUID 或不区分大小写的名称）。
 
 | 链接格式 | 作用 |
 | --- | --- |
-| `dsplay://open` | 启动或唤起 DSPLAY |
+| `dsplay://open` | 启动或唤起 DSplay |
 | `dsplay://play?server=<server>&id=<item>` | 播放指定服务器上的具体条目（全后端通用） |
 | `dsplay://play?type=movie\|show&tmdb=<n>` | 按外部 ID 跨服匹配播放，支持 `tmdb`、`tvdb`、`imdb=tt<n>` 或 `plex=<hash>` |
 | `dsplay://live?channel=<channel>` | 按频道 Key、频道号或呼号调谐直播频道，可选 `server=<server>` 与 `start=beginning\|live` |
@@ -249,13 +249,13 @@ open "dsplay://play?type=movie&tmdb=603"
 - **Flutter SDK**：`3.47.0+`（推荐使用项目固定版本）
 - **Rust 工具链**：构建 `native/dsplay_stream`（全平台流媒体引擎）与 `native/dsplay_launcher`（Windows 启动器）
 - **Go 1.26+ & Node.js**：仅在本地编译或部署 `media_library` 服务端与 Web 控制台时需要
-- 一个可用的 **Plex / Jellyfin / Emby** 服务器、**DSPLAY 媒体库服务端**，或网盘 / WebDAV / SMB / 本地片源
+- 一个可用的 **Plex / Jellyfin / Emby** 服务器、**DSplay 媒体库服务端**，或网盘 / WebDAV / SMB / 本地片源
 
 ### 快速开始
 
 ```bash
-git clone https://github.com/fu5502/DSPLAY.git
-cd DSPLAY
+git clone https://github.com/fu5502/DSPLAY.git DSplay
+cd DSplay
 flutter pub get
 scripts/codegen.sh
 flutter run
@@ -313,7 +313,7 @@ go build ./cmd/media-library
 
 ### 自建元数据服务器
 
-客户端默认使用 DSPLAY 官方元数据服务。如果你希望自行托管 TMDB 代理、封面缓存与账号体系，可以部署仓库内的 `media_library`（Go + React）。
+客户端默认使用 DSplay 官方元数据服务。如果你希望自行托管 TMDB 代理、封面缓存与账号体系，可以部署仓库内的 `media_library`（Go + React）。
 
 **Docker 部署**
 
@@ -426,7 +426,7 @@ ISO 播放需要服务端先生成 HLS 播放列表，起播会比普通文件�
 <details>
 <summary>FnMOV 播放提示鉴权失败（Auth Failed / <code>code -2</code>）？</summary>
 
-请先确认账号密码仍然有效、服务端版本未改动播放接口。DSPLAY 会按 FnMOV 的要求在播放请求中使用裸访问令牌；若飞牛升级后调整了鉴权方式，需要更新客户端。
+请先确认账号密码仍然有效、服务端版本未改动播放接口。DSplay 会按 FnMOV 的要求在播放请求中使用裸访问令牌；若飞牛升级后调整了鉴权方式，需要更新客户端。
 </details>
 
 <details>
@@ -448,7 +448,7 @@ SMB 自动发现依赖 NetBIOS 广播与 445 端口探测，部分网络会屏�
 <a id="based-on-plezy"></a>
 ## 基于 Plezy 二次开发 & 致谢
 
-DSPLAY 是基于开源项目 **[Plezy](https://github.com/edde746/plezy)** 进行二次开发的独立衍生版本，拥有独立的应用名称、图标徽标、URL Scheme（`dsplay://`）、服务端与发布体系；DSPLAY 由本项目维护者独立开发与维护，与 Plezy 原项目无隶属或官方背书关系。
+DSplay 是基于开源项目 **[Plezy](https://github.com/edde746/plezy)** 进行二次开发的独立衍生版本，拥有独立的应用名称、图标徽标、URL Scheme（`dsplay://`）、服务端与发布体系；DSplay 由本项目维护者独立开发与维护，与 Plezy 原项目无隶属或官方背书关系。
 
 同时感谢以下开源项目与生态支持：
 
@@ -460,4 +460,4 @@ DSPLAY 是基于开源项目 **[Plezy](https://github.com/edde746/plezy)** 进�
 
 ## 开源协议
 
-DSPLAY 基于 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 协议开源。该协议仅涵盖源码本身，不涵盖上游 Plezy 名称与徽标；基于本仓库代码进行二次分发时请同时遵守 GPL-3.0 协议及 [TRADEMARKS.md](TRADEMARKS.md) 中的相关规定。
+DSplay 基于 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 协议开源。该协议仅涵盖源码本身，不涵盖上游 Plezy 名称与徽标；基于本仓库代码进行二次分发时请同时遵守 GPL-3.0 协议及 [TRADEMARKS.md](TRADEMARKS.md) 中的相关规定。

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:dsplay/exceptions/media_server_exceptions.dart';
 import 'package:dsplay/media/account_preferences.dart';
+import 'package:dsplay/media/account_preferences_source.dart';
 import 'package:dsplay/media/media_browser_dialect.dart';
 import 'package:dsplay/media/media_server_user_profile.dart';
 import 'package:dsplay/services/jellyfin_client.dart';
@@ -34,6 +35,7 @@ Future<http.Response> Function(http.Request) _accountHandler({
   Map<String, dynamic> configuration = const {},
   Map<String, dynamic>? customPrefs,
   void Function(http.Request request)? onPost,
+  http.Response? respondToPostWith,
 }) {
   final servedConfiguration = Map<String, dynamic>.from(configuration);
   final servedCustomPrefs = Map<String, dynamic>.from(customPrefs ?? const {});
@@ -41,6 +43,7 @@ Future<http.Response> Function(http.Request) _accountHandler({
     final isDisplayPreferences = request.url.path.startsWith('/DisplayPreferences/');
     if (request.method == 'POST') {
       onPost?.call(request);
+      if (respondToPostWith != null) return respondToPostWith;
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       if (isDisplayPreferences) {
         servedCustomPrefs
@@ -240,6 +243,28 @@ void main() {
       }
     });
 
+    test('a write answered with a web page is reported as not stored', () async {
+      // A Jellyfin-compatible NAS server that serves its UI for unknown routes:
+      // 200, HTML, and no change to the configuration.
+      final source = _source(
+        _accountHandler(
+          configuration: {'HidePlayedInLatest': true},
+          respondToPostWith: http.Response('<!doctype html><html></html>', 200, headers: {'content-type': 'text/html'}),
+        ),
+      );
+
+      await expectLater(
+        source.write(AccountPreferencesPatch.of(AccountPreferenceKey.hidePlayedInLatest, false)),
+        throwsA(
+          isA<AccountPreferencesNotStoredException>().having(
+            (error) => error.keys,
+            'keys',
+            contains(AccountPreferenceKey.hidePlayedInLatest),
+          ),
+        ),
+      );
+    });
+
     test('non-2xx write response propagates as a MediaServerHttpException', () async {
       final source = _source((request) async {
         if (request.method == 'GET') {
@@ -299,7 +324,7 @@ void main() {
       expect(posts, hasLength(1));
       final post = posts.single;
       expect(post.url.path, '/DisplayPreferences/usersettings');
-      expect(post.url.queryParameters['client'], 'DSPLAY');
+      expect(post.url.queryParameters['client'], 'DSplay');
       expect(post.url.queryParameters['userId'], 'user-1');
       final body = jsonDecode(post.body) as Map<String, dynamic>;
       final customPrefs = body['CustomPrefs'] as Map<String, dynamic>;

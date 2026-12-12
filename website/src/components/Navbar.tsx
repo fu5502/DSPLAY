@@ -47,11 +47,11 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
           <a
             href="#top"
             className="group flex items-center gap-2.5 focus:outline-none"
-            aria-label="DSPLAY 返回顶部"
+            aria-label="DSplay 返回顶部"
           >
             <img
               src="./assets/dsplay.png"
-              alt="DSPLAY Logo"
+              alt="DSplay Logo"
               width={32}
               height={32}
               className="h-8 w-8 rounded-lg object-contain transition-transform duration-200 group-hover:scale-105"

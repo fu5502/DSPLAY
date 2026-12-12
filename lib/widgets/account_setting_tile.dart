@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../i18n/strings.g.dart';
+import '../media/account_preferences_source.dart';
 import '../screens/settings/settings_utils.dart';
+import '../utils/app_logger.dart';
+import '../utils/snackbar_helper.dart';
 import 'app_icon.dart';
 import 'focusable_list_tile.dart';
 
@@ -65,6 +69,15 @@ mixin _AccountWriteState<W extends StatefulWidget, V extends Object> on State<W>
       // from the write's result and [didUpdateWidget] drops the copy then.
       // Clearing it here would flash the old value for a frame whenever that
       // rebuild has not landed yet.
+    } on AccountPreferencesNotStoredException catch (error, stackTrace) {
+      // The server answered but kept the old value — typically a
+      // Jellyfin-compatible server without writable account preferences. The
+      // generic "save failed" would invite endless retries, so say what
+      // actually happened.
+      appLogger.e('Account servers do not store account preferences', error: error, stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() => _pending = null);
+      showErrorSnackBar(context, t.accountPreferences.serverRejectedWrite);
     } on Exception catch (error, stackTrace) {
       if (!mounted) return;
       setState(() => _pending = null);
@@ -142,6 +155,10 @@ class AccountSettingSelectionTile<T extends Object> extends StatefulWidget {
   /// Performs the write. Must complete with an error when the write failed.
   final Future<void> Function(T value) onChanged;
 
+  /// False when the server stores the value but rejects changes to it, so the
+  /// row stays visible and readable but cannot be picked.
+  final bool enabled;
+
   final FocusNode? focusNode;
 
   const AccountSettingSelectionTile({
@@ -152,6 +169,7 @@ class AccountSettingSelectionTile<T extends Object> extends StatefulWidget {
     required this.subtitleBuilder,
     required this.options,
     required this.onChanged,
+    this.enabled = true,
     this.focusNode,
   });
 
@@ -165,7 +183,7 @@ class _AccountSettingSelectionTileState<T extends Object> extends State<AccountS
   T? get serverValue => widget.value;
 
   Future<void> _pick() async {
-    if (isWriting) return;
+    if (isWriting || !widget.enabled) return;
     final current = shownValue;
     // Every option value is non-null (T extends Object), so a null picked
     // value can only mean the dialog was dismissed. The option list is passed
@@ -190,7 +208,8 @@ class _AccountSettingSelectionTileState<T extends Object> extends State<AccountS
       title: Text(widget.title),
       subtitle: Text(widget.subtitleBuilder(shownValue)),
       trailing: const AppIcon(Symbols.chevron_right_rounded, fill: 1),
-      onTap: _pick,
+      enabled: widget.enabled,
+      onTap: widget.enabled ? _pick : null,
     );
   }
 }

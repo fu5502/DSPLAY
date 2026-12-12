@@ -27,6 +27,7 @@ import 'package:dsplay/providers/multi_server_provider.dart';
 import 'package:dsplay/screens/libraries/tabs/library_browse_tab.dart';
 import 'package:dsplay/screens/phone/phone_library_screen.dart';
 import 'package:dsplay/screens/phone/phone_servers_screen.dart';
+import 'package:dsplay/screens/search_screen.dart';
 import 'package:dsplay/screens/settings/settings_screen.dart';
 import 'package:dsplay/services/background_work_diagnostics_service.dart';
 import 'package:dsplay/services/data_aggregation_service.dart';
@@ -132,16 +133,20 @@ void main() {
   });
 
   group('Phone navigation tabs', () {
-    test('online phone tabs are 影视库, 服务器, 直播, 搜索, 设置 in fixed order', () {
+    test('online phone tabs are 影视库, 服务器, 直播, 设置 in fixed order', () {
       final tabs = NavigationTab.getPhoneVisibleTabs(isOffline: false);
       expect(tabs.map((t) => t.id).toList(), const [
         NavigationTabId.discover,
         NavigationTabId.servers,
         NavigationTabId.iptv,
-        NavigationTabId.search,
         NavigationTabId.settings,
       ]);
-      expect(tabs.map((t) => t.getLabel()).toList(), const ['影视库', '服务器', '直播', '搜索', '设置']);
+      expect(tabs.map((t) => t.getLabel()).toList(), const ['影视库', '服务器', '直播', '设置']);
+      expect(
+        tabs.any((t) => t.id == NavigationTabId.search),
+        isFalse,
+        reason: 'search is a top search box on the library page, not a bottom tab',
+      );
     });
 
     test('offline phone tabs keep downloads, TV, and settings', () {
@@ -215,7 +220,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('欢迎使用 DSPLAY'), findsOneWidget);
+      expect(find.text('欢迎使用 DSplay'), findsOneWidget);
       expect(find.text('添加媒体源'), findsOneWidget);
     });
 
@@ -325,6 +330,77 @@ void main() {
       expect(find.text('动漫'), findsOneWidget);
       expect(find.text('综艺'), findsOneWidget);
       expect(find.text('未匹配'), findsOneWidget);
+    });
+
+    testWidgets('the library top search box opens the search screen', (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      const mount = StorageMount(
+        id: 'local-1',
+        kind: StorageKind.local,
+        displayName: '本地影片',
+        config: {'rootPath': '/movies'},
+      );
+      final mountManager = MountManager(_FakeMountRegistry(db, [mount]));
+      final client = _FakeLibraryClient(
+        id: ServerId(LocalLibraryClient.localServerId),
+        serverName: '本地媒体库',
+        backend: MediaBackend.plex,
+        libraries: [
+          MediaLibrary(
+            id: 'movie',
+            backend: MediaBackend.plex,
+            title: '电影',
+            kind: MediaKind.movie,
+            serverId: LocalLibraryClient.localServerId,
+            serverName: '本地媒体库',
+          ),
+        ],
+      );
+      final (:manager, :provider) = testMultiServer(clients: [client]);
+      final hiddenLibraries = HiddenLibrariesProvider();
+      await hiddenLibraries.ensureInitialized();
+      final librariesProvider = LibrariesProvider()..initialize(provider.aggregationService);
+      await librariesProvider.refresh();
+      final discoverProvider = DiscoverProvider(
+        provider,
+        hiddenLibraries,
+        librariesProvider,
+        profileId: null,
+        isProfileBinding: () => false,
+      );
+      addTearDown(() async {
+        discoverProvider.dispose();
+        librariesProvider.dispose();
+        hiddenLibraries.dispose();
+        await db.close();
+      });
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MultiProvider(
+            providers: [
+              Provider<MountManager>.value(value: mountManager),
+              ChangeNotifierProvider<MultiServerProvider>.value(value: provider),
+              ChangeNotifierProvider<HiddenLibrariesProvider>.value(value: hiddenLibraries),
+              ChangeNotifierProvider<LibrariesProvider>.value(value: librariesProvider),
+              ChangeNotifierProvider<DiscoverProvider>.value(value: discoverProvider),
+            ],
+            child: MaterialApp(
+              theme: monoTheme(MonoPalette.dark),
+              home: const OverlaySheetHost(canPop: false, child: PhoneLibraryScreen()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final searchBox = find.byKey(const Key('phone_library_search_box'));
+      expect(searchBox, findsOneWidget);
+      await tester.tap(searchBox);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SearchScreen), findsOneWidget);
     });
 
     testWidgets('clips selected category browse grid below category chips on phone', (tester) async {

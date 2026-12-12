@@ -12,7 +12,7 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/desktop_top_bar.dart';
 
 /// Shared access guard & provider helpers for PC/Mobile server-admin screens.
-bool canUseDSPLAYAdmin({required AppSessionController? session, required DSPLAYSessionBinder? binder}) {
+bool canUseDSplayAdmin({required AppSessionController? session, required DSplaySessionBinder? binder}) {
   return !PlatformDetector.isTV() &&
       (session?.isSelfHosted == true) &&
       (binder?.cloudSourceRepository != null || binder?.adminService != null);
@@ -34,25 +34,25 @@ AppSessionController? maybeReadAppSession(BuildContext context) {
   }
 }
 
-DSPLAYSessionBinder? maybeWatchDSPLAYBinder(BuildContext context) {
+DSplaySessionBinder? maybeWatchDSplayBinder(BuildContext context) {
   try {
-    return context.watch<DSPLAYSessionBinder?>();
+    return context.watch<DSplaySessionBinder?>();
   } on ProviderNotFoundException {
     return null;
   }
 }
 
-DSPLAYSessionBinder? maybeReadDSPLAYBinder(BuildContext context) {
+DSplaySessionBinder? maybeReadDSplayBinder(BuildContext context) {
   try {
-    return context.read<DSPLAYSessionBinder?>();
+    return context.read<DSplaySessionBinder?>();
   } on ProviderNotFoundException {
     return null;
   }
 }
 
-DSPLAYAdminService? resolveDSPLAYAdminService(BuildContext context, {bool watch = false}) {
+DSplayAdminService? resolveDSplayAdminService(BuildContext context, {bool watch = false}) {
   if (PlatformDetector.isTV()) return null;
-  final binder = watch ? maybeWatchDSPLAYBinder(context) : maybeReadDSPLAYBinder(context);
+  final binder = watch ? maybeWatchDSplayBinder(context) : maybeReadDSplayBinder(context);
   return binder?.adminService;
 }
 

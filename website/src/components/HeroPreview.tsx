@@ -52,7 +52,7 @@ export function HeroPreview({
         <div className="mx-auto max-w-4xl text-center">
           <div className="mb-6 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#ff9f1c]/25 bg-[#ff9f1c]/[0.08] px-4 py-1.5 text-xs font-medium text-amber-200">
             <Sparkles className="h-3.5 w-3.5 text-[#ff9f1c]" />
-            <span>DSPLAY {version} · GPL-3.0 开源发布</span>
+            <span>DSplay {version} · GPL-3.0 开源发布</span>
             <span className="hidden text-amber-200/40 sm:inline">|</span>
             <span className="hidden text-zinc-300 sm:inline">
               新增飞牛 ISO 服务端 HLS 转码与 SMB 局域网发现
@@ -141,7 +141,7 @@ export function HeroPreview({
             })}
           </div>
 
-          {/* Sleek DSPLAY Desktop Window Frame */}
+          {/* Sleek DSplay Desktop Window Frame */}
           <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0a0c12] shadow-[0_40px_100px_-32px_rgba(0,0,0,0.95),0_0_80px_-36px_rgba(255,140,24,0.22)]">
             {/* Window Title Bar */}
             <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#0e1118] px-4 py-2.5 sm:px-5">

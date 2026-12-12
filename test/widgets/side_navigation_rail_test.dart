@@ -1211,7 +1211,7 @@ void main() {
     expect(find.byIcon(Symbols.fullscreen_rounded), findsNothing);
     expect(find.byIcon(Symbols.fullscreen_exit_rounded), findsNothing);
     expect(find.text(t.common.fullscreen), findsNothing);
-    expect(find.textContaining('DSPLAY v'), findsNothing);
+    expect(find.textContaining('DSplay v'), findsNothing);
     expect(find.byType(FutureBuilder<String>), findsNothing);
 
     sideNavKey.currentState!.focusActiveItem();
@@ -1228,7 +1228,7 @@ void main() {
 
     // Collapsed rail and hover expand/collapse remain clean with no version footer.
     await _pumpBasicRail(tester, alwaysExpanded: false);
-    expect(find.textContaining('DSPLAY v'), findsNothing);
+    expect(find.textContaining('DSplay v'), findsNothing);
     expect(find.byType(FutureBuilder<String>), findsNothing);
 
     final rail = find.descendant(of: find.byType(SideNavigationRail), matching: find.byType(AnimatedContainer)).first;
@@ -1238,12 +1238,12 @@ void main() {
     await tester.pump();
     await gesture.moveTo(tester.getCenter(rail));
     await tester.pumpAndSettle();
-    expect(find.textContaining('DSPLAY v'), findsNothing);
+    expect(find.textContaining('DSplay v'), findsNothing);
 
     await gesture.moveTo(tester.getBottomRight(rail) + const Offset(100, -10));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
-    expect(find.textContaining('DSPLAY v'), findsNothing);
+    expect(find.textContaining('DSplay v'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -1321,7 +1321,7 @@ void main() {
     final repo = LibraryRepository(db);
     final localClient = LocalLibraryClient(repository: repo, mounts: mounts);
     final serverManager = MultiServerManager();
-    final dsplayBinder = DSPLAYSessionBinder(
+    final dsplayBinder = DSplaySessionBinder(
       sessionController: sessionController,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -1341,7 +1341,7 @@ void main() {
       platform: TargetPlatform.windows,
       sourceProviders: [
         ChangeNotifierProvider<AppSessionController>.value(value: sessionController),
-        ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: dsplayBinder),
+        ChangeNotifierProvider<DSplaySessionBinder>.value(value: dsplayBinder),
       ],
     );
 

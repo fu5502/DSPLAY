@@ -56,10 +56,10 @@ import kotlin.math.roundToInt
  * `.appicon.<id>` for the alternates), and [AppIconChannel] switches the icon by enabling one
  * of them.
  */
-class DSPLAYActivity : FlutterActivity() {
+class DSplayActivity : FlutterActivity() {
 
   companion object {
-    private const val TAG = "DSPLAYActivity"
+    private const val TAG = "DSplayActivity"
     private const val TEXT_INPUT_DIAGNOSTICS_ENABLED = false
 
     // Safety net for a device where the text-editor proxy (see

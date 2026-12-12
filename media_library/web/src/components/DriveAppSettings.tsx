@@ -43,7 +43,7 @@ export function DriveAppSettings() {
         <select id="drive-provider" className="input" value={provider} onChange={e => { setProvider(e.target.value); setMessage(''); }}>
           {Object.entries(names).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
         </select></div>
-      <div className="field"><label htmlFor="drive-origin">DSPLAY 公网 HTTPS 地址</label>
+      <div className="field"><label htmlFor="drive-origin">DSplay 公网 HTTPS 地址</label>
         <input id="drive-origin" className="input" value={form.origin} onChange={e => setForm({...form, origin:e.target.value})}/></div>
       <div className="field"><label htmlFor="drive-id">{provider === 'baidu' ? '百度 API Key' : provider === 'quark-fn' ? '夸克 AppID（可选覆盖）' : '应用 Client ID / AppID'}</label>
         <input id="drive-id" className="input" value={form.client_id} onChange={e => setForm({...form, client_id:e.target.value})}/></div>

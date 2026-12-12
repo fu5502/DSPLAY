@@ -18,18 +18,18 @@ import 'dsplay_admin_guard.dart';
 
 /// Server-authoritative mount configuration screen for self-hosted `dsplay-server`
 /// (PC & mobile only; hidden on TV).
-class DSPLAYMountsScreen extends StatefulWidget {
-  const DSPLAYMountsScreen({super.key});
+class DSplayMountsScreen extends StatefulWidget {
+  const DSplayMountsScreen({super.key});
 
   @override
-  State<DSPLAYMountsScreen> createState() => _DSPLAYMountsScreenState();
+  State<DSplayMountsScreen> createState() => _DSplayMountsScreenState();
 }
 
-class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
+class _DSplayMountsScreenState extends State<DSplayMountsScreen> {
   static const double _maxWidth = 860;
 
-  List<DSPLAYMountRecord> _mounts = const [];
-  DSPLAYTaskStatus? _taskStatus;
+  List<DSplayMountRecord> _mounts = const [];
+  DSplayTaskStatus? _taskStatus;
   bool _loading = true;
   String? _error;
 
@@ -39,7 +39,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
     unawaited(_load());
   }
 
-  DSPLAYAdminService? get _admin => resolveDSPLAYAdminService(context);
+  DSplayAdminService? get _admin => resolveDSplayAdminService(context);
 
   Future<void> _load({bool silent = false}) async {
     final admin = _admin;
@@ -71,7 +71,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
     }
   }
 
-  Future<void> _openEditor([DSPLAYMountRecord? existing]) async {
+  Future<void> _openEditor([DSplayMountRecord? existing]) async {
     final admin = _admin;
     if (admin == null) return;
     final saved = await showDialog<bool>(
@@ -83,7 +83,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
     }
   }
 
-  Future<void> _toggleEnabled(DSPLAYMountRecord mount, bool enabled) async {
+  Future<void> _toggleEnabled(DSplayMountRecord mount, bool enabled) async {
     final admin = _admin;
     if (admin == null) return;
     try {
@@ -94,7 +94,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
     }
   }
 
-  Future<void> _scanMount(DSPLAYMountRecord mount, {bool full = false}) async {
+  Future<void> _scanMount(DSplayMountRecord mount, {bool full = false}) async {
     final admin = _admin;
     if (admin == null) return;
     try {
@@ -107,7 +107,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
     }
   }
 
-  Future<void> _cancelScan(DSPLAYMountRecord mount) async {
+  Future<void> _cancelScan(DSplayMountRecord mount) async {
     final admin = _admin;
     if (admin == null) return;
     try {
@@ -131,7 +131,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
     }
   }
 
-  Future<void> _confirmDelete(DSPLAYMountRecord mount) async {
+  Future<void> _confirmDelete(DSplayMountRecord mount) async {
     final admin = _admin;
     if (admin == null) return;
     final confirmed = await showConfirmDialog(
@@ -153,8 +153,8 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
   @override
   Widget build(BuildContext context) {
     final session = maybeWatchAppSession(context);
-    final binder = maybeWatchDSPLAYBinder(context);
-    if (PlatformDetector.isTV() || !canUseDSPLAYAdmin(session: session, binder: binder)) {
+    final binder = maybeWatchDSplayBinder(context);
+    if (PlatformDetector.isTV() || !canUseDSplayAdmin(session: session, binder: binder)) {
       return buildTvAdminBlockedScaffold(context, t.serverAdmin.mountsTitle);
     }
 
@@ -237,7 +237,7 @@ class _DSPLAYMountsScreenState extends State<DSPLAYMountsScreen> {
       );
     }
 
-    final activeScans = {for (final s in _taskStatus?.scans ?? const <DSPLAYScanSnapshot>[]) s.mountId: s};
+    final activeScans = {for (final s in _taskStatus?.scans ?? const <DSplayScanSnapshot>[]) s.mountId: s};
 
     return Align(
       alignment: Alignment.topCenter,
@@ -290,8 +290,8 @@ class _MountCard extends StatelessWidget {
     required this.onDelete,
   });
 
-  final DSPLAYMountRecord mount;
-  final DSPLAYScanSnapshot? liveScan;
+  final DSplayMountRecord mount;
+  final DSplayScanSnapshot? liveScan;
   final ValueChanged<bool> onToggleEnabled;
   final VoidCallback onScan;
   final VoidCallback onFullScan;
@@ -406,8 +406,8 @@ class _MountCard extends StatelessWidget {
 class _ServerMountEditDialog extends StatefulWidget {
   const _ServerMountEditDialog({required this.admin, this.existing});
 
-  final DSPLAYAdminService admin;
-  final DSPLAYMountRecord? existing;
+  final DSplayAdminService admin;
+  final DSplayMountRecord? existing;
 
   @override
   State<_ServerMountEditDialog> createState() => _ServerMountEditDialogState();
@@ -812,7 +812,7 @@ class _ServerMountEditDialogState extends State<_ServerMountEditDialog> {
 class _ServerHostDirectoryDialog extends StatefulWidget {
   const _ServerHostDirectoryDialog({required this.admin, required this.initialPath});
 
-  final DSPLAYAdminService admin;
+  final DSplayAdminService admin;
   final String initialPath;
 
   @override
@@ -820,7 +820,7 @@ class _ServerHostDirectoryDialog extends StatefulWidget {
 }
 
 class _ServerHostDirectoryDialogState extends State<_ServerHostDirectoryDialog> {
-  DSPLAYHostBrowseResult? _page;
+  DSplayHostBrowseResult? _page;
   String? _error;
   bool _loading = true;
 
@@ -911,7 +911,7 @@ class _ServerHostDirectoryDialogState extends State<_ServerHostDirectoryDialog> 
 class _ServerQuarkQrDialog extends StatefulWidget {
   const _ServerQuarkQrDialog({required this.admin, required this.mode});
 
-  final DSPLAYAdminService admin;
+  final DSplayAdminService admin;
   final String mode;
 
   @override
@@ -919,7 +919,7 @@ class _ServerQuarkQrDialog extends StatefulWidget {
 }
 
 class _ServerQuarkQrDialogState extends State<_ServerQuarkQrDialog> {
-  DSPLAYQuarkQrStart? _start;
+  DSplayQuarkQrStart? _start;
   String? _error;
   bool _expired = false;
   Timer? _pollTimer;

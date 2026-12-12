@@ -34,7 +34,7 @@ Widget _wrapDock({
 }
 
 void main() {
-  testWidgets('renders all 5 phoneNavigationTabs cleanly in light and oled palettes', (tester) async {
+  testWidgets('renders all 4 phoneNavigationTabs cleanly in light and oled palettes', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -72,14 +72,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final searchIndex = phoneNavigationTabs.indexWhere((tab) => tab.id == NavigationTabId.search);
-    expect(searchIndex, greaterThanOrEqualTo(0));
+    final serversIndex = phoneNavigationTabs.indexWhere((tab) => tab.id == NavigationTabId.servers);
+    expect(serversIndex, greaterThanOrEqualTo(0));
 
-    await tester.tap(find.text(phoneNavigationTabs[searchIndex].getLabel()));
+    await tester.tap(find.text(phoneNavigationTabs[serversIndex].getLabel()));
     await tester.pumpAndSettle();
 
-    expect(selected, searchIndex);
-    expect(phoneNavigationTabs[selected!].id, NavigationTabId.search);
+    expect(selected, serversIndex);
+    expect(phoneNavigationTabs[selected!].id, NavigationTabId.servers);
   });
 
   testWidgets('horizontal drag across dock scrubs and selects target tab on release', (tester) async {

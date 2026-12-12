@@ -46,7 +46,7 @@ function New-AppxManifest {
     # '[-.A-Za-z0-9]+' by the schema, so it can never carry an underscore.
     $IdentityName = "io.github.fu5502.dsplay"
     $Publisher = "CN=AA9C53CB-AD3C-48DA-B3E3-D1E8986D4E25"
-    $PublisherDisplayName = "DSPLAY"
+    $PublisherDisplayName = "DSplay"
 
     # One template for both architectures, which can therefore not drift apart;
     # ProcessorArchitecture is the only difference between them.
@@ -74,7 +74,7 @@ function New-AppxManifest {
             ProcessorArchitecture="$Architecture" />
 
   <Properties>
-    <DisplayName>Plezy</DisplayName>
+    <DisplayName>DSplay</DisplayName>
     <PublisherDisplayName>$PublisherDisplayName</PublisherDisplayName>
     <Logo>assets\StoreLogo.png</Logo>
   </Properties>
@@ -96,8 +96,8 @@ function New-AppxManifest {
   </Capabilities>
 
   <Applications>
-    <Application Id="DSPLAY" Executable="dsplay.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Plezy"
+    <Application Id="DSplay" Executable="dsplay.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="DSplay"
                           Description="A modern client for Plex and Jellyfin"
                           BackgroundColor="transparent"
                           Square150x150Logo="assets\Square150x150Logo.png"

@@ -226,8 +226,8 @@ String buildDeviceDescriptionXml({
   required String udn,
   required String friendlyName,
   required String baseUrl,
-  String manufacturer = 'DSPLAY',
-  String modelName = 'DSPLAY Android TV',
+  String manufacturer = 'DSplay',
+  String modelName = 'DSplay Android TV',
 }) {
   final normalizedBase = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
   return '''<?xml version="1.0" encoding="utf-8"?>
@@ -243,7 +243,7 @@ String buildDeviceDescriptionXml({
     <friendlyName>${escapeXml(friendlyName)}</friendlyName>
     <manufacturer>${escapeXml(manufacturer)}</manufacturer>
     <manufacturerURL>https://github.com/fu5502/DSPLAY</manufacturerURL>
-    <modelDescription>DSPLAY DLNA Digital Media Renderer</modelDescription>
+    <modelDescription>DSplay DLNA Digital Media Renderer</modelDescription>
     <modelName>${escapeXml(modelName)}</modelName>
     <modelNumber>1.0</modelNumber>
     <serialNumber>${escapeXml(udn)}</serialNumber>

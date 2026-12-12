@@ -134,7 +134,7 @@ export function HelpModal({ modalId, onClose }: HelpModalProps) {
                 <div className="font-bold text-amber-200">一分钟快速接入</div>
                 <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-zinc-200">
                   <li>
-                    打开 DSPLAY，在「添加服务器」中选择{' '}
+                    打开 DSplay，在「添加服务器」中选择{' '}
                     <strong className="text-white">Jellyfin</strong> 协议。
                   </li>
                   <li>
@@ -296,7 +296,7 @@ adb install -r dsplay-android-arm64-v8a.apk`}
                 <div className="font-semibold text-white">3. 客厅大屏最佳实践</div>
                 <ul className="mt-2 space-y-1.5 text-xs text-zinc-400">
                   <li>
-                    • 使用 <strong className="text-zinc-200">DSPLAY Remote</strong>{' '}
+                    • 使用 <strong className="text-zinc-200">DSplay Remote</strong>{' '}
                     或扫码配对即可用手机输入服务器地址与账号密码，告别遥控器逐字输入。
                   </li>
                   <li>
@@ -322,7 +322,7 @@ adb install -r dsplay-android-arm64-v8a.apk`}
               <div>
                 <h4 className="font-bold text-white">局域网自动发现原理</h4>
                 <p className="mt-1.5">
-                  在挂载 SMB / NAS 存储时，DSPLAY 会同时发起{' '}
+                  在挂载 SMB / NAS 存储时，DSplay 会同时发起{' '}
                   <strong className="text-white">NetBIOS 广播</strong> 与{' '}
                   <strong className="text-white">TCP 445 端口探测</strong>
                   ，自动列出同一局域网内的群晖、极空间、威联通、飞牛 NAS 与 Windows 共享主机，点选设备后即可直接拉取并浏览共享文件夹列表。
@@ -334,7 +334,7 @@ adb install -r dsplay-android-arm64-v8a.apk`}
                   支持直接粘贴 UNC 路径快速挂载
                 </div>
                 <p className="mt-1.5 text-zinc-200">
-                  如果在路由器开启了 AP 隔离、跨 VLAN 子网或防火墙屏蔽了局域网广播导致未发现设备，可以直接在主机地址框粘贴标准 UNC 路径，DSPLAY 会自动拆解主机与共享名：
+                  如果在路由器开启了 AP 隔离、跨 VLAN 子网或防火墙屏蔽了局域网广播导致未发现设备，可以直接在主机地址框粘贴标准 UNC 路径，DSplay 会自动拆解主机与共享名：
                 </p>
                 <pre className="mt-2 overflow-x-auto rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-xs text-amber-300">
                   {String.raw`\\192.168.1.100\Movies
@@ -357,7 +357,7 @@ adb install -r dsplay-android-arm64-v8a.apk`}
               <div>
                 <h4 className="font-bold text-white">本地优先与隐私保护</h4>
                 <p className="mt-1.5">
-                  DSPLAY 是一款纯开源、本地优先的跨平台媒体库客户端。本官网为纯静态展示页面，不提供云端账号注册或控制台登录，也不收集、追踪或上传任何用户个人身份信息。客户端内您配置的媒体服务器地址、网盘 OAuth 凭证、SMB 共享密码与观影记录均仅保存在您的本地设备或您自行部署的{' '}
+                  DSplay 是一款纯开源、本地优先的跨平台媒体库客户端。本官网为纯静态展示页面，不提供云端账号注册或控制台登录，也不收集、追踪或上传任何用户个人身份信息。客户端内您配置的媒体服务器地址、网盘 OAuth 凭证、SMB 共享密码与观影记录均仅保存在您的本地设备或您自行部署的{' '}
                   <code className="rounded bg-white/10 px-1.5 py-0.5 text-zinc-200">
                     media_library
                   </code>{' '}
@@ -368,14 +368,14 @@ adb install -r dsplay-android-arm64-v8a.apk`}
               <div>
                 <h4 className="font-bold text-white">内容免责声明</h4>
                 <p className="mt-1.5">
-                  DSPLAY 仅作为通用影音播放与媒体库管理工具，软件本身不内置、不提供、也不分发任何受版权保护的影视、音频或直播内容。用户接入的任何媒体服务器、网盘资源、局域网片源及 IPTV 列表均由用户自行管理并对合法合规性承担全部责任。
+                  DSplay 仅作为通用影音播放与媒体库管理工具，软件本身不内置、不提供、也不分发任何受版权保护的影视、音频或直播内容。用户接入的任何媒体服务器、网盘资源、局域网片源及 IPTV 列表均由用户自行管理并对合法合规性承担全部责任。
                 </p>
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-xs text-zinc-400">
                 <div className="font-semibold text-zinc-200">开源许可与反馈渠道</div>
                 <p className="mt-1.5">
-                  DSPLAY 基于开源项目 Plezy 与 TTPlay 二次开发，作为独立衍生版本遵循 GPL-3.0 开源协议发布，与上游项目无官方背书或隶属关系。如遇问题或有合规咨询，请前往{' '}
+                  DSplay 基于开源项目 Plezy 与 TTPlay 二次开发，作为独立衍生版本遵循 GPL-3.0 开源协议发布，与上游项目无官方背书或隶属关系。如遇问题或有合规咨询，请前往{' '}
                   <a
                     href={REPO_URL}
                     target="_blank"

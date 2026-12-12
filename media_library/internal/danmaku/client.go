@@ -23,7 +23,7 @@ const (
 	maxUpstreamBodyBytes = 24 * 1024 * 1024
 	httpClientTimeout    = 125 * time.Second
 	defaultRequestSecs   = 30
-	defaultUserAgent     = "DSPLAY/1.0"
+	defaultUserAgent     = "DSplay/1.0"
 )
 
 type sfCall struct {

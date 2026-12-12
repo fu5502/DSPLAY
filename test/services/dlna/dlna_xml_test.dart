@@ -70,11 +70,11 @@ void main() {
     test('builds well-formed device description, SCPDs, SOAP responses, faults, and LastChange events', () {
       final deviceXml = buildDeviceDescriptionXml(
         udn: '11111111-2222-3333-4444-555555555555',
-        friendlyName: 'DSPLAY (客厅电视 & Soundbar)',
+        friendlyName: 'DSplay (客厅电视 & Soundbar)',
         baseUrl: 'http://192.168.1.50:49152',
       );
       final parsedDevice = XmlDocument.parse(deviceXml);
-      expect(parsedDevice.findAllElements('friendlyName').single.innerText, 'DSPLAY (客厅电视 & Soundbar)');
+      expect(parsedDevice.findAllElements('friendlyName').single.innerText, 'DSplay (客厅电视 & Soundbar)');
       expect(parsedDevice.findAllElements('UDN').single.innerText, 'uuid:11111111-2222-3333-4444-555555555555');
 
       expect(() => XmlDocument.parse(buildAvTransportScpdXml()), returnsNormally);

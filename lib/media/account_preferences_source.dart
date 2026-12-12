@@ -1,6 +1,25 @@
 import 'account_preferences.dart';
 import 'account_ref.dart';
 
+/// Thrown when a write completed without the server actually storing the
+/// change: the request answered successfully, but the authoritative re-read
+/// still returns the previous value.
+///
+/// Some Jellyfin-compatible servers (for example NAS media centres that expose
+/// only part of the MediaBrowser API) answer unknown `POST` routes with their
+/// web UI and a 200 status. Without this check the UI would show the picked
+/// value, quietly reload the old one, and look as if the row were "stuck".
+class AccountPreferencesNotStoredException implements Exception {
+  const AccountPreferencesNotStoredException(this.keys);
+
+  /// The patched keys the server did not keep.
+  final Set<AccountPreferenceKey> keys;
+
+  @override
+  String toString() =>
+      'AccountPreferencesNotStoredException(${keys.map((key) => key.name).join(',')})';
+}
+
 /// Read/write access to one account's server-stored preferences.
 ///
 /// One instance per [AccountRef]; implementations own the wire mapping and are

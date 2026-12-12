@@ -50,7 +50,7 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
   static const String _pan115Api = 'https://proapi.115.com/open';
   static const String _pan123Api = 'https://open-api.123pan.com/api';
   static const String _fnRefreshUrl = 'https://oauth.fnnas.com/api/v1/oauth/refreshToken';
-  static const String _driveUserAgent = 'DSPLAY/1.0';
+  static const String _driveUserAgent = 'DSplay/1.0';
   static const Duration _requestTimeout = Duration(seconds: 20);
   static const Duration _accountCacheTtl = Duration(minutes: 2);
   static const Uuid _uuid = Uuid();
@@ -258,7 +258,7 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
   Future<OAuthDriveGrant> _refreshViaServer(OAuthDriveGrant stale) async {
     final api = session();
     if (api == null) {
-      throw const StorageException(StorageErrorKind.unauthorized, '网盘授权已过期，请先登录 DSPLAY 服务器以刷新令牌');
+      throw const StorageException(StorageErrorKind.unauthorized, '网盘授权已过期，请先登录 DSplay 服务器以刷新令牌');
     }
     try {
       final resp = await api.postJson(
@@ -292,9 +292,9 @@ class OAuthDriveDriver extends StorageDriver implements NativeOnlyPlaybackSource
       };
       throw StorageException(kind, e.message);
     } on SocketException catch (e) {
-      throw StorageException(StorageErrorKind.network, '无法连接 DSPLAY 服务器刷新网盘授权: $e');
+      throw StorageException(StorageErrorKind.network, '无法连接 DSplay 服务器刷新网盘授权: $e');
     } on TimeoutException {
-      throw const StorageException(StorageErrorKind.network, '连接 DSPLAY 服务器刷新网盘授权超时');
+      throw const StorageException(StorageErrorKind.network, '连接 DSplay 服务器刷新网盘授权超时');
     }
   }
 

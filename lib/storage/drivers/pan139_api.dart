@@ -143,7 +143,7 @@ Map<String, String> pan139BuildHeaders({
 String buildPan139CaptureScript({required bool isDesktop}) {
   final postExpr = isDesktop
       ? "if (window.desktopWebview && typeof window.desktopWebview.postMessage === 'function') { window.desktopWebview.postMessage('direct_auth_captured', serialized); }"
-      : "if (window.DSPLAYDirectAuth && typeof window.DSPLAYDirectAuth.postMessage === 'function') { window.DSPLAYDirectAuth.postMessage(serialized); }";
+      : "if (window.DSplayDirectAuth && typeof window.DSplayDirectAuth.postMessage === 'function') { window.DSplayDirectAuth.postMessage(serialized); }";
 
   return '''
 (() => {

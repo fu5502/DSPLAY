@@ -19,7 +19,7 @@ void main() {
         compileTimeVersionOverride: 'v2.26.48+208',
         packageInfoLoader: () async {
           loaderCalled = true;
-          return PackageInfo(appName: 'DSPLAY', packageName: 'io.github.fu5502.dsplay', version: '2.26.46', buildNumber: '206');
+          return PackageInfo(appName: 'DSplay', packageName: 'io.github.fu5502.dsplay', version: '2.26.46', buildNumber: '206');
         },
       );
 
@@ -34,7 +34,7 @@ void main() {
         packageInfoLoader: () async {
           loaderCalled = true;
           return PackageInfo(
-            appName: 'DSPLAY',
+            appName: 'DSplay',
             packageName: 'io.github.fu5502.dsplay',
             version: '2.26.47+207',
             buildNumber: '207',

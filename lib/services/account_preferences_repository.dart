@@ -48,6 +48,10 @@ class AccountPreferencesRepository {
   // overlap a write that has already reached the server.
   final Map<AccountRef, Future<void>> _writeTails = {};
   final Set<AccountRef> _unreachable = {};
+  // Accounts whose server answered a write but did not keep it. Their rows
+  // render read-only until the account is invalidated, so a server without
+  // writable preferences stops looking like a broken switch.
+  final Set<AccountRef> _readOnly = {};
   final StreamController<AccountRef> _changes = StreamController<AccountRef>.broadcast();
   bool _disposed = false;
 
@@ -70,6 +74,11 @@ class AccountPreferencesRepository {
   /// source. Optimistic before the first attempt; the authoritative answer is
   /// whether [load] completes.
   bool isAvailable(AccountRef ref) => !_unreachable.contains(ref);
+
+  /// Whether [ref]'s backend accepted a write. False after
+  /// [AccountPreferencesNotStoredException]: the server answers but does not
+  /// store account preferences, so the rows are shown read-only.
+  bool isWritable(AccountRef ref) => !_readOnly.contains(ref);
 
   /// Read [ref]'s preferences, serving the cache unless [forceRefresh].
   ///
@@ -134,7 +143,16 @@ class AccountPreferencesRepository {
         guard();
         return prefs;
       }
-      final updated = await source.write(patch, checkCurrent: guard);
+      final AccountPreferences updated;
+      try {
+        updated = await source.write(patch, checkCurrent: guard);
+      } on AccountPreferencesNotStoredException {
+        if (_isCurrent(ref, revision)) {
+          _readOnly.add(ref);
+          _emit(ref);
+        }
+        rethrow;
+      }
       guard();
       // Reads are allowed during a write. Revoke only their publication
       // ownership, leaving the account lifetime valid for queued writers.
@@ -155,6 +173,7 @@ class AccountPreferencesRepository {
     final hadState = _revisions.remove(ref) != null;
     _inFlight.remove(ref);
     _unreachable.remove(ref);
+    _readOnly.remove(ref);
     _cache.remove(ref);
     if (hadState) _emit(ref);
   }
@@ -166,6 +185,7 @@ class AccountPreferencesRepository {
     _revisions.clear();
     _inFlight.clear();
     _unreachable.clear();
+    _readOnly.clear();
     _cache.clear();
     for (final ref in refs) {
       _emit(ref);
@@ -196,6 +216,7 @@ class AccountPreferencesRepository {
     _inFlight.clear();
     _revisions.clear();
     _unreachable.clear();
+    _readOnly.clear();
     _changes.close();
   }
 }

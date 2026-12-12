@@ -1295,7 +1295,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   Widget _buildAccountCard(BuildContext context) {
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final conflict = binder?.lastMatchConflict;
     final name = session?.nickname?.trim();
     final th = maybeTokens(context);
@@ -1375,7 +1375,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     BuildContext context, {
     required AppSessionController controller,
     required SelfHostedSession session,
-    required DSPLAYSessionBinder? binder,
+    required DSplaySessionBinder? binder,
     required String? conflict,
   }) async {
     final summary = await binder?.pendingSummary();
@@ -1442,7 +1442,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final accent = th?.accent ?? scheme.primary;
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final conflict = binder?.lastMatchConflict;
     final needsRenew = binder?.needsReauthentication == true || binder?.needsLibraryKey == true;
     int libCount = 0;
@@ -1730,7 +1730,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     final scheme = theme.colorScheme;
     final controller = maybeWatchAppSession(context);
     final session = controller?.selfHostedSession;
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final syncStatus = binder?.syncStatus.trim();
     int libCount = 0;
     try {

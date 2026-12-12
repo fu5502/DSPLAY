@@ -45,7 +45,7 @@ func TestClientLogsUploadAndAdminEndpoints(t *testing.T) {
 	srv.ClientLogs.SetClock(func() time.Time { return now })
 
 	// 1. Upload via /logs (matches Flutter client)
-	payload1 := "DSPLAY v2.26.15 (175)\nAndroid 12 (API 31)\nXiaomi TV Box\nTV mode: yes\n---\n[00:15:00.000] [ERROR] Quark timeout"
+	payload1 := "DSplay v2.26.15 (175)\nAndroid 12 (API 31)\nXiaomi TV Box\nTV mode: yes\n---\n[00:15:00.000] [ERROR] Quark timeout"
 	up1 := doTextReq(srv, http.MethodPost, "/logs", "203.0.113.10:5000", map[string]string{
 		"X-Client-Device": url.PathEscape("客厅电视盒子"),
 	}, payload1)
@@ -64,7 +64,7 @@ func TestClientLogsUploadAndAdminEndpoints(t *testing.T) {
 
 	// 2. Upload via /api/v1/public/client-logs on a different day
 	now = now.Add(25 * time.Hour) // 2026-11-27 17:15 UTC == 2026-11-28 01:15 UTC+8
-	payload2 := "DSPLAY v2.26.15 (175)\nmacOS 15.1\nMacBookPro18,3\n---\n[01:15:00.000] [INFO] all good"
+	payload2 := "DSplay v2.26.15 (175)\nmacOS 15.1\nMacBookPro18,3\n---\n[01:15:00.000] [INFO] all good"
 	up2 := doTextReq(srv, http.MethodPost, "/api/v1/public/client-logs", "203.0.113.11:5001", nil, payload2)
 	if up2.Code != http.StatusOK {
 		t.Fatalf("POST /api/v1/public/client-logs failed: %d %s", up2.Code, up2.Body.String())
@@ -87,12 +87,12 @@ func TestClientLogsUploadAndAdminEndpoints(t *testing.T) {
 
 	// 4. Rate limit check (20 per IP per 10m; 21st returns 429)
 	for i := 0; i < 20; i++ {
-		r := doTextReq(srv, http.MethodPost, "/logs", "203.0.113.99:9000", nil, "DSPLAY v1.0\nLinux x\nhost\n---\nhi")
+		r := doTextReq(srv, http.MethodPost, "/logs", "203.0.113.99:9000", nil, "DSplay v1.0\nLinux x\nhost\n---\nhi")
 		if r.Code != http.StatusOK {
 			t.Fatalf("upload %d unexpectedly failed: %d %s", i, r.Code, r.Body.String())
 		}
 	}
-	rlRes := doTextReq(srv, http.MethodPost, "/logs", "203.0.113.99:9000", nil, "DSPLAY v1.0\nLinux x\nhost\n---\nhi")
+	rlRes := doTextReq(srv, http.MethodPost, "/logs", "203.0.113.99:9000", nil, "DSplay v1.0\nLinux x\nhost\n---\nhi")
 	if rlRes.Code != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 rate limited on 21st upload, got %d", rlRes.Code)
 	}

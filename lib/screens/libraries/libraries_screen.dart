@@ -49,10 +49,10 @@ import 'tabs/base_library_tab.dart';
 enum LibraryTabType { recommended, browse, collections, playlists, genres }
 
 bool _isPendingLibrary(MediaLibrary library) =>
-    LocalLibraryClient.isPendingLibrary(library) || DSPLAYServerClient.isPendingLibrary(library);
+    LocalLibraryClient.isPendingLibrary(library) || DSplayServerClient.isPendingLibrary(library);
 
 bool _isPendingGlobalKey(String? key) =>
-    key == LocalLibraryClient.pendingLibraryGlobalKey || key == DSPLAYServerClient.pendingLibraryGlobalKey;
+    key == LocalLibraryClient.pendingLibraryGlobalKey || key == DSplayServerClient.pendingLibraryGlobalKey;
 
 /// Whether [library] has no per-library recommendation feed worth a tab: FnMOV
 /// answers it with one "Recently Added" row, and a local library shelf is

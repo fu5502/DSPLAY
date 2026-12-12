@@ -1086,9 +1086,17 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
-/// The company/product pair the app stored its profile under before it was
-/// renamed to DSPLAY. Windows derives the support directory from those strings.
-const _legacyWindowsProfileFolders = ['ttai.net', 'TTPlay'];
+/// The company/product pairs the app stored its profile under before each
+/// rename. Windows derives the support directory from those strings.
+///
+/// `ttai.net/TTPlay` is the upstream fork's profile; `io.github.fu5502/DSPLAY`
+/// is this app's profile before DSplay casing. Without the second entry the
+/// rename would look like a fresh install and hide the user's library,
+/// credentials and pending playback data.
+const _legacyWindowsProfileFolders = [
+  ['ttai.net', 'TTPlay'],
+  ['io.github.fu5502', 'DSPLAY'],
+];
 
 Future<File> _resolveProductionDatabaseFile() async {
   final dbFolder = (Platform.isAndroid || Platform.isIOS)
@@ -1109,22 +1117,28 @@ Future<void> _adoptLegacyWindowsProfile(Directory target) async {
   if (await File(p.join(target.path, _libraryDatabaseName)).exists()) return;
   final appData = Platform.environment['APPDATA'];
   if (appData == null || appData.isEmpty) return;
-  final legacy = Directory(p.joinAll([appData, ..._legacyWindowsProfileFolders]));
-  if (!await File(p.join(legacy.path, 'ttplay_library.db')).exists()) return;
-  try {
-    await for (final entity in legacy.list(recursive: true, followLinks: false)) {
-      final relative = p.relative(entity.path, from: legacy.path);
-      final destination = p.join(target.path, relative);
-      if (entity is Directory) {
-        await Directory(destination).create(recursive: true);
-      } else if (entity is File) {
-        await Directory(p.dirname(destination)).create(recursive: true);
-        await entity.copy(_renamedLegacyDatabase(destination));
-      }
+  for (final segments in _legacyWindowsProfileFolders) {
+    final legacy = Directory(p.joinAll([appData, ...segments]));
+    if (!await File(p.join(legacy.path, 'ttplay_library.db')).exists() &&
+        !await File(p.join(legacy.path, _libraryDatabaseName)).exists()) {
+      continue;
     }
-    appLogger.i('Adopted the pre-rename profile at ${legacy.path}');
-  } catch (error, stackTrace) {
-    appLogger.w('Could not adopt the pre-rename profile', error: error, stackTrace: stackTrace);
+    try {
+      await for (final entity in legacy.list(recursive: true, followLinks: false)) {
+        final relative = p.relative(entity.path, from: legacy.path);
+        final destination = p.join(target.path, relative);
+        if (entity is Directory) {
+          await Directory(destination).create(recursive: true);
+        } else if (entity is File) {
+          await Directory(p.dirname(destination)).create(recursive: true);
+          await entity.copy(_renamedLegacyDatabase(destination));
+        }
+      }
+      appLogger.i('Adopted the pre-rename profile at ${legacy.path}');
+    } catch (error, stackTrace) {
+      appLogger.w('Could not adopt the pre-rename profile', error: error, stackTrace: stackTrace);
+    }
+    break;
   }
 }
 

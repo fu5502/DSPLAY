@@ -70,9 +70,9 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  DSPLAYSessionBinder? _maybeDSPLAYBinder() {
+  DSplaySessionBinder? _maybeDSplayBinder() {
     try {
-      return context.read<DSPLAYSessionBinder?>();
+      return context.read<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       return null;
     }
@@ -96,7 +96,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _ensureLocalSessionReady({required bool includeLocalLibrary}) async {
-    final dsplayBinder = _maybeDSPLAYBinder();
+    final dsplayBinder = _maybeDSplayBinder();
     if (dsplayBinder != null) {
       await dsplayBinder.syncFromSession(
         refreshExternalServers: _maybeSession()?.isSelfHosted == true,

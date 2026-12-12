@@ -35,7 +35,7 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'discover',
     label: '发现首页',
     shortLabel: '发现首页',
-    windowTitle: 'DSPLAY · Discover Home',
+    windowTitle: 'DSplay · Discover Home',
     badge: '跨库续播聚合',
     title: '沉浸式影院级发现首页',
     description:
@@ -47,7 +47,7 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'poster-wall',
     label: '智能海报墙',
     shortLabel: '海报墙',
-    windowTitle: 'DSPLAY · Smart Poster Wall',
+    windowTitle: 'DSplay · Smart Poster Wall',
     badge: 'TMDB 刮削 & 防重合并',
     title: '多端一致的智能海报墙',
     description:
@@ -59,7 +59,7 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'fnmov',
     label: '飞牛影视库',
     shortLabel: '飞牛影视',
-    windowTitle: 'DSPLAY · FnMOV 兼容增强模式',
+    windowTitle: 'DSplay · FnMOV 兼容增强模式',
     badge: 'FnMOV 原生兼容层',
     title: '专为飞牛影视深度调校的浏览与播控',
     description:
@@ -71,7 +71,7 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'player-4k',
     label: '4K 播放内核',
     shortLabel: '4K 内核',
-    windowTitle: 'DSPLAY · 4K HDR / Dolby Vision Engine',
+    windowTitle: 'DSplay · 4K HDR / Dolby Vision Engine',
     badge: 'mpv + ExoPlayer + Rust 流引擎',
     title: '高码率 4K HDR 与杜比视界原生直放',
     description:
@@ -83,7 +83,7 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'subtitles',
     label: '字幕与弹幕',
     shortLabel: '字幕弹幕',
-    windowTitle: 'DSPLAY · Subtitle & Danmaku Workbench',
+    windowTitle: 'DSplay · Subtitle & Danmaku Workbench',
     badge: 'ASS/SSA 实时样式预览',
     title: '专业字幕工坊与沉浸式弹幕调节',
     description:
@@ -95,12 +95,12 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'mobile-tv',
     label: '移动端与 TV',
     shortLabel: '移动 & TV',
-    windowTitle: 'DSPLAY · Mobile & Living Room TV',
+    windowTitle: 'DSplay · Mobile & Living Room TV',
     badge: '全端 V3 交互体系',
     title: '为掌上触控与客厅大屏量身重塑',
     description:
       '手机端采用液态玻璃浮动底栏与单手手势交互，平板提供 Touch-Desktop V3 布局，TV 端完整适配遥控器方向键、手柄与焦点动效。',
-    highlights: ['移动端液态玻璃浮动底栏', 'TV 遥控器全焦点导航', 'DSPLAY Remote 手机跨端遥控'],
+    highlights: ['移动端液态玻璃浮动底栏', 'TV 遥控器全焦点导航', 'DSplay Remote 手机跨端遥控'],
     image: './assets/mobile-showcase.webp',
   },
 ]
@@ -149,7 +149,7 @@ export const MEDIA_SERVERS = [
   },
   {
     name: '飞牛影视 (FnMOV)',
-    tag: 'DSPLAY 专属增强',
+    tag: 'DSplay 专属增强',
     icon: './assets/dsplay.png',
     featured: true,
     description: '按名称自动启用兼容层，隐藏空推荐直达完整网格，原生支持 .strm 与 ISO 转码。',
@@ -161,7 +161,7 @@ export const FNMOV_HIGHLIGHTS = [
     step: '01',
     title: '按名称自动识别兼容层',
     description:
-      '添加服务器时选择 Jellyfin 协议即可接入；只要服务端名称包含 FnMOV 或「飞牛」，DSPLAY 自动激活兼容层，无需安装第三方插件。',
+      '添加服务器时选择 Jellyfin 协议即可接入；只要服务端名称包含 FnMOV 或「飞牛」，DSplay 自动激活兼容层，无需安装第三方插件。',
   },
   {
     step: '02',
@@ -179,7 +179,7 @@ export const FNMOV_HIGHLIGHTS = [
     step: '04',
     title: 'ISO 蓝光原盘走服务端 HLS 转码播放',
     description:
-      '告别直接投喂 UDF 镜像导致的解复用报错，DSPLAY 自动向飞牛服务端请求 HLS 转码流，实现蓝光 ISO 正常起播、暂停与任意拖动进度。',
+      '告别直接投喂 UDF 镜像导致的解复用报错，DSplay 自动向飞牛服务端请求 HLS 转码流，实现蓝光 ISO 正常起播、暂停与任意拖动进度。',
   },
 ] as const
 
@@ -201,7 +201,7 @@ export const CLOUD_DRIVES = [
     name: '123 云盘',
     mode: 'OAuth 授权直放',
     icon: './assets/drives/pan123.png',
-    detail: '高速直链挂载扫描，无缝接入 DSPLAY 统一智能海报墙。',
+    detail: '高速直链挂载扫描，无缝接入 DSplay 统一智能海报墙。',
   },
   {
     name: '阿里云盘',
@@ -326,7 +326,7 @@ export const MINI_FEATURES = [
   },
   {
     id: 'deeplink',
-    title: 'dsplay:// 深度链接与 DSPLAY Remote',
+    title: 'dsplay:// 深度链接与 DSplay Remote',
     description: '支持快捷指令、NFC、Home Assistant 唤起指定影片或频道，并用手机直接遥控桌面与 TV 端。',
   },
   {
@@ -351,7 +351,7 @@ export const DEVICE_MODES: DeviceModeItem[] = [
       'Windows 内置 appcast.xml 自动更新，同时提供免安装便携版',
     ],
     image: './assets/hero-desktop.webp',
-    imageAlt: 'DSPLAY Desktop 桌面端影院界面预览',
+    imageAlt: 'DSplay Desktop 桌面端影院界面预览',
   },
   {
     id: 'pad',
@@ -367,7 +367,7 @@ export const DEVICE_MODES: DeviceModeItem[] = [
       '与手机、桌面共享同一套海报墙与观影进度记录',
     ],
     image: './assets/feature-library.webp',
-    imageAlt: 'DSPLAY Pad 平板端与桌面端多屏媒体库预览',
+    imageAlt: 'DSplay Pad 平板端与桌面端多屏媒体库预览',
   },
   {
     id: 'phone',
@@ -379,11 +379,11 @@ export const DEVICE_MODES: DeviceModeItem[] = [
     highlights: [
       '清晰度、字幕、音轨与倍速面板单手即可快速呼出调节',
       '支持后台音频与锁屏控制，通勤途中畅听无损音乐库',
-      '内置 DSPLAY Remote，把手机瞬间变成桌面与客厅 TV 遥控器',
+      '内置 DSplay Remote，把手机瞬间变成桌面与客厅 TV 遥控器',
       'Android 支持 ExoPlayer / mpv 双内核切换与外部播放器进度同步',
     ],
     image: './assets/mobile-showcase.webp',
-    imageAlt: 'DSPLAY Phone 移动端发现页、海报墙与剧集详情预览',
+    imageAlt: 'DSplay Phone 移动端发现页、海报墙与剧集详情预览',
   },
   {
     id: 'tv',
@@ -391,7 +391,7 @@ export const DEVICE_MODES: DeviceModeItem[] = [
     tagline: 'Android TV · 客厅大屏影院级遥控交互',
     summary:
       '从零打磨的客厅 D-Pad 焦点引擎，搭配清晰高亮焦点光晕、大字号远距排版、多声道音频直通与刷新率匹配，打开电视即入影院。',
-    inputMode: '遥控器方向键 / 蓝牙手柄 / DSPLAY Remote',
+    inputMode: '遥控器方向键 / 蓝牙手柄 / DSplay Remote',
     highlights: [
       '完整遥控器、键盘与游戏手柄焦点导航，无死角零迷失',
       '支持 4K HDR10、Dolby Vision、帧率匹配与多声道源码直通',
@@ -399,6 +399,6 @@ export const DEVICE_MODES: DeviceModeItem[] = [
       '局域网扫码配对与手机遥控输入，告别电视遥控器繁琐打字',
     ],
     image: './assets/feature-player.webp',
-    imageAlt: 'DSPLAY TV 客厅大屏 4K 杜比视界播放界面预览',
+    imageAlt: 'DSplay TV 客厅大屏 4K 杜比视界播放界面预览',
   },
 ]

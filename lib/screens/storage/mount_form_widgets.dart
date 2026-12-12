@@ -306,7 +306,7 @@ Widget buildTvMountReadOnlyScaffold(BuildContext context, {required String title
   title: title,
   icon: Symbols.tv_rounded,
   heading: '电视端仅支持查看与播放',
-  description: '请在电脑或手机端登录同一 DSPLAY 账号添加或修改存储挂载，保存后将自动同步到电视。',
+  description: '请在电脑或手机端登录同一 DSplay 账号添加或修改存储挂载，保存后将自动同步到电视。',
 );
 
 /// Unified read-only guard screen when a Quark PC mount route is opened outside desktop.

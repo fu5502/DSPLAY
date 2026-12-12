@@ -176,7 +176,7 @@ void main() {
         preferredPort: 0,
         stopCloseDelay: const Duration(milliseconds: 80),
         udnProvider: () async => 'test-udn-1234',
-        friendlyNameProvider: () async => 'DSPLAY LivingRoom TV',
+        friendlyNameProvider: () async => 'DSplay LivingRoom TV',
         acquireMulticastLock: () async {
           lockAcquired++;
           return true;
@@ -202,7 +202,7 @@ void main() {
         expect(() => XmlDocument.parse(resp.body), returnsNormally);
       }
       final devXml = XmlDocument.parse((await http.get(Uri.parse('http://127.0.0.1:$port/dlna/device.xml'))).body);
-      expect(devXml.findAllElements('friendlyName').single.innerText, 'DSPLAY LivingRoom TV');
+      expect(devXml.findAllElements('friendlyName').single.innerText, 'DSplay LivingRoom TV');
 
       // 2. ConnectionManager GetProtocolInfo
       final protoResp = await _postSoap(
@@ -488,7 +488,7 @@ void main() {
           bindAddress: InternetAddress.loopbackIPv4,
           preferredPort: 0,
           udnProvider: () async => 'prod-relay-udn',
-          friendlyNameProvider: () async => 'DSPLAY Prod TV',
+          friendlyNameProvider: () async => 'DSplay Prod TV',
           acquireMulticastLock: () async => true,
           releaseMulticastLock: () async {},
         );
@@ -506,7 +506,7 @@ void main() {
           preferredPort: 0,
           allowLoopbackRelayTargetsForTesting: true,
           udnProvider: () async => 'test-relay-udn',
-          friendlyNameProvider: () async => 'DSPLAY Relay TV',
+          friendlyNameProvider: () async => 'DSplay Relay TV',
           acquireMulticastLock: () async => true,
           releaseMulticastLock: () async {},
         );

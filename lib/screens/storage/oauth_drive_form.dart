@@ -99,9 +99,9 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
     }
   }
 
-  DSPLAYSessionBinder? _readBinder() {
+  DSplaySessionBinder? _readBinder() {
     try {
-      return context.watch<DSPLAYSessionBinder?>();
+      return context.watch<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       return null;
     }
@@ -194,7 +194,7 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
     } else {
       final api = apiSnapshot;
       if (api == null) {
-        throw StateError('请先登录 DSPLAY 账号后再进行浏览器验证');
+        throw StateError('请先登录 DSplay 账号后再进行浏览器验证');
       }
       nextGrant = await showOAuthDriveAuthDialog(
         context,
@@ -315,7 +315,7 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
 
   Future<void> _saveMount() async {
     final manager = context.read<MountManager>();
-    final binder = _readOptional<DSPLAYSessionBinder>();
+    final binder = _readOptional<DSplaySessionBinder>();
     final scans = _readOptional<LibraryScanService>();
     final mount = _draft();
     final duplicate = await manager.registry.findDuplicate(mount, ignoreId: widget.mount?.id);
@@ -338,9 +338,9 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
     widget.onSaved();
   }
 
-  Future<void> _signInDSPLAY() async {
+  Future<void> _signInDSplay() async {
     final session = _readOptional<AppSessionController>();
-    final binder = _readOptional<DSPLAYSessionBinder>();
+    final binder = _readOptional<DSplaySessionBinder>();
     if (session == null) return;
     final ok = await openAccountLogin(context);
     if (ok == true && mounted) {
@@ -371,10 +371,10 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('需要先登录 DSPLAY 账号', style: theme.textTheme.titleMedium),
+                      Text('需要先登录 DSplay 账号', style: theme.textTheme.titleMedium),
                       const SizedBox(height: 2),
                       Text(
-                        '通过 DSPLAY 完成${widget.provider.label}浏览器验证，授权凭据仅在本机加密保存并端到端同步至你的其他设备。',
+                        '通过 DSplay 完成${widget.provider.label}浏览器验证，授权凭据仅在本机加密保存并端到端同步至你的其他设备。',
                         style: theme.textTheme.bodySmall?.copyWith(color: colors.textMuted),
                       ),
                     ],
@@ -386,11 +386,11 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
               const SizedBox(height: 16),
               FocusableButton(
                 useBackgroundFocus: true,
-                onPressed: _signInDSPLAY,
+                onPressed: _signInDSplay,
                 child: FilledButton.icon(
-                  onPressed: _signInDSPLAY,
+                  onPressed: _signInDSplay,
                   icon: const AppIcon(Symbols.login_rounded, size: 18),
-                  label: const Text('登录 DSPLAY 账号'),
+                  label: const Text('登录 DSplay 账号'),
                 ),
               ),
             ],
@@ -430,7 +430,7 @@ class OAuthDriveFormState extends State<OAuthDriveForm> {
         Symbols.warning_rounded,
         scheme.error,
         '缺少本机网盘授权凭据',
-        canAuth ? '请重新授权原${widget.provider.label}账号以恢复访问' : '请先登录 DSPLAY 账号后重新验证原网盘账号',
+        canAuth ? '请重新授权原${widget.provider.label}账号以恢复访问' : '请先登录 DSplay 账号后重新验证原网盘账号',
       ),
       (false, false) => (
         Symbols.link_off_rounded,

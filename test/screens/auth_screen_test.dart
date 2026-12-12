@@ -131,8 +131,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SelfHostedLoginScreen), findsOneWidget);
-    expect(SelfHostedLoginScreen.defaultServerUrl, 'https://sync.cfanok.com');
-    expect(find.text('https://sync.cfanok.com'), findsNothing);
+    expect(SelfHostedLoginScreen.defaultServerUrl, 'https://play.cfanok.com');
+    expect(find.text('https://play.cfanok.com'), findsNothing);
     final serverField = tester.widget<EditableText>(find.byType(EditableText).first);
     expect(serverField.controller.text, isEmpty);
     expect(find.text(t.session.serverUrlLabel), findsNothing);

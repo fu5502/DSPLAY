@@ -111,7 +111,7 @@ void main() {
   });
 
   test(
-    'DSPLAYSessionBinder pulls only personal state, uploads by work key and preserves the local library on logout',
+    'DSplaySessionBinder pulls only personal state, uploads by work key and preserves the local library on logout',
     () async {
       resetSharedPreferencesForTest();
       final prevOverrides = HttpOverrides.current;
@@ -287,7 +287,7 @@ void main() {
       addTearDown(settingsSyncBridge.detach);
 
       var localLibraryMutatedCalls = 0;
-      final binder = DSPLAYSessionBinder(
+      final binder = DSplaySessionBinder(
         sessionController: sessionController,
         serverManager: serverManager,
         localLibraryClient: localClient,
@@ -305,7 +305,7 @@ void main() {
 
       // Verify all poster artwork routes through our media_library server (never direct to TMDB).
       final proxiedThumb = localClient.thumbnailUrl('/abc123.jpg', width: 500);
-      expect(proxiedThumb, startsWith('https://sync.cfanok.com/api/v1/public/metadata/artwork?src=%2Fabc123.jpg'));
+      expect(proxiedThumb, startsWith('https://play.cfanok.com/api/v1/public/metadata/artwork?src=%2Fabc123.jpg'));
       expect(proxiedThumb, isNot(contains('usr_tok')));
       expect(proxiedThumb, isNot(contains('image.tmdb.org')));
 

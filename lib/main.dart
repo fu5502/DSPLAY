@@ -179,7 +179,7 @@ bool _launchForceTv = false;
 
 void main(List<String> args) {
   _launchForceTv = args.contains('--force-tv') || Platform.environment['DSPLAY_FORCE_TV'] == '1';
-  final binding = DSPLAYWidgetsBinding.ensureInitialized();
+  final binding = DSplayWidgetsBinding.ensureInitialized();
   if (agentControlEnabled) AgentControlService.instance.register();
   AndroidExitDiagnostics.markStartupPhase(AndroidStartupPhase.dartMain);
   // Keep the accessibility tree available to Maestro and other UI automation
@@ -229,7 +229,7 @@ void _bootstrapApp() {
       darkTheme: monoTheme(MonoPalette.dark),
       resolveTheme: _resolveStartupTheme,
       // Android runs the Flutter surface in transparent mode over a window
-      // whose background DSPLAYActivity already restored, so the loading frame
+      // whose background DSplayActivity already restored, so the loading frame
       // can leave the launch screen on display. Every other platform composites
       // opaquely and has nothing behind Flutter worth showing.
       transparentWhileLoading: Platform.isAndroid,
@@ -794,7 +794,7 @@ class StartupBootstrap<T> extends StatefulWidget {
   /// background, so the loading frame must not cover it.
   ///
   /// True only on Android, where `TransparencyMode.transparent` lets the
-  /// window decor show through and `DSPLAYActivity` has already restored the
+  /// window decor show through and `DSplayActivity` has already restored the
   /// persisted launch colour.
   final bool transparentWhileLoading;
 
@@ -1420,7 +1420,7 @@ Future<void> _logEnvironmentDiagnostics() async {
     );
   }
   appLogger.i(
-    'DSPLAY v${packageInfo.version}+${packageInfo.buildNumber}$commitSuffix$renderer'
+    'DSplay v${packageInfo.version}+${packageInfo.buildNumber}$commitSuffix$renderer'
     ' [effects: ${DevicePerformance.describeSync()}]',
   );
   appLogger.i('Display: ${DevicePerformance.describeDisplay()}');
@@ -1699,7 +1699,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late final AppSessionController _appSessionController;
   late final SyncConfigStore _syncConfigStore;
   late final CloudSyncedSettingsBridge _cloudSyncedSettingsBridge;
-  late final DSPLAYSessionBinder _dsplaySessionBinder;
+  late final DSplaySessionBinder _dsplaySessionBinder;
   late final IptvProvider _iptvProvider;
   late final DownloadManagerService _downloadManager;
   late final OfflineWatchSyncService _offlineWatchSyncService;
@@ -1826,7 +1826,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     unawaited(_iptvProvider.loadLocalSources());
     _syncConfigStore = SyncConfigStore(_appDatabase);
     _cloudSyncedSettingsBridge = CloudSyncedSettingsBridge(widget.settings);
-    _dsplaySessionBinder = DSPLAYSessionBinder(
+    _dsplaySessionBinder = DSplaySessionBinder(
       sessionController: _appSessionController,
       serverManager: _serverManager,
       localLibraryClient: _localLibraryClient,
@@ -2325,7 +2325,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ChangeNotifierProvider<LanPairingService>.value(value: _lanPairingService),
         ChangeNotifierProvider<AppSessionController>.value(value: _appSessionController),
         Provider<SyncConfigStore>.value(value: _syncConfigStore),
-        ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: _dsplaySessionBinder),
+        ChangeNotifierProvider<DSplaySessionBinder>.value(value: _dsplaySessionBinder),
         ChangeNotifierProvider<IptvProvider>.value(value: _iptvProvider),
         Provider<ConnectionRegistry>.value(value: _connections),
         Provider<ProfileRegistry>(create: (_) => ProfileRegistry(_appDatabase)),
@@ -2947,7 +2947,7 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
       if (!mounted) return;
     } else if (appSession.isSelfHosted) {
       try {
-        await context.read<DSPLAYSessionBinder>().syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
+        await context.read<DSplaySessionBinder>().syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
       } catch (e, st) {
         appLogger.e('Setup: failed to prepare the self-hosted session', error: e, stackTrace: st);
       }

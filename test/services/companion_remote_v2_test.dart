@@ -438,7 +438,7 @@ void main() {
   group('RemoteHostCatalogHandler', () {
     test('aggregates search across online servers, tolerates failures, ranks exact match first', () async {
       final selfHostedClient = _FakeCatalogClient(
-        id: DSPLAYServerClient.primaryServerId,
+        id: DSplayServerClient.primaryServerId,
         name: 'SelfHosted',
         thumbnailResolver: (p) => p == null ? '' : 'http://192.168.1.50:8080/art$p',
         searchResults: [
@@ -449,14 +449,14 @@ void main() {
             title: 'Beyond Dune',
             year: 2020,
             thumbPath: '/beyond.jpg',
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
           ),
           testMediaItem(
             id: '11',
             backend: MediaBackend.jellyfin,
             kind: MediaKind.artist,
             title: 'Dune Artist',
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
           ),
         ],
       );
@@ -492,7 +492,7 @@ void main() {
         kind: MediaKind.movie,
         title: 'Inception',
         viewOffsetMs: 90000,
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final recentShow = testMediaItem(
         id: 's1',
@@ -500,7 +500,7 @@ void main() {
         kind: MediaKind.show,
         title: 'Dark',
         year: 2017,
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final extMovie = testMediaItem(
         id: 'em-1',
@@ -511,7 +511,7 @@ void main() {
       );
 
       final primary = _FakeCatalogClient(
-        id: DSPLAYServerClient.primaryServerId,
+        id: DSplayServerClient.primaryServerId,
         name: 'Primary',
         libraries: [
           const MediaLibrary(
@@ -519,14 +519,14 @@ void main() {
             backend: MediaBackend.jellyfin,
             title: 'Movies',
             kind: MediaKind.movie,
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
           ),
           const MediaLibrary(
             id: 'lib-music',
             backend: MediaBackend.jellyfin,
             title: 'Music',
             kind: MediaKind.artist,
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
           ),
           const MediaLibrary(
             id: 'lib-hidden',
@@ -534,7 +534,7 @@ void main() {
             title: 'Secret',
             kind: MediaKind.movie,
             hidden: true,
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
           ),
         ],
         continueWatching: [cwItem],
@@ -544,7 +544,7 @@ void main() {
             title: 'Recently Added',
             type: 'mixed',
             items: [recentShow],
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
           ),
         ],
       );
@@ -627,7 +627,7 @@ void main() {
         backend: MediaBackend.jellyfin,
         kind: MediaKind.show,
         title: 'Show One',
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final epOnDeck = testMediaItem(
         id: 'ep-on-deck',
@@ -637,14 +637,14 @@ void main() {
         parentIndex: 1,
         index: 2,
         grandparentTitle: 'Show One',
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final show2 = testMediaItem(
         id: 'show-2',
         backend: MediaBackend.jellyfin,
         kind: MediaKind.show,
         title: 'Show Two',
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final epWatched = testMediaItem(
         id: 'ep-w',
@@ -652,7 +652,7 @@ void main() {
         kind: MediaKind.episode,
         title: 'Watched',
         viewCount: 1,
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final epUnwatched = testMediaItem(
         id: 'ep-u',
@@ -660,7 +660,7 @@ void main() {
         kind: MediaKind.episode,
         title: 'Next Unwatched',
         viewCount: 0,
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
       final season1 = testMediaItem(
         id: 'season-1',
@@ -668,11 +668,11 @@ void main() {
         kind: MediaKind.season,
         title: 'Season 1',
         index: 1,
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
       );
 
       final client = _FakeCatalogClient(
-        id: DSPLAYServerClient.primaryServerId,
+        id: DSplayServerClient.primaryServerId,
         name: 'NAS',
         itemsById: {'show-1': show1, 'show-2': show2, 'season-1': season1},
         onDeckById: {'show-1': epOnDeck},
@@ -688,7 +688,7 @@ void main() {
         target: const RemoteMediaTarget(
           kind: 'show',
           title: 'Show One',
-          remoteServerId: DSPLAYServerClient.primaryServerId,
+          remoteServerId: DSplayServerClient.primaryServerId,
           remoteItemId: 'show-1',
         ),
         db: db,
@@ -701,7 +701,7 @@ void main() {
         target: const RemoteMediaTarget(
           kind: 'show',
           title: 'Show Two',
-          remoteServerId: DSPLAYServerClient.primaryServerId,
+          remoteServerId: DSplayServerClient.primaryServerId,
           remoteItemId: 'show-2',
         ),
         db: db,
@@ -714,7 +714,7 @@ void main() {
         target: const RemoteMediaTarget(
           kind: 'season',
           title: 'Season 1',
-          remoteServerId: DSPLAYServerClient.primaryServerId,
+          remoteServerId: DSplayServerClient.primaryServerId,
           remoteItemId: 'season-1',
         ),
         db: db,
@@ -752,7 +752,7 @@ void main() {
           title: 'Dune',
           year: 2021,
           thumbPath: '/dune.jpg',
-          serverId: DSPLAYServerClient.primaryServerId,
+          serverId: DSplayServerClient.primaryServerId,
           serverName: 'NAS',
         );
         final hostShow = MediaItem.jellyfin(
@@ -761,7 +761,7 @@ void main() {
           kind: MediaKind.show,
           title: 'Dune: Prophecy',
           year: 2024,
-          serverId: DSPLAYServerClient.primaryServerId,
+          serverId: DSplayServerClient.primaryServerId,
           serverName: 'NAS',
         );
         final hostEpisode = MediaItem.jellyfin(
@@ -772,12 +772,12 @@ void main() {
           parentIndex: 1,
           index: 1,
           grandparentTitle: 'Dune: Prophecy',
-          serverId: DSPLAYServerClient.primaryServerId,
+          serverId: DSplayServerClient.primaryServerId,
           serverName: 'NAS',
         );
 
         final fakeClient = _FakeCatalogClient(
-          id: DSPLAYServerClient.primaryServerId,
+          id: DSplayServerClient.primaryServerId,
           name: 'NAS',
           thumbnailResolver: (p) => p == null ? '' : 'http://192.168.1.99:8080/api/v1/artwork/remote?src=$p&token=t',
           libraries: const [
@@ -786,7 +786,7 @@ void main() {
               backend: MediaBackend.jellyfin,
               title: 'Movies',
               kind: MediaKind.movie,
-              serverId: DSPLAYServerClient.primaryServerId,
+              serverId: DSplayServerClient.primaryServerId,
             ),
           ],
           continueWatching: [hostMovie],
@@ -859,7 +859,7 @@ void main() {
         expect(search.items.first.thumbUrl, 'http://192.168.1.99:8080/api/v1/artwork/remote?src=/dune.jpg&token=t');
 
         final children = await phone.remote.fetchHostItemChildren(
-          serverId: DSPLAYServerClient.primaryServerId,
+          serverId: DSplayServerClient.primaryServerId,
           itemId: 'show-77',
           kind: 'show',
         );
@@ -867,7 +867,7 @@ void main() {
 
         phone.remote.playHostCatalogItem(search.items.first);
         await playCompleter.future.timeout(const Duration(seconds: 5));
-        expect(playTargets.single.remoteServerId, DSPLAYServerClient.primaryServerId);
+        expect(playTargets.single.remoteServerId, DSplayServerClient.primaryServerId);
         expect(playTargets.single.remoteItemId, 'movie-99');
 
         final deadline = DateTime.now().add(const Duration(seconds: 5));
@@ -887,7 +887,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       const showItem = RemoteCatalogItem(
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
         serverName: 'Home NAS',
         itemId: 'show-1',
         kind: 'show',
@@ -895,7 +895,7 @@ void main() {
         subtitle: '2022',
       );
       const episodeItem = RemoteCatalogItem(
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
         serverName: 'Home NAS',
         itemId: 'ep-101',
         kind: 'episode',
@@ -905,7 +905,7 @@ void main() {
         episodeNumber: 1,
       );
       const searchMovie = RemoteCatalogItem(
-        serverId: DSPLAYServerClient.primaryServerId,
+        serverId: DSplayServerClient.primaryServerId,
         serverName: 'Home NAS',
         itemId: 'movie-2',
         kind: 'movie',
@@ -918,7 +918,7 @@ void main() {
         homeResponse: const RemoteHostHomeResponse(
           libraries: [
             RemoteCatalogLibrary(
-              serverId: DSPLAYServerClient.primaryServerId,
+              serverId: DSplayServerClient.primaryServerId,
               serverName: 'Home NAS',
               libraryId: 'shows',
               title: 'Shows',
@@ -936,14 +936,14 @@ void main() {
         childrenHandler: (serverId, itemId, kind) async {
           if (itemId == 'show-1') {
             return const RemoteHostChildrenResponse(
-              serverId: DSPLAYServerClient.primaryServerId,
+              serverId: DSplayServerClient.primaryServerId,
               itemId: 'show-1',
               title: 'Severance',
               items: [episodeItem],
             );
           }
           return const RemoteHostChildrenResponse(
-            serverId: DSPLAYServerClient.primaryServerId,
+            serverId: DSplayServerClient.primaryServerId,
             itemId: 'shows',
             title: 'Shows',
             items: [showItem],

@@ -9,13 +9,13 @@ void main() {
   group('FnMovPlaybackApi.buildAuthx', () {
     test('matches the FnMOV web-client protocol vector', () {
       final authx = FnMovPlaybackApi.buildAuthx(
-        body: '{"media_guid":"item-1","ip":"ip","header":{"User-Agent":["DSPLAY"]}}',
+        body: '{"media_guid":"item-1","ip":"ip","header":{"User-Agent":["DSplay"]}}',
         nonce: '123456',
         timestamp: '1700000000000',
         path: '/v/api/v1/stream',
       );
 
-      expect(authx, 'nonce=123456&timestamp=1700000000000&sign=bd722b8ae7af96bb8b3ac40f76143306');
+      expect(authx, 'nonce=123456&timestamp=1700000000000&sign=6c210c5fea606bbd4a134731e8f17073');
     });
   });
 
@@ -54,7 +54,7 @@ void main() {
       final body = jsonDecode(captured.body) as Map<String, dynamic>;
       expect(body['media_guid'], 'item-1');
       expect(body['header'], {
-        'User-Agent': ['DSPLAY'],
+        'User-Agent': ['DSplay'],
       });
     });
 

@@ -1,6 +1,6 @@
 {
-  "name": "DSPLAY Media Server",
-  "short_name": "DSPLAY",
+  "name": "DSplay Media Server",
+  "short_name": "DSplay",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#07080b",

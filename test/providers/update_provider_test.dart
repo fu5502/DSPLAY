@@ -65,7 +65,7 @@ Map<String, dynamic> _releaseInfo({String version = '2.27.0', bool withZip = tru
   'currentVersion': '2.26.26',
   'latestVersion': version,
   'releaseUrl': 'https://github.com/fu5502/DSPLAY/releases/tag/$version',
-  'releaseName': 'DSPLAY $version',
+  'releaseName': 'DSplay $version',
   'releaseNotes': 'Changelog for $version',
   'publishedAt': '2026-11-29T00:00:00Z',
   'assets': [

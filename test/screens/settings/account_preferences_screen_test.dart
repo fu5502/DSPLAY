@@ -250,6 +250,26 @@ void main() {
     expect(find.text('Could not save changes. Try again.'), findsNothing);
   });
 
+  testWidgets('a server that does not store account preferences is reported and made read-only', (tester) async {
+    final source = _FakeAccountPreferencesSource(
+      capabilities: AccountPreferencesCapabilities.jellyfin,
+      values: const {AccountPreferenceKey.hidePlayedInLatest: true},
+      notStored: true,
+    );
+    final repository = repositoryOf({jellyfinRef: source});
+
+    await pumpSection(tester, repository: repository, targets: const [jellyfinTarget]);
+    await tester.tap(find.text('Hide watched items in Latest'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.accountPreferences.serverRejectedWrite), findsOneWidget);
+    expect(find.text(t.accountPreferences.serverReadOnlyHint), findsOneWidget);
+    expect(switchValueFor(tester, 'Hide watched items in Latest'), isTrue);
+    final tile = tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Hide watched items in Latest'));
+    expect(tile.onChanged, isNull, reason: 'a server without writable preferences must not look editable');
+    expect(repository.isWritable(jellyfinRef), isFalse);
+  });
+
   testWidgets('switching the inline account during a write keeps the new account on screen', (tester) async {
     final gate = Completer<void>();
     final original = _FakeAccountPreferencesSource(
@@ -331,6 +351,7 @@ class _FakeAccountPreferencesSource implements AccountPreferencesSource {
     this.writeGate,
     this.readGate,
     this.rejectWrites = false,
+    this.notStored = false,
   }) : _values = {...values};
 
   @override
@@ -342,6 +363,10 @@ class _FakeAccountPreferencesSource implements AccountPreferencesSource {
 
   /// Writes fail instead of applying, for the revert path.
   final bool rejectWrites;
+
+  /// Writes answer successfully but the server keeps its old values — the
+  /// shape a server without writable account preferences has.
+  final bool notStored;
 
   final Map<AccountPreferenceKey, Object?> _values;
   final List<AccountPreferencesPatch> writes = [];
@@ -357,6 +382,7 @@ class _FakeAccountPreferencesSource implements AccountPreferencesSource {
     writes.add(patch);
     await writeGate?.future;
     checkCurrent?.call();
+    if (notStored) throw AccountPreferencesNotStoredException(patch.keys.toSet());
     if (rejectWrites) throw const _WriteRejected();
     _values.addAll(patch.values);
     return _snapshot();

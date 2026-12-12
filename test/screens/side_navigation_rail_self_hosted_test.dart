@@ -108,7 +108,7 @@ void main() {
           backend: MediaBackend.jellyfin,
           title: 'Movies',
           kind: MediaKind.movie,
-          serverId: DSPLAYServerClient.primaryServerId,
+          serverId: DSplayServerClient.primaryServerId,
           serverName: 'NAS Server',
         ),
         const MediaLibrary(
@@ -116,7 +116,7 @@ void main() {
           backend: MediaBackend.jellyfin,
           title: 'TV Shows',
           kind: MediaKind.show,
-          serverId: DSPLAYServerClient.primaryServerId,
+          serverId: DSplayServerClient.primaryServerId,
           serverName: 'NAS Server',
         ),
         const MediaLibrary(

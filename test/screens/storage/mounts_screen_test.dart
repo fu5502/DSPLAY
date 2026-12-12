@@ -248,8 +248,8 @@ void main() {
     expect(find.text('飞牛 FN 授权'), findsOneWidget);
     expect(find.text(t.storage.quarkModePc), findsOneWidget);
     expect(find.text(t.storage.quarkModeWeb), findsNothing);
-    // Desktop Quark defaults to FN WebView OAuth (no DSPLAY login required).
-    expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
+    // Desktop Quark defaults to FN WebView OAuth (no DSplay login required).
+    expect(find.text('需要先登录 DSplay 账号'), findsNothing);
     expect(find.text('授权登录'), findsOneWidget);
 
     await tester.tap(find.text(t.storage.quarkModePc));
@@ -259,7 +259,7 @@ void main() {
 
     await tester.tap(find.text('飞牛 FN 授权'));
     await tester.pumpAndSettle();
-    expect(find.text('需要先登录 DSPLAY 账号'), findsNothing);
+    expect(find.text('需要先登录 DSplay 账号'), findsNothing);
     expect(find.text('授权登录'), findsOneWidget);
 
     const legacyWebMount = StorageMount(

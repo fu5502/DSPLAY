@@ -80,7 +80,7 @@ void main() {
     final multi = testMultiServer(
       clients: [
         testJellyfinClient(connection: testJellyfinConnection(machineId: LocalLibraryClient.localServerId)),
-        testJellyfinClient(connection: testJellyfinConnection(machineId: DSPLAYServerClient.primaryServerId)),
+        testJellyfinClient(connection: testJellyfinConnection(machineId: DSplayServerClient.primaryServerId)),
         testEmbyClient(
           connection: testEmbyConnection(machineId: 'ext-emby-1', serverName: 'External Emby'),
         ),

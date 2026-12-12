@@ -9,7 +9,7 @@ import 'package:dsplay/theme/mono_theme.dart';
 void main() {
   setUpAll(() {
     PackageInfo.setMockInitialValues(
-      appName: 'DSPLAY',
+      appName: 'DSplay',
       packageName: 'com.ttainet.dsplay',
       version: '2.26.47',
       buildNumber: '207',
@@ -27,7 +27,7 @@ void main() {
     );
   }
 
-  testWidgets('AboutScreen renders DSPLAY brand metadata, Plezy notice, and links', (tester) async {
+  testWidgets('AboutScreen renders DSplay brand metadata, Plezy notice, and links', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1000, 1400);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -36,7 +36,7 @@ void main() {
     await tester.pumpWidget(buildTestApp(const AboutScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('DSPLAY'), findsOneWidget);
+    expect(find.text('DSplay'), findsOneWidget);
     expect(find.text('Version 2.26.47'), findsOneWidget);
     expect(
       find.text(
@@ -51,7 +51,7 @@ void main() {
     expect(find.text('github.com/fu5502/DSPLAY'), findsOneWidget);
     expect(find.text('Based on Plezy'), findsOneWidget);
     expect(find.text('Open Source Licenses'), findsOneWidget);
-    expect(find.text('© 2026 DSPLAY'), findsOneWidget);
+    expect(find.text('© 2026 DSplay'), findsOneWidget);
   });
 
   testWidgets('AboutScreen(embedded: true) renders Chinese copy cleanly without Scaffold wrapper', (tester) async {
@@ -68,7 +68,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('DSPLAY'), findsOneWidget);
+    expect(find.text('DSplay'), findsOneWidget);
     expect(find.text('版本 2.26.47'), findsOneWidget);
     expect(find.text('全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源'), findsOneWidget);
     expect(find.text('基于 Plezy 二次开发 · GPL-3.0'), findsOneWidget);
@@ -76,7 +76,7 @@ void main() {
     expect(find.text('开源仓库'), findsOneWidget);
     expect(find.text('上游项目致谢'), findsOneWidget);
     expect(find.text('开源许可证'), findsOneWidget);
-    expect(find.text('© 2026 DSPLAY'), findsOneWidget);
+    expect(find.text('© 2026 DSplay'), findsOneWidget);
   });
 
   testWidgets('tapping Open Source Licenses navigates to LicensesScreen', (tester) async {

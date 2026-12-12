@@ -11,8 +11,8 @@ import run_maestro
 
 
 ANDROID_15_INSTRUMENTATION_CLASSES = (
-    "androidx.media3.decoder.ffmpeg.DSPLAYFfmpegPlaybackTest,"
-    "io.github.fu5502.dsplay.exoplayer.DSPLAYAudioModePlaybackTest"
+    "androidx.media3.decoder.ffmpeg.DSplayFfmpegPlaybackTest,"
+    "io.github.fu5502.dsplay.exoplayer.DSplayAudioModePlaybackTest"
 )
 ANDROID_15_INSTRUMENTATION_TARGET = "android-15-instrumentation"
 # Keep reachability separate from the debug playback suites above: those exercise

@@ -208,7 +208,7 @@ class _IptvScreenState extends State<IptvScreen> with FocusableTab, ManualRefres
     if (_isRefreshing) return;
     final provider = context.read<IptvProvider>();
     final appSession = maybeReadAppSession(context);
-    final binder = maybeReadDSPLAYBinder(context);
+    final binder = maybeReadDSplayBinder(context);
     final isSelfHosted = (appSession?.isSelfHosted ?? false) || provider.isCloudMode;
 
     setState(() => _isRefreshing = true);

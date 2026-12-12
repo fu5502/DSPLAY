@@ -57,6 +57,7 @@ import '../libraries/content_state_builder.dart';
 import '../libraries/tabs/library_browse_tab.dart';
 import '../main_screen.dart';
 import '../media_detail_screen.dart';
+import '../search_screen.dart';
 import '../settings/settings_utils.dart';
 import '../storage/lan_devices_screen.dart';
 import '../storage/mount_edit_screen.dart';
@@ -65,7 +66,7 @@ import '../storage/mounts_screen.dart';
 /// Returns true when [serverId] belongs to the primary local/cloud library
 /// rather than an external media server (Emby / Jellyfin / Plex).
 bool isPrimaryLibraryServerId(String? serverId) =>
-    serverId == null || serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId;
+    serverId == null || serverId == LocalLibraryClient.localServerId || serverId == DSplayServerClient.primaryServerId;
 
 /// Phone-only primary library & discovery screen (`媒体库` tab).
 class PhoneLibraryScreen extends StatefulWidget {
@@ -268,7 +269,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
 
   Future<void> _handleLogout() async {
     final session = context.read<AppSessionController?>();
-    final binder = context.read<DSPLAYSessionBinder?>();
+    final binder = context.read<DSplaySessionBinder?>();
     final selfHosted = session?.selfHostedSession;
     if (selfHosted == null) return;
     final summary = await binder?.pendingSummary();
@@ -403,7 +404,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         AppMenuHeader<String>(
           icon: Symbols.devices_rounded,
           label: '未登录',
-          subtitle: t.session.menuModeOfflineSubtitle(device: lan?.deviceName ?? 'DSPLAY'),
+          subtitle: t.session.menuModeOfflineSubtitle(device: lan?.deviceName ?? 'DSplay'),
         ),
       const AppMenuDivider<String>(),
       if (PhoneAccountQrScreen.canAuthorize(selfHosted))
@@ -471,14 +472,14 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         await _handleLogout();
       case 'self_hosted_login':
         AppSessionController? appSession;
-        DSPLAYSessionBinder? binder;
+        DSplaySessionBinder? binder;
         try {
           appSession = context.read<AppSessionController?>();
         } on ProviderNotFoundException {
           appSession = null;
         }
         try {
-          binder = context.read<DSPLAYSessionBinder?>();
+          binder = context.read<DSplaySessionBinder?>();
         } on ProviderNotFoundException {
           binder = null;
         }
@@ -510,14 +511,14 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
     final hiddenKeys = hiddenLibrariesProvider.hiddenLibraryKeys;
 
     AppSessionController? appSession;
-    DSPLAYSessionBinder? binder;
+    DSplaySessionBinder? binder;
     try {
       appSession = context.watch<AppSessionController?>();
     } on ProviderNotFoundException {
       appSession = null;
     }
     try {
-      binder = context.watch<DSPLAYSessionBinder?>();
+      binder = context.watch<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -595,53 +596,103 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
     required bool showStatus,
     required bool showDownloads,
     required MediaLibrary? selectedLibrary,
+    bool showSearch = true,
   }) {
     final theme = Theme.of(context);
     final isPending =
         selectedLibrary != null &&
-        (LocalLibraryClient.isPendingLibrary(selectedLibrary) || DSPLAYServerClient.isPendingLibrary(selectedLibrary));
+        (LocalLibraryClient.isPendingLibrary(selectedLibrary) || DSplayServerClient.isPendingLibrary(selectedLibrary));
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('DSPLAY', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: showStatus
-                ? const Align(alignment: AlignmentDirectional.centerStart, child: LibraryStatusIndicator())
-                : const SizedBox.shrink(),
+          Row(
+            children: [
+              Text(
+                'DSplay',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: showStatus
+                    ? const Align(alignment: AlignmentDirectional.centerStart, child: LibraryStatusIndicator())
+                    : const SizedBox.shrink(),
+              ),
+              if (selectedLibrary != null && !isPending) ...[
+                _TopAction(
+                  tooltip: t.libraries.libraryOptions,
+                  onPressed: _showBrowseOptions,
+                  badgeDot: _browseFiltersActive,
+                  child: const AppIcon(Symbols.tune_rounded, size: 20),
+                ),
+              ],
+              if (showDownloads) ...[
+                _TopAction(
+                  tooltip: t.navigation.downloads,
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())),
+                  child: const AppIcon(Symbols.download_rounded, size: 20),
+                ),
+              ],
+              SizedBox.square(
+                key: _remoteMenuButtonKey,
+                dimension: 48,
+                child: AppMenuButton<String>(
+                  key: _moreMenuKey,
+                  tooltip: '账号菜单',
+                  adaptiveSheet: true,
+                  anchorAlignment: AppMenuAnchorAlignment.end,
+                  icon: AccountAvatar(session: context.watch<AppSessionController?>()?.selfHostedSession, radius: 16),
+                  onSelected: (value) => unawaited(_handleMoreMenuAction(value)),
+                  entriesBuilder: _moreMenuEntries,
+                ),
+              ),
+            ],
           ),
-          if (selectedLibrary != null && !isPending) ...[
-            _TopAction(
-              tooltip: t.libraries.libraryOptions,
-              onPressed: _showBrowseOptions,
-              badgeDot: _browseFiltersActive,
-              child: const AppIcon(Symbols.tune_rounded, size: 20),
-            ),
-          ],
-          if (showDownloads) ...[
-            _TopAction(
-              tooltip: t.navigation.downloads,
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())),
-              child: const AppIcon(Symbols.download_rounded, size: 20),
-            ),
-          ],
-          SizedBox.square(
-            key: _remoteMenuButtonKey,
-            dimension: 48,
-            child: AppMenuButton<String>(
-              key: _moreMenuKey,
-              tooltip: '账号菜单',
-              adaptiveSheet: true,
-              anchorAlignment: AppMenuAnchorAlignment.end,
-              icon: AccountAvatar(session: context.watch<AppSessionController?>()?.selfHostedSession, radius: 16),
-              onSelected: (value) => unawaited(_handleMoreMenuAction(value)),
-              entriesBuilder: _moreMenuEntries,
-            ),
-          ),
+          // The bottom bar no longer spends a destination on search; this box
+          // is the single entry point and pushes the search screen as a route.
+          // Also shown with no mounts: search still covers connected
+          // Plex/Jellyfin/Emby servers, and the bottom bar has no search
+          // destination on phones.
+          if (showSearch) ...[const SizedBox(height: 6), _buildSearchBox(context)],
         ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBox(BuildContext context) {
+    final theme = Theme.of(context);
+    final th = tokens(context);
+    return Material(
+      key: const Key('phone_library_search_box'),
+      color: th.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: StadiumBorder(side: BorderSide(color: th.outline)),
+      child: InkWell(
+        onTap: () =>
+            unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SearchScreen()))),
+        child: SizedBox(
+          height: 42,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              AppIcon(Symbols.search_rounded, size: 19, color: th.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  t.search.hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: th.textMuted),
+                ),
+              ),
+              const SizedBox(width: 14),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -688,7 +739,7 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  '欢迎使用 DSPLAY',
+                  '欢迎使用 DSplay',
                   style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
                   textAlign: TextAlign.center,
                 ),

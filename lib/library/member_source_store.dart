@@ -69,6 +69,32 @@ class MemberSourceStore {
     'username': c.userName,
   }, acquireOnDevice: true);
 
+  /// The token-bearing half of a connection: everything another device needs to
+  /// use this server without signing in again.
+  ///
+  /// Kept in its own record instead of the bookmark so the restore list can
+  /// show `待授权` for a bookmark whose authorization has not synced yet, and so
+  /// removing a connection removes its credential in the same step. The payload
+  /// is sealed by [CredentialVault] here and end-to-end encrypted by
+  /// [MemberLibrarySync] before it reaches the account.
+  Future<void> putAuthorization(JellyfinConnection c) {
+    // An empty token means this device could not reveal the credential (vault
+    // locked, restored backup, racing isolates) — not that the user revoked
+    // it. Turning that into a tombstone would delete the account's copy on
+    // every device, so deletions only ever come from an explicit `put(null)`.
+    if (c.accessToken.isEmpty) return Future<void>.value();
+    return put('authorization', c.id, {'id': c.id, 'kind': c.kind.id, 'connection': c.toConfigJson()});
+  }
+
+  /// Sealed authorization records for [scope], keyed by connection id.
+  Future<Map<String, Map<String, dynamic>>> authorizations(String scope) async {
+    final entries = await list(scope, 'authorization');
+    return {
+      for (final entry in entries)
+        if (entry['id'] is String) entry['id'] as String: entry,
+    };
+  }
+
   Future<void> put(
     String kind,
     String id,

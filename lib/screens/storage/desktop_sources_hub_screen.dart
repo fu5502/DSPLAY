@@ -122,7 +122,7 @@ class _DesktopSourcesHubScreenState extends State<DesktopSourcesHubScreen> {
     }();
     final serverCount =
         multiServer?.serverIds
-            .where((id) => id != LocalLibraryClient.localServerId && id != DSPLAYServerClient.primaryServerId)
+            .where((id) => id != LocalLibraryClient.localServerId && id != DSplayServerClient.primaryServerId)
             .length ??
         0;
 

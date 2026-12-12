@@ -1007,7 +1007,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
           conn.serverMachineId: (name: conn.serverName, backend: conn.backend),
     };
     for (final serverId in serverManager.selfHostedServerIds) {
-      if (serverId == LocalLibraryClient.localServerId || serverId == DSPLAYServerClient.primaryServerId) {
+      if (serverId == LocalLibraryClient.localServerId || serverId == DSplayServerClient.primaryServerId) {
         continue;
       }
       if (!serverManager.isServerOnline(ServerId(serverId))) continue;
@@ -1019,14 +1019,14 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
       final serverId = lib.serverId;
       if (serverId != null &&
           serverId != LocalLibraryClient.localServerId &&
-          serverId != DSPLAYServerClient.primaryServerId) {
+          serverId != DSplayServerClient.primaryServerId) {
         // Persisted bindings are authoritative for local MediaBrowser servers;
         // external servers proxied by dsplay-server (`dsplay-ext:*`) or
         // mounted directly from the active self-hosted session are scoped by
         // that session rather than local profile bindings.
         if (_hasProfileScope &&
             lib.backend.usesMediaBrowserApi &&
-            !DSPLAYExternalServerClient.isExternalServerId(serverId) &&
+            !DSplayExternalServerClient.isExternalServerId(serverId) &&
             !serverManager.isSelfHostedServer(serverId) &&
             !_remoteSources.containsKey(serverId)) {
           continue;
@@ -1424,7 +1424,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      'DSPLAY',
+                      'DSplay',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.text, letterSpacing: -0.3),
@@ -1471,7 +1471,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
   }) {
     final appSession = maybeWatchAppSession(context);
     final session = appSession?.selfHostedSession;
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final nick = session?.nickname?.trim();
     final title = session != null ? (nick?.isNotEmpty == true ? nick! : session.username) : '本机媒体库';
     final sub = binder?.isCloudProjectionSyncing == true
@@ -1511,7 +1511,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         return;
       }
       if (session == null && appSession != null) {
-        final binderRead = maybeReadDSPLAYBinder(context);
+        final binderRead = maybeReadDSplayBinder(context);
         unawaited(() async {
           final signedIn = await openAccountLogin(context);
           if (signedIn == true || appSession.selfHostedSession != null) {
@@ -1827,7 +1827,7 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
         widget.selectedTab == NavigationTabId.libraries &&
         (selectedServerId == null ||
             selectedServerId.toString() == LocalLibraryClient.localServerId ||
-            selectedServerId.toString() == DSPLAYServerClient.primaryServerId);
+            selectedServerId.toString() == DSplayServerClient.primaryServerId);
     final allEmpty = visibleRows.isEmpty && hiddenLibraryCount == 0;
     final headerLabelColor = isLibrariesTabSelected ? t.text : t.textMuted;
 

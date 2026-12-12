@@ -544,6 +544,10 @@ class _MainScreenState extends State<MainScreen>
   /// consumer discards the concrete `State<X>` type and pattern-matches on a
   /// capability mixin (Refreshable, FocusableTab, …) instead.
   final Map<NavigationTabId, GlobalKey> _screenKeys = {for (final id in NavigationTabId.values) id: GlobalKey()};
+
+  /// The pushed phone search route, while it is alive. Kept so a second
+  /// companion-remote search reuses the page instead of stacking another one.
+  GlobalKey<State<SearchScreen>>? _phoneSearchKey;
   final GlobalKey<SideNavigationRailState> _sideNavKey = GlobalKey();
   final GlobalKey<NavigatorState> _desktopContentNavigatorKey = GlobalKey(debugLabel: 'DesktopContentNav');
   late final _DesktopContentNavObserver _desktopContentNavObserver = _DesktopContentNavObserver(
@@ -1187,6 +1191,10 @@ class _MainScreenState extends State<MainScreen>
     receiver.onSearchAction = (query) {
       final trimmed = query?.trim() ?? '';
       final hasQuery = trimmed.isNotEmpty;
+      if (_usePhoneLayout) {
+        _openPhoneSearch(focusInput: !hasQuery, query: hasQuery ? trimmed : null);
+        return;
+      }
       // With a query, don't focus the input (which would auto-open the TV
       // keyboard); submitSearchQuery runs the search and focuses results.
       _selectTab(NavigationTabId.search, focusSearchInput: !hasQuery);
@@ -1932,12 +1940,51 @@ class _MainScreenState extends State<MainScreen>
 
   void _openSearchTabFromShell() {
     if (_isOffline) return;
+    if (_usePhoneLayout) {
+      // The phone search screen is a pushed route, not a persistent tab.
+      _openPhoneSearch();
+      return;
+    }
     _selectTab(NavigationTabId.search);
     if (_isSidebarFocused) _focusContent();
     // Schedule focus after the frame so the search screen is visible in the IndexedStack
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onScreen<SearchInputFocusable>(NavigationTabId.search, (screen) => screen.focusSearchInput());
     });
+  }
+
+  /// Opens search over the phone shell. The route owns its own Scaffold, so it
+  /// covers the bottom bar and the system/leading back gesture returns to the
+  /// tab the user came from.
+  void _openPhoneSearch({bool focusInput = true, String? query}) {
+    if (_isOffline) return;
+    final open = _phoneSearchKey?.currentState;
+    if (open != null) {
+      // Reuse the page already on top: deliver the new query there (the remote
+      // sends tabSearch before search, and every search would otherwise stack
+      // another route), or just bring the input up.
+      final trimmed = query?.trim() ?? '';
+      final search = open is SearchInputFocusable ? open as SearchInputFocusable : null;
+      if (trimmed.isNotEmpty) {
+        search?.submitSearchQuery(trimmed);
+      } else if (focusInput) {
+        search?.focusSearchInput();
+      }
+      return;
+    }
+    final key = GlobalKey<State<SearchScreen>>();
+    _phoneSearchKey = key;
+    unawaited(
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => SearchScreen(key: key, autofocus: focusInput, initialQuery: query),
+            ),
+          )
+          .whenComplete(() {
+            if (identical(_phoneSearchKey, key)) _phoneSearchKey = null;
+          }),
+    );
   }
 
   void _refreshCurrentDesktopTab() {
@@ -1981,7 +2028,7 @@ class _MainScreenState extends State<MainScreen>
   Future<void> _openDesktopAccount(BuildContext context) async {
     final session = maybeReadAppSession(context);
     if (session != null && session.selfHostedSession == null) {
-      final binder = maybeReadDSPLAYBinder(context);
+      final binder = maybeReadDSplayBinder(context);
       final signedIn = await openAccountLogin(context);
       if (signedIn == true || session.selfHostedSession != null) {
         await binder?.syncFromSession(refreshExternalServers: true, awaitCloudSync: false);
@@ -2148,6 +2195,12 @@ class _MainScreenState extends State<MainScreen>
 
   void _selectTab(NavigationTabId tab, {bool focusSearchInput = true}) {
     _popDesktopSubRoutesIfAny();
+    // Phones have no search destination: search is a route opened from the
+    // library page's top search box, so it never occupies the bottom bar.
+    if (tab == NavigationTabId.search && _usePhoneLayout && !_isOffline) {
+      _openPhoneSearch(focusInput: focusSearchInput);
+      return;
+    }
     // Guard: ignore if tab isn't available in current mode
     if (!_getVisibleTabs(_isOffline).any((t) => t.id == tab)) return;
 
@@ -2223,7 +2276,7 @@ class _MainScreenState extends State<MainScreen>
       final isPrimary =
           serverId == null ||
           serverId == LocalLibraryClient.localServerId ||
-          serverId == DSPLAYServerClient.primaryServerId;
+          serverId == DSplayServerClient.primaryServerId;
       if (isPrimary) {
         _selectedLibraryGlobalKey = libraryGlobalKey;
         _selectTab(NavigationTabId.discover);

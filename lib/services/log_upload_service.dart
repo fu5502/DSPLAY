@@ -13,7 +13,7 @@ const String defaultLogUploadBaseUrl = String.fromEnvironment(
   defaultValue: dsplayOfficialBaseUrl,
 );
 
-/// DSPLAY server endpoint that returns a short, quotable Log ID.
+/// DSplay server endpoint that returns a short, quotable Log ID.
 const String logUploadEndpoint = '$defaultLogUploadBaseUrl/logs';
 
 @visibleForTesting
@@ -89,7 +89,7 @@ Future<String> uploadDiagnosticText(
   }
   final headers = <String, String>{
     'Content-Type': 'text/plain; charset=utf-8',
-    'User-Agent': 'DSPLAY/DiagnosticUploader',
+    'User-Agent': 'DSplay/DiagnosticUploader',
   };
   if (metadataHeaders != null) {
     for (final entry in metadataHeaders.entries) {

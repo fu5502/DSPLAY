@@ -73,7 +73,7 @@ class DesktopTopBar extends StatelessWidget {
     final tTokens = maybeTokens(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final binder = maybeWatchDSPLAYBinder(context);
+    final binder = maybeWatchDSplayBinder(context);
     final syncing = binder?.isCloudProjectionSyncing == true;
     final isTouchChrome = !PlatformDetector.isDesktopOS() && PlatformDetector.isMobile(context);
     final topInset = PlatformDetector.isDesktopOS() ? 0.0 : MediaQuery.paddingOf(context).top;

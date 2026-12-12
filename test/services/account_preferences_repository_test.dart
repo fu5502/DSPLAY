@@ -38,6 +38,27 @@ void main() {
     expect(patch.languageAt(AccountPreferenceKey.preferredAudioLanguage), isNull);
   });
 
+  test('a write the server does not store marks the account read-only until invalidated', () async {
+    final source = _NotStoringSource();
+    final repository = AccountPreferencesRepository(sourceFor: (_) async => source);
+    addTearDown(repository.dispose);
+    final changes = <AccountRef>[];
+    repository.changes.listen(changes.add);
+
+    await expectLater(
+      repository.update(ref, AccountPreferencesPatch.of(AccountPreferenceKey.autoSelectAudio, false)),
+      throwsA(isA<AccountPreferencesNotStoredException>()),
+    );
+    await pumpEventQueue();
+
+    expect(repository.isWritable(ref), isFalse);
+    expect(repository.cached(ref), isNull);
+    expect(changes, contains(ref));
+
+    repository.invalidate(ref);
+    expect(repository.isWritable(ref), isTrue);
+  });
+
   test('a read started during a write cannot replace its authoritative cache result', () async {
     final source = _PendingSource();
     final repository = AccountPreferencesRepository(sourceFor: (_) async => source);
@@ -330,6 +351,20 @@ void main() {
     expect(repository.cached(ref)?.defaultAudioLanguage, 'fra');
     expect(repository.isAvailable(ref), isTrue);
   });
+}
+
+class _NotStoringSource extends AccountPreferencesSource {
+  @override
+  AccountPreferencesCapabilities get capabilities => AccountPreferencesCapabilities.plex;
+
+  @override
+  Future<AccountPreferences> read() async => AccountPreferences.empty;
+
+  @override
+  Future<AccountPreferences> write(AccountPreferencesPatch patch, {void Function()? checkCurrent}) async {
+    checkCurrent?.call();
+    throw AccountPreferencesNotStoredException(patch.keys.toSet());
+  }
 }
 
 class _PendingSource extends AccountPreferencesSource {

@@ -723,8 +723,8 @@ class _OplistMobileWebViewPageState extends State<_OplistMobileWebViewPage> {
     super.initState();
     _controller = wf.WebViewController()
       ..setJavaScriptMode(wf.JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel('DSPLAYOplist', onMessageReceived: _onJsMessage)
-      ..addJavaScriptChannel('DSPLAYDirectAuth', onMessageReceived: _onDirectJsMessage)
+      ..addJavaScriptChannel('DSplayOplist', onMessageReceived: _onJsMessage)
+      ..addJavaScriptChannel('DSplayDirectAuth', onMessageReceived: _onDirectJsMessage)
       ..setNavigationDelegate(
         wf.NavigationDelegate(
           onProgress: (progress) {

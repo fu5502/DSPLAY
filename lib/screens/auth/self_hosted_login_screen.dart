@@ -587,7 +587,7 @@ class _SelfHostedLoginScreenState extends State<SelfHostedLoginScreen> {
               ],
               const SizedBox(height: 12),
               Text(
-                '登录 DSPLAY 后在自己的设备间同步片库和观看记录。',
+                '登录 DSplay 后在自己的设备间同步片库和观看记录。',
                 style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               if (!_isRegisterMode && _probedBootstrap?.emailEnabled == true) ...[

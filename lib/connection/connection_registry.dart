@@ -92,8 +92,15 @@ class ConnectionRegistry {
 
       await _db.transaction(() async {
         await _db.into(_db.connections).insertOnConflictUpdate(row);
+        // No token means no bookmark worth syncing (and sealing a payload
+        // inside the caller's transaction would await the vault key, which
+        // test harnesses and route-unmount paths must not depend on).
         if (connection is JellyfinConnection && connection.accessToken.isNotEmpty) {
-          await MemberSourceStore(_db).putConnection(connection);
+          final sources = MemberSourceStore(_db);
+          await sources.putConnection(connection);
+          // The bookmark above carries no credential; this record carries the
+          // one another device needs to use the server without signing in.
+          await sources.putAuthorization(connection);
         }
       });
     });
@@ -122,7 +129,13 @@ class ConnectionRegistry {
     await _db.runIdentityMutation(() async {
       await _db.transaction(() async {
         final row = await (_db.select(_db.connections)..where((t) => t.id.equals(id))).getSingleOrNull();
-        if (row != null && row.kind != MediaBackend.plex.id) await MemberSourceStore(_db).put('connection', id, null);
+        if (row != null && row.kind != MediaBackend.plex.id) {
+          final sources = MemberSourceStore(_db);
+          await sources.put('connection', id, null);
+          // The credential must not outlive the connection: another device
+          // would otherwise re-create what this one just removed.
+          await sources.put('authorization', id, null);
+        }
         await (_db.delete(_db.connections)..where((t) => t.id.equals(id))).go();
       });
     });

@@ -50,7 +50,7 @@ class TrueHdSpeedTransitionTest {
     val player = AtomicReference<ExoPlayer?>(null)
 
     handler.post {
-      val factory = DSPLAYRenderersFactory(context).apply {
+      val factory = DSplayRenderersFactory(context).apply {
         setEnableDecoderFallback(true)
         setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
       }
@@ -219,7 +219,7 @@ class TrueHdSpeedTransitionTest {
     val player = AtomicReference<ExoPlayer?>(null)
 
     handler.post {
-      val factory = DSPLAYRenderersFactory(context).apply {
+      val factory = DSplayRenderersFactory(context).apply {
         setEnableDecoderFallback(true)
         setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         audioDiagnosticsLogger = { _, _, message ->

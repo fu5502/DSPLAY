@@ -6,10 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:dsplay/database/app_database.dart';
+import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/connection/connection_registry.dart';
 import 'package:dsplay/library/library_account_state.dart';
 import 'package:dsplay/library/deterministic_keys.dart';
 import 'package:dsplay/library/library_repository.dart';
 import 'package:dsplay/library/local_library_client.dart';
+import 'package:dsplay/library/member_source_store.dart';
 import 'package:dsplay/library_cloud/cloud_api_client.dart';
 import 'package:dsplay/library_cloud/cloud_keyring.dart';
 import 'package:dsplay/library_cloud/member_library_sync.dart';
@@ -1398,5 +1401,142 @@ void main() {
     await a.sync.run();
     await b.sync.run();
     expect(mediaPosts, 1);
+  });
+
+  test('A server authorization syncs to another device without the password', () async {
+    resetSharedPreferencesForTest();
+    CredentialVault.resetKeyForTesting();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final server = <String, Map<String, dynamic>>{};
+    var revision = 0;
+    final transport = MockClient((req) async {
+      if (req.method == 'GET') {
+        final after = int.parse(req.url.queryParameters['after']!);
+        final scopeParam = req.url.queryParameters['scope'];
+        return http.Response(
+          jsonEncode({
+            'code': 0,
+            if (scopeParam == 'config') 'scope': 'config',
+            'items': server.values.where((r) => (r['revision'] as int) > after).toList()
+              ..sort((a, b) => (a['revision'] as int).compareTo(b['revision'] as int)),
+          }),
+          200,
+        );
+      }
+      // The connection token is only ever uploaded inside the E2EE payload.
+      expect(req.body, isNot(contains('access-token-secret')));
+      final acks = <Map<String, dynamic>>[];
+      for (final record in (jsonDecode(req.body)['items'] as List).cast<Map<String, dynamic>>()) {
+        final id = '${record['kind']}:${record['key']}';
+        final old = server[id];
+        if (old?['digest'] != record['digest'] && (old?['revision'] ?? 0) == record['revision']) {
+          server[id] = {...record, 'revision': ++revision};
+        }
+        acks.add({'revision': server[id]!['revision'], 'applied': server[id]!['digest'] == record['digest']});
+      }
+      return http.Response(jsonEncode({'code': 0, 'acks': acks}), 200);
+    });
+    final api = CloudApiClient(baseUrl: 'http://test.invalid', accessToken: 'token', httpClient: transport);
+    final key = Uint8List.fromList(List.filled(32, 41));
+
+    Future<({AppDatabase db, MountManager mounts, MemberLibrarySync sync})> device(String id) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final mounts = MountManager(MountRegistry(db));
+      await db.customStatement("INSERT INTO member_sync_active VALUES(1,'alice')");
+      final sync = MemberLibrarySync(db, mounts, api, 'alice', id, key);
+      addTearDown(() async {
+        await sync.close();
+        await mounts.dispose();
+        await db.close();
+      });
+      return (db: db, mounts: mounts, sync: sync);
+    }
+
+    JellyfinConnection connection(String machine) => JellyfinConnection(
+      id: '$machine/user-1',
+      baseUrl: 'http://media.invalid:8096',
+      baseUrls: ['http://media.invalid:8096'],
+      serverName: 'Basement',
+      serverMachineId: machine,
+      userId: 'user-1',
+      userName: 'alice',
+      accessToken: 'access-token-secret',
+      deviceId: 'device-a',
+      createdAt: DateTime.fromMillisecondsSinceEpoch(1),
+    );
+
+    final a = await device('dev-a');
+    final b = await device('dev-b');
+    await ConnectionRegistry(a.db).upsert(connection('machine-1'));
+    await a.sync.run();
+    await b.sync.run();
+
+    final synced = await MemberSourceStore(b.db).authorizations('alice');
+    expect(synced.keys, contains('machine-1/user-1'));
+    final payload = synced['machine-1/user-1']!['connection'] as Map<String, dynamic>;
+    expect(payload['accessToken'], 'access-token-secret');
+    expect(payload['userId'], 'user-1');
+    // Projection must not create a live connection on B: the user opts in.
+    expect(await b.db.select(b.db.connections).get(), isEmpty);
+
+    // A connection that predates the authorization record but is already
+    // bookmarked in this account: the first full config refresh publishes it.
+    final c = await device('dev-c');
+    final legacy = connection('machine-2');
+    final protectedConfig = await CredentialVault.protectConnectionConfig('jellyfin', legacy.toConfigJson());
+    await c.db
+        .into(c.db.connections)
+        .insert(
+          ConnectionsCompanion.insert(
+            id: 'machine-2/user-1',
+            kind: 'jellyfin',
+            displayName: 'alice · Basement',
+            configJson: jsonEncode(protectedConfig),
+            createdAt: 1,
+          ),
+        );
+    await MemberSourceStore(c.db).putConnection(legacy);
+    await c.sync.run(refreshConfig: true);
+    expect((await MemberSourceStore(c.db).authorizations('alice')).keys, contains('machine-2/user-1'));
+
+    // A device-wide connection with no bookmark in the account is never
+    // published: another account signing in on the same machine must not
+    // inherit the previous account's server token.
+    final other = AppDatabase.forTesting(NativeDatabase.memory());
+    final otherMounts = MountManager(MountRegistry(other));
+    await other.customStatement("INSERT INTO member_sync_active VALUES(1,'bob')");
+    final otherSync = MemberLibrarySync(other, otherMounts, api, 'bob', 'dev-other', key);
+    addTearDown(() async {
+      await otherSync.close();
+      await otherMounts.dispose();
+      await other.close();
+    });
+    await other
+        .into(other.connections)
+        .insert(
+          ConnectionsCompanion.insert(
+            id: 'machine-9/user-1',
+            kind: 'jellyfin',
+            displayName: 'bob · Other',
+            configJson: jsonEncode(
+              await CredentialVault.protectConnectionConfig('jellyfin', connection('machine-9').toConfigJson()),
+            ),
+            createdAt: 1,
+          ),
+        );
+    await otherSync.run(refreshConfig: true);
+    expect(await MemberSourceStore(other).authorizations('bob'), isEmpty);
+
+    // Removing the connection on A withdraws the credential with it.
+    await ConnectionRegistry(a.db).remove('machine-1/user-1');
+    await a.sync.run();
+    await b.sync.run();
+    expect((await MemberSourceStore(b.db).authorizations('alice')).keys, isNot(contains('machine-1/user-1')));
+
+    // A later full refresh on A must not resurrect the withdrawn credential
+    // from the still-present device-wide connection row.
+    await a.sync.run(refreshConfig: true);
+    await b.sync.run();
+    expect((await MemberSourceStore(b.db).authorizations('alice')).keys, isNot(contains('machine-1/user-1')));
   });
 }

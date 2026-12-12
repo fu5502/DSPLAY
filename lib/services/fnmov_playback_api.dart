@@ -49,7 +49,7 @@ class FnMovPlaybackApi {
         'media_guid': itemId,
         'ip': Uuid().v4(),
         'header': {
-          'User-Agent': ['DSPLAY'],
+          'User-Agent': ['DSplay'],
         },
       });
       final qualities = data?['direct_link_qualities'];
@@ -89,7 +89,7 @@ class FnMovPlaybackApi {
         'media_guid': itemId,
         'ip': Uuid().v4(),
         'header': {
-          'User-Agent': ['DSPLAY'],
+          'User-Agent': ['DSplay'],
         },
       });
       final file = data?['file_stream'];
@@ -130,7 +130,7 @@ class FnMovPlaybackApi {
         'media_guid': itemId,
         'ip': Uuid().v4(),
         'header': {
-          'User-Agent': ['DSPLAY'],
+          'User-Agent': ['DSplay'],
         },
       });
       if (stream == null) return null;

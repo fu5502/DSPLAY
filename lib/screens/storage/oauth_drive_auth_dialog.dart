@@ -23,7 +23,7 @@ typedef OAuthDriveUrlLauncher = Future<bool> Function(Uri url);
 OAuthDriveUrlLauncher? debugOAuthDriveUrlLauncher;
 
 /// Opens a modal waiting dialog that starts an OAuth drive authorization flow,
-/// opens the returned DSPLAY URL in the system browser, polls until completion,
+/// opens the returned DSplay URL in the system browser, polls until completion,
 /// and returns the authorized [OAuthDriveGrant] (or null if cancelled).
 Future<OAuthDriveGrant?> showOAuthDriveAuthDialog(
   BuildContext context, {
@@ -99,7 +99,7 @@ class _OAuthDriveAuthDialogState extends State<_OAuthDriveAuthDialog> {
     try {
       await api.deleteJson('/api/v1/drive/logins/$id');
     } on StateError {
-      // Switching DSPLAY sessions closes the old API client.
+      // Switching DSplay sessions closes the old API client.
     } on Exception {
       // Completed or expired sessions are already closed on the server.
     }
@@ -311,7 +311,7 @@ class _OAuthDriveAuthDialogState extends State<_OAuthDriveAuthDialog> {
                       children: [
                         const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                         const SizedBox(width: 12),
-                        Expanded(child: Text('正在向 DSPLAY 服务器申请授权链接…', style: theme.textTheme.bodyMedium)),
+                        Expanded(child: Text('正在向 DSplay 服务器申请授权链接…', style: theme.textTheme.bodyMedium)),
                       ],
                     ),
                   ),

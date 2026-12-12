@@ -41,7 +41,7 @@ BUNDLE = "dsplay-windows.msixbundle"
 # Partner Center reserves these identity values and derives the package family name.
 IDENTITY_NAME = "io.github.fu5502.dsplay"
 PUBLISHER = "CN=AA9C53CB-AD3C-48DA-B3E3-D1E8986D4E25"
-PUBLISHER_DISPLAY_NAME = "DSPLAY"
+PUBLISHER_DISPLAY_NAME = "DSplay"
 PACKAGE_FAMILY_SUFFIX = "13q3sv6jzathm"
 FOUNDATION = "http://schemas.microsoft.com/appx/manifest/foundation/windows10"
 ASSET_REFERENCE = re.compile(r"assets\\([A-Za-z0-9._-]+\.png)")

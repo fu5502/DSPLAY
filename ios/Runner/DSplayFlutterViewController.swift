@@ -15,7 +15,7 @@ import UIKit
 /// compile time: Swift 6.4 (Xcode 27) plus a UIKit at least as new as the iOS
 /// 27.1 SDK's (Xcode 27.0 ships Swift 6.4 with the 27.0 SDK). Older toolchains
 /// build an inert controller whose channel reports no Duo state.
-class DSPLAYFlutterViewController: FlutterViewController {
+class DSplayFlutterViewController: FlutterViewController {
   private var duoChannel: FlutterMethodChannel?
   private var verticalBarDisabled = false
   private var hingeStatus: String?

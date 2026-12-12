@@ -373,9 +373,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
     }
     final manager = context.read<MountManager>();
     final scans = context.read<LibraryScanService>();
-    DSPLAYSessionBinder? binder;
+    DSplaySessionBinder? binder;
     try {
-      binder = context.read<DSPLAYSessionBinder?>();
+      binder = context.read<DSplaySessionBinder?>();
     } on ProviderNotFoundException {
       binder = null;
     }
@@ -1132,9 +1132,9 @@ class _MountEditScreenState extends State<MountEditScreen> {
     if (mounted && saved == true) _finishSave(route);
   }
 
-  bool _hasDSPLAYAccount(BuildContext context) {
+  bool _hasDSplayAccount(BuildContext context) {
     try {
-      return context.watch<DSPLAYSessionBinder?>()?.cloudApiClient != null;
+      return context.watch<DSplaySessionBinder?>()?.cloudApiClient != null;
     } on ProviderNotFoundException {
       return false;
     }
@@ -1143,7 +1143,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
   Widget _picker() {
     final phone = PlatformDetector.isPhone(context);
     final allowPc = _canUseQuarkPc(context);
-    final signedIn = _hasDSPLAYAccount(context);
+    final signedIn = _hasDSplayAccount(context);
     final colors = storageThemeColors(context);
     final theme = Theme.of(context);
 
@@ -1311,7 +1311,7 @@ class _MountEditScreenState extends State<MountEditScreen> {
           desktopCard(StorageKind.smb),
           desktopCard(StorageKind.webdav),
         ]),
-        groupHeader('云盘存储', badge: signedIn ? null : '网盘授权需登录 DSPLAY'),
+        groupHeader('云盘存储', badge: signedIn ? null : '网盘授权需登录 DSplay'),
         grid([
           desktopCard(StorageKind.quark),
           for (final provider in cloudProviders) desktopCard(StorageKind.oauthDrive, provider: provider),

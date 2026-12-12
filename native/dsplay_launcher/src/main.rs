@@ -11,19 +11,19 @@ use std::process::{self, Command};
 fn main() {
     if let Err(err) = run() {
         #[cfg(windows)]
-        win32::show_error_dialog("DSPLAY", &err);
+        win32::show_error_dialog("DSplay", &err);
         #[cfg(not(windows))]
-        eprintln!("DSPLAY launcher error: {err}");
+        eprintln!("DSplay launcher error: {err}");
         process::exit(1);
     }
 }
 
 fn run() -> Result<(), String> {
     let launcher_exe =
-        env::current_exe().map_err(|e| format!("Unable to locate DSPLAY launcher path: {e}"))?;
+        env::current_exe().map_err(|e| format!("Unable to locate DSplay launcher path: {e}"))?;
     let install_root = launcher_exe
         .parent()
-        .ok_or_else(|| "Unable to determine DSPLAY install root directory".to_string())?;
+        .ok_or_else(|| "Unable to determine DSplay install root directory".to_string())?;
 
     // Detach the launcher's CWD from `app/` (or any subdirectory) before
     // waiting/swapping so Windows does not reject renaming `app/`.
@@ -61,7 +61,7 @@ fn run() -> Result<(), String> {
 
     command.spawn().map_err(|e| {
         format!(
-            "Failed to start DSPLAY ({}): {e}",
+            "Failed to start DSplay ({}): {e}",
             decision.target_exe.display()
         )
     })?;

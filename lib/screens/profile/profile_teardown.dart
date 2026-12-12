@@ -355,7 +355,7 @@ Future<void> logoutAllProfiles(BuildContext context) async {
   final companionRemote = context.read<CompanionRemoteProvider>();
   final playbackState = context.read<PlaybackStateProvider>();
   final appSession = context.read<AppSessionController?>();
-  final dsplayBinder = context.read<DSPLAYSessionBinder?>();
+  final dsplayBinder = context.read<DSplaySessionBinder?>();
 
   final activeOwner = scope.active.activeId;
   if (activeOwner != null) {

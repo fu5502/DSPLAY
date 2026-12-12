@@ -1,4 +1,4 @@
-/* DSPLAY 四端图册 · 挂载、识别与直播。节目、账号、设备、地址及统计均为演示数据。 */
+/* DSplay 四端图册 · 挂载、识别与直播。节目、账号、设备、地址及统计均为演示数据。 */
 (() => {
   const all = ['phone', 'tablet', 'desktop', 'tv'];
   const editors = ['phone', 'tablet', 'desktop'];
@@ -82,8 +82,8 @@
     {title:'停止这次片库更新？', rows:[['当前任务','家庭 NAS · 全盘扫描'],['停止后','已保存的更新会保留']], actions:['继续更新','停止更新']},
     '将继续和停止写成完整动作，分别说明正在停止的任务与已保存部分。');
   page('storage-metadata-service', metadata, '客户端刮削设置', 'storage/scraper_settings_screen.dart', 'settings',
-    {title:'刮削设置', rows:[['官方元数据服务','DSPLAY 官方通用元数据服务'],['已启用的数据源','TMDB · 豆瓣 · Bangumi'],['元数据语言','zh-CN']], actions:['测试元数据服务']},
-    {title:'影片资料与语言', rows:[['资料语言','简体中文（zh-CN）'],['元数据服务','DSPLAY 官方服务'],['可用资料源','TMDB、豆瓣、Bangumi']], actions:['测试服务连接']},
+    {title:'刮削设置', rows:[['官方元数据服务','DSplay 官方通用元数据服务'],['已启用的数据源','TMDB · 豆瓣 · Bangumi'],['元数据语言','zh-CN']], actions:['测试元数据服务']},
+    {title:'影片资料与语言', rows:[['资料语言','简体中文（zh-CN）'],['元数据服务','DSplay 官方服务'],['可用资料源','TMDB、豆瓣、Bangumi']], actions:['测试服务连接']},
     '用中文语言名称展示可调偏好，服务检测回执紧贴测试按钮。');
   page('storage-manual-match', metadata, '本地条目手动匹配', 'storage/manual_match_dialog.dart', 'search',
     {title:'手动匹配', hint:'/电影/山野来信.2024.mkv', fields:[['标题','山野来信'],['年份','2024']], tabs:['电影','剧集'], rows:[['山野来信（2024）','TMDB · Letters from the Hills'],['山野来信（2018）','TMDB · 另一作品']], actions:['取消']},
@@ -259,7 +259,7 @@
     '服务端挂载保留弹层，突出授权对象；二维码失效后可重试。',editors);
   page('server-external',retained,'服务端代理的外部媒体库',external,'list',
     {title:'外部 Emby / Jellyfin',rows:[['家庭 Emby','https://emby.example · 家庭账号'],['书房 Jellyfin','https://jellyfin.example · API Key']],actions:['添加外部服务器','编辑','移除']},
-    {title:'服务器代理的媒体库',rows:[['家庭 Emby','启用 · 用户名密码登录'],['书房 Jellyfin','启用 · API Key']],actions:['添加外部服务器'],hint:'由 DSPLAY 服务器连接外部媒体库。'},
+    {title:'服务器代理的媒体库',rows:[['家庭 Emby','启用 · 用户名密码登录'],['书房 Jellyfin','启用 · API Key']],actions:['添加外部服务器'],hint:'由 DSplay 服务器连接外部媒体库。'},
     '代码保留此页，当前主界面未找到入口。明确与本机直连的 Emby／Jellyfin 连接所处位置不同。',editors);
   page('server-external-edit',retained,'配置外部服务器代理',external,'form',
     {title:'编辑外部服务器',fields:[['服务器类型','Jellyfin'],['服务器地址','https://jellyfin.example'],['认证方式','API Key 密钥'],['用户 ID','可选'],['信任自签名 HTTPS 证书','关闭']],actions:['测试连接','保存']},

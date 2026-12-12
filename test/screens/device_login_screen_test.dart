@@ -43,10 +43,10 @@ void main() {
   testWidgets('Desktop QR and password share a dismissible login dialog', (tester) async {
     await openLogin(tester, tv: false);
     expect(find.byType(Dialog), findsOneWidget);
-    expect(find.text('扫码登录 DSPLAY'), findsOneWidget);
+    expect(find.text('扫码登录 DSplay'), findsOneWidget);
     await tester.tap(find.text('使用账号密码登录'));
     await tester.pump();
-    expect(find.text('密码登录 DSPLAY'), findsOneWidget);
+    expect(find.text('密码登录 DSplay'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(DeviceLoginScreen), findsNothing);

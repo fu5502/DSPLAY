@@ -57,8 +57,12 @@ class NavigationTab {
     }).toList();
   }
 
-  /// Get phone-specific tabs: fixed 5 online tabs (`媒体库 / 服务器 / TV / 搜索 / 设置`),
+  /// Get phone-specific tabs: fixed 4 online tabs (`媒体库 / 服务器 / TV / 设置`),
   /// or offline subset (`下载 / TV / 设置`).
+  ///
+  /// Search is not a tab on phones: the 媒体库 page carries a search box at the
+  /// top and opens the search screen as a route, so the bottom bar keeps only
+  /// the destinations that own a persistent page.
   static List<NavigationTab> getPhoneVisibleTabs({required bool isOffline}) {
     if (isOffline) {
       return const [
@@ -145,7 +149,9 @@ String _getDownloadsLabel() => t.navigation.downloads;
 String _getSettingsLabel() => t.common.settings;
 
 /// Phone bottom-bar navigation tabs in fixed display order:
-/// 媒体库 (`discover`) · 服务器 (`servers`) · 直播 (`iptv`) · 搜索 (`search`) · 设置 (`settings`).
+/// 媒体库 (`discover`) · 服务器 (`servers`) · 直播 (`iptv`) · 设置 (`settings`).
+///
+/// Search is reached from the 媒体库 top search box (see [getPhoneVisibleTabs]).
 const phoneNavigationTabs = [
   NavigationTab(
     id: NavigationTabId.discover,
@@ -155,7 +161,6 @@ const phoneNavigationTabs = [
   ),
   NavigationTab(id: NavigationTabId.servers, onlineOnly: true, icon: Symbols.dns_rounded, getLabel: _getServersLabel),
   NavigationTab(id: NavigationTabId.iptv, onlineOnly: false, icon: Symbols.live_tv_rounded, getLabel: _getTvLabel),
-  NavigationTab(id: NavigationTabId.search, onlineOnly: true, icon: Symbols.search_rounded, getLabel: _getSearchLabel),
   NavigationTab(
     id: NavigationTabId.settings,
     onlineOnly: false,

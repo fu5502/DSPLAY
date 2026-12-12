@@ -1,7 +1,7 @@
 import 'dsplay_api_client.dart';
 
-class DSPLAYMountRecord {
-  const DSPLAYMountRecord({
+class DSplayMountRecord {
+  const DSplayMountRecord({
     required this.id,
     required this.name,
     required this.kind,
@@ -29,9 +29,9 @@ class DSPLAYMountRecord {
 
   bool get isScanning => scanStatus == 'running';
 
-  factory DSPLAYMountRecord.fromJson(Map<String, dynamic> json) {
+  factory DSplayMountRecord.fromJson(Map<String, dynamic> json) {
     final scanState = dsplayMap(json['scan_state']);
-    return DSPLAYMountRecord(
+    return DSplayMountRecord(
       id: dsplayString(json['id']) ?? '',
       name: dsplayString(json['name']) ?? '',
       kind: (dsplayString(json['kind']) ?? 'local').toLowerCase(),
@@ -47,32 +47,32 @@ class DSPLAYMountRecord {
   }
 }
 
-class DSPLAYHostDirItem {
-  const DSPLAYHostDirItem({required this.name, required this.path});
+class DSplayHostDirItem {
+  const DSplayHostDirItem({required this.name, required this.path});
 
   final String name;
   final String path;
 
-  factory DSPLAYHostDirItem.fromJson(Map<String, dynamic> json) =>
-      DSPLAYHostDirItem(name: dsplayString(json['name']) ?? '', path: dsplayString(json['path']) ?? '');
+  factory DSplayHostDirItem.fromJson(Map<String, dynamic> json) =>
+      DSplayHostDirItem(name: dsplayString(json['name']) ?? '', path: dsplayString(json['path']) ?? '');
 }
 
-class DSPLAYHostBrowseResult {
-  const DSPLAYHostBrowseResult({required this.current, this.parent, required this.dirs});
+class DSplayHostBrowseResult {
+  const DSplayHostBrowseResult({required this.current, this.parent, required this.dirs});
 
   final String current;
   final String? parent;
-  final List<DSPLAYHostDirItem> dirs;
+  final List<DSplayHostDirItem> dirs;
 
-  factory DSPLAYHostBrowseResult.fromJson(Map<String, dynamic> json) => DSPLAYHostBrowseResult(
+  factory DSplayHostBrowseResult.fromJson(Map<String, dynamic> json) => DSplayHostBrowseResult(
     current: dsplayString(json['current']) ?? '',
     parent: dsplayString(json['parent']),
-    dirs: [for (final d in dsplayMapList(json['dirs'])) DSPLAYHostDirItem.fromJson(d)],
+    dirs: [for (final d in dsplayMapList(json['dirs'])) DSplayHostDirItem.fromJson(d)],
   );
 }
 
-class DSPLAYQuarkQrStart {
-  const DSPLAYQuarkQrStart({
+class DSplayQuarkQrStart {
+  const DSplayQuarkQrStart({
     required this.sessionId,
     required this.mode,
     required this.qrContent,
@@ -84,7 +84,7 @@ class DSPLAYQuarkQrStart {
   final String qrContent;
   final int expiresAt;
 
-  factory DSPLAYQuarkQrStart.fromJson(Map<String, dynamic> json) => DSPLAYQuarkQrStart(
+  factory DSplayQuarkQrStart.fromJson(Map<String, dynamic> json) => DSplayQuarkQrStart(
     sessionId: dsplayString(json['session_id']) ?? '',
     mode: dsplayString(json['mode']) ?? 'pc',
     qrContent: dsplayString(json['qr_content']) ?? '',
@@ -92,22 +92,22 @@ class DSPLAYQuarkQrStart {
   );
 }
 
-class DSPLAYQuarkQrPoll {
-  const DSPLAYQuarkQrPoll({required this.status, this.secret, this.message});
+class DSplayQuarkQrPoll {
+  const DSplayQuarkQrPoll({required this.status, this.secret, this.message});
 
   final String status; // pending | scanned | confirmed | expired | error
   final String? secret;
   final String? message;
 
-  factory DSPLAYQuarkQrPoll.fromJson(Map<String, dynamic> json) => DSPLAYQuarkQrPoll(
+  factory DSplayQuarkQrPoll.fromJson(Map<String, dynamic> json) => DSplayQuarkQrPoll(
     status: (dsplayString(json['status']) ?? 'pending').toLowerCase(),
     secret: dsplayString(json['secret']),
     message: dsplayString(json['message']),
   );
 }
 
-class DSPLAYServerSettings {
-  const DSPLAYServerSettings({
+class DSplayServerSettings {
+  const DSplayServerSettings({
     this.serverName = '',
     this.tmdbApiKeySet = false,
     this.tmdbApiKeyMasked = '',
@@ -169,7 +169,7 @@ class DSPLAYServerSettings {
   final int scanIntervalMin;
   final bool watchLocalFS;
 
-  factory DSPLAYServerSettings.fromJson(Map<String, dynamic> json) => DSPLAYServerSettings(
+  factory DSplayServerSettings.fromJson(Map<String, dynamic> json) => DSplayServerSettings(
     serverName: dsplayString(json['server_name']) ?? '',
     tmdbApiKeySet: json['tmdb_api_key_set'] == true,
     tmdbApiKeyMasked: dsplayString(json['tmdb_api_key_masked']) ?? '',
@@ -202,8 +202,8 @@ class DSPLAYServerSettings {
   );
 }
 
-class DSPLAYScanSnapshot {
-  const DSPLAYScanSnapshot({
+class DSplayScanSnapshot {
+  const DSplayScanSnapshot({
     required this.mountId,
     required this.mountName,
     required this.status,
@@ -223,7 +223,7 @@ class DSPLAYScanSnapshot {
   final String currentPath;
   final String? error;
 
-  factory DSPLAYScanSnapshot.fromJson(Map<String, dynamic> json) => DSPLAYScanSnapshot(
+  factory DSplayScanSnapshot.fromJson(Map<String, dynamic> json) => DSplayScanSnapshot(
     mountId: dsplayString(json['mount_id']) ?? '',
     mountName: dsplayString(json['mount_name']) ?? '',
     status: dsplayString(json['status']) ?? 'idle',
@@ -235,8 +235,8 @@ class DSPLAYScanSnapshot {
   );
 }
 
-class DSPLAYScrapeSnapshot {
-  const DSPLAYScrapeSnapshot({
+class DSplayScrapeSnapshot {
+  const DSplayScrapeSnapshot({
     this.status = 'idle',
     this.done = 0,
     this.total = 0,
@@ -256,7 +256,7 @@ class DSPLAYScrapeSnapshot {
 
   bool get isRunning => status == 'running';
 
-  factory DSPLAYScrapeSnapshot.fromJson(Map<String, dynamic> json) => DSPLAYScrapeSnapshot(
+  factory DSplayScrapeSnapshot.fromJson(Map<String, dynamic> json) => DSplayScrapeSnapshot(
     status: dsplayString(json['status']) ?? 'idle',
     done: dsplayInt(json['done']) ?? 0,
     total: dsplayInt(json['total']) ?? 0,
@@ -267,29 +267,29 @@ class DSPLAYScrapeSnapshot {
   );
 }
 
-class DSPLAYTaskStatus {
-  const DSPLAYTaskStatus({
+class DSplayTaskStatus {
+  const DSplayTaskStatus({
     this.scans = const [],
-    this.scrape = const DSPLAYScrapeSnapshot(),
+    this.scrape = const DSplayScrapeSnapshot(),
     this.pendingScrape = 0,
     this.unmatchedCount = 0,
   });
 
-  final List<DSPLAYScanSnapshot> scans;
-  final DSPLAYScrapeSnapshot scrape;
+  final List<DSplayScanSnapshot> scans;
+  final DSplayScrapeSnapshot scrape;
   final int pendingScrape;
   final int unmatchedCount;
 
-  factory DSPLAYTaskStatus.fromJson(Map<String, dynamic> json) => DSPLAYTaskStatus(
-    scans: [for (final s in dsplayMapList(json['scans'])) DSPLAYScanSnapshot.fromJson(s)],
-    scrape: DSPLAYScrapeSnapshot.fromJson(dsplayMap(json['scrape']) ?? const {}),
+  factory DSplayTaskStatus.fromJson(Map<String, dynamic> json) => DSplayTaskStatus(
+    scans: [for (final s in dsplayMapList(json['scans'])) DSplayScanSnapshot.fromJson(s)],
+    scrape: DSplayScrapeSnapshot.fromJson(dsplayMap(json['scrape']) ?? const {}),
     pendingScrape: dsplayInt(json['pending_scrape']) ?? 0,
     unmatchedCount: dsplayInt(json['unmatched_count']) ?? 0,
   );
 }
 
-class DSPLAYScrapeCandidate {
-  const DSPLAYScrapeCandidate({
+class DSplayScrapeCandidate {
+  const DSplayScrapeCandidate({
     required this.source,
     required this.id,
     required this.title,
@@ -307,7 +307,7 @@ class DSPLAYScrapeCandidate {
   final String? summary;
   final String? posterPath;
 
-  factory DSPLAYScrapeCandidate.fromJson(Map<String, dynamic> json) => DSPLAYScrapeCandidate(
+  factory DSplayScrapeCandidate.fromJson(Map<String, dynamic> json) => DSplayScrapeCandidate(
     source: (dsplayString(json['source']) ?? 'tmdb').toLowerCase(),
     id: dsplayString(json['id']) ?? '${dsplayInt(json['id']) ?? ''}',
     title: dsplayString(json['title']) ?? '',
@@ -318,8 +318,8 @@ class DSPLAYScrapeCandidate {
   );
 }
 
-class DSPLAYEditableItem {
-  const DSPLAYEditableItem({
+class DSplayEditableItem {
+  const DSplayEditableItem({
     required this.id,
     required this.kind,
     required this.title,
@@ -348,8 +348,8 @@ class DSPLAYEditableItem {
   final String? sampleFilePath;
 }
 
-class DSPLAYTestResult {
-  const DSPLAYTestResult({required this.ok, this.latencyMs, this.message, this.serverName, this.detectedKind});
+class DSplayTestResult {
+  const DSplayTestResult({required this.ok, this.latencyMs, this.message, this.serverName, this.detectedKind});
 
   final bool ok;
   final int? latencyMs;
@@ -357,7 +357,7 @@ class DSPLAYTestResult {
   final String? serverName;
   final String? detectedKind;
 
-  factory DSPLAYTestResult.fromJson(Map<String, dynamic> json) => DSPLAYTestResult(
+  factory DSplayTestResult.fromJson(Map<String, dynamic> json) => DSplayTestResult(
     ok: json['ok'] == true,
     latencyMs: dsplayInt(json['latency_ms']),
     message: dsplayString(json['message']),
@@ -367,19 +367,19 @@ class DSPLAYTestResult {
 }
 
 /// Server-authoritative administration client for a self-hosted `dsplay-server`.
-class DSPLAYAdminService {
-  DSPLAYAdminService(this.api);
+class DSplayAdminService {
+  DSplayAdminService(this.api);
 
-  final DSPLAYApiClient api;
+  final DSplayApiClient api;
 
   // ─── Mounts & Host FS & Quark QR ───────────────────────────────────────
 
-  Future<List<DSPLAYMountRecord>> listMounts() async {
+  Future<List<DSplayMountRecord>> listMounts() async {
     final resp = await api.getJson('/api/v1/mounts');
-    return [for (final m in dsplayMapList(resp['mounts'])) DSPLAYMountRecord.fromJson(m)];
+    return [for (final m in dsplayMapList(resp['mounts'])) DSplayMountRecord.fromJson(m)];
   }
 
-  Future<DSPLAYMountRecord> createMount({
+  Future<DSplayMountRecord> createMount({
     required String name,
     required String kind,
     required Map<String, dynamic> config,
@@ -398,10 +398,10 @@ class DSPLAYAdminService {
         'auto_scan': autoScan,
       },
     );
-    return DSPLAYMountRecord.fromJson(dsplayMap(resp['mount']) ?? const {});
+    return DSplayMountRecord.fromJson(dsplayMap(resp['mount']) ?? const {});
   }
 
-  Future<DSPLAYMountRecord> updateMount(
+  Future<DSplayMountRecord> updateMount(
     String id, {
     String? name,
     Map<String, dynamic>? config,
@@ -417,7 +417,7 @@ class DSPLAYAdminService {
         'enabled': ?enabled,
       },
     );
-    return DSPLAYMountRecord.fromJson(dsplayMap(resp['mount']) ?? const {});
+    return DSplayMountRecord.fromJson(dsplayMap(resp['mount']) ?? const {});
   }
 
   Future<void> deleteMount(String id) async {
@@ -449,26 +449,26 @@ class DSPLAYAdminService {
     await api.postJson('/api/v1/mounts/${Uri.encodeComponent(id)}/cancel-scan');
   }
 
-  Future<DSPLAYHostBrowseResult> browseHostFs([String path = '']) async {
+  Future<DSplayHostBrowseResult> browseHostFs([String path = '']) async {
     final resp = await api.getJson('/api/v1/fs/browse', query: {if (path.trim().isNotEmpty) 'path': path.trim()});
-    return DSPLAYHostBrowseResult.fromJson(resp);
+    return DSplayHostBrowseResult.fromJson(resp);
   }
 
-  Future<DSPLAYQuarkQrStart> startQuarkQr({String mode = 'pc'}) async {
+  Future<DSplayQuarkQrStart> startQuarkQr({String mode = 'pc'}) async {
     final resp = await api.postJson('/api/v1/quark/qr/start', body: {'mode': mode});
-    return DSPLAYQuarkQrStart.fromJson(resp);
+    return DSplayQuarkQrStart.fromJson(resp);
   }
 
-  Future<DSPLAYQuarkQrPoll> pollQuarkQr(String sessionId) async {
+  Future<DSplayQuarkQrPoll> pollQuarkQr(String sessionId) async {
     final resp = await api.getJson('/api/v1/quark/qr/poll', query: {'session_id': sessionId});
-    return DSPLAYQuarkQrPoll.fromJson(resp);
+    return DSplayQuarkQrPoll.fromJson(resp);
   }
 
   // ─── Tasks & Scraper Settings ──────────────────────────────────────────
 
-  Future<DSPLAYTaskStatus> fetchTaskStatus() async {
+  Future<DSplayTaskStatus> fetchTaskStatus() async {
     final resp = await api.getJson('/api/v1/tasks/status');
-    return DSPLAYTaskStatus.fromJson(dsplayMap(resp['status']) ?? const {});
+    return DSplayTaskStatus.fromJson(dsplayMap(resp['status']) ?? const {});
   }
 
   Future<void> triggerScanAll({bool full = false}) async {
@@ -482,17 +482,17 @@ class DSPLAYAdminService {
     );
   }
 
-  Future<DSPLAYServerSettings> fetchSettings() async {
+  Future<DSplayServerSettings> fetchSettings() async {
     final resp = await api.getJson('/api/v1/settings');
-    return DSPLAYServerSettings.fromJson(dsplayMap(resp['settings']) ?? const {});
+    return DSplayServerSettings.fromJson(dsplayMap(resp['settings']) ?? const {});
   }
 
-  Future<DSPLAYServerSettings> updateSettings(Map<String, dynamic> patch) async {
+  Future<DSplayServerSettings> updateSettings(Map<String, dynamic> patch) async {
     final resp = await api.putJson('/api/v1/settings', body: patch);
-    return DSPLAYServerSettings.fromJson(dsplayMap(resp['settings']) ?? const {});
+    return DSplayServerSettings.fromJson(dsplayMap(resp['settings']) ?? const {});
   }
 
-  Future<DSPLAYTestResult> testTmdb({String? tmdbApiKey, String? tmdbApiBase, String? metadataProxy}) async {
+  Future<DSplayTestResult> testTmdb({String? tmdbApiKey, String? tmdbApiBase, String? metadataProxy}) async {
     final resp = await api.postJson(
       '/api/v1/settings/test-tmdb',
       body: {
@@ -501,10 +501,10 @@ class DSPLAYAdminService {
         if (metadataProxy != null) 'metadata_proxy': metadataProxy.trim(),
       },
     );
-    return DSPLAYTestResult.fromJson(resp);
+    return DSplayTestResult.fromJson(resp);
   }
 
-  Future<DSPLAYTestResult> testProvider(
+  Future<DSplayTestResult> testProvider(
     String provider, {
     String? apiKey,
     String? pin,
@@ -525,7 +525,7 @@ class DSPLAYAdminService {
         if (metadataProxy != null) 'metadata_proxy': metadataProxy.trim(),
       },
     );
-    return DSPLAYTestResult.fromJson(resp);
+    return DSplayTestResult.fromJson(resp);
   }
 
   Future<int> clearMetadataCache({String scope = 'all'}) async {
@@ -535,7 +535,7 @@ class DSPLAYAdminService {
 
   // ─── Item Match, Unmatch & Metadata ────────────────────────────────────
 
-  Future<List<DSPLAYScrapeCandidate>> searchScrapeCandidates({
+  Future<List<DSplayScrapeCandidate>> searchScrapeCandidates({
     required String query,
     required bool asShow,
     int? year,
@@ -552,7 +552,7 @@ class DSPLAYAdminService {
         if (refresh) 'refresh': '1',
       },
     );
-    return [for (final r in dsplayMapList(resp['results'])) DSPLAYScrapeCandidate.fromJson(r)];
+    return [for (final r in dsplayMapList(resp['results'])) DSplayScrapeCandidate.fromJson(r)];
   }
 
   Future<void> applyManualMatch(
@@ -577,13 +577,13 @@ class DSPLAYAdminService {
     await api.postJson('/api/v1/items/${Uri.encodeComponent(itemId)}/unmatch');
   }
 
-  Future<DSPLAYEditableItem?> fetchEditableItem(String itemId) async {
+  Future<DSplayEditableItem?> fetchEditableItem(String itemId) async {
     final resp = await api.getJson('/api/v1/items/${Uri.encodeComponent(itemId)}');
     final detail = dsplayMap(resp['detail']);
     final item = dsplayMap(detail?['item']);
     if (item == null) return null;
     final files = dsplayMapList(detail?['files']);
-    return DSPLAYEditableItem(
+    return DSplayEditableItem(
       id: '${dsplayInt(item['id']) ?? dsplayString(item['id']) ?? itemId}',
       kind: dsplayString(item['kind']) ?? 'movie',
       title: dsplayString(item['title']) ?? '',
@@ -609,21 +609,21 @@ class DSPLAYAdminService {
 
   // ─── External Emby / Jellyfin Servers ──────────────────────────────────
 
-  Future<List<DSPLAYExternalServerSummary>> listExternalServers() => api.fetchExternalServers();
+  Future<List<DSplayExternalServerSummary>> listExternalServers() => api.fetchExternalServers();
 
-  Future<DSPLAYTestResult> testExternalServer(Map<String, dynamic> payload) async {
+  Future<DSplayTestResult> testExternalServer(Map<String, dynamic> payload) async {
     final resp = await api.postJson('/api/v1/ext-servers/test', body: payload);
-    return DSPLAYTestResult.fromJson(resp);
+    return DSplayTestResult.fromJson(resp);
   }
 
-  Future<DSPLAYExternalServerSummary> createExternalServer(Map<String, dynamic> payload) async {
+  Future<DSplayExternalServerSummary> createExternalServer(Map<String, dynamic> payload) async {
     final resp = await api.postJson('/api/v1/ext-servers', body: payload);
-    return DSPLAYExternalServerSummary.fromJson(dsplayMap(resp['server']) ?? const {});
+    return DSplayExternalServerSummary.fromJson(dsplayMap(resp['server']) ?? const {});
   }
 
-  Future<DSPLAYExternalServerSummary> updateExternalServer(String id, Map<String, dynamic> payload) async {
+  Future<DSplayExternalServerSummary> updateExternalServer(String id, Map<String, dynamic> payload) async {
     final resp = await api.putJson('/api/v1/ext-servers/${Uri.encodeComponent(id)}', body: payload);
-    return DSPLAYExternalServerSummary.fromJson(dsplayMap(resp['server']) ?? const {});
+    return DSplayExternalServerSummary.fromJson(dsplayMap(resp['server']) ?? const {});
   }
 
   Future<void> deleteExternalServer(String id) async {

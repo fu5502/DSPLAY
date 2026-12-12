@@ -304,7 +304,7 @@ jobs:
       - name: Create IPA
         run: |
           mkdir -p Payload
-          cp -r build/ios/iphoneos/DSPLAY.app Payload/
+          cp -r build/ios/iphoneos/DSplay.app Payload/
           zip -r dsplay-ios.ipa Payload
 
       - name: Attest IPA
@@ -427,7 +427,7 @@ jobs:
           IDENTITY=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | grep -o '".*"' | tr -d '"')
           echo "Signing with identity: $IDENTITY"
 
-          APP_PATH="build/macos/Build/Products/Release/DSPLAY.app"
+          APP_PATH="build/macos/Build/Products/Release/DSplay.app"
 
           # Deep sign everything inside-out: executables, dylibs, XPC services, app bundles, frameworks
           find "$APP_PATH/Contents/Frameworks" \( -name "*.xpc" -o -name "*.app" -o -name "*.framework" -o -name "*.dylib" \) -print0 \
@@ -450,7 +450,7 @@ jobs:
       - name: Verify Signature
         if: steps.macos_signing.outputs.has_cert == 'true'
         run: |
-          APP_PATH="build/macos/Build/Products/Release/DSPLAY.app"
+          APP_PATH="build/macos/Build/Products/Release/DSplay.app"
           echo "Verifying signature..."
           codesign -dvvv "$APP_PATH"
           echo "Verifying signed entitlements..."
@@ -467,7 +467,7 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          APP_PATH="build/macos/Build/Products/Release/DSPLAY.app"
+          APP_PATH="build/macos/Build/Products/Release/DSplay.app"
 
           # Create a temporary ZIP for notarization submission
           echo "Creating ZIP for notarization..."
@@ -492,9 +492,9 @@ jobs:
       - name: Create DMG
         run: |
           mkdir -p dmg-staging
-          cp -R build/macos/Build/Products/Release/DSPLAY.app dmg-staging/
+          cp -R build/macos/Build/Products/Release/DSplay.app dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -format ULMO -srcfolder dmg-staging -volname "DSPLAY" dsplay-macos.dmg
+          hdiutil create -format ULMO -srcfolder dmg-staging -volname "DSplay" dsplay-macos.dmg
 
       - name: Sign DMG for Sparkle (EdDSA)
         if: env.SPARKLE_PRIVATE_KEY != ''
@@ -1272,7 +1272,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
             <channel>
-              <title>DSPLAY Updates</title>
+              <title>DSplay Updates</title>
               <item>
                 <title>Version ${VERSION}</title>
                 <sparkle:version>${BUILD_NUMBER}</sparkle:version>

@@ -41,15 +41,15 @@ import 'dsplay_api_client.dart';
 
 /// [MediaServerClient] backing a single external Emby/Jellyfin server proxied
 /// through the user's self-hosted `dsplay-server` (`/api/v1/ext/{id}/*`).
-class DSPLAYExternalServerClient implements MediaServerClient, StreamQualityClient {
-  DSPLAYExternalServerClient({required this.api, required this.server})
+class DSplayExternalServerClient implements MediaServerClient, StreamQualityClient {
+  DSplayExternalServerClient({required this.api, required this.server})
     : _serverId = ServerId('$serverIdPrefix${server.id}');
 
   static const String serverIdPrefix = 'dsplay-ext:';
   static bool isExternalServerId(String? id) => id != null && id.startsWith(serverIdPrefix);
 
-  final DSPLAYApiClient api;
-  final DSPLAYExternalServerSummary server;
+  final DSplayApiClient api;
+  final DSplayExternalServerSummary server;
   final ServerId _serverId;
 
   final Map<String, String> _viewCollectionTypes = {};
@@ -108,7 +108,7 @@ class DSPLAYExternalServerClient implements MediaServerClient, StreamQualityClie
 
   @override
   void close() {
-    // Lifecycle of shared [DSPLAYApiClient] is owned by [DSPLAYSessionBinder].
+    // Lifecycle of shared [DSplayApiClient] is owned by [DSplaySessionBinder].
   }
 
   @override
@@ -792,7 +792,7 @@ class DSPLAYExternalServerClient implements MediaServerClient, StreamQualityClie
 
   @override
   Future<void> removeFromContinueWatching(MediaItem item) async {
-    throw UnsupportedError('External servers proxied through DSPLAY do not support hiding Continue Watching');
+    throw UnsupportedError('External servers proxied through DSplay do not support hiding Continue Watching');
   }
 
   @override

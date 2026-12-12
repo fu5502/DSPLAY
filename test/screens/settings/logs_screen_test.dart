@@ -61,7 +61,7 @@ void main() {
     addTearDown(() => logUploadBaseUrlOverride = null);
 
     PackageInfo.setMockInitialValues(
-      appName: 'DSPLAY',
+      appName: 'DSplay',
       packageName: 'io.github.fu5502.dsplay.test',
       version: '1.2.3',
       buildNumber: '45',
@@ -173,7 +173,7 @@ void main() {
 
     Future<void> pumpLogs(WidgetTester tester) async {
       PackageInfo.setMockInitialValues(
-        appName: 'DSPLAY',
+        appName: 'DSplay',
         packageName: 'io.github.fu5502.dsplay.test',
         version: '2.11.0',
         buildNumber: '124',
@@ -239,7 +239,7 @@ void main() {
 
     setUp(() {
       PackageInfo.setMockInitialValues(
-        appName: 'DSPLAY',
+        appName: 'DSplay',
         packageName: 'io.github.fu5502.dsplay.test',
         version: '1.2.3',
         buildNumber: '45',
@@ -442,7 +442,7 @@ void main() {
       await tester.pump();
 
       expect(clipboardText, isNotNull);
-      expect(clipboardText, startsWith('DSPLAY'));
+      expect(clipboardText, startsWith('DSplay'));
       expect(clipboardText, matches(RegExp(r'---\n\[')));
       expect(clipboardText, matches(RegExp(r'newer-row\n\[')));
       expect(clipboardText, endsWith('older-row'));
@@ -465,7 +465,7 @@ void main() {
 
       await pumpLogs(tester);
       await pumpSelectionRegistration(tester);
-      final header = find.textContaining('DSPLAY', findRichText: true);
+      final header = find.textContaining('DSplay', findRichText: true);
       final newerRow = find.textContaining('newer-row', findRichText: true);
       final gesture = await tester.startGesture(
         tester.getTopLeft(header) + const Offset(1, 6),
@@ -503,7 +503,7 @@ void main() {
       await TvDetectionService.getInstance(forceTv: true);
       TvDetectionService.setForceTVSync(true);
       PackageInfo.setMockInitialValues(
-        appName: 'DSPLAY',
+        appName: 'DSplay',
         packageName: 'io.github.fu5502.dsplay.test',
         version: '1.2.3',
         buildNumber: '45',

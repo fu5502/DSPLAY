@@ -231,7 +231,7 @@ void main() {
       expect(req.method, 'GET');
       expect(req.url.toString(), 'https://proapi.115.com/open/user/info');
       expect(req.headers['Authorization'], 'Bearer acc-115');
-      expect(req.headers['User-Agent'], 'DSPLAY/1.0');
+      expect(req.headers['User-Agent'], 'DSplay/1.0');
       return http.Response(
         jsonEncode({
           'state': true,

@@ -13,7 +13,7 @@
   page('auth-entry', 'startup', 'auth-password',
     '本机影院｜feature｜在这台设备观看｜以本机媒体库作为首屏主卡，旁边说明登录可接续观看记录',
     '观看方式｜split｜使用已有账号｜把本机观看与账号同步并排说明，先看两种方式各自会保留什么',
-    '登录直达｜compact｜登录 DSPLAY｜已有账号的用户可直接登录，本机入口紧随其后');
+    '登录直达｜compact｜登录 DSplay｜已有账号的用户可直接登录，本机入口紧随其后');
   plans['auth-entry'].flowByDevice = {desktop: ['startup', 'auth-entry', 'auth-device-qr'], tv: ['startup', 'auth-entry', 'auth-device-qr']};
   page('auth-device-qr', 'auth-entry', 'home',
     '大屏迎宾｜spotlight｜第一步｜让登录码占据屏幕中央，把手机打开扫一扫的动作置于码下',
@@ -125,7 +125,7 @@
   page('app-icons', 'appearance-settings', 'appearance-settings',
     '桌面图标墙｜gallery｜霓虹｜放大呈现每款备用图标，让高对比与浅色的差异可见',
     '图标名录｜catalog｜纸张｜在图标名称旁标注风格和选中状态，便于逐款对照',
-    '还原图标｜compact｜默认｜把默认图标置于首位，方便恢复设备原有的 DSPLAY 图标');
+    '还原图标｜compact｜默认｜把默认图标置于首位，方便恢复设备原有的 DSplay 图标');
   page('supporter-sheet', 'appearance-settings', 'appearance-settings',
     '主题展台｜gallery｜预设主题｜先展示预设外观和图标，再说明它们属于一次购买的权益',
     '权益对照｜index｜自定义主题｜逐项说明自定义配色、预设主题与备用图标各能改变什么',

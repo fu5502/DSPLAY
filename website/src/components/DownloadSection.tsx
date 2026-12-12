@@ -61,7 +61,7 @@ export function DownloadSection({
           <div className="max-w-3xl">
             <div className="section-eyebrow">
               <Download className="h-3.5 w-3.5" />
-              <span>05 · GET DSPLAY</span>
+              <span>05 · GET DSplay</span>
             </div>
             <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
               全平台客户端下载

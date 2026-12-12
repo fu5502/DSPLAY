@@ -36,7 +36,7 @@ final class DeepLinkPlugin: NSObject, FlutterPlugin {
     #endif
   }
 
-  /// The string Dart receives for `url`, or nil when it is not a DSPLAY link.
+  /// The string Dart receives for `url`, or nil when it is not a DSplay link.
   static func forwardedLink(for url: URL) -> String? {
     guard let scheme = url.scheme?.lowercased(), schemes.contains(scheme) else { return nil }
     return url.absoluteString

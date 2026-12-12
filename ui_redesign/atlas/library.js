@@ -1,4 +1,4 @@
-/* DSPLAY 客户端图册。片名、人物、时长和文件夹为演示内容。 */
+/* DSplay 客户端图册。片名、人物、时长和文件夹为演示内容。 */
 (() => {
   const all = ['phone', 'tablet', 'desktop', 'tv'];
   const large = ['tablet', 'desktop', 'tv'];
@@ -26,7 +26,7 @@
     { title: '首页', hero: '山野来信', hint: '家庭电影库 · 已看到 37:18，全片 90 分钟', actions: ['继续播放', '影片详情'], sections: ['接着看', '最近入库'], rows: hubRows },
     '续播卡同时给出片名、进度和播放动作。手机从媒体库进入，平板和桌面保留首页频道，电视将片名与遥控焦点对齐。',
     all, { sources: ['lib/screens/phone/phone_library_screen.dart', 'lib/navigation/navigation_tabs.dart'], overrides: {
-      phone: { before: { title: 'DSPLAY', hero: '山野来信', tabs: ['全部', '电影', '剧集'], hint: '继续观看 · 37:18 / 1:30:00', actions: ['播放', '下载', '账号菜单'], sections: ['最近添加'], rows: hubRows }, after: { title: '媒体库', tabs: ['全部', '电影', '剧集'], sections: ['接着看', '最近入库'], actions: ['继续播放', '影片详情'] } },
+      phone: { before: { title: 'DSplay', hero: '山野来信', tabs: ['全部', '电影', '剧集'], hint: '继续观看 · 37:18 / 1:30:00', actions: ['播放', '下载', '账号菜单'], sections: ['最近添加'], rows: hubRows }, after: { title: '媒体库', tabs: ['全部', '电影', '剧集'], sections: ['接着看', '最近入库'], actions: ['继续播放', '影片详情'] } },
       tv: { before: { hint: '焦点影片 · 剧情 · 电影', sections: ['继续观看', '最近添加'] }, after: { hint: '家庭电影库 · 剩余 53 分钟', actions: ['继续播放', '查看详情'], sections: ['接着看', '最近入库'] } }
     }});
   page('home-empty', '首页 · 首次入库', 'screens/discover_screen.dart', 'list',
@@ -34,12 +34,12 @@
     { title: '把第一部影片加入媒体库', hint: '连接储存影片的文件源，扫描完成后就能在这里继续观看。', actions: ['添加文件源'] },
     '在挂载为空且允许添加时直接显示下一步，避免把首次使用和服务器故障混为一谈。电视的普通空库状态保留提示。',
     all, { overrides: {
-      phone: { before: { title: '欢迎使用 DSPLAY', hint: '暂未挂载任何文件源，添加后即可自动生成海报墙', actions: ['添加媒体源'] } },
+      phone: { before: { title: '欢迎使用 DSplay', hint: '暂未挂载任何文件源，添加后即可自动生成海报墙', actions: ['添加媒体源'] } },
       tablet: { before: { title: '暂无可用内容', hint: '添加媒体到你的媒体库', actions: [] } },
       tv: { before: { title: '暂无可用内容', hint: '添加媒体到你的媒体库', actions: [] }, after: { title: '媒体库里还没有影片', hint: '请先添加内容，完成后回到首页刷新。', actions: ['刷新'] } }
     }});
   page('phone-category', '媒体库 · 主库分类', 'screens/phone/phone_library_screen.dart', 'grid',
-    { title: 'DSPLAY', tabs: ['全部', '电影', '剧集'], rows: movieRows, actions: ['媒体库选项', '下载', '账号菜单'] },
+    { title: 'DSplay', tabs: ['全部', '电影', '剧集'], rows: movieRows, actions: ['媒体库选项', '下载', '账号菜单'] },
     { title: '我的电影', tabs: ['全部', '电影', '剧集'], rows: movieRows, actions: ['筛选与排序', '下载'] },
     '手机点选主库分类后直接进入海报墙。保留顶部切库位置，在筛选入口显示当前条件。', ['phone']);
   page('hub-detail', '推荐栏目 · 查看全部', 'screens/hub_detail_screen.dart', 'grid',

@@ -662,7 +662,7 @@ void main() {
       accountId: 'm1',
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: appSession,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -722,7 +722,7 @@ void main() {
       accountId: 'm1',
     );
     appSession.debugSetStateForTesting(mode: AppLoginMode.selfHosted, selfHostedSession: session);
-    final binder = DSPLAYSessionBinder(
+    final binder = DSplaySessionBinder(
       sessionController: appSession,
       serverManager: serverManager,
       localLibraryClient: localClient,
@@ -874,7 +874,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
   TargetPlatform platform = TargetPlatform.android,
   AppDatabase? database,
   AppSessionController? appSession,
-  DSPLAYSessionBinder? dsplayBinder,
+  DSplaySessionBinder? dsplayBinder,
   Connection? seedConnection,
   bool? dlnaSupportedOverride,
 }) async {
@@ -977,7 +977,7 @@ Future<_SettingsHarness> _pumpSettingsScreen(
           ChangeNotifierProvider<DownloadProvider>.value(value: downloadProvider),
           ChangeNotifierProvider<AccountPreferencesController>.value(value: accountPreferences),
           if (appSession != null) ChangeNotifierProvider<AppSessionController>.value(value: appSession),
-          if (dsplayBinder != null) ChangeNotifierProvider<DSPLAYSessionBinder>.value(value: dsplayBinder),
+          if (dsplayBinder != null) ChangeNotifierProvider<DSplaySessionBinder>.value(value: dsplayBinder),
         ],
         child: MaterialApp(
           theme: monoTheme(MonoPalette.dark).copyWith(platform: platform),

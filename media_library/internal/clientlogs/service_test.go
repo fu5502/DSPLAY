@@ -34,7 +34,7 @@ func openTestService(t *testing.T) (*Service, *db.Store, func(time.Duration)) {
 func TestParseDiagnosticMetadataAndHeaders(t *testing.T) {
 	svc, _, _ := openTestService(t)
 
-	androidTVLog := `DSPLAY v2.26.15 (175) bf10e2b
+	androidTVLog := `DSplay v2.26.15 (175) bf10e2b
 Android 11 (API 30)
 Xiaomi MiBox4
 TV mode: yes (android.software.leanback)
@@ -89,7 +89,7 @@ func TestListFiltersTimezoneAndRetention(t *testing.T) {
 
 	// Log 1: 2026-11-26 16:30 UTC == 2026-11-27 00:30 UTC+8
 	r1, err := svc.Create(UploadInput{
-		Content:    "DSPLAY v2.26.15 (175)\nWindows 11\nWorkPC\n---\n[00:30:00.000] [INFO] win log",
+		Content:    "DSplay v2.26.15 (175)\nWindows 11\nWorkPC\n---\n[00:30:00.000] [INFO] win log",
 		DeviceName: "WorkPC",
 		Platform:   "windows",
 	})
@@ -100,7 +100,7 @@ func TestListFiltersTimezoneAndRetention(t *testing.T) {
 	// Advance 25 hours -> 2026-11-27 17:30 UTC == 2026-11-28 01:30 UTC+8
 	advance(25 * time.Hour)
 	r2, err := svc.Create(UploadInput{
-		Content:    "DSPLAY v2.26.15 (175)\nAndroid 13 (API 33)\nSony Bravia\nTV mode: yes\n---\n[01:30:00.000] [WARN] tv log",
+		Content:    "DSplay v2.26.15 (175)\nAndroid 13 (API 33)\nSony Bravia\nTV mode: yes\n---\n[01:30:00.000] [WARN] tv log",
 		DeviceName: "Sony Bravia",
 		Platform:   "android",
 	})
@@ -153,7 +153,7 @@ func TestListFiltersTimezoneAndRetention(t *testing.T) {
 	// Advance 32 days -> inserting new log prunes expired logs (> 30 days)
 	advance(32 * 24 * time.Hour)
 	r3, err := svc.Create(UploadInput{
-		Content: "DSPLAY v2.26.15\niOS 18.0\niPhone16,2\n---\n[10:00:00.000] [INFO] fresh",
+		Content: "DSplay v2.26.15\niOS 18.0\niPhone16,2\n---\n[10:00:00.000] [INFO] fresh",
 	})
 	if err != nil {
 		t.Fatal(err)

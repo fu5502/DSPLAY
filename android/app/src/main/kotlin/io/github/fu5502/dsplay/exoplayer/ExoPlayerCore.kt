@@ -200,7 +200,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private var overlayLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
   private var lastVideoSize: VideoSize? = null
   private var exoPlayer: ExoPlayer? = null
-  private var renderersFactory: DSPLAYRenderersFactory? = null
+  private var renderersFactory: DSplayRenderersFactory? = null
   private val subtitleDelayUs = AtomicLong(0L)
 
   /**
@@ -693,7 +693,7 @@ class ExoPlayerCore(private val activity: Activity) :
       val audioAttributes = buildMovieAudioAttributes()
 
       // Use DefaultRenderersFactory with FFmpeg fallback for unsupported or blocked audio codecs.
-      val renderersFactory = DSPLAYRenderersFactory(activity).apply {
+      val renderersFactory = DSplayRenderersFactory(activity).apply {
         audioDiagnosticsLogger = { level, prefix, message -> emitLog(level, prefix, message) }
         videoDiagnosticsLogger = { level, prefix, message -> emitLog(level, prefix, message) }
         shouldBlockDirectAudioOutput = { format -> this@ExoPlayerCore.shouldBlockDirectAudioOutput(format, "sink support") }

@@ -49,10 +49,10 @@ class AppIconSwitcherTest {
         packageName = PACKAGE
         applicationInfo = application
         activities = arrayOf(
-          activity("$PACKAGE.DSPLAYActivity", enabled = true, target = null),
-          activity("$PACKAGE.MainActivity", enabled = true, target = "$PACKAGE.DSPLAYActivity"),
-          activity("$PACKAGE.appicon.midnight", enabled = false, target = "$PACKAGE.DSPLAYActivity"),
-          activity("$PACKAGE.appicon.ember", enabled = false, target = "$PACKAGE.DSPLAYActivity")
+          activity("$PACKAGE.DSplayActivity", enabled = true, target = null),
+          activity("$PACKAGE.MainActivity", enabled = true, target = "$PACKAGE.DSplayActivity"),
+          activity("$PACKAGE.appicon.midnight", enabled = false, target = "$PACKAGE.DSplayActivity"),
+          activity("$PACKAGE.appicon.ember", enabled = false, target = "$PACKAGE.DSplayActivity")
         )
       }
     )
