@@ -17,6 +17,7 @@ import '../../focus/input_mode_tracker.dart';
 import '../../focus/key_event_utils.dart';
 import '../../theme/mono_tokens.dart';
 import '../../theme/v3_surfaces.dart';
+import '../../utils/app_logger.dart';
 import '../../i18n/strings.g.dart';
 import '../main_screen.dart';
 import '../../mixins/mounted_set_state_mixin.dart';
@@ -1430,8 +1431,11 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
       } else if (action == 'sync') {
         await binder?.syncCloudProjection(refreshConfig: true);
       }
-    } catch (error) {
-      if (context.mounted) showErrorSnackBar(context, error.toString());
+    } catch (error, stackTrace) {
+      // Raw crypto/network exceptions mean nothing to the user; the account
+      // card already reports the sync state.
+      appLogger.w('Account sync action failed', error: error, stackTrace: stackTrace);
+      if (context.mounted) showErrorSnackBar(context, '同步未完成，请稍后重试');
     }
   }
 
@@ -1607,8 +1611,9 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                         : () async {
                             try {
                               await binder?.syncCloudProjection(refreshConfig: true);
-                            } catch (error) {
-                              if (context.mounted) showErrorSnackBar(context, error.toString());
+                            } catch (error, stackTrace) {
+                              appLogger.w('Account sync failed', error: error, stackTrace: stackTrace);
+                              if (context.mounted) showErrorSnackBar(context, '同步未完成，请稍后重试');
                             }
                           },
                     onNavigateLeft: () => _navFocusTracker.get(_activeDualPaneCategoryKey).requestFocus(),

@@ -67,11 +67,36 @@ class MemberLibrarySync {
 
   String _hash(Object value) => CloudKeyring.computeIdentityKey(key, jsonEncode([scope, value]));
   String _aad(String kind, String id) => 'account-library:v1:$scope:$kind:$id';
+
+  /// Records sealed under a different namespace (a build that hashed another
+  /// server URL) or with another key cannot be applied. They are skipped, not
+  /// thrown, so one foreign record cannot wedge the whole sync.
+  final Set<String> _skipLogged = <String>{};
+  void _logSkip(String kind, String key, Object error, StackTrace stackTrace) {
+    if (!_skipLogged.add('$kind:$key')) return;
+    appLogger.w('Skipping unreadable $kind record $key', error: error, stackTrace: stackTrace);
+  }
+
+  Future<Map<String, dynamic>> _decryptDocument(
+    String ciphertextB64,
+    String kind,
+    String id, {
+    bool compressed = false,
+  }) => CloudKeyring.decryptCredentialJson(
+    masterKey: key,
+    ciphertextB64: ciphertextB64,
+    aad: _aad(kind, id),
+    compressed: compressed,
+  );
+
   Future<List<QueryRow>> _rows(String sql, [List<String> args = const []]) =>
       db.customSelect(sql, variables: args.map(Variable.withString).toList()).get();
 
   Future<void> _run({bool refreshConfig = false}) async {
     _check();
+    // The active scope is device-wide and otherwise only changes on login, so
+    // make sure this sync's scope is the one the stores project from.
+    await db.customStatement('INSERT OR REPLACE INTO member_sync_active(singleton,scope) VALUES(1,?)', [scope]);
     await db.customStatement('INSERT OR IGNORE INTO member_library_device VALUES(1,?)', [device]);
     if (refreshConfig) await _publishAuthorizations();
     final originDevice = (await _rows(
@@ -385,14 +410,20 @@ class MemberLibrarySync {
           cursor = rev;
           if (r['kind'] == 'media') {
             if (r['deleted'] != true) {
-              final doc = await CloudKeyring.decryptCredentialJson(
-                masterKey: key,
-                ciphertextB64: r['ciphertext'] as String,
-                aad: _aad('media', r['key'] as String),
-                compressed: true,
-              );
-              final media = _MediaDocument.decode(doc);
-              if (_hash(['media', media.id]) != r['key']) throw const FormatException('Invalid media identity');
+              final key = r['key'] as String;
+              final _MediaDocument media;
+              try {
+                final doc = await _decryptDocument(r['ciphertext'] as String, 'media', key, compressed: true);
+                media = _MediaDocument.decode(doc);
+                if (_hash(['media', media.id]) != key) {
+                  throw const FormatException('Invalid media identity');
+                }
+              } catch (error, stackTrace) {
+                // A record from another namespace or with another key cannot be
+                // applied; skipping it keeps the rest of the account usable.
+                _logSkip('media', key, error, stackTrace);
+                continue;
+              }
               hasScans ??= (await _rows('SELECT 1 FROM member_media_observed WHERE scope=? LIMIT 1', [
                 scope,
               ])).isNotEmpty;
@@ -526,7 +557,7 @@ class MemberLibrarySync {
           } catch (error, stackTrace) {
             // One corrupt or foreign record must not wedge every later sync:
             // keep it dirty (so a fixed key can still apply) and move on.
-            appLogger.w('Skipping unreadable $kind record $k', error: error, stackTrace: stackTrace);
+            _logSkip(kind, k, error, stackTrace);
             continue;
           }
           final existing = (await _rows(
@@ -573,11 +604,8 @@ class MemberLibrarySync {
     return mutated;
   }
 
-  Future<Map<String, dynamic>> _open(QueryRow row) => CloudKeyring.decryptCredentialJson(
-    masterKey: key,
-    ciphertextB64: row.read<String>('body'),
-    aad: _aad(row.read<String>('kind'), row.read<String>('k')),
-  );
+  Future<Map<String, dynamic>> _open(QueryRow row) =>
+      _decryptDocument(row.read<String>('body'), row.read<String>('kind'), row.read<String>('k'));
   Future<void> _project({bool reconcileConfig = false}) async {
     final dirty = await _rows('SELECT kind FROM member_sync_records WHERE scope=? AND dirty=1 GROUP BY kind', [scope]);
     final missingMountProjection = (await _rows(
@@ -605,22 +633,37 @@ class MemberLibrarySync {
         "SELECT * FROM member_sync_records WHERE scope=? AND kind IN ('mount','range','folder','credential')",
         [scope],
       );
+      final skippedRecords = <String>{};
       final byType = <String, Map<String, Map<String, dynamic>>>{};
       for (final row in rows) {
         if (row.data['body'] == null) continue;
-        (byType[row.read<String>('kind')] ??= {})[row.read<String>('k')] = await _open(row);
+        final kind = row.read<String>('kind'), k = row.read<String>('k');
+        try {
+          (byType[kind] ??= {})[k] = await _open(row);
+        } catch (error, stackTrace) {
+          // Foreign or corrupt record: leave it dirty for a later attempt and
+          // keep projecting everything else.
+          skippedRecords.add('$kind:$k');
+          _logSkip(kind, k, error, stackTrace);
+        }
       }
       final activeRanges = {
         for (final entry in (byType['range'] ?? {}).entries)
           if (byType['mount']?.containsKey(entry.value['source']) == true) 'member:${entry.key}',
       };
       final existingMounts = await _rows("SELECT id FROM mounts WHERE id GLOB 'member:*'");
-      for (final previous in existingMounts) {
-        final id = previous.read<String>('id');
-        if (!activeRanges.contains(id)) {
-          await mounts.dropCachedDriver(id);
-          await mounts.registry.remove(id);
-          mutated = true;
+      // A record from another namespace cannot vouch for the mounts this
+      // account still owns, so keep them rather than deleting what we could
+      // not read.
+      final unreadableMounts = skippedRecords.any((s) => s.startsWith('mount:') || s.startsWith('range:'));
+      if (!unreadableMounts) {
+        for (final previous in existingMounts) {
+          final id = previous.read<String>('id');
+          if (!activeRanges.contains(id)) {
+            await mounts.dropCachedDriver(id);
+            await mounts.registry.remove(id);
+            mutated = true;
+          }
         }
       }
       final owned = {
@@ -630,7 +673,6 @@ class MemberLibrarySync {
         ))
           r.data['range_key']: r.read<String>('local_id'),
       };
-      final skippedRecords = <String>{};
       for (final mountEntry in (byType['mount'] ?? {}).entries) {
         if (StorageKind.fromId(mountEntry.value['kind'] as String) == null) {
           skippedRecords.add('mount:${mountEntry.key}');

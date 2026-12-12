@@ -152,6 +152,7 @@ func TestAccountLibraryConfigScope(t *testing.T) {
 		{Kind: "credential", Key: fmt.Sprintf("%064x", 5), Digest: digest, Ciphertext: cipher},
 		{Kind: "iptv", Key: fmt.Sprintf("%064x", 6), Digest: digest, Ciphertext: cipher},
 		{Kind: "connection", Key: fmt.Sprintf("%064x", 7), Digest: digest, Ciphertext: cipher},
+		{Kind: "authorization", Key: fmt.Sprintf("%064x", 8), Digest: digest, Ciphertext: cipher},
 	}
 	res := doJSONReq(srv, http.MethodPost, "/api/v1/account/library", tok, "", nil, map[string]any{"items": records})
 	if res.Code != http.StatusOK {
@@ -206,7 +207,7 @@ func TestAccountLibraryConfigScope(t *testing.T) {
 			sawDeletedIptv = true
 		}
 	}
-	for _, want := range []string{"mount", "range", "folder", "credential", "iptv", "connection"} {
+	for _, want := range []string{"mount", "range", "folder", "credential", "iptv", "connection", "authorization"} {
 		if !seenKinds[want] {
 			t.Fatalf("missing kind %q in config scope: %+v", want, cfgOut.Items)
 		}
@@ -234,7 +235,7 @@ func TestAccountLibraryConfigScope(t *testing.T) {
 	if err := json.Unmarshal(tailRes.Body.Bytes(), &tailOut); err != nil {
 		t.Fatal(err)
 	}
-	if len(tailOut.Items) != 2 || tailOut.Items[0].Kind != "connection" || tailOut.Items[1].Kind != "iptv" {
+	if len(tailOut.Items) != 3 || tailOut.Items[0].Kind != "connection" || tailOut.Items[1].Kind != "authorization" || tailOut.Items[2].Kind != "iptv" {
 		t.Fatalf("unexpected tail items: %+v", tailOut.Items)
 	}
 

@@ -29,8 +29,7 @@ func applyEmailSchema(tx *sql.Tx) error {
 	return err
 }
 
-func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
-	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
+func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
 		return err
 	}
@@ -58,6 +57,41 @@ func ensureColumnTx(tx *sql.Tx, table, column, alterStmt string) error {
 	return err
 }
 
+// applyAuthorizationKinds rebuilds account_library_records with `authorization`
+// added to the kind whitelist. Clients upload the server token that a signed-in
+// account already holds, so a sync does not ask for it again on another device;
+// the old CHECK constraint rejected that kind and failed the whole batch.
+func applyAuthorizationKinds(tx *sql.Tx) error {
+	if _, err := tx.Exec(`CREATE TABLE account_library_records_new (
+		revision INTEGER PRIMARY KEY AUTOINCREMENT,
+		account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL CHECK(kind IN ('media','mount','range','folder','credential','iptv','connection','authorization')),
+		entity_key TEXT NOT NULL,
+		digest TEXT NOT NULL,
+		source_count INTEGER NOT NULL DEFAULT 0 CHECK(source_count>=0),
+		ciphertext TEXT NOT NULL,
+		deleted INTEGER NOT NULL CHECK(kind <> 'media' OR deleted=0),
+		updated_at INTEGER NOT NULL DEFAULT 0,
+		updated_by_device_id TEXT NOT NULL DEFAULT '',
+		UNIQUE(account_id, kind, entity_key))`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO account_library_records_new
+		(revision,account_id,kind,entity_key,digest,source_count,ciphertext,deleted,updated_at,updated_by_device_id)
+		SELECT revision,account_id,kind,entity_key,digest,source_count,ciphertext,deleted,updated_at,updated_by_device_id
+		FROM account_library_records`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DROP TABLE account_library_records`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`ALTER TABLE account_library_records_new RENAME TO account_library_records`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_account_library_updated ON account_library_records(account_id, updated_at DESC)`)
+	return err
+}
+
 func (s *Store) runMigrations() error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -72,14 +106,28 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	switch version {
-	case 16:
+	case 17:
 		// Already at the current schema; nothing to migrate.
+		return tx.Commit()
+	case 16:
+		if err = applyAuthorizationKinds(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (17,'account_library_authorization',?)", s.NowMs()); err != nil {
+			return err
+		}
 		return tx.Commit()
 	case 15:
 		if err = applyEmailSchema(tx); err != nil {
 			return err
 		}
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
+			return err
+		}
+		if err = applyAuthorizationKinds(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (17,'account_library_authorization',?)", s.NowMs()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -94,6 +142,12 @@ func (s *Store) runMigrations() error {
 			return err
 		}
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
+			return err
+		}
+		if err = applyAuthorizationKinds(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (17,'account_library_authorization',?)", s.NowMs()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -114,6 +168,12 @@ func (s *Store) runMigrations() error {
 			return err
 		}
 		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
+			return err
+		}
+		if err = applyAuthorizationKinds(tx); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (17,'account_library_authorization',?)", s.NowMs()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -169,6 +229,12 @@ func (s *Store) runMigrations() error {
 		return err
 	}
 	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (16,'email_auth',?)", s.NowMs()); err != nil {
+		return err
+	}
+	if err = applyAuthorizationKinds(tx); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO schema_migrations VALUES (17,'account_library_authorization',?)", s.NowMs()); err != nil {
 		return err
 	}
 	return tx.Commit()

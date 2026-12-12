@@ -38,9 +38,9 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 		t.Fatalf("expected library.db file: %v", err)
 	}
 	ver, err := s1.SchemaVersion()
-	if err != nil || ver != 16 {
+	if err != nil || ver != 17 {
 		_ = s1.Close()
-		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
+		t.Fatalf("schema version = %d, err = %v, want 17", ver, err)
 	}
 	_ = s1.Close()
 
@@ -51,8 +51,8 @@ func TestMigrationsIdempotencyAndAllTables(t *testing.T) {
 	}
 	defer s2.Close()
 	ver2, err := s2.SchemaVersion()
-	if err != nil || ver2 != 16 {
-		t.Fatalf("schema version on reopen = %d, err = %v, want 16", ver2, err)
+	if err != nil || ver2 != 17 {
+		t.Fatalf("schema version on reopen = %d, err = %v, want 17", ver2, err)
 	}
 
 	expectedTables := []string{
@@ -179,8 +179,8 @@ func TestMigrationV11ToV12(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 16 {
-		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
+	if err != nil || ver != 17 {
+		t.Fatalf("schema version = %d, err = %v, want 17", ver, err)
 	}
 
 	var lastSync sql.NullInt64
@@ -308,8 +308,8 @@ func TestMigrationV13ToV14(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 16 {
-		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
+	if err != nil || ver != 17 {
+		t.Fatalf("schema version = %d, err = %v, want 17", ver, err)
 	}
 	var count int
 	if err := store.ReadDB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='drive_accounts'").Scan(&count); err != nil || count != 0 {
@@ -357,8 +357,8 @@ func TestMigrationV14ToLatest(t *testing.T) {
 	defer store.Close()
 
 	ver, err := store.SchemaVersion()
-	if err != nil || ver != 16 {
-		t.Fatalf("schema version = %d, err = %v, want 16", ver, err)
+	if err != nil || ver != 17 {
+		t.Fatalf("schema version = %d, err = %v, want 17", ver, err)
 	}
 	for _, tbl := range []string{"drive_apps", "drive_logins", "crash_events", "crash_symbols", "email_codes"} {
 		var count int

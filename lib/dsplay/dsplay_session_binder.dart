@@ -725,8 +725,27 @@ class DSplaySessionBinder extends ChangeNotifier {
     );
   }
 
+  /// Keeps the device-wide active member scope in step with the bound session.
+  /// It is otherwise written only when a login switches accounts, so a cold
+  /// start (or an upgrade from a build that hashed another official host)
+  /// would leave mounts, outbox rows and catalogs under a stale namespace.
+  /// Records stored under another namespace stay there and are skipped by the
+  /// sync instead of being mixed in.
+  void _pinMemberScope(SelfHostedSession session) {
+    if (session.accountId == null || session.accountId!.isEmpty) return;
+    final db = localLibraryClient.repository.database;
+    unawaited(
+      db
+          .customStatement('INSERT OR REPLACE INTO member_sync_active(singleton,scope) VALUES(1,?)', [session.scopeKey])
+          .catchError((Object error, StackTrace stackTrace) {
+            appLogger.w('Could not pin member library scope', error: error, stackTrace: stackTrace);
+          }),
+    );
+  }
+
   void _bindCloudClients(SelfHostedSession session) {
     _cancelCloudSyncTimers();
+    _pinMemberScope(session);
     _cloudProjectionEngine?.stopListeningEvents();
     _cloudScanRunner?.removeListener(_handleCloudRunnerChanged);
     _cloudScanRunner?.dispose();

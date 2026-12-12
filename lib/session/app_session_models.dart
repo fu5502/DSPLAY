@@ -81,7 +81,13 @@ class SelfHostedSession {
   final String? masterKeyB64;
   final int keyEpoch;
 
-  String get scopeKey => sha256.convert(utf8.encode(jsonEncode([serverUrl, accountId ?? username]))).toString();
+  /// Stable namespace for this account's synced data. The official service is
+  /// addressed by its original `sync.cfanok.com` name on purpose: scopes were
+  /// bound into record identity keys and AAD before the service moved to the
+  /// official site, so hashing the current URL would orphan every record.
+  String get scopeServerKey => isOfficialServerUrl(serverUrl) ? legacyOfficialScopeServer : serverUrl;
+
+  String get scopeKey => sha256.convert(utf8.encode(jsonEncode([scopeServerKey, accountId ?? username]))).toString();
 
   static String normalizeServerUrl(String raw) {
     var url = raw.trim();

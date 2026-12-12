@@ -25,3 +25,23 @@ String migrateOfficialServerUrl(String url) {
   if (uri == null || !uri.hasScheme || uri.host.toLowerCase() != 'sync.cfanok.com') return url;
   return dsplayOfficialBaseUrl;
 }
+
+/// The account service was first reachable at `sync.cfanok.com`. Sync scopes
+/// and record identity keys were derived from that URL, so official sessions
+/// must keep using it as their namespace even after the service moved to
+/// [dsplayOfficialBaseUrl]; otherwise every existing record would be filed
+/// under a new key and fail to decrypt.
+const String legacyOfficialScopeServer = 'https://sync.cfanok.com';
+
+/// Hosts that have served the project's own account service. Scope pinning
+/// applies only to these; a build-time `DSPLAY_SERVER_BASE_URL` override keeps
+/// its own namespace.
+const Set<String> officialServerHosts = {'play.cfanok.com', 'sync.cfanok.com'};
+
+/// Whether [url] points at the project's own account service. Self-hosted
+/// servers (including override builds) always return false.
+bool isOfficialServerUrl(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || !uri.hasScheme) return false;
+  return officialServerHosts.contains(uri.host.toLowerCase());
+}

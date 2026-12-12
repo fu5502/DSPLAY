@@ -21,4 +21,20 @@ void main() {
       expect(session.serverUrl, dsplayOfficialBaseUrl);
     });
   });
+
+  group('isOfficialServerUrl', () {
+    test('matches both hosts that served the account service', () {
+      expect(isOfficialServerUrl('https://play.cfanok.com'), isTrue);
+      expect(isOfficialServerUrl('https://sync.cfanok.com'), isTrue);
+      expect(isOfficialServerUrl('https://play.cfanok.com/path'), isTrue);
+      expect(isOfficialServerUrl('https://PLAY.cfanok.com'), isTrue);
+    });
+
+    test('does not claim self-hosted or unrelated hosts', () {
+      expect(isOfficialServerUrl('https://media.example.com'), isFalse);
+      expect(isOfficialServerUrl('http://192.0.2.10:8090'), isFalse);
+      expect(isOfficialServerUrl('play.cfanok.com'), isFalse);
+      expect(isOfficialServerUrl(''), isFalse);
+    });
+  });
 }
