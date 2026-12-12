@@ -61,7 +61,11 @@ void main() {
     int boxFitMode = 0,
     bool isAlwaysOnTop = false,
     bool isFullscreen = false,
+    bool isRotationLocked = false,
     bool withQualities = true,
+    VoidCallback? onToggleMobileFullscreen,
+    VoidCallback? onTogglePIPMode,
+    VoidCallback? onToggleScreenLock,
   }) {
     return TrackControlsState(
       danmakuSupported: true,
@@ -83,6 +87,10 @@ void main() {
       isAlwaysOnTop: isAlwaysOnTop,
       onToggleFullscreen: () {},
       isFullscreen: isFullscreen,
+      isRotationLocked: isRotationLocked,
+      onTogglePIPMode: onTogglePIPMode,
+      onToggleScreenLock: onToggleScreenLock,
+      onToggleMobileFullscreen: onToggleMobileFullscreen,
     );
   }
 
@@ -91,6 +99,7 @@ void main() {
     TargetPlatform platform = TargetPlatform.windows,
     List<FocusNode>? focusNodes,
     VoidCallback? onNavigateLeft,
+    bool hideChaptersAndQueue = false,
   }) {
     return InputModeTracker(
       child: MaterialApp(
@@ -104,6 +113,7 @@ void main() {
               trackControlsState: state,
               focusNodes: focusNodes,
               onNavigateLeft: onNavigateLeft,
+              hideChaptersAndQueue: hideChaptersAndQueue,
             ),
           ),
         ),
@@ -233,15 +243,68 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('mobile top-right controls show cast without always-on-top', (tester) async {
+  testWidgets('mobile keeps a compact row and moves window actions into settings', (tester) async {
     PlatformDetector.debugSetIsDesktopOSOverride(false);
     TvDetectionService.debugSetAppleTVOverride(false);
 
-    await tester.pumpWidget(wrapControls(state: buildState(), platform: TargetPlatform.android));
+    var mobileFullscreenTaps = 0;
+    await tester.pumpWidget(
+      wrapControls(
+        state: buildState(
+          onToggleMobileFullscreen: () => mobileFullscreenTaps++,
+          onTogglePIPMode: () {},
+          onToggleScreenLock: () {},
+        ),
+        platform: TargetPlatform.android,
+        hideChaptersAndQueue: true,
+      ),
+    );
     await tester.pump();
 
-    expect(find.byIcon(Symbols.cast_rounded), findsOneWidget);
-    expect(find.byIcon(Symbols.keep_rounded), findsNothing);
+    // Danmaku, tracks, settings and fullscreen stay on the toolbar.
+    expect(find.byType(DanmakuBadgeIcon), findsOneWidget);
+    expect(find.byIcon(Symbols.tune_rounded), findsOneWidget);
+    expect(find.byIcon(Symbols.closed_caption_rounded), findsOneWidget);
+    expect(find.byIcon(Symbols.settings_rounded), findsOneWidget);
+    expect(find.byIcon(Symbols.fullscreen_rounded), findsOneWidget);
+
+    // Window actions and the version/quality chips moved to the settings sheet.
+    expect(find.byIcon(Symbols.cast_rounded), findsNothing);
+    expect(find.byIcon(Symbols.picture_in_picture_alt_rounded), findsNothing);
+    expect(find.byIcon(Symbols.aspect_ratio_rounded), findsNothing);
+    expect(find.byIcon(Symbols.screen_rotation_rounded), findsNothing);
+    expect(find.byIcon(Symbols.screen_lock_rotation_rounded), findsNothing);
+    expect(find.byIcon(Symbols.lock_rounded), findsNothing);
+    expect(find.byIcon(Symbols.playlist_play_rounded), findsNothing);
+    expect(find.text(streamQualityName('high')), findsNothing);
+
+    await tester.tap(find.byIcon(Symbols.fullscreen_rounded));
+    await tester.pump();
+    expect(mobileFullscreenTaps, 1);
+  });
+
+  testWidgets('mobile fullscreen icon shows the exit state while landscape fullscreen is active', (tester) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(false);
+    TvDetectionService.debugSetAppleTVOverride(false);
+
+    await tester.pumpWidget(
+      wrapControls(
+        state: buildState(isRotationLocked: true, onToggleMobileFullscreen: () {}),
+        platform: TargetPlatform.android,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(Symbols.fullscreen_exit_rounded), findsOneWidget);
+    expect(find.byIcon(Symbols.fullscreen_rounded), findsNothing);
+    expect(
+      tester
+          .widget<VideoControlButton>(
+            find.ancestor(of: find.byIcon(Symbols.fullscreen_exit_rounded), matching: find.byType(VideoControlButton)),
+          )
+          .tooltip,
+      t.videoControls.exitFullscreenButton,
+    );
   });
 
   testWidgets('TV hides both cast and always-on-top across header and bottom bar', (tester) async {

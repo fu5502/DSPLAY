@@ -160,8 +160,25 @@ extension _PlexVideoControlsVisibilityMethods on PlexVideoControlsState {
     unawaited(locked ? OrientationHelper.lockLandscapeOrientation() : OrientationHelper.restoreDefaultOrientations());
   }
 
-  void _toggleRotationLock() {
-    unawaited(_settings.write(SettingsService.rotationLocked, !_isRotationLocked));
+  /// Mobile fullscreen: the first tap pins landscape and goes immersive; the
+  /// next turns the phone back to portrait.
+  ///
+  /// The rotation-lock preference is the state: the player already opens
+  /// landscape once it is set, and the compact mobile row shows the fullscreen
+  /// icon checked while it is. Writing it keeps the entry point and the pref
+  /// from disagreeing across episodes.
+  Future<void> _toggleMobileFullscreen() async {
+    final enter = !_isRotationLocked;
+    await _settings.write(SettingsService.rotationLocked, enter);
+    if (!mounted) return;
+    if (enter) {
+      OrientationHelper.setLandscapeOrientation();
+      return;
+    }
+    // The write above asked for every orientation again. Portrait goes back on
+    // afterwards, and stays until the player closes: releasing rotation to the
+    // sensor now would flip a phone still held sideways back to landscape.
+    unawaited(OrientationHelper.lockPortraitOrientation());
   }
 
   void _toggleScreenLock() {

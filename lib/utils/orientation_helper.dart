@@ -42,6 +42,16 @@ class OrientationHelper {
     unawaited(lockLandscapeOrientation());
   }
 
+  /// Returns the player to portrait when the viewer leaves mobile fullscreen.
+  ///
+  /// Portrait stays pinned until the player closes, which restores every
+  /// orientation. Handing rotation straight back to the sensor would put a
+  /// phone still held sideways into landscape again and undo the tap.
+  static Future<void> lockPortraitOrientation() async {
+    if (_platformOwnsOrientation) return;
+    await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  }
+
   /// Restores the app's default visible system UI mode.
   ///
   /// Should be called when exiting full-screen mode.

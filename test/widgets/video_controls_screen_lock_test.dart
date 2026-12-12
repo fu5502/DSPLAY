@@ -12,6 +12,7 @@ import 'package:dsplay/providers/playback_state_provider.dart';
 import 'package:dsplay/services/settings_service.dart';
 import 'package:dsplay/services/video_volume_controller.dart';
 import 'package:dsplay/utils/platform_detector.dart';
+import 'package:dsplay/widgets/overlay_sheet.dart';
 import 'package:dsplay/widgets/video_controls/player_chrome_controller.dart';
 import 'package:dsplay/widgets/video_controls/video_controls.dart';
 import 'package:dsplay/widgets/video_controls/widgets/player_toast_indicator.dart';
@@ -84,21 +85,23 @@ void main() {
             body: SizedBox(
               width: surface.width,
               height: surface.height,
-              child: PlexVideoControls(
-                player: player,
-                volumeController: volume,
-                metadata: testMediaItem(id: 'screen-lock'),
-                toastController: toast,
-                chromeController: chrome,
-                canNavigateMediaItems: false,
-                onPlayPauseRequested: (command) async {
-                  transportCommands.add(command);
-                  await switch (command) {
-                    TransportCommand.play => player.play(),
-                    TransportCommand.pause => player.pause(),
-                    TransportCommand.toggle => player.playOrPause(),
-                  };
-                },
+              child: OverlaySheetHost(
+                child: PlexVideoControls(
+                  player: player,
+                  volumeController: volume,
+                  metadata: testMediaItem(id: 'screen-lock'),
+                  toastController: toast,
+                  chromeController: chrome,
+                  canNavigateMediaItems: false,
+                  onPlayPauseRequested: (command) async {
+                    transportCommands.add(command);
+                    await switch (command) {
+                      TransportCommand.play => player.play(),
+                      TransportCommand.pause => player.pause(),
+                      TransportCommand.toggle => player.playOrPause(),
+                    };
+                  },
+                ),
               ),
             ),
           ),
@@ -108,8 +111,11 @@ void main() {
     await tester.pump();
     chrome.show();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip(t.videoControls.lockScreen));
-    await tester.pump(const Duration(milliseconds: 300));
+    // The compact mobile toolbar keeps window actions in the settings sheet.
+    await tester.tap(find.byTooltip(t.videoControls.settingsButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.videoControls.lockScreen));
+    await tester.pumpAndSettle();
     expect(find.byType(ScreenLockOverlay), findsOneWidget);
     expect(chrome.controlsVisible, isFalse);
   }

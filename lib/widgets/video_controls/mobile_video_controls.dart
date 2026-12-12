@@ -320,7 +320,8 @@ class _MobileVideoControlsState extends State<MobileVideoControls> with SingleTi
 
   Widget _buildTopBar(BuildContext context) {
     // A portrait phone header is too narrow for the clock beside the back button,
-    // title, and track/chapter controls.
+    // title, and track/chapter controls. The controls also sit on their own line
+    // there, so the compact row cannot squeeze the title out of the header.
     final isPortraitPhone =
         PlatformDetector.isPhone(context) && MediaQuery.orientationOf(context) == Orientation.portrait;
     final topBar = _conditionalSafeArea(
@@ -328,14 +329,24 @@ class _MobileVideoControlsState extends State<MobileVideoControls> with SingleTi
       bottom: false, // Only respect top safe area when in portrait
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: VideoControlsHeader(
-          metadata: widget.metadata,
-          style: VideoHeaderStyle.multiLine,
-          onCancelAutoHide: widget.onCancelAutoHide,
-          onStartAutoHide: widget.onStartAutoHide,
-          trailing: widget.trackChapterControls,
-          onBack: widget.onBack,
-          showClock: !isPortraitPhone,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            VideoControlsHeader(
+              metadata: widget.metadata,
+              style: VideoHeaderStyle.multiLine,
+              onCancelAutoHide: widget.onCancelAutoHide,
+              onStartAutoHide: widget.onStartAutoHide,
+              trailing: isPortraitPhone ? null : widget.trackChapterControls,
+              onBack: widget.onBack,
+              showClock: !isPortraitPhone,
+            ),
+            if (isPortraitPhone)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Align(alignment: Alignment.centerRight, child: widget.trackChapterControls),
+              ),
+          ],
         ),
       ),
     );

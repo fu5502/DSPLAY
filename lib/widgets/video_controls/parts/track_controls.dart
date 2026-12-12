@@ -191,9 +191,9 @@ extension _PlexVideoControlsTrackMethods on PlexVideoControlsState {
       onCycleBoxFitMode: widget.onCycleBoxFitMode,
       onVideoZoomChanged: widget.onVideoZoomChanged,
       onResetVideoZoom: widget.onResetVideoZoom,
-      onToggleRotationLock: _toggleRotationLock,
       onToggleScreenLock: _toggleScreenLock,
       onToggleFullscreen: _toggleFullscreen,
+      onToggleMobileFullscreen: _toggleMobileFullscreen,
       onToggleAlwaysOnTop: onToggleAlwaysOnTop,
       onSwitchVersion: versionQuality.canSwitch && widget.canControl
           ? (i) => _switchVersionAndQuality(newMediaIndex: i)

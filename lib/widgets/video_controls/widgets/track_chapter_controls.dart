@@ -179,6 +179,11 @@ class TrackChapterControls extends StatelessWidget {
         final state = trackControlsState;
         final isMobile = PlatformDetector.isMobile(context);
         final isDesktop = PlatformDetector.isDesktopOS();
+        // Phones and tablets get a short row: the controls that act on what is
+        // playing, plus fullscreen. Versions, quality, cast, PiP, aspect and
+        // screen lock live in the settings sheet there, so the row does not
+        // crush the title behind a dozen icons.
+        final isCompactMobile = isMobile;
 
         final contentGroup = <Widget>[];
         final settingsGroup = <Widget>[];
@@ -257,7 +262,8 @@ class TrackChapterControls extends StatelessWidget {
           );
         }
 
-        if (state.serverId == LocalLibraryClient.localServerId &&
+        if (!isCompactMobile &&
+            state.serverId == LocalLibraryClient.localServerId &&
             state.availableVersions.length > 1 &&
             state.onSwitchVersion != null) {
           contentGroup.add(
@@ -295,7 +301,7 @@ class TrackChapterControls extends StatelessWidget {
           );
         }
 
-        if (state.hasStreamQualities) {
+        if (!isCompactMobile && state.hasStreamQualities) {
           final currentIndex = totalFocusable++;
           contentGroup.add(
             Center(
@@ -479,7 +485,11 @@ class TrackChapterControls extends StatelessWidget {
           );
         }
 
-        if (!isDesktop && !PlatformDetector.isTV() && state.onRemoteHandoff != null && !state.isLive) {
+        if (!isCompactMobile &&
+            !isDesktop &&
+            !PlatformDetector.isTV() &&
+            state.onRemoteHandoff != null &&
+            !state.isLive) {
           final currentIndex = totalFocusable++;
           windowGroup.add(
             Builder(
@@ -501,7 +511,7 @@ class TrackChapterControls extends StatelessWidget {
           );
         }
 
-        if (state.onTogglePIPMode != null) {
+        if (!isCompactMobile && state.onTogglePIPMode != null) {
           final currentIndex = totalFocusable++;
           windowGroup.add(
             _buildTrackButton(
@@ -519,7 +529,7 @@ class TrackChapterControls extends StatelessWidget {
         }
 
         // BoxFit mode button
-        if (state.onCycleBoxFitMode != null) {
+        if (!isCompactMobile && state.onCycleBoxFitMode != null) {
           final currentIndex = totalFocusable++;
           windowGroup.add(
             _buildTrackButton(
@@ -537,60 +547,25 @@ class TrackChapterControls extends StatelessWidget {
           );
         }
 
-        // Rotation lock button (mobile only, not on TV since screens don't rotate)
-        if (isMobile && !PlatformDetector.isTV()) {
+        // Fullscreen button (desktop window fullscreen, mobile landscape
+        // fullscreen). Mobile's per-window actions moved to the settings sheet.
+        if (isDesktop || (isCompactMobile && state.onToggleMobileFullscreen != null)) {
+          final mobileFullscreen = !isDesktop;
+          final active = mobileFullscreen ? state.isRotationLocked : state.isFullscreen;
+          final label = active ? t.videoControls.exitFullscreenButton : t.videoControls.fullscreenButton;
           final currentIndex = totalFocusable++;
           windowGroup.add(
             _buildTrackButton(
               buttonIndex: currentIndex,
-              icon: state.isRotationLocked ? Symbols.screen_lock_rotation_rounded : Symbols.screen_rotation_rounded,
+              icon: active ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
               iconSize: 24,
               iconFill: 1,
               iconWeight: 700,
-              tooltip: state.isRotationLocked ? t.videoControls.unlockRotation : t.videoControls.lockRotation,
-              semanticLabel: t.videoControls.rotationLockButton,
-              checked: state.isRotationLocked,
+              tooltip: label,
+              semanticLabel: label,
+              checked: active,
               getTotalButtons: () => totalFocusable,
-              onPressed: state.onToggleRotationLock,
-            ),
-          );
-        }
-
-        // Screen lock button (mobile only, not on TV)
-        if (isMobile && !PlatformDetector.isTV()) {
-          final currentIndex = totalFocusable++;
-          windowGroup.add(
-            _buildTrackButton(
-              buttonIndex: currentIndex,
-              icon: Symbols.lock_rounded,
-              iconSize: 24,
-              iconFill: 1,
-              iconWeight: 700,
-              tooltip: t.videoControls.lockScreen,
-              semanticLabel: t.videoControls.screenLockButton,
-              getTotalButtons: () => totalFocusable,
-              onPressed: state.onToggleScreenLock,
-            ),
-          );
-        }
-
-        // Fullscreen button (desktop only)
-        if (isDesktop) {
-          final currentIndex = totalFocusable++;
-          windowGroup.add(
-            _buildTrackButton(
-              buttonIndex: currentIndex,
-              icon: state.isFullscreen ? Symbols.fullscreen_exit_rounded : Symbols.fullscreen_rounded,
-              iconSize: 24,
-              iconFill: 1,
-              iconWeight: 700,
-              tooltip: state.isFullscreen ? t.videoControls.exitFullscreenButton : t.videoControls.fullscreenButton,
-              semanticLabel: state.isFullscreen
-                  ? t.videoControls.exitFullscreenButton
-                  : t.videoControls.fullscreenButton,
-              checked: state.isFullscreen,
-              getTotalButtons: () => totalFocusable,
-              onPressed: state.onToggleFullscreen,
+              onPressed: mobileFullscreen ? state.onToggleMobileFullscreen : state.onToggleFullscreen,
             ),
           );
         }

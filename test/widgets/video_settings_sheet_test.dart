@@ -23,6 +23,7 @@ import 'package:dsplay/services/multi_server_manager.dart';
 import 'package:dsplay/services/settings_service.dart';
 import 'package:dsplay/services/sleep_timer_service.dart';
 import 'package:dsplay/theme/mono_theme.dart';
+import 'package:dsplay/utils/platform_detector.dart';
 import 'package:dsplay/widgets/overlay_sheet.dart';
 import 'package:dsplay/widgets/video_controls/models/track_controls_state.dart';
 import 'package:dsplay/widgets/video_controls/sheets/video_settings_sheet.dart';
@@ -648,6 +649,66 @@ void main() {
     expect(selectedTrack, isNotNull);
     expect(selectedThumb, isNot(equals(selectedTrack)));
   });
+
+  testWidgets('mobile sheet carries the window actions the compact toolbar hides', (tester) async {
+    TvDetectionService.debugSetAppleTVOverride(false);
+    addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
+
+    await _pumpSheet(
+      tester,
+      platform: TargetPlatform.android,
+      trackControlsState: TrackControlsState(
+        canControl: true,
+        onRemoteHandoff: (_) async {},
+        onTogglePIPMode: () {},
+        onCycleBoxFitMode: () {},
+        boxFitMode: 1,
+        onToggleScreenLock: () {},
+      ),
+    );
+
+    expect(find.text(t.companionRemote.handoffToRemote), findsOneWidget);
+    expect(find.text(t.videoControls.pipButton), findsOneWidget);
+    expect(find.text(t.videoControls.aspectRatioButton), findsOneWidget);
+    expect(find.text(t.videoControls.fillScreen), findsOneWidget);
+    expect(find.text(t.videoControls.lockScreen), findsOneWidget);
+  });
+
+  testWidgets('mobile window action rows run their callbacks', (tester) async {
+    TvDetectionService.debugSetAppleTVOverride(false);
+    addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
+
+    var pipTaps = 0;
+    var boxFitTaps = 0;
+    var lockTaps = 0;
+
+    Future<void> pumpActions() => _pumpSheet(
+      tester,
+      platform: TargetPlatform.android,
+      withSheetHost: true,
+      trackControlsState: TrackControlsState(
+        canControl: true,
+        onTogglePIPMode: () => pipTaps++,
+        onCycleBoxFitMode: () => boxFitTaps++,
+        onToggleScreenLock: () => lockTaps++,
+      ),
+    );
+
+    await pumpActions();
+    await tester.tap(find.text(t.videoControls.pipButton));
+    await tester.pumpAndSettle();
+    expect(pipTaps, 1);
+
+    await pumpActions();
+    await tester.tap(find.text(t.videoControls.aspectRatioButton));
+    await tester.pumpAndSettle();
+    expect(boxFitTaps, 1);
+
+    await pumpActions();
+    await tester.tap(find.text(t.videoControls.lockScreen));
+    await tester.pumpAndSettle();
+    expect(lockTaps, 1);
+  });
 }
 
 /// The tick marking the selected option in one of the sheet's picker views.
@@ -733,6 +794,8 @@ Future<void> _pumpSheet(
   // row present without dragging to it pass a taller sheet, which builds all of
   // them.
   double height = 700,
+  TargetPlatform? platform,
+  TrackControlsState? trackControlsState,
 }) async {
   final sheet = SizedBox(
     width: 900,
@@ -740,12 +803,12 @@ Future<void> _pumpSheet(
     child: VideoSettingsSheet(
       player: player ?? _FakeSettingsPlayer(),
       supportsHdrControl: supportsHdrControl,
-      trackControlsState: TrackControlsState(canControl: canControl),
+      trackControlsState: trackControlsState ?? TrackControlsState(canControl: canControl),
     ),
   );
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(extensions: const [testMonoTokensAnimated]),
+      theme: ThemeData(platform: platform, extensions: const [testMonoTokensAnimated]),
       home: Scaffold(body: withSheetHost ? OverlaySheetHost(child: sheet) : sheet),
     ),
   );

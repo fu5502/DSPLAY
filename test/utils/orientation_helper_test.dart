@@ -92,6 +92,27 @@ void main() {
       expect(calls.single.arguments, 'SystemUiMode.immersiveSticky');
     });
 
+    // Leaving mobile fullscreen while the phone is still held sideways would
+    // otherwise snap straight back to landscape once rotation is unlocked.
+    test('exiting mobile fullscreen pins portrait until the player closes', () async {
+      TvDetectionService.debugSetAppleTVOverride(false);
+      TvDetectionService.debugSetAutomotiveOverride(false);
+
+      await OrientationHelper.lockPortraitOrientation();
+
+      expect(orientationCalls().map((call) => call.arguments), [
+        ['DeviceOrientation.portraitUp'],
+      ]);
+    });
+
+    test('a TV is never sent an orientation on the way out of fullscreen either', () async {
+      TvDetectionService.debugSetAppleTVOverride(true);
+
+      await OrientationHelper.lockPortraitOrientation();
+
+      expect(orientationCalls(), isEmpty);
+    });
+
     test('a car is never sent an orientation', () async {
       TvDetectionService.debugSetAutomotiveOverride(true);
 

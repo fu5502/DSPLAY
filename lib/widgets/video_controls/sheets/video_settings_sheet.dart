@@ -795,6 +795,12 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
 
   String _formatZoomScale(double scale) => '${(scale * 100).round()}%';
 
+  String _boxFitLabel(int mode) => switch (mode) {
+    1 => t.videoControls.fillScreen,
+    2 => t.videoControls.stretch,
+    _ => t.videoControls.letterbox,
+  };
+
   void _setZoomScale(double scale) {
     final next = VideoFilterManager.normalizeZoomScale(scale);
     setState(() {
@@ -894,6 +900,50 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
             },
           ),
 
+        // The compact mobile toolbar keeps only the controls that act on what
+        // is playing; these window-level actions live here instead of crowding
+        // the header.
+        if (!isDesktop && !PlatformDetector.isTV()) ...[
+          if (_state.onRemoteHandoff != null && !_state.isLive)
+            Builder(
+              builder: (tileContext) => _SettingsMenuItem(
+                icon: Symbols.cast_rounded,
+                title: t.companionRemote.handoffToRemote,
+                valueText: '',
+                onTap: () => unawaited(_state.onRemoteHandoff!(tileContext)),
+              ),
+            ),
+          if (_state.onTogglePIPMode != null)
+            _SettingsMenuItem(
+              icon: Symbols.picture_in_picture_alt_rounded,
+              title: t.videoControls.pipButton,
+              valueText: '',
+              onTap: () {
+                OverlaySheetController.of(context).close();
+                _state.onTogglePIPMode!();
+              },
+            ),
+          if (_state.onCycleBoxFitMode != null)
+            _SettingsMenuItem(
+              icon: Symbols.aspect_ratio_rounded,
+              title: t.videoControls.aspectRatioButton,
+              valueText: _boxFitLabel(_state.boxFitMode),
+              onTap: () {
+                OverlaySheetController.of(context).close();
+                _state.onCycleBoxFitMode!();
+              },
+            ),
+          if (_state.onToggleScreenLock != null)
+            _SettingsMenuItem(
+              icon: Symbols.lock_rounded,
+              title: t.videoControls.lockScreen,
+              valueText: '',
+              onTap: () {
+                OverlaySheetController.of(context).close();
+                _state.onToggleScreenLock!();
+              },
+            ),
+        ],
         if (_state.onVideoZoomChanged != null || _state.onResetVideoZoom != null)
           _SettingsMenuItem(
             icon: Symbols.zoom_in_rounded,

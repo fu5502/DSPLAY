@@ -1346,6 +1346,7 @@ void main() {
       WidgetTester tester, {
       required Size physicalSize,
       FakeViewPadding padding = FakeViewPadding.zero,
+      Widget trackControls = const SizedBox.shrink(),
     }) async {
       LocaleSettings.setLocaleSync(AppLocale.en);
       await initializeDateFormatting('en');
@@ -1370,7 +1371,7 @@ void main() {
               chapters: const [],
               chaptersLoaded: true,
               seekTimeSmall: 10,
-              trackChapterControls: const SizedBox.shrink(),
+              trackChapterControls: trackControls,
               onSeek: (_) {},
               onSeekEnd: (_) {},
               onPlayPause: () {},
@@ -1404,6 +1405,27 @@ void main() {
       );
       final backButton = tester.getRect(find.byType(AppBarBackButton));
       expect(backButton.left, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('portrait phone gives the control row its own line; landscape keeps it inline', (tester) async {
+      await pumpMobileControls(
+        tester,
+        physicalSize: const Size(1170, 2532),
+        trackControls: const Text('controls'),
+      );
+      final portraitBack = tester.getRect(find.byType(AppBarBackButton));
+      final portraitRow = tester.getRect(find.text('controls'));
+      expect(portraitRow.top, greaterThan(portraitBack.bottom));
+      expect(portraitRow.right, closeTo(390 - 16, 0.5), reason: 'the row still hugs the header padding');
+
+      await pumpMobileControls(
+        tester,
+        physicalSize: const Size(2532, 1170),
+        trackControls: const Text('controls'),
+      );
+      final landscapeBack = tester.getRect(find.byType(AppBarBackButton));
+      final landscapeRow = tester.getRect(find.text('controls'));
+      expect((landscapeRow.center.dy - landscapeBack.center.dy).abs(), lessThan(4));
     });
   });
 

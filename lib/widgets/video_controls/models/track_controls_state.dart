@@ -52,9 +52,12 @@ class TrackControlsState {
   final VoidCallback? onCycleBoxFitMode;
   final ValueChanged<double>? onVideoZoomChanged;
   final VoidCallback? onResetVideoZoom;
-  final VoidCallback? onToggleRotationLock;
   final VoidCallback? onToggleScreenLock;
   final VoidCallback? onToggleFullscreen;
+
+  /// Mobile fullscreen: pins landscape and goes immersive on the first tap,
+  /// then returns to portrait on the next. Desktop uses [onToggleFullscreen].
+  final VoidCallback? onToggleMobileFullscreen;
   final VoidCallback? onToggleAlwaysOnTop;
   final Function(int)? onSwitchVersion;
   final ValueChanged<TranscodeQualityPreset>? onSwitchQualityPreset;
@@ -127,9 +130,9 @@ class TrackControlsState {
     this.onCycleBoxFitMode,
     this.onVideoZoomChanged,
     this.onResetVideoZoom,
-    this.onToggleRotationLock,
     this.onToggleScreenLock,
     this.onToggleFullscreen,
+    this.onToggleMobileFullscreen,
     this.onToggleAlwaysOnTop,
     this.onSwitchVersion,
     this.onSwitchQualityPreset,
