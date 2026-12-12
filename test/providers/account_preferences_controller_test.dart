@@ -190,6 +190,27 @@ void main() {
       expect(jsonDecode(posts.last.body), containsPair('RememberSubtitleSelections', true));
     });
 
+    test('a server that will not store the flags reports picks as not remembered', () async {
+      final fixture = await _Fixture.local();
+      addTearDown(fixture.dispose);
+      await fixture.controller.ensureActiveLoaded();
+      final borrowed = testJellyfinConnection();
+      await fixture.bindBorrowed(borrowed);
+      await pumpEventQueue();
+      fixture.registerBorrowedClient(borrowed, configuration: {'RememberAudioSelections': false}, notStored: true);
+      final ref = AccountRef.mediaBrowser(backend: MediaBackend.jellyfin, connectionId: borrowed.id);
+
+      expect(
+        await fixture.controller.ensureRemembersTrackSelections(ref, AccountPreferenceKey.rememberAudioSelections),
+        isFalse,
+        reason: 'the server did not record the flag, so playback must not promise it',
+      );
+      // The toggle still behaves like a preference: the value is kept on the
+      // account instead of being lost.
+      expect(fixture.controller.repository.cached(ref)?.rememberAudioSelections, isTrue);
+      expect(fixture.controller.repository.isStoredOnServer(ref), isFalse);
+    });
+
     test('an Emby account cannot be asked to remember picks and is not written', () async {
       final fixture = await _Fixture.local();
       addTearDown(fixture.dispose);
@@ -416,6 +437,7 @@ class _Fixture {
     String? language,
     Map<String, dynamic> configuration = const {},
     bool rewatchingInNextUp = false,
+    bool notStored = false,
     void Function(http.Request request)? onPost,
     void Function()? onRequest,
   }) {
@@ -428,11 +450,14 @@ class _Fixture {
           final isDisplayPreferences = request.url.path.contains('/DisplayPreferences/');
           if (request.method == 'POST') {
             onPost?.call(request);
-            if (!isDisplayPreferences) {
-              served
-                ..clear()
-                ..addAll(jsonDecode(request.body) as Map<String, dynamic>);
+            if (isDisplayPreferences) return http.Response('', 204);
+            if (notStored) {
+              // A NAS media centre serving its web UI instead of the API.
+              return http.Response('<!doctype html><html></html>', 200, headers: {'content-type': 'text/html'});
             }
+            served
+              ..clear()
+              ..addAll(jsonDecode(request.body) as Map<String, dynamic>);
             return http.Response('', 204);
           }
           return jsonResponse(

@@ -152,10 +152,13 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
       'Not a track-selection memory flag: ${key.name}',
     );
     if (!(ref.backend.dialect?.persistsTrackSelectionsViaAccountFlags ?? false)) return false;
-    if ((await repository.load(ref))[key] == true) return true;
+    // A value the repository keeps locally (the server refused to store it)
+    // is still in the cache, but the server is the side that has to record the
+    // picked streams — report it as not remembered so playback says so.
+    if ((await repository.load(ref))[key] == true) return !await repository.hasLocalOverride(ref, key);
     appLogger.i('Turning ${key.name} on for ${ref.key}: the local track-selection memory needs it');
     final updated = await repository.update(ref, AccountPreferencesPatch.of(key, true));
-    return updated[key] == true;
+    return updated[key] == true && repository.isStoredOnServer(ref);
   }
 
   /// Wire dependencies; safe to call repeatedly from a proxy provider.

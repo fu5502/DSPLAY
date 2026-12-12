@@ -643,14 +643,29 @@ class _ServerConnectionCard extends StatelessWidget {
     final isDesktopNonTv = PlatformDetector.isDesktopNonTv(context);
     final tTokens = isDesktopNonTv ? maybeTokens(context) : null;
 
-    Widget statusPill(String label, Color bg, Color fg) {
+    Widget statusPill(String label, Color bg, Color fg, {Color? dot}) {
       return Padding(
         padding: const EdgeInsets.only(left: 8),
         child: DecoratedBox(
           decoration: BoxDecoration(color: bg, borderRadius: const BorderRadius.all(Radius.circular(999))),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            child: Text(label, style: theme.textTheme.labelSmall?.copyWith(color: fg)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Same presence dot the phone card and the account pill use, so
+                // a server's reachability reads at a glance, not only as text.
+                if (dot != null) ...[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Text(label, style: theme.textTheme.labelSmall?.copyWith(color: fg)),
+              ],
+            ),
           ),
         ),
       );
@@ -687,9 +702,19 @@ class _ServerConnectionCard extends StatelessWidget {
                           ),
                         ),
                         if (isOnline == true)
-                          statusPill(t.storage.statusOnline, scheme.primaryContainer, scheme.onPrimaryContainer)
+                          statusPill(
+                            t.storage.statusOnline,
+                            scheme.primaryContainer,
+                            scheme.onPrimaryContainer,
+                            dot: tTokens?.good ?? scheme.primary,
+                          )
                         else if (isOnline == false)
-                          statusPill(t.storage.statusOffline, scheme.errorContainer, scheme.onErrorContainer),
+                          statusPill(
+                            t.storage.statusOffline,
+                            scheme.errorContainer,
+                            scheme.onErrorContainer,
+                            dot: tTokens?.danger ?? scheme.error,
+                          ),
                         if (pc.isDefault)
                           statusPill(
                             t.profiles.connectionDefault,

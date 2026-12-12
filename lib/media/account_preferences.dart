@@ -248,6 +248,33 @@ class AccountPreferences implements MediaServerUserProfile {
     AccountPreferenceKey.rewatchingInNextUp => rewatchingInNextUp,
   };
 
+  /// This set with [patch] laid on top. Used by the local fallback store: a
+  /// server that cannot persist a write still needs the edited values to reach
+  /// playback, and a later read has to keep them over the server's own.
+  AccountPreferences withPatch(AccountPreferencesPatch patch) {
+    // Keep the same instance when there is nothing to overlay: readers compare
+    // snapshots by identity to detect a real change.
+    if (patch.isEmpty) return this;
+    T? pick<T>(AccountPreferenceKey key, T? current) => patch.contains(key) ? patch[key] as T? : current;
+    return AccountPreferences(
+      preferredAudioLanguage: pick(AccountPreferenceKey.preferredAudioLanguage, preferredAudioLanguage),
+      selectAudioByLanguage: pick(AccountPreferenceKey.autoSelectAudio, selectAudioByLanguage),
+      preferredSubtitleLanguage: pick(AccountPreferenceKey.preferredSubtitleLanguage, preferredSubtitleLanguage),
+      subtitlePlaybackMode: pick(AccountPreferenceKey.subtitleMode, subtitlePlaybackMode),
+      rememberAudioSelections: pick(AccountPreferenceKey.rememberAudioSelections, rememberAudioSelections),
+      rememberSubtitleSelections: pick(AccountPreferenceKey.rememberSubtitleSelections, rememberSubtitleSelections),
+      autoPlayNextEpisode: pick(AccountPreferenceKey.autoPlayNextEpisode, autoPlayNextEpisode),
+      displayMissingEpisodes: pick(AccountPreferenceKey.displayMissingEpisodes, displayMissingEpisodes),
+      hidePlayedInLatest: pick(AccountPreferenceKey.hidePlayedInLatest, hidePlayedInLatest),
+      displayCollectionsView: pick(AccountPreferenceKey.displayCollectionsView, displayCollectionsView),
+      watchedIndicator: pick(AccountPreferenceKey.watchedIndicator, watchedIndicator),
+      mediaReviewsVisibility: pick(AccountPreferenceKey.mediaReviewsVisibility, mediaReviewsVisibility),
+      subtitleAccessibility: pick(AccountPreferenceKey.subtitleAccessibility, subtitleAccessibility),
+      forcedSubtitles: pick(AccountPreferenceKey.forcedSubtitles, forcedSubtitles),
+      rewatchingInNextUp: pick(AccountPreferenceKey.rewatchingInNextUp, rewatchingInNextUp),
+    );
+  }
+
   // --- MediaServerUserProfile ------------------------------------------------
   // Implemented so the account cache can feed TrackSelectionService directly
   // instead of maintaining a second fetch path for the same fields.
@@ -304,6 +331,51 @@ class AccountPreferencesPatch {
 
   AccountPreferencesPatch merge(AccountPreferencesPatch other) =>
       AccountPreferencesPatch({..._values, ...other._values});
+
+  /// Serializes a patch for the local fallback store. Enum values travel as
+  /// their `name`, and an explicit null is kept: it means "clear this key".
+  Map<String, Object?> toJson() => {
+    for (final entry in _values.entries)
+      entry.key.name: switch (entry.value) {
+        final Enum value => value.name,
+        final value => value,
+      },
+  };
+
+  /// Rebuilds a patch written by [toJson]. Unknown keys and values of the
+  /// wrong shape are dropped instead of failing a whole account.
+  static AccountPreferencesPatch fromJson(Map<String, Object?> json) {
+    T? byName<T extends Enum>(List<T> values, Object? raw) {
+      if (raw is! String) return null;
+      for (final value in values) {
+        if (value.name == raw) return value;
+      }
+      return null;
+    }
+
+    final values = <AccountPreferenceKey, Object?>{};
+    for (final key in AccountPreferenceKey.values) {
+      if (!json.containsKey(key.name)) continue;
+      final raw = json[key.name];
+      if (key.valueKind == AccountPreferenceValueKind.languageCode) {
+        // Only a literal null means "no preference"; a malformed value is
+        // dropped rather than silently clearing the user's choice.
+        if (raw is String || raw == null) values[key] = raw as String?;
+        continue;
+      }
+      final decoded = switch (key.valueKind) {
+        AccountPreferenceValueKind.boolean => raw is bool ? raw : null,
+        AccountPreferenceValueKind.subtitleMode => byName(SubtitlePlaybackMode.values, raw),
+        AccountPreferenceValueKind.watchedIndicator => byName(WatchedIndicatorScope.values, raw),
+        AccountPreferenceValueKind.mediaReviewsVisibility => byName(MediaReviewsVisibility.values, raw),
+        AccountPreferenceValueKind.subtitleAccessibility => byName(SubtitleAccessibilityPreference.values, raw),
+        AccountPreferenceValueKind.forcedSubtitles => byName(ForcedSubtitlePreference.values, raw),
+        AccountPreferenceValueKind.languageCode => null,
+      };
+      if (decoded != null) values[key] = decoded;
+    }
+    return AccountPreferencesPatch(values);
+  }
 
   static Object? _checked(AccountPreferenceKey key, Object? value) {
     final ok = switch (key.valueKind) {

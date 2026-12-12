@@ -250,7 +250,7 @@ void main() {
     expect(find.text('Could not save changes. Try again.'), findsNothing);
   });
 
-  testWidgets('a server that does not store account preferences is reported and made read-only', (tester) async {
+  testWidgets('a server that does not store account preferences keeps the rows editable', (tester) async {
     final source = _FakeAccountPreferencesSource(
       capabilities: AccountPreferencesCapabilities.jellyfin,
       values: const {AccountPreferenceKey.hidePlayedInLatest: true},
@@ -262,12 +262,14 @@ void main() {
     await tester.tap(find.text('Hide watched items in Latest'));
     await tester.pumpAndSettle();
 
-    expect(find.text(t.accountPreferences.serverRejectedWrite), findsOneWidget);
-    expect(find.text(t.accountPreferences.serverReadOnlyHint), findsOneWidget);
-    expect(switchValueFor(tester, 'Hide watched items in Latest'), isTrue);
+    // The choice is kept on the account's synced settings instead of being
+    // reported as a failure the user cannot do anything about.
+    expect(find.text(t.accountPreferences.serverRejectedWrite), findsNothing);
+    expect(find.text(t.accountPreferences.serverReadOnlyHint), findsNothing);
+    expect(switchValueFor(tester, 'Hide watched items in Latest'), isFalse);
     final tile = tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Hide watched items in Latest'));
-    expect(tile.onChanged, isNull, reason: 'a server without writable preferences must not look editable');
-    expect(repository.isWritable(jellyfinRef), isFalse);
+    expect(tile.onChanged, isNotNull);
+    expect(repository.cached(jellyfinRef)?.hidePlayedInLatest, isFalse);
   });
 
   testWidgets('switching the inline account during a write keeps the new account on screen', (tester) async {

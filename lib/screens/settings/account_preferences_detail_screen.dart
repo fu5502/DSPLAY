@@ -86,16 +86,10 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
   /// retry never leaves editable rows backed by values the server rejected.
   Object? _error;
 
-  /// Whether the account accepted a write. A server that answers but does not
-  /// store account preferences flips this off so the rows stop pretending to
-  /// be editable.
-  bool _writable = true;
-
   @override
   void initState() {
     super.initState();
     _repository = context.read<AccountPreferencesRepository>();
-    _writable = _repository.isWritable(widget.target.ref);
     _repositoryChanges = _repository.changes.listen(_onRepositoryChanged);
     unawaited(_load());
   }
@@ -106,7 +100,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
     if (oldWidget.target.ref == widget.target.ref) return;
     _preferences = null;
     _error = null;
-    _writable = _repository.isWritable(widget.target.ref);
     unawaited(_load());
   }
 
@@ -120,20 +113,17 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
   void _onRepositoryChanged(AccountRef ref) {
     if (!mounted || ref != widget.target.ref) return;
     final preferences = _repository.cached(ref);
-    final writable = _repository.isWritable(ref);
     if (preferences == null) {
       setState(() {
         _preferences = null;
         _error = null;
-        _writable = writable;
       });
       unawaited(_load());
-    } else if (!identical(preferences, _preferences) || _error != null || writable != _writable) {
+    } else if (!identical(preferences, _preferences) || _error != null) {
       _loadGeneration++;
       setState(() {
         _preferences = preferences;
         _error = null;
-        _writable = writable;
       });
     }
   }
@@ -221,14 +211,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ),
-        if (!_writable)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Text(
-              t.accountPreferences.serverReadOnlyHint,
-              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-            ),
-          ),
         if (audio.isNotEmpty) SettingsGroup(title: t.accountPreferences.groups.audioAndSubtitles, children: audio),
         if (library.isNotEmpty) SettingsGroup(title: t.accountPreferences.groups.libraryDisplay, children: library),
         if (personal.isNotEmpty) SettingsGroup(title: t.accountPreferences.groups.personalMedia, children: personal),
@@ -260,7 +242,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
           icon: Symbols.graphic_eq_rounded,
           title: t.accountPreferences.autoSelectAudio,
           subtitle: t.accountPreferences.autoSelectAudioDescription,
-          enabled: _writable,
           onChanged: (value) => _write(AccountPreferenceKey.autoSelectAudio, value),
         ),
       if (capabilities.supports(AccountPreferenceKey.preferredSubtitleLanguage))
@@ -283,7 +264,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
               if (capabilities.subtitleModes.contains(mode))
                 DialogOption(value: mode, title: _subtitleModeLabel(mode), subtitle: _subtitleModeDescription(mode)),
           ],
-          enabled: _writable,
           onChanged: (mode) => _write(AccountPreferenceKey.subtitleMode, mode),
         ),
       if (capabilities.supports(AccountPreferenceKey.subtitleAccessibility))
@@ -296,7 +276,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
             for (final value in SubtitleAccessibilityPreference.values)
               DialogOption(value: value, title: _accessibilityLabel(value)),
           ],
-          enabled: _writable,
           onChanged: (value) => _write(AccountPreferenceKey.subtitleAccessibility, value),
         ),
       if (capabilities.supports(AccountPreferenceKey.forcedSubtitles))
@@ -308,7 +287,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
           options: [
             for (final value in ForcedSubtitlePreference.values) DialogOption(value: value, title: _forcedLabel(value)),
           ],
-          enabled: _writable,
           onChanged: (value) => _write(AccountPreferenceKey.forcedSubtitles, value),
         ),
     ];
@@ -321,7 +299,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
         icon: Symbols.dvr_rounded,
         title: t.accountPreferences.displayMissingEpisodes,
         subtitle: t.accountPreferences.displayMissingEpisodesDescription,
-        enabled: _writable,
         onChanged: (value) => _write(AccountPreferenceKey.displayMissingEpisodes, value),
       ),
     if (capabilities.supports(AccountPreferenceKey.hidePlayedInLatest))
@@ -330,7 +307,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
         icon: Symbols.visibility_off_rounded,
         title: t.accountPreferences.hidePlayedInLatest,
         subtitle: t.accountPreferences.hidePlayedInLatestDescription,
-        enabled: _writable,
         onChanged: (value) => _write(AccountPreferenceKey.hidePlayedInLatest, value),
       ),
     if (capabilities.supports(AccountPreferenceKey.displayCollectionsView))
@@ -339,7 +315,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
         icon: Symbols.collections_rounded,
         title: t.accountPreferences.displayCollectionsView,
         subtitle: t.accountPreferences.displayCollectionsViewDescription,
-        enabled: _writable,
         onChanged: (value) => _write(AccountPreferenceKey.displayCollectionsView, value),
       ),
     if (capabilities.supports(AccountPreferenceKey.rewatchingInNextUp))
@@ -348,7 +323,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
         icon: Symbols.replay_rounded,
         title: t.accountPreferences.rewatchingInNextUp,
         subtitle: t.accountPreferences.rewatchingInNextUpDescription,
-        enabled: _writable,
         onChanged: (value) => _write(AccountPreferenceKey.rewatchingInNextUp, value),
       ),
   ];
@@ -364,7 +338,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
           for (final value in WatchedIndicatorScope.values)
             DialogOption(value: value, title: _watchedIndicatorLabel(value)),
         ],
-        enabled: _writable,
         onChanged: (value) => _write(AccountPreferenceKey.watchedIndicator, value),
       ),
     if (capabilities.supports(AccountPreferenceKey.mediaReviewsVisibility))
@@ -376,7 +349,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
         options: [
           for (final value in MediaReviewsVisibility.values) DialogOption(value: value, title: _reviewsLabel(value)),
         ],
-        enabled: _writable,
         onChanged: (value) => _write(AccountPreferenceKey.mediaReviewsVisibility, value),
       ),
   ];
@@ -396,7 +368,6 @@ class _AccountPreferencesBodyState extends State<AccountPreferencesBody> {
           ? t.accountPreferences.noPreference
           : LanguageCodes.getLanguageName(code) ?? code,
       options: options,
-      enabled: _writable,
       onChanged: (code) => _write(preferenceKey, code == _noLanguage ? null : code),
     );
   }

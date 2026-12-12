@@ -32,6 +32,9 @@ class CloudSyncedSettingsBridge {
     SettingsService.episodeAction,
     // Subtitle language preference (visual styling & sizing stay device-local)
     SettingsService.preferredSubtitleLanguage,
+    // Account preferences a media server could not store itself; playback reads
+    // them, so they belong to the account rather than one device.
+    SettingsService.accountPreferenceOverrides,
     // Browsing & spoiler semantics
     SettingsService.hideSpoilers,
     SettingsService.showUnwatchedCount,

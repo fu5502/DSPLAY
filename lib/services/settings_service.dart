@@ -662,6 +662,11 @@ class SettingsService extends BaseSharedPreferencesService {
     values: PreferredSubtitleLanguage.values,
     defaultValue: PreferredSubtitleLanguage.auto,
   );
+
+  /// Account preferences a media server refused to store, as JSON keyed by
+  /// account ref. Playback applies them exactly like server-stored values, and
+  /// the account's settings sync carries them to other devices.
+  static const accountPreferenceOverrides = NullableStringPref('account_preference_overrides');
   static const volume = DoublePref('volume', defaultValue: 100.0);
   static const rotationLocked = BoolPref('rotation_locked', defaultValue: true);
   static const subtitleFontSize = IntPref('subtitle_font_size', defaultValue: 38);
@@ -1542,6 +1547,7 @@ class SettingsService extends BaseSharedPreferencesService {
     subtitleSyncOffset,
     subtitleSearchLanguage,
     preferredSubtitleLanguage,
+    accountPreferenceOverrides,
     volume,
     subtitleFontSize,
     subtitleTextColor,

@@ -6,6 +6,7 @@ import 'package:dsplay/media/account_preferences_source.dart';
 import 'package:dsplay/media/account_ref.dart';
 import 'package:dsplay/media/media_backend.dart';
 import 'package:dsplay/models/jellyfin/jellyfin_account_preferences.dart';
+import 'package:dsplay/services/account_preferences_local_store.dart';
 import 'package:dsplay/services/account_preferences_repository.dart';
 
 void main() {
@@ -38,25 +39,125 @@ void main() {
     expect(patch.languageAt(AccountPreferenceKey.preferredAudioLanguage), isNull);
   });
 
-  test('a write the server does not store marks the account read-only until invalidated', () async {
+  test('a write the server does not store stays on the account instead of disabling it', () async {
     final source = _NotStoringSource();
-    final repository = AccountPreferencesRepository(sourceFor: (_) async => source);
+    final localStore = MemoryAccountPreferencesLocalStore();
+    final repository = AccountPreferencesRepository(sourceFor: (_) async => source, localStore: localStore);
     addTearDown(repository.dispose);
     final changes = <AccountRef>[];
     repository.changes.listen(changes.add);
+    await repository.load(ref);
 
-    await expectLater(
-      repository.update(ref, AccountPreferencesPatch.of(AccountPreferenceKey.autoSelectAudio, false)),
-      throwsA(isA<AccountPreferencesNotStoredException>()),
+    final updated = await repository.update(
+      ref,
+      AccountPreferencesPatch.of(AccountPreferenceKey.autoSelectAudio, false),
     );
     await pumpEventQueue();
 
-    expect(repository.isWritable(ref), isFalse);
-    expect(repository.cached(ref), isNull);
+    expect(updated.autoSelectAudio, isFalse);
+    expect(repository.cached(ref)?.autoSelectAudio, isFalse);
+    expect(repository.isStoredOnServer(ref), isFalse, reason: 'the value lives on this account, not the server');
     expect(changes, contains(ref));
 
+    // Another device reading the account's synced settings gets the same view.
+    final elsewhere = AccountPreferencesRepository(sourceFor: (_) async => source, localStore: localStore);
+    addTearDown(elsewhere.dispose);
+    expect((await elsewhere.load(ref)).autoSelectAudio, isFalse);
+  });
+
+  test('a local fallback patch layers over the server values and keeps an explicit clear', () async {
+    final source = _NotStoringSource(
+      const AccountPreferences(
+        preferredAudioLanguage: 'jpn',
+        selectAudioByLanguage: true,
+        preferredSubtitleLanguage: 'eng',
+      ),
+    );
+    final repository = AccountPreferencesRepository(
+      sourceFor: (_) async => source,
+      localStore: MemoryAccountPreferencesLocalStore(),
+    );
+    addTearDown(repository.dispose);
+    await repository.load(ref);
+
+    await repository.update(
+      ref,
+      AccountPreferencesPatch({
+        AccountPreferenceKey.autoSelectAudio: false,
+        AccountPreferenceKey.preferredSubtitleLanguage: null,
+      }),
+    );
+
+    final prefs = await repository.load(ref, forceRefresh: true);
+    expect(prefs.defaultAudioLanguage, 'jpn');
+    expect(prefs.autoSelectAudio, isFalse);
+    expect(prefs.preferredSubtitleLanguage, isNull);
+  });
+
+  test('local fallback values reach playback while the account is offline', () async {
+    final source = _NotStoringSource();
+    var online = true;
+    final repository = AccountPreferencesRepository(
+      sourceFor: (_) async => online ? source : null,
+      localStore: MemoryAccountPreferencesLocalStore(),
+    );
+    addTearDown(repository.dispose);
+    await repository.load(ref);
+    await repository.update(ref, AccountPreferencesPatch.of(AccountPreferenceKey.preferredSubtitleLanguage, 'ja'));
+
+    online = false;
     repository.invalidate(ref);
-    expect(repository.isWritable(ref), isTrue);
+    final offline = await repository.load(ref, forceRefresh: true);
+
+    expect(offline.preferredSubtitleLanguage, 'ja');
+    expect(repository.isAvailable(ref), isFalse);
+  });
+
+  test('a value the server starts storing stops shadowing it', () async {
+    final source = _OnceNotStoringSource();
+    final repository = AccountPreferencesRepository(
+      sourceFor: (_) async => source,
+      localStore: MemoryAccountPreferencesLocalStore(),
+    );
+    addTearDown(repository.dispose);
+    await repository.load(ref);
+
+    await repository.update(ref, AccountPreferencesPatch.of(AccountPreferenceKey.autoSelectAudio, false));
+    expect(await repository.hasLocalOverride(ref, AccountPreferenceKey.autoSelectAudio), isTrue);
+    expect(repository.isStoredOnServer(ref), isFalse);
+
+    // The server accepts the next write, so the local copy must go.
+    await repository.update(ref, AccountPreferencesPatch.of(AccountPreferenceKey.autoSelectAudio, true));
+    expect(await repository.hasLocalOverride(ref, AccountPreferenceKey.autoSelectAudio), isFalse);
+    expect(repository.isStoredOnServer(ref), isTrue);
+    expect(repository.cached(ref)?.autoSelectAudio, isTrue);
+  });
+
+  test('a read started before a local fallback write cannot replace its result', () async {
+    final source = _StaleReadSource();
+    final repository = AccountPreferencesRepository(
+      sourceFor: (_) async => source,
+      localStore: MemoryAccountPreferencesLocalStore(),
+    );
+    addTearDown(repository.dispose);
+
+    final first = repository.load(ref);
+    await pumpEventQueue();
+    source.reads.single.complete(oldPreferences);
+    await first;
+    expect(repository.cached(ref)?.defaultAudioLanguage, 'jpn');
+
+    // A refresh is in flight when the user flips a switch the server will not
+    // store. Its pre-write snapshot must not land on top of the merged value.
+    final staleRead = repository.load(ref, forceRefresh: true);
+    await pumpEventQueue();
+    await repository.update(ref, AccountPreferencesPatch.of(AccountPreferenceKey.autoSelectAudio, false));
+    expect(repository.cached(ref)?.autoSelectAudio, isFalse);
+
+    source.reads.last.complete(currentPreferences);
+    await staleRead;
+    expect(repository.cached(ref)?.autoSelectAudio, isFalse);
+    expect(repository.cached(ref)?.defaultAudioLanguage, 'jpn');
   });
 
   test('a read started during a write cannot replace its authoritative cache result', () async {
@@ -354,11 +455,57 @@ void main() {
 }
 
 class _NotStoringSource extends AccountPreferencesSource {
+  _NotStoringSource([this.preferences = AccountPreferences.empty]);
+
+  final AccountPreferences preferences;
+
   @override
   AccountPreferencesCapabilities get capabilities => AccountPreferencesCapabilities.plex;
 
   @override
-  Future<AccountPreferences> read() async => AccountPreferences.empty;
+  Future<AccountPreferences> read() async => preferences;
+
+  @override
+  Future<AccountPreferences> write(AccountPreferencesPatch patch, {void Function()? checkCurrent}) async {
+    checkCurrent?.call();
+    throw AccountPreferencesNotStoredException(patch.keys.toSet());
+  }
+}
+
+class _OnceNotStoringSource extends AccountPreferencesSource {
+  AccountPreferences values = AccountPreferences.empty;
+  var _rejected = false;
+
+  @override
+  AccountPreferencesCapabilities get capabilities => AccountPreferencesCapabilities.plex;
+
+  @override
+  Future<AccountPreferences> read() async => values;
+
+  @override
+  Future<AccountPreferences> write(AccountPreferencesPatch patch, {void Function()? checkCurrent}) async {
+    checkCurrent?.call();
+    if (!_rejected) {
+      _rejected = true;
+      throw AccountPreferencesNotStoredException(patch.keys.toSet());
+    }
+    values = values.withPatch(patch);
+    return values;
+  }
+}
+
+class _StaleReadSource extends AccountPreferencesSource {
+  final List<Completer<AccountPreferences>> reads = [];
+
+  @override
+  AccountPreferencesCapabilities get capabilities => AccountPreferencesCapabilities.plex;
+
+  @override
+  Future<AccountPreferences> read() {
+    final completer = Completer<AccountPreferences>();
+    reads.add(completer);
+    return completer.future;
+  }
 
   @override
   Future<AccountPreferences> write(AccountPreferencesPatch patch, {void Function()? checkCurrent}) async {
