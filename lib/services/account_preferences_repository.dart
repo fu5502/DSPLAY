@@ -42,10 +42,33 @@ class AccountPreferencesUnavailableException implements Exception {
 /// is online, so a snapshot taken at construction would strand the first read
 /// after launch.
 class AccountPreferencesRepository {
-  AccountPreferencesRepository({required this._sourceFor, AccountPreferencesLocalStore? localStore})
-    : _localStore = localStore ?? const AccountPreferencesLocalStore();
+  AccountPreferencesRepository({
+    required this._sourceFor,
+    AccountPreferencesLocalStore? localStore,
+    bool Function()? isAccountAuthoritative,
+    AccountPreferencesCapabilities? Function(AccountRef)? capabilitiesOverride,
+  }) : _localStore = localStore ?? const AccountPreferencesLocalStore(),
+       _isAccountAuthoritative = isAccountAuthoritative ?? _never,
+       _capabilitiesOverride = capabilitiesOverride ?? _noOverride;
+
+  static bool _never() => false;
+
+  static AccountPreferencesCapabilities? _noOverride(AccountRef _) => null;
 
   final Future<AccountPreferencesSource?> Function(AccountRef ref) _sourceFor;
+
+  /// Whether the signed-in DSplay account is the store itself (self-hosted
+  /// login). Then a write is *supposed* to live in the account's synced
+  /// settings — the same place [AccountPreferencesLocalStore] writes — so the
+  /// "the server stored it, drop the local copy" cleanup below would delete
+  /// exactly what the user just saved, and every value must count as stored.
+  final bool Function() _isAccountAuthoritative;
+
+  /// What the account can store when it is the store itself. The generic
+  /// per-backend sets describe a media server; on a self-hosted account the
+  /// rows are the ones this app applies, so the server-only switches have to
+  /// disappear with their transport. Null keeps the per-backend answer.
+  final AccountPreferencesCapabilities? Function(AccountRef) _capabilitiesOverride;
 
   /// Where a write goes when the server answers but does not keep it.
   final AccountPreferencesLocalStore _localStore;
@@ -73,13 +96,17 @@ class AccountPreferencesRepository {
   /// Last known values for [ref], or null when never loaded.
   AccountPreferences? cached(AccountRef ref) => _cache[ref];
 
-  /// What [ref]'s backend can store. A pure function of the backend, so UI can
-  /// build its rows before the first request resolves.
-  AccountPreferencesCapabilities capabilitiesFor(AccountRef ref) => switch (ref.backend) {
-    MediaBackend.jellyfin => AccountPreferencesCapabilities.jellyfin,
-    MediaBackend.emby => AccountPreferencesCapabilities.emby,
-    MediaBackend.plex => AccountPreferencesCapabilities.plex,
-  };
+  /// What [ref] can store. On a self-hosted account [capabilitiesOverride]
+  /// answers (whatever the account's own settings hold); otherwise a pure
+  /// function of the backend, so UI can build its rows before the first
+  /// request resolves.
+  AccountPreferencesCapabilities capabilitiesFor(AccountRef ref) {
+    return _capabilitiesOverride(ref) ?? switch (ref.backend) {
+      MediaBackend.jellyfin => AccountPreferencesCapabilities.jellyfin,
+      MediaBackend.emby => AccountPreferencesCapabilities.emby,
+      MediaBackend.plex => AccountPreferencesCapabilities.plex,
+    };
+  }
 
   /// Last known reachability of [ref] — false once a read failed to resolve a
   /// source. Optimistic before the first attempt; the authoritative answer is
@@ -96,8 +123,13 @@ class AccountPreferencesRepository {
   /// Whether [key] for [ref] exists only in [AccountPreferencesLocalStore].
   /// Survives restarts, unlike [isStoredOnServer]: the server does not know
   /// this value, so behaviour it would have to apply cannot be promised.
-  Future<bool> hasLocalOverride(AccountRef ref, AccountPreferenceKey key) async =>
-      (await _localStore.read(ref.key)).contains(key);
+  ///
+  /// Never true on a self-hosted account: the store there *is* the account's
+  /// server-side settings, not an override the server is unaware of.
+  Future<bool> hasLocalOverride(AccountRef ref, AccountPreferenceKey key) async {
+    if (_isAccountAuthoritative()) return false;
+    return (await _localStore.read(ref.key)).contains(key);
+  }
 
   /// Read [ref]'s preferences, serving the cache unless [forceRefresh].
   ///
@@ -123,7 +155,14 @@ class AccountPreferencesRepository {
     // Start the overlay read alongside the account lookup: the lookup has to
     // reach `sourceFor` before this future suspends, or a write queued right
     // after a load could acquire the source first.
-    final overlayFuture = _localPatch(ref);
+    //
+    // On a self-hosted account the source *is* the synced store, so merging the
+    // overlay would read the same values twice — and could resurrect a stale
+    // copy written before sign-in. Nothing is merged there.
+    final authoritative = _isAccountAuthoritative();
+    final overlayFuture = authoritative
+        ? Future<AccountPreferencesPatch>.value(AccountPreferencesPatch(const {}))
+        : _localPatch(ref);
     AccountPreferences prefs;
     try {
       final source = await _requireSource(ref, revision, readToken: token);
@@ -196,7 +235,9 @@ class AccountPreferencesRepository {
       }
       guard();
       _localOnly.remove(ref);
-      await _dropLocalOverrides(ref, patch);
+      // On a self-hosted account the write just landed in the store itself;
+      // removing "the local copy" would erase the value it stored.
+      if (!_isAccountAuthoritative()) await _dropLocalOverrides(ref, patch);
       // Reads are allowed during a write. Revoke only their publication
       // ownership, leaving the account lifetime valid for queued writers.
       _inFlight.remove(ref);

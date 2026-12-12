@@ -402,6 +402,28 @@ class AccountPreferencesPatch {
 class AccountPreferencesCapabilities {
   const AccountPreferencesCapabilities({required this.supportedKeys, required this.subtitleModes});
 
+  /// What the DSplay account itself stores on a self-hosted login.
+  ///
+  /// Every key here is applied by this app: track languages and auto-select in
+  /// [TrackSelectionService], the subtitle mode it derives from, the remember
+  /// flags it turns on when a pick has to survive, and the Next Up rewatching
+  /// flag it sends with its own query. The three library-display switches are
+  /// deliberately absent: only a media server applies them when answering
+  /// queries, and no media server reads the copy stored on this account, so
+  /// offering the rows would promise an effect nothing delivers.
+  static const syncedAccount = AccountPreferencesCapabilities(
+    supportedKeys: {
+      AccountPreferenceKey.preferredAudioLanguage,
+      AccountPreferenceKey.autoSelectAudio,
+      AccountPreferenceKey.preferredSubtitleLanguage,
+      AccountPreferenceKey.subtitleMode,
+      AccountPreferenceKey.rememberAudioSelections,
+      AccountPreferenceKey.rememberSubtitleSelections,
+      AccountPreferenceKey.rewatchingInNextUp,
+    },
+    subtitleModes: _mediaBrowserSubtitleModes,
+  );
+
   /// Jellyfin: `UserConfiguration`, plus [AccountPreferenceKey.rewatchingInNextUp]
   /// in the account's `DisplayPreferences` custom prefs.
   ///

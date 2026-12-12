@@ -1975,8 +1975,11 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
     return SettingsGroup(title: t.connections.sectionTitle, children: [_buildAccountPreferencesTile(context)]);
   }
 
-  /// Server-stored preferences for the accounts the active profile signed in
-  /// with. Hidden when no account is reachable — an empty picker is noise.
+  /// Preferences the account itself keeps. On a self-hosted login that is the
+  /// DSplay account's synced settings — one account, always present, editable
+  /// with no media server online. On the offline/Plex path these are the
+  /// media-server accounts the active profile signed in with. Hidden when
+  /// neither resolves — an empty picker is noise.
   Widget _buildAccountPreferencesTile(BuildContext context) {
     final accounts = context.select<AccountPreferencesController, List<AccountPreferenceAccount>>((c) => c.accounts);
     final subtitle = accounts.length == 1

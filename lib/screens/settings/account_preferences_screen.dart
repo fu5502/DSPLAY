@@ -12,7 +12,11 @@ import '../libraries/state_messages.dart';
 import 'account_preferences_detail_screen.dart';
 
 /// Entry point for the Account preferences section: the preferences that live
-/// on a media-server account rather than on this device.
+/// on an account rather than on this device.
+///
+/// On a self-hosted login the single account is the DSplay account itself, and
+/// its values come from that account's synced settings — no media server has to
+/// be online for the rows to load or save.
 ///
 /// With one account a picker would be a single row in front of the only
 /// destination there is, so that account's rows are rendered here instead. With

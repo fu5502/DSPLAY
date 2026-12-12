@@ -2490,20 +2490,29 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
           ),
           update: (_, syncService, downloadProvider, previous) => previous!,
         ),
-        // Account preferences (server-stored: Jellyfin UserConfiguration,
-        // plex.tv user profile) live above the profile session so a write
-        // survives navigation, and so a profile switch clears the cache in one
-        // place. The repository is exposed separately because UI reads it
-        // directly; the controller owns and disposes it.
-        ChangeNotifierProxyProvider2<ActiveProfileProvider, ConnectionRegistry, AccountPreferencesController>(
+        // Account preferences. On a self-hosted login they belong to the
+        // DSplay account and live in its synced settings; on the offline/Plex
+        // path they stay on the media-server account (Jellyfin
+        // UserConfiguration, plex.tv user profile). The controller lives above
+        // the profile session so a write survives navigation, and so a profile
+        // switch clears the cache in one place. The repository is exposed
+        // separately because UI reads it directly; the controller owns and
+        // disposes it.
+        ChangeNotifierProxyProvider3<
+          AppSessionController,
+          ActiveProfileProvider,
+          ConnectionRegistry,
+          AccountPreferencesController
+        >(
           create: (_) => AccountPreferencesController(),
-          update: (context, activeProfile, connections, previous) {
+          update: (context, session, activeProfile, connections, previous) {
             final controller = previous!;
             controller.attach(
               connections: connections,
               profileConnections: context.read<ProfileConnectionRegistry>(),
               activeProfile: activeProfile,
               serverManager: context.read<MultiServerProvider>().serverManager,
+              session: session,
             );
             return controller;
           },

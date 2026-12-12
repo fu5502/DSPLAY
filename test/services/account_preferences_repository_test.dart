@@ -452,6 +452,55 @@ void main() {
     expect(repository.cached(ref)?.defaultAudioLanguage, 'fra');
     expect(repository.isAvailable(ref), isTrue);
   });
+
+  group('an account that is the store itself', () {
+    const accountRef = AccountRef.mediaBrowser(
+      backend: MediaBackend.jellyfin,
+      connectionId: 'dsplay-account:scope',
+    );
+    late MemoryAccountPreferencesLocalStore store;
+
+    setUp(() => store = MemoryAccountPreferencesLocalStore());
+
+    AccountPreferencesRepository build() {
+      final repository = AccountPreferencesRepository(
+        sourceFor: (_) async => _StoreBackedSource(store, accountRef),
+        localStore: store,
+        isAccountAuthoritative: () => true,
+        capabilitiesOverride: (_) => AccountPreferencesCapabilities.syncedAccount,
+      );
+      addTearDown(repository.dispose);
+      return repository;
+    }
+
+    test('a write through the account is kept, not dropped as a local override', () async {
+      final repository = build();
+      await repository.load(accountRef);
+
+      final updated = await repository.update(
+        accountRef,
+        AccountPreferencesPatch.of(AccountPreferenceKey.preferredSubtitleLanguage, 'zh'),
+      );
+
+      expect(updated.preferredSubtitleLanguage, 'zh');
+      // The synced settings are the account's own store here; deleting the
+      // "override" would erase what the write just stored.
+      expect((await store.read(accountRef.key)).contains(AccountPreferenceKey.preferredSubtitleLanguage), isTrue);
+      expect((await repository.load(accountRef, forceRefresh: true)).preferredSubtitleLanguage, 'zh');
+      expect(repository.isStoredOnServer(accountRef), isTrue);
+    });
+
+    test('the page offers the account set, so server-only switches are rejected', () async {
+      final repository = build();
+
+      expect(repository.capabilitiesFor(accountRef), same(AccountPreferencesCapabilities.syncedAccount));
+      await expectLater(
+        repository.update(accountRef, AccountPreferencesPatch.of(AccountPreferenceKey.hidePlayedInLatest, true)),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(await store.read(accountRef.key), isEmpty);
+    });
+  });
 }
 
 class _NotStoringSource extends AccountPreferencesSource {
@@ -536,6 +585,27 @@ class _PendingSource extends AccountPreferencesSource {
     written = patch;
     writeStarted.complete();
     return writeResult.future;
+  }
+}
+
+class _StoreBackedSource extends AccountPreferencesSource {
+  _StoreBackedSource(this.store, this.ref);
+
+  final MemoryAccountPreferencesLocalStore store;
+  final AccountRef ref;
+
+  @override
+  AccountPreferencesCapabilities get capabilities => AccountPreferencesCapabilities.syncedAccount;
+
+  @override
+  Future<AccountPreferences> read() async => AccountPreferences.empty.withPatch(await store.read(ref.key));
+
+  @override
+  Future<AccountPreferences> write(AccountPreferencesPatch patch, {void Function()? checkCurrent}) async {
+    checkCurrent?.call();
+    await store.write(ref.key, patch);
+    checkCurrent?.call();
+    return read();
   }
 }
 

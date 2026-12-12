@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:dsplay/connection/connection.dart';
+import 'package:dsplay/database/app_database.dart';
 import 'package:dsplay/media/account_preferences.dart';
 import 'package:dsplay/media/account_ref.dart';
 import 'package:dsplay/media/media_backend.dart';
@@ -15,6 +17,9 @@ import 'package:dsplay/profiles/profile_connection.dart';
 import 'package:dsplay/providers/account_preferences_controller.dart';
 import 'package:dsplay/services/plex_auth_service.dart';
 import 'package:dsplay/services/multi_server_manager.dart';
+import 'package:dsplay/services/settings_service.dart';
+import 'package:dsplay/session/app_session_controller.dart';
+import 'package:dsplay/session/app_session_models.dart';
 import 'package:dsplay/utils/media_server_http_client.dart';
 
 import '../test_helpers/backend_client_fixtures.dart';
@@ -397,6 +402,186 @@ void main() {
       oldGate.complete();
       await oldLoad;
       expect(fixture.controller.activePreferences?.defaultAudioLanguage, 'deu');
+    });
+  });
+
+  group('AccountPreferencesController on a self-hosted account', () {
+    late AppDatabase db;
+    late AppSessionController session;
+    late ProfileStack stack;
+    late AccountPreferencesController controller;
+
+    setUp(() async {
+      await SettingsService.getInstance();
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+      session = AppSessionController(db: db)
+        ..debugSetStateForTesting(
+          mode: AppLoginMode.selfHosted,
+          selfHostedSession: SelfHostedSession(
+            serverUrl: 'https://sync.example.test',
+            username: 'fu5502',
+            accessToken: 'account-token',
+            accountId: 'acct-1',
+            nickname: '小明',
+          ),
+        );
+      stack = await ProfileStack.create();
+      controller = AccountPreferencesController()
+        ..attach(
+          connections: stack.connections,
+          profileConnections: stack.profileConnections,
+          activeProfile: stack.active,
+          session: session,
+        );
+      addTearDown(() async {
+        controller.dispose();
+        session.dispose();
+        await stack.dispose();
+        await db.close();
+      });
+    });
+
+    test('the signed-in account owns the preferences, labelled by its nickname', () async {
+      await controller.ensureActiveLoaded();
+
+      final account = controller.accounts.single;
+      expect(account.target.label, '小明');
+      // The ref is scoped by the session's server-bound scope key, not by a
+      // bare account id: the same id on another server is another account.
+      expect(account.ref.connectionId, 'dsplay-account:${session.selfHostedSession!.scopeKey}');
+      expect(account.connection, isNull);
+      // No media server is involved, so the page cannot be "unavailable".
+      expect(controller.activePreferences, isNotNull);
+    });
+
+    test('the account set is what the page offers, not a media server dialect', () async {
+      await controller.ensureActiveLoaded();
+      final ref = controller.accounts.single.ref;
+
+      final capabilities = controller.repository.capabilitiesFor(ref);
+      expect(capabilities.supports(AccountPreferenceKey.preferredSubtitleLanguage), isTrue);
+      expect(capabilities.supports(AccountPreferenceKey.displayMissingEpisodes), isFalse);
+      expect(capabilities, same(AccountPreferencesCapabilities.syncedAccount));
+    });
+
+    test('a write lands in the account settings, not on a media server', () async {
+      await controller.ensureActiveLoaded();
+      final ref = controller.accounts.single.ref;
+
+      final updated = await controller.repository.update(
+        ref,
+        AccountPreferencesPatch.of(AccountPreferenceKey.preferredSubtitleLanguage, 'zh'),
+      );
+
+      expect(updated.preferredSubtitleLanguage, 'zh');
+      expect(controller.activePreferences?.preferredSubtitleLanguage, 'zh');
+      final key = 'dsplay-account:${session.selfHostedSession!.scopeKey}';
+      final stored = SettingsService.instance.read(SettingsService.accountPreferenceOverrides);
+      expect(stored, contains(key));
+      expect(controller.repository.isStoredOnServer(ref), isTrue);
+      expect(await controller.repository.hasLocalOverride(ref, AccountPreferenceKey.preferredSubtitleLanguage), isFalse);
+    });
+
+    test('playback through a mounted server reads the same account values', () async {
+      await controller.ensureActiveLoaded();
+      final accountRef = controller.accounts.single.ref;
+      await controller.repository.update(
+        accountRef,
+        AccountPreferencesPatch.of(AccountPreferenceKey.preferredAudioLanguage, 'jpn'),
+      );
+
+      // Playback asks through the media client's compound id, which is a
+      // different ref: it must still resolve to the account's own values.
+      final playingRef = AccountRef.mediaBrowser(backend: MediaBackend.jellyfin, connectionId: 'cloud-source-1');
+      final values = await controller.repository.load(playingRef, forceRefresh: true);
+
+      expect(values.preferredAudioLanguage, 'jpn');
+    });
+
+    test('a nickname arriving after sign-in re-labels the same account', () async {
+      session.debugSetStateForTesting(
+        mode: AppLoginMode.selfHosted,
+        selfHostedSession: SelfHostedSession(
+          serverUrl: 'https://sync.example.test',
+          username: 'fu5502',
+          accessToken: 'account-token',
+          accountId: 'acct-1',
+        ),
+      );
+      await controller.ensureActiveLoaded();
+      expect(controller.accounts.single.target.label, 'fu5502');
+      final ref = controller.accounts.single.ref;
+
+      session.debugSetStateForTesting(
+        mode: AppLoginMode.selfHosted,
+        selfHostedSession: SelfHostedSession(
+          serverUrl: 'https://sync.example.test',
+          username: 'fu5502',
+          accessToken: 'account-token',
+          accountId: 'acct-1',
+          nickname: '小明',
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(controller.accounts.single.target.label, '小明');
+      // Same scope: nothing was cleared or refetched.
+      expect(controller.accounts.single.ref, ref);
+      expect(controller.activePreferences, isNotNull);
+    });
+
+    test('switching to another account drops the previous values', () async {
+      await controller.ensureActiveLoaded();
+      await controller.repository.update(
+        controller.accounts.single.ref,
+        AccountPreferencesPatch.of(AccountPreferenceKey.preferredSubtitleLanguage, 'zh'),
+      );
+
+      session.debugSetStateForTesting(
+        mode: AppLoginMode.selfHosted,
+        selfHostedSession: SelfHostedSession(
+          serverUrl: 'https://sync.example.test',
+          username: 'other',
+          accessToken: 'other-token',
+          accountId: 'acct-2',
+          nickname: '其他',
+        ),
+      );
+      await pumpEventQueue();
+      await controller.ensureActiveLoaded();
+
+      expect(controller.accounts.single.target.label, '其他');
+      expect(controller.accounts.single.ref.connectionId, isNot(contains('acct-1')));
+      // One account's preferences must never answer for another.
+      expect(controller.activePreferences?.preferredSubtitleLanguage, isNull);
+    });
+
+    test('signing out drops the account scope, signing back in restores it', () async {
+      await controller.ensureActiveLoaded();
+      expect(controller.accounts, isNotEmpty);
+
+      // A real sign-out clears the session, not just the mode flag.
+      session.debugSetStateForTesting(mode: AppLoginMode.offline);
+      await pumpEventQueue();
+
+      expect(controller.accounts, isEmpty);
+      expect(controller.activePreferences, isNull);
+
+      session.debugSetStateForTesting(
+        mode: AppLoginMode.selfHosted,
+        selfHostedSession: SelfHostedSession(
+          serverUrl: 'https://sync.example.test',
+          username: 'fu5502',
+          accessToken: 'account-token',
+          accountId: 'acct-1',
+          nickname: '小明',
+        ),
+      );
+      await pumpEventQueue();
+      await controller.ensureActiveLoaded();
+
+      expect(controller.accounts.single.target.label, '小明');
+      expect(controller.activePreferences, isNotNull);
     });
   });
 }

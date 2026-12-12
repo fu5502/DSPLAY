@@ -6,6 +6,7 @@ import '../connection/connection.dart';
 import '../connection/connection_registry.dart';
 import '../media/account_preferences.dart';
 import '../media/account_preferences_source.dart';
+import '../media/account_preferences_target.dart';
 import '../media/account_ref.dart';
 import '../media/media_backend.dart';
 import '../mixins/disposable_change_notifier_mixin.dart';
@@ -20,6 +21,8 @@ import '../services/media_browser_account_preferences_source.dart';
 import '../services/multi_server_manager.dart';
 import '../services/plex_account_preferences_source.dart';
 import '../services/plex_auth_service.dart';
+import '../services/synced_account_preferences_source.dart';
+import '../session/app_session_controller.dart';
 import '../utils/app_logger.dart';
 
 /// Owns the Account preferences feature's app-lifetime state: which accounts
@@ -42,7 +45,13 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
   /// [_plexServiceFactory] is a test seam for the plex.tv transport;
   /// production uses [PlexAuthService.create].
   AccountPreferencesController({this._plexServiceFactory}) {
-    repository = AccountPreferencesRepository(sourceFor: _sourceFor);
+    repository = AccountPreferencesRepository(
+      sourceFor: _sourceFor,
+      isAccountAuthoritative: () => _accountScopeRef != null,
+      // On a self-hosted account the account's own settings are the store, so
+      // its rows are what this app applies — not what a media server would.
+      capabilitiesOverride: (_) => _accountScopeRef == null ? null : AccountPreferencesCapabilities.syncedAccount,
+    );
     // A write in the Account preferences screen must reach playback without
     // an app restart: the repository is the one cache, so a change to the
     // active account is a change to [activePreferences].
@@ -59,6 +68,15 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
   ProfileConnectionRegistry? _profileConnections;
   ActiveProfileProvider? _activeProfile;
   MultiServerManager? _serverManager;
+  AppSessionController? _session;
+
+  /// The DSplay account whose synced settings hold these preferences, or null
+  /// when the app is not signed in to a self-hosted account server — then the
+  /// values stay on the media-server account, which is the only account there
+  /// is. Resolved from [_session] on every attach and session change; a sign-in
+  /// or sign-out replaces it and drops the cached values with [_resetScope].
+  AccountRef? _accountScopeRef;
+  String? _accountScopeLabel;
 
   StreamSubscription<List<Connection>>? _connectionsSubscription;
   StreamSubscription<List<ProfileConnection>>? _profileConnectionsSubscription;
@@ -167,9 +185,16 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
     required ProfileConnectionRegistry profileConnections,
     required ActiveProfileProvider activeProfile,
     MultiServerManager? serverManager,
+    AppSessionController? session,
   }) {
     if (isDisposed) return;
     _serverManager = serverManager;
+    if (!identical(_session, session)) {
+      _session?.removeListener(_onSessionChanged);
+      _session = session;
+      session?.addListener(_onSessionChanged);
+      if (_refreshAccountScope()) _resetScope();
+    }
     final dependenciesChanged =
         (_connections != null && !identical(_connections, connections)) ||
         (_profileConnections != null && !identical(_profileConnections, profileConnections)) ||
@@ -235,6 +260,41 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
     safeNotifyListeners();
   }
 
+  /// Re-derive the signed-in DSplay account; true when the identity changed.
+  ///
+  /// The self-hosted session is the account the user signed into, so its
+  /// [SelfHostedSession.scopeKey] — server address plus account — keys the
+  /// preference set. Two servers can serve the same account id, and those are
+  /// different accounts; an id alone would let them overwrite each other. The
+  /// scope is also what the cloud `app.prefs` sync is namespaced by, so another
+  /// device signed into the same account writes the same entry.
+  bool _refreshAccountScope() {
+    final selfHosted = _session?.isSelfHosted == true ? _session!.selfHostedSession : null;
+    final next = selfHosted == null
+        ? null
+        : AccountRef.mediaBrowser(
+            backend: MediaBackend.jellyfin,
+            connectionId: 'dsplay-account:${selfHosted.scopeKey}',
+          );
+    _accountScopeLabel = selfHosted == null ? null : (selfHosted.nickname ?? selfHosted.username);
+    if (next == _accountScopeRef) return false;
+    _accountScopeRef = next;
+    return true;
+  }
+
+  void _onSessionChanged() {
+    if (isDisposed) return;
+    final previousLabel = _accountScopeLabel;
+    final scopeChanged = _refreshAccountScope();
+    // A nickname arriving after sign-in must reach the settings row, even
+    // though it does not touch the stored values.
+    final labelChanged = _accountScopeLabel != previousLabel;
+    // A busy flag or a token refresh on the same account changes nothing here.
+    if (!scopeChanged && !labelChanged && _accounts.isNotEmpty) return;
+    if (scopeChanged) _resetScope();
+    _resolve();
+  }
+
   void _watchActiveProfile(Profile? profile) {
     final registry = _profileConnections;
     if (_watchedProfile?.id == profile?.id && _profileConnectionsSubscription != null) return;
@@ -258,6 +318,31 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
   /// resolves to no accounts at once.
   void _resolve() {
     if (isDisposed) return;
+    final accountRef = _accountScopeRef;
+    if (accountRef != null) {
+      // Signed in to a DSplay account: it owns the preference set, so what the
+      // profile's media connections say is irrelevant — and waiting for their
+      // rows would leave the page empty on a device that never added one.
+      final firstRows = _firstRows;
+      _firstRows = null;
+      _resolveTask = _applyAccounts(
+        AccountPreferenceResolution(
+          accounts: [
+            AccountPreferenceAccount(
+              target: AccountPreferenceTarget(
+                ref: accountRef,
+                label: _accountScopeLabel ?? accountRef.key,
+                isDefaultConnection: true,
+              ),
+              connection: null,
+            ),
+          ],
+          playbackRef: accountRef,
+        ),
+      );
+      firstRows?.complete();
+      return;
+    }
     final profile = _watchedProfile;
     final connectionRows = _connectionRows;
     final profileRows = profile == null ? const <ProfileConnection>[] : _profileConnectionRows;
@@ -345,6 +430,9 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
     if (a.plexToken != b.plexToken) return false;
     final left = a.connection;
     final right = b.connection;
+    // An account-scoped preference set (self-hosted login) has no media
+    // connection behind it; the account id in its ref is the identity.
+    if (left == null || right == null) return left == null && right == null;
     if (left is JellyfinConnection && right is JellyfinConnection) {
       return left.accessToken == right.accessToken && left.userId == right.userId && left.deviceId == right.deviceId;
     }
@@ -410,7 +498,14 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
   /// Build a transport for [ref], or null when the account is currently
   /// unreachable. Resolved per call: a Plex Home token is minted lazily by the
   /// binder and a MediaBrowser client only exists once its server is online.
+  ///
+  /// On a self-hosted account the transport is the account's synced settings
+  /// for **every** ref: playback asks through the media client's own compound
+  /// id (`cloud-…` for a cloud-mounted source), and letting that reach the
+  /// media server would split one account's preferences across two stores.
   Future<AccountPreferencesSource?> _sourceFor(AccountRef ref) async {
+    final accountRef = _accountScopeRef;
+    if (accountRef != null) return SyncedAccountPreferencesSource(ref: accountRef);
     final generation = _generation;
     AccountPreferenceAccount? selected;
     for (final account in (await _readAccounts()).accounts) {
@@ -447,6 +542,7 @@ class AccountPreferencesController extends ChangeNotifier with DisposableChangeN
   void dispose() {
     _generation++;
     _activeProfile?.removeListener(_onActiveProfileChanged);
+    _session?.removeListener(_onSessionChanged);
     _connectionsSubscription?.cancel();
     _profileConnectionsSubscription?.cancel();
     _repositoryChanges.cancel();

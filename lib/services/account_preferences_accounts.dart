@@ -12,7 +12,12 @@ class AccountPreferenceAccount {
   const AccountPreferenceAccount({required this.target, required this.connection, this.plexToken});
 
   final AccountPreferenceTarget target;
-  final Connection connection;
+
+  /// The media-server connection the account signs in through, or null when
+  /// the account is the DSplay account itself: in the self-hosted login the
+  /// preferences live on that account, not on any mounted media server, so
+  /// there is no connection to resolve a client from.
+  final Connection? connection;
 
   /// The Plex Home-user token for this account, or the account-owner token for
   /// a local profile that signed in as the owner. Never the owner's token for
