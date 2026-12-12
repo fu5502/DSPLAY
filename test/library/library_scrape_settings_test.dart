@@ -84,6 +84,19 @@ Future<HttpServer> _fakePublicMetadataServer(List<String?> authorization) async 
       case '/api/v1/public/metadata/work/tmdb/movie/438631':
       case '/api/v1/metadata/works/tmdb/movie/438631':
         body = const {'image_base': 'https://image.tmdb.org/t/p', 'proxy_images': false, 'work': duneWork};
+      // Matching an unknown title asks the service to identify it first: the
+      // bridge from a sparse match to the rich work (synopsis, genres,
+      // credits) is the whole point of the endpoint.
+      case '/api/v1/public/metadata/identify':
+      case '/api/v1/metadata/identify':
+        body = const {
+          'matched': true,
+          'kind': 'movie',
+          'source': 'tmdb',
+          'image_base': 'https://image.tmdb.org/t/p',
+          'proxy_images': false,
+          'work': duneWork,
+        };
       default:
         body = null;
     }
@@ -303,9 +316,8 @@ void main() {
       expect(requests.map((u) => u.origin), everyElement('https://play.cfanok.com'));
       expect(
         requests.map((u) => u.path),
-        contains(signedInOnOfficial ? '/api/v1/metadata/search' : '/api/v1/public/metadata/search'),
+        contains(signedInOnOfficial ? '/api/v1/metadata/identify' : '/api/v1/public/metadata/identify'),
       );
-      expect(requests.any((uri) => uri.path.endsWith('/identify')), isFalse);
       expect(authorization, isNotEmpty);
       expect(authorization, everyElement(signedInOnOfficial ? 'Bearer test-session' : isNull));
       expect((await dune()).tmdbId, '438631');

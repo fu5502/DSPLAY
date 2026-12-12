@@ -400,9 +400,23 @@ class LibraryScraper {
     var filledEpisodes = 0;
     try {
       if (refreshMatched) {
-        final details = provider is ServerMetadataProvider
-            ? await provider.workFor(provider: seasonProvider!, kind: isShow ? 'show' : 'movie', id: id)
-            : (isShow ? await provider.show(id) : await provider.movie(id));
+        ScrapedTitle details;
+        if (provider is ServerMetadataProvider) {
+          final upgraded = item.metadataSource == 'imdb'
+              ? await _identifyViaServer(
+                  provider,
+                  item,
+                  isShow: isShow,
+                  allowKindChange: true,
+                  isAnime: await _looksLikeAnime(item),
+                )
+              : null;
+          details =
+              upgraded ??
+              await provider.workFor(provider: seasonProvider!, kind: isShow ? 'show' : 'movie', id: id);
+        } else {
+          details = isShow ? await provider.show(id) : await provider.movie(id);
+        }
         final appliedId = await _apply(current, details, folder: await _folderOf(current));
         current = await _rowById(appliedId) ?? current;
         title = details.title;
@@ -603,6 +617,16 @@ class LibraryScraper {
   }) async {
     final explicit = await _localMatchId(item);
     final anime = await _looksLikeAnime(item);
+    ScrapedTitle? identified;
+    if (explicit == null) {
+      identified = await _identifyViaServer(
+        server,
+        item,
+        isShow: item.kind == LibraryKinds.show,
+        allowKindChange: allowKindChange,
+        isAnime: anime,
+      );
+    }
     Future<ScrapedTitle?> lookup(String kind) async {
       if (explicit != null) {
         try {
@@ -616,7 +640,7 @@ class LibraryScraper {
       return server.workFor(provider: candidate.source, kind: kind, id: candidate.id);
     }
 
-    var details = await lookup(item.kind);
+    var details = identified ?? await lookup(item.kind);
     if (details == null && await canChangeKind(item.id)) {
       if (!allowKindChange) return ScrapeOutcome.skipped;
       final otherKind = item.kind == LibraryKinds.movie ? LibraryKinds.show : LibraryKinds.movie;
@@ -865,6 +889,34 @@ class LibraryScraper {
   }
 
   // ─── Matching ──────────────────────────────────────────────────────────
+
+  /// Asks the metadata service to identify a title directly. Unlike a plain
+  /// provider search, the service can bridge a sparse IMDb match to the rich
+  /// TMDB record (full synopsis, genres and credits).
+  Future<ScrapedTitle?> _identifyViaServer(
+    ServerMetadataProvider server,
+    LibraryItemRow item, {
+    required bool isShow,
+    required bool allowKindChange,
+    required bool isAnime,
+  }) async {
+    try {
+      final result = await server.identify(
+        title: item.title,
+        year: item.year,
+        kind: isShow ? LibraryKinds.show : LibraryKinds.movie,
+        isAnime: isAnime,
+        allowKindChange: allowKindChange,
+      );
+      if (!result.matched || result.work == null) return null;
+      final resultKind = result.kind.isEmpty ? item.kind : result.kind;
+      if (resultKind != item.kind && !allowKindChange) return null;
+      return resultKind == item.kind ? result.work : null;
+    } catch (e) {
+      appLogger.d('Metadata identify skipped for "${item.title}": $e');
+      return null;
+    }
+  }
 
   Future<ScrapedCandidate?> _bestCandidate(
     MetadataProvider provider,
@@ -1375,6 +1427,23 @@ class LibraryScraper {
                 ),
               );
       changed |= written > 0;
+      if ((await _repo.genresOf(row.id)).isEmpty && details.genres.isNotEmpty) {
+        await _repo.setGenres(row.id, details.genres);
+        changed = true;
+      }
+      if ((await _repo.creditsOf(row.id)).isEmpty && details.credits.isNotEmpty) {
+        await _repo.setCredits(row.id, [
+          for (final credit in details.credits)
+            (
+              name: credit.name,
+              job: credit.job,
+              character: credit.character,
+              tmdbId: credit.tmdbId,
+              photoSource: credit.photoUrl,
+            ),
+        ]);
+        changed = true;
+      }
     }
     return changed;
   }
@@ -1398,17 +1467,6 @@ class LibraryScraper {
           : initial.id;
       final root = (await _repo.getItem(rootId))?.item;
       if (root == null || root.metadataSource == 'nfo') continue;
-      if (root.id >= 0 &&
-          root.locked &&
-          await _db
-                  .customSelect(
-                    'SELECT 1 FROM cloud_catalog_items WHERE item_id=?',
-                    variables: [Variable.withInt(root.id)],
-                  )
-                  .getSingleOrNull() ==
-              null) {
-        continue;
-      }
 
       final target = _providerAndIdFor(root);
       if (target == null) continue;
@@ -1456,7 +1514,7 @@ class LibraryScraper {
       if (details == null) continue;
       final root = entry.value;
       await _repo.documents.anchor(root.id);
-      if (await _applyHydratedWork(root, details, needsCredits: false)) {
+      if (await _applyHydratedWork(root, details, needsCredits: false, needsGenres: false)) {
         hydrated = true;
       }
     }
@@ -1493,24 +1551,16 @@ class LibraryScraper {
         : initial.id;
     final root = rootId == initial.id ? initial : (await _repo.getItem(rootId))?.item;
     if (root == null || root.metadataSource == 'nfo') return false;
-    if (root.locked &&
-        await _db
-                .customSelect(
-                  'SELECT 1 FROM cloud_catalog_items WHERE item_id=?',
-                  variables: [Variable.withInt(root.id)],
-                )
-                .getSingleOrNull() ==
-            null) {
-      return false;
-    }
 
     final needsSummary = root.summary == null || root.summary!.isEmpty;
     final needsCredits = (await _repo.creditsOf(root.id)).isEmpty;
+    final needsGenres = (await _repo.genresOf(root.id)).isEmpty;
     final needsTotalEpisodes = root.kind == LibraryKinds.show && root.totalEpisodes == null;
     final dynamicArt = _usesDynamicArtwork(root.workKey);
     final needsWorkMeta =
         needsSummary ||
         needsCredits ||
+        needsGenres ||
         needsTotalEpisodes ||
         (!dynamicArt &&
             (root.backdropSource == null ||
@@ -1533,6 +1583,19 @@ class LibraryScraper {
     final server = _serverProvider;
     if (server != null) {
       try {
+        if (root.metadataSource == 'imdb') {
+          final upgraded = await _identifyViaServer(
+            server,
+            root,
+            isShow: root.kind == LibraryKinds.show,
+            allowKindChange: true,
+            isAnime: await _looksLikeAnime(root),
+          );
+          if (upgraded != null && upgraded.source != 'imdb') {
+            await _apply(root, upgraded, folder: await _folderOf(root));
+            return true;
+          }
+        }
         final seasonsToFetch = <({String provider, String id, int season, String? lang})>[];
         final seasonRowsByNum = <int, (LibraryItemRow, List<LibraryItemView>)>{};
         if (needsEpisodes && seasonId != null) {
@@ -1552,7 +1615,12 @@ class LibraryScraper {
         final workKey = '${target.provider}:${root.kind}:${target.id}';
         final details = batch.works[workKey];
         if (details != null) {
-          if (await _applyHydratedWork(root, details, needsCredits: needsCredits)) {
+          if (await _applyHydratedWork(
+            root,
+            details,
+            needsCredits: needsCredits,
+            needsGenres: needsGenres,
+          )) {
             hydrated = true;
           }
         }
@@ -1588,7 +1656,12 @@ class LibraryScraper {
         final details = root.kind == LibraryKinds.movie
             ? await provider.movie(target.id)
             : await provider.show(target.id);
-        if (await _applyHydratedWork(root, details, needsCredits: needsCredits)) {
+        if (await _applyHydratedWork(
+          root,
+          details,
+          needsCredits: needsCredits,
+          needsGenres: needsGenres,
+        )) {
           hydrated = true;
         }
       }
@@ -1610,8 +1683,14 @@ class LibraryScraper {
     return hydrated;
   }
 
-  Future<bool> _applyHydratedWork(LibraryItemRow root, ScrapedTitle details, {required bool needsCredits}) async {
+  Future<bool> _applyHydratedWork(
+    LibraryItemRow root,
+    ScrapedTitle details, {
+    required bool needsCredits,
+    required bool needsGenres,
+  }) async {
     var hydrated = false;
+    var effectiveId = root.id;
     final nextTitle = root.title == root.workKey
         ? _preferredTitle(
             details.title.isEmpty ? root.title : details.title,
@@ -1666,7 +1745,7 @@ class LibraryScraper {
         nextImdb != null ||
         nextTvdb != null ||
         nextSource != null) {
-      await _repo.updateItem(
+      effectiveId = await _repo.updateItem(
         root.id,
         LibraryItemsCompanion(
           title: nextTitle == null ? const Value.absent() : Value(nextTitle),
@@ -1695,7 +1774,7 @@ class LibraryScraper {
       hydrated = true;
     }
     if (needsCredits && details.credits.isNotEmpty) {
-      await _repo.setCredits(root.id, [
+      await _repo.setCredits(effectiveId, [
         for (final credit in details.credits)
           (
             name: credit.name,
@@ -1705,6 +1784,10 @@ class LibraryScraper {
             photoSource: credit.photoUrl,
           ),
       ]);
+      hydrated = true;
+    }
+    if (needsGenres && details.genres.isNotEmpty) {
+      await _repo.setGenres(effectiveId, details.genres);
       hydrated = true;
     }
     return hydrated;

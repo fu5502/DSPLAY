@@ -2409,7 +2409,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
             final bootstrap = widget.sessionBootstrap;
             if (bootstrap != null &&
                 bootstrap.isReadyForHome &&
-                (bootstrap.loginMode == AppLoginMode.selfHosted || bootstrap.initialConnections.isEmpty) &&
+                bootstrap.initialConnections.isEmpty &&
                 !bootstrap.requiresProfilePrompt) {
               binder.primeLocalOnlyStartup(notify: false);
             }

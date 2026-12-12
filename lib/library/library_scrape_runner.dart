@@ -132,7 +132,10 @@ class LibraryScrapeRunner {
                  LEFT JOIN library_catalog_entries c ON c.work_key=d.media_id
                  WHERE d.scope=COALESCE((SELECT scope FROM member_sync_active WHERE singleton=1),'guest')
                    AND d.source_count>0
-                   AND (d.media_id GLOB 'tmdb:*' OR d.media_id GLOB 'douban:*' OR d.media_id GLOB 'bangumi:*')
+                   AND (
+                     d.media_id GLOB 'tmdb:*' OR d.media_id GLOB 'douban:*' OR d.media_id GLOB 'bangumi:*' OR
+                     d.media_id GLOB 'imdb:*' OR d.media_id GLOB 'tvdb:*' OR d.media_id GLOB 'anilist:*'
+                   )
                    AND (c.id IS NULL OR c.title=c.work_key)
                  ORDER BY COALESCE(
                    NULLIF(json_extract(d.overlay,'\$.source_added_at'),0),

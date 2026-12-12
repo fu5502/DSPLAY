@@ -702,12 +702,12 @@ class LocalLibraryClient implements MediaServerClient, StreamQualityClient {
       final bridge = cloudUserDataBridge;
       if (bridge == null || target.workKey.isEmpty) return false;
       try {
-        return await bridge
+        final hydrated = await bridge
             .hydrateCloudItemDetail(target.rootId, target.workKey)
             .timeout(const Duration(seconds: 4), onTimeout: () => false);
+        if (hydrated) return true;
       } catch (e) {
         appLogger.d('Cloud detail hydration error in item($numericId): $e');
-        return false;
       }
     }
     final runner = scrapeRunner;

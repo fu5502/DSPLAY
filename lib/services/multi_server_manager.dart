@@ -109,6 +109,11 @@ class MultiServerManager {
 
   Stream<Map<String, bool>> get statusStream => _statusController.stream;
 
+  /// Current online map for widgets that mount after the latest status
+  /// emission. A broadcast [statusStream] does not replay, so using it alone
+  /// makes an already-online server look offline until the next event.
+  Map<String, bool> get statusSnapshot => Map.unmodifiable(_serverStatus);
+
   /// Publish a snapshot of the per-server online map — subscribers must never
   /// receive the live [_serverStatus] instance. A no-op once [shutdown] or
   /// [dispose] closed the controller, so a health probe or reconnect landing

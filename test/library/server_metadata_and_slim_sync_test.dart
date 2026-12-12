@@ -31,6 +31,7 @@ class _MockMetadataAndAuthServer {
   final HttpServer _server;
   bool proxyImages = true;
   bool searchReturns502 = false;
+  bool identifyEnabled = false;
   final List<String> requestedPaths = <String>[];
   final List<int> requestedSeasons = [];
 
@@ -84,6 +85,27 @@ class _MockMetadataAndAuthServer {
         ..statusCode = HttpStatus.badGateway
         ..headers.contentType = ContentType.json
         ..write(jsonEncode(const {'error': 'tmdb upstream unavailable'}));
+      await request.response.close();
+      return;
+    }
+
+    if (path == '/api/v1/public/metadata/identify' && identifyEnabled) {
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode(const {
+            'matched': true,
+            'kind': 'movie',
+            'source': 'tmdb',
+            'bridged_from': 'imdb',
+            'work_key': 'tmdb:movie:603',
+            'image_base': 'https://image.tmdb.org/t/p',
+            'proxy_images': true,
+            'artwork_proxy_path': '/api/v1/public/metadata/artwork',
+            'work': matrixWork,
+          }),
+        );
       await request.response.close();
       return;
     }
@@ -377,6 +399,120 @@ void main() {
     expect(fileAfterRecovery.matchState, LibraryMatchStates.matched);
   });
 
+  test('new scrapes use identify so the rich TMDB work lands with credits and genres', () async {
+    final server = await _MockMetadataAndAuthServer.start();
+    addTearDown(server.close);
+    server.identifyEnabled = true;
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = LibraryRepository(db);
+    final settings = LibrarySettingsStore(db);
+    final mounts = MountManager(MountRegistry(db));
+    final runner = LibraryScrapeRunner(
+      database: db,
+      repository: repo,
+      settings: settings,
+      mounts: mounts,
+      resolveMetadataEndpoint: () async => (serverUrl: server.baseUrl, accessToken: null, isOfficial: true),
+    );
+    final scans = LibraryScanService(
+      repository: repo,
+      scanner: LibraryScanner(db, repo),
+      mounts: mounts,
+      scrape: runner.scrapePending,
+    );
+    addTearDown(() async {
+      scans.dispose();
+      await mounts.dispose();
+      await db.close();
+    });
+
+    await MountRegistry(db).upsert(
+      const StorageMount(
+        id: 'identify-mount',
+        kind: StorageKind.webdav,
+        displayName: 'Local NAS',
+        config: {MountKeys.baseUrl: 'http://192.168.1.50/dav'},
+      ),
+    );
+    final now = DateTime(2026).millisecondsSinceEpoch;
+    final movieId = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: LibraryKinds.movie,
+        libraryType: LibraryTypes.pending,
+        title: 'The Matrix',
+        sortTitle: 'matrix',
+        year: const Value(1999),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+    final fileId = await repo.upsertFile(
+      mountId: 'identify-mount',
+      path: '/Movies/The.Matrix.1999.mkv',
+      role: LibraryFileRoles.video,
+      scanId: 1,
+      size: 2048,
+      modifiedAt: now,
+    );
+    await repo.linkFile(fileId, movieId);
+
+    await scans.scrapeLibrary();
+
+    expect(scans.scrapeStatus.note, isNull);
+    expect(server.requestedPaths, contains('/api/v1/public/metadata/identify'));
+    final updated = (await repo.getItem(movieId))?.item;
+    expect(updated?.libraryType, LibraryTypes.movie);
+    expect(updated?.metadataSource, 'tmdb');
+    expect(updated?.tmdbId, '603');
+    expect(await repo.genresOf(movieId), isNotEmpty);
+    expect((await repo.creditsOf(movieId)).single.person.name, 'Keanu Reeves');
+  });
+
+  test('identify bridges a sparse IMDb match to rich TMDB metadata', () async {
+    final server = await _MockMetadataAndAuthServer.start();
+    addTearDown(server.close);
+    server.identifyEnabled = true;
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = LibraryRepository(db);
+    final provider = ServerMetadataProvider(serverUrl: server.baseUrl);
+    addTearDown(() async {
+      provider.close();
+      await db.close();
+    });
+
+    final now = DateTime(2026).millisecondsSinceEpoch;
+    final movieId = await repo.insertItem(
+      LibraryItemsCompanion.insert(
+        kind: LibraryKinds.movie,
+        libraryType: LibraryTypes.movie,
+        title: 'The Matrix',
+        sortTitle: 'matrix',
+        year: const Value(1999),
+        imdbId: const Value('tt0133093'),
+        workKey: const Value('imdb:movie:tt0133093'),
+        metadataSource: const Value('imdb'),
+        summary: const Value('Keanu Reeves, Laurence Fishburne'),
+        locked: const Value(true),
+        scrapedAt: Value(now),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    final scraper = LibraryScraper(db, repo, providers: [provider]);
+    final hydrated = await scraper.hydrateWorkDetailsById(movieId);
+
+    expect(hydrated, isTrue);
+    final updated = (await repo.getItem(movieId))?.item;
+    expect(updated?.metadataSource, 'tmdb');
+    expect(updated?.tmdbId, '603');
+    expect(updated?.summary, contains('computer hacker'));
+    expect(await repo.genresOf(movieId), isNotEmpty);
+    expect((await repo.creditsOf(movieId)).single.person.name, 'Keanu Reeves');
+  });
+
   test('hydrateWorkDetailsById fetches missing details via /api/v1/public/metadata/batch', () async {
     final server = await _MockMetadataAndAuthServer.start();
     addTearDown(server.close);
@@ -447,7 +583,9 @@ void main() {
     final scraper = LibraryScraper(db, repo, providers: [provider]);
     expect(await scraper.hydrateRestoredPosters([(await repo.getItem(id))!.item]), true);
     expect((await repo.getItem(id))!.item.title, 'The Matrix');
-    expect(await scraper.hydrateWorkDetailsById(id), true);
+    await scraper.hydrateWorkDetailsById(id);
+    expect((await repo.getItem(id))!.item.summary, contains('computer hacker'));
+    expect((await repo.creditsOf(id)).single.person.name, 'Keanu Reeves');
     expect((await repo.getItem(id))!.item.locked, true);
     expect(await db.customSelect('SELECT 1 FROM library_items WHERE sync_mark IS NOT NULL').get(), isEmpty);
   });

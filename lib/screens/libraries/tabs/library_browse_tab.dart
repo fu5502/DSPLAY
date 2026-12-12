@@ -739,6 +739,13 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
             }
           }
         }
+        if (_selectedSort == null) {
+          final defaultSort = _defaultDateAddedSort(loaded.sorts);
+          if (defaultSort != null) {
+            _selectedSort = defaultSort;
+            _isSortDescending = defaultSort.isDefaultDescending;
+          }
+        }
       });
       _notifyFiltersActive();
 
@@ -757,10 +764,14 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
       if (isPending) {
         await _loadItems(loadGeneration: generation, libraryGlobalKey: libraryGlobalKey, epoch: epoch);
       } else {
-        await Future.wait([
-          _loadItems(loadGeneration: generation, libraryGlobalKey: libraryGlobalKey, epoch: epoch),
-          _loadFirstCharacters(requestId: firstCharactersGeneration),
-        ]);
+        if (_isTitleSort) {
+          await Future.wait([
+            _loadItems(loadGeneration: generation, libraryGlobalKey: libraryGlobalKey, epoch: epoch),
+            _loadFirstCharacters(requestId: firstCharactersGeneration),
+          ]);
+        } else {
+          await _loadItems(loadGeneration: generation, libraryGlobalKey: libraryGlobalKey, epoch: epoch);
+        }
       }
     } catch (e, stackTrace) {
       if (!isCurrentLibraryLoad(generation, libraryGlobalKey)) return;
@@ -1051,6 +1062,16 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
     };
   }
 
+  /// Libraries default to newest-added first. Backends expose the same field
+  /// under slightly different keys (`addedAt`, `added`, `dateAdded`).
+  static MediaSort? _defaultDateAddedSort(List<MediaSort> sorts) {
+    for (final key in const ['addedAt', 'added', 'dateAdded', 'added_at']) {
+      final sort = sorts.where((s) => s.key == key).firstOrNull;
+      if (sort != null) return sort;
+    }
+    return null;
+  }
+
   List<String> _getGroupingOptions() {
     return libraryBrowseGroupingOptions(widget.library, canGroupByFolders: widget.canGroupByFolders);
   }
@@ -1221,6 +1242,13 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
       if (_selectedSort != null && sorts.every((s) => s.key != _selectedSort!.key)) {
         _selectedSort = null;
         _isSortDescending = false;
+      }
+      if (_selectedSort == null) {
+        final defaultSort = _defaultDateAddedSort(sorts);
+        if (defaultSort != null) {
+          _selectedSort = defaultSort;
+          _isSortDescending = defaultSort.isDefaultDescending;
+        }
       }
     });
     unawaited(_loadItems());
@@ -1404,7 +1432,6 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
         _isSortDescending = false;
       });
       _loadItems();
-      _loadFirstCharacters();
       // Persist the clear — otherwise the stored sort resurrects on the
       // next restore (tab switch, cold start).
       StorageService.getInstance().then((storage) {
@@ -1419,7 +1446,7 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
         storage.saveLibrarySort(widget.library.globalKey, sort.key, descending: descending);
       });
       _loadItems();
-      _loadFirstCharacters();
+      if (_isTitleSort) _loadFirstCharacters();
     }
   }
 
@@ -1533,12 +1560,13 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
 
   /// Whether the alpha jump bar should be shown.
   /// Only shown when sorting by title (titleSort) and not in folders mode.
-  bool get _isTitleSortDescending {
-    if (!_isSortDescending) return false;
+  bool get _isTitleSort {
     final key = _selectedSort?.key.toLowerCase();
     if (key == null || key.isEmpty) return false;
     return key == 'title' || key == 'name' || key == 'sortname' || key.startsWith('titlesort');
   }
+
+  bool get _isTitleSortDescending => _isSortDescending && _isTitleSort;
 
   bool get _shouldShowAlphaJumpBar =>
       !_isPendingLibrary &&

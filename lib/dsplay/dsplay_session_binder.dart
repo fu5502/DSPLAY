@@ -463,6 +463,10 @@ class DSplaySessionBinder extends ChangeNotifier {
       _externalClients = clients;
       _lastExternalRefreshError = null;
       serverManager.registerSelfHostedServers(primary, clients);
+      // Registration alone carries no health state. Probe immediately so
+      // external servers show Online (or a real failure) without waiting for
+      // the user to open the external-library management page.
+      unawaited(serverManager.probeSelfHostedExternals());
       _syncVisibleServerIds(includeLocal: false);
       if (!_disposed) notifyListeners();
     } catch (e) {
@@ -560,20 +564,28 @@ class DSplaySessionBinder extends ChangeNotifier {
         final sw = Stopwatch()..start();
         await pending;
         pendingWaitMs = sw.elapsedMilliseconds;
-      } else if (full || libraryChanged) {
-        final extSw = Stopwatch()..start();
-        await _mountDirectCloudExternalServers();
-        mountExternalMs = extSw.elapsedMilliseconds;
-        final mountsSw = Stopwatch()..start();
-        await localLibraryClient.refreshMounts();
-        refreshMountsMs = mountsSw.elapsedMilliseconds;
-        if (!_disposed) {
-          unawaited(localLibraryClient.mountManager.probeAll());
+      } else {
+        // Projection changes are not guaranteed on a cold start: the cached
+        // snapshot can already be current. Reconcile the direct external
+        // clients when nothing is mounted yet, otherwise their online probes
+        // never run until the user opens the source/library management page.
+        if (full || libraryChanged || _directCloudExternalServerIds.isEmpty) {
+          final extSw = Stopwatch()..start();
+          await _mountDirectCloudExternalServers();
+          mountExternalMs = extSw.elapsedMilliseconds;
         }
-        if (libraryChanged) {
-          _notifyLocalLibraryMutated();
+        if (full || libraryChanged) {
+          final mountsSw = Stopwatch()..start();
+          await localLibraryClient.refreshMounts();
+          refreshMountsMs = mountsSw.elapsedMilliseconds;
+          if (!_disposed) {
+            unawaited(localLibraryClient.mountManager.probeAll());
+          }
+          if (libraryChanged) {
+            _notifyLocalLibraryMutated();
+          }
+          notifyListeners();
         }
-        notifyListeners();
       }
       if (libraryChanged || full) {
         final runner = localLibraryClient.scrapeRunner;

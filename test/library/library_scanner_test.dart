@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dsplay/database/app_database.dart';
 import 'package:dsplay/library/library_repository.dart';
+import 'package:dsplay/library/library_scan_service.dart';
 import 'package:dsplay/library/library_scanner.dart';
 import 'package:dsplay/library/local_library_client.dart';
 import 'package:dsplay/storage/mount_manager.dart';
@@ -158,6 +159,42 @@ void main() {
       ('Breaking Bad', 0),
       ('Zero', null),
     ]);
+  });
+
+  test('incremental rescan reports changes only when a video is added', () async {
+    driver.add('/Movies/First.Movie.2024.mkv', modifiedAt: 100);
+
+    final first = await scanner.scan(mount(), driver);
+    expect(first.cancelled, isFalse);
+    expect(first.hasChanges, isTrue);
+
+    final unchanged = await scanner.scan(mount(), driver);
+    expect(unchanged.cancelled, isFalse);
+    expect(unchanged.hasChanges, isFalse);
+
+    driver.add('/Movies/Second.Movie.2025.mkv', modifiedAt: 200);
+    final added = await scanner.scan(mount(), driver);
+    expect(added.cancelled, isFalse);
+    expect(added.hasChanges, isTrue);
+    expect(added.touchedDirectories, contains('/Movies'));
+  });
+
+  test('file mounts are eligible for incremental update checks', () {
+    const smb = StorageMount(
+      id: 'smb',
+      kind: StorageKind.smb,
+      displayName: 'SMB',
+      config: {MountKeys.autoIncrementalScan: true},
+    );
+    const webdav = StorageMount(
+      id: 'dav',
+      kind: StorageKind.webdav,
+      displayName: 'WebDAV',
+      config: {MountKeys.autoIncrementalScan: true},
+    );
+
+    expect(LibraryScanService.supportsIncremental(smb), isTrue);
+    expect(LibraryScanService.supportsIncremental(webdav), isTrue);
   });
 
   test('a library tab shows continue watching, recent, history and recommendations for its shelf only', () async {

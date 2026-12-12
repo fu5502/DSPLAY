@@ -91,6 +91,16 @@ class LibraryScanner {
     return await quarkLastSuccessfulScan(mount) != null;
   }
 
+  Future<bool> hasFilesystemBaseline(StorageMount mount) async {
+    return await filesystemLastSuccessfulScan(mount) != null;
+  }
+
+  Future<DateTime?> filesystemLastSuccessfulScan(StorageMount mount) async {
+    final state = await _state(mount.id);
+    final finishedAt = state?.finishedAt;
+    return finishedAt == null ? null : DateTime.fromMillisecondsSinceEpoch(finishedAt);
+  }
+
   Future<DateTime?> quarkLastSuccessfulScan(StorageMount mount) async {
     final root = mount.configString(MountKeys.rootFolderId) ?? QuarkStorageDriver.defaultRootFolderId;
     final state = await _state(mount.id);
@@ -132,6 +142,8 @@ class LibraryScanner {
     var directoriesDone = 0;
     var filesSeen = 0;
     var videos = 0;
+    var hasChanges = false;
+    final touchedDirectories = <String>{};
 
     try {
       while (queue.isNotEmpty) {
@@ -165,6 +177,8 @@ class LibraryScanner {
         final files = entries.where((e) => !e.isDirectory && mount.isFileAllowed(e.path)).toList();
         final recorded = await _recordDirectory(mount, directory.path, files, run.scanId);
         videos += recorded.videos;
+        hasChanges |= recorded.changed;
+        if (recorded.changed) touchedDirectories.add(directory.path);
         if (recorded.addedPending) onPendingVideosAdded?.call();
         filesSeen += files.length;
         directoriesDone++;
@@ -199,7 +213,12 @@ class LibraryScanner {
               : Value('${quark.rootFolderId}:$watermark'),
         ),
       );
-      return ScanResult(videos: videos, cancelled: false);
+      return ScanResult(
+        videos: videos,
+        cancelled: false,
+        hasChanges: hasChanges || restart,
+        touchedDirectories: touchedDirectories.isEmpty ? null : touchedDirectories,
+      );
     });
   }
 
@@ -473,7 +492,7 @@ class LibraryScanner {
 
   /// Records the files of one directory. Returns the number of videos and whether
   /// any video was newly filed as pending metadata lookup.
-  Future<({int videos, bool addedPending})> _recordDirectory(
+  Future<({int videos, bool addedPending, bool changed})> _recordDirectory(
     StorageMount mount,
     String directory,
     List<StorageEntry> files,
@@ -491,7 +510,9 @@ class LibraryScanner {
         others.add((file, LibraryFileRoles.artwork));
       }
     }
-    if (videos.isEmpty && others.isEmpty) return (videos: 0, addedPending: false);
+    if (videos.isEmpty && others.isEmpty) {
+      return (videos: 0, addedPending: false, changed: false);
+    }
 
     final folders = [
       for (final segment in StoragePath.segments(directory).reversed.take(3)) MediaNameParser.parseFolder(segment),
@@ -500,6 +521,7 @@ class LibraryScanner {
     final numbered = parsed.values.where((p) => p.episode != null || p.looseEpisode != null).length;
 
     var anyPendingAdded = false;
+    var anyChanged = false;
     await _db.transaction(() async {
       final videoIds = <String, int>{};
       final touchedLeafIds = <int>{};
@@ -507,6 +529,12 @@ class LibraryScanner {
         final name = parsed[video.path]!;
         final classified = MediaClassifier.classify(file: name, folders: folders, numberedSiblings: numbered);
         final previous = await _prepareFile(mount, video);
+        if (previous == null ||
+            previous.remoteId != video.id ||
+            previous.size != video.size ||
+            previous.modifiedAt != video.modifiedAt?.millisecondsSinceEpoch) {
+          anyChanged = true;
+        }
         final id = await _repo.upsertFile(
           mountId: mount.id,
           path: video.path,
@@ -538,7 +566,13 @@ class LibraryScanner {
       }
 
       for (final (:subtitle, :owner, :language) in matchSubtitles(files)) {
-        await _prepareFile(mount, subtitle);
+        final previous = await _prepareFile(mount, subtitle);
+        if (previous == null ||
+            previous.remoteId != subtitle.id ||
+            previous.size != subtitle.size ||
+            previous.modifiedAt != subtitle.modifiedAt?.millisecondsSinceEpoch) {
+          anyChanged = true;
+        }
         await _repo.upsertFile(
           mountId: mount.id,
           path: subtitle.path,
@@ -553,7 +587,13 @@ class LibraryScanner {
       }
 
       for (final (file, role) in others) {
-        await _prepareFile(mount, file);
+        final previous = await _prepareFile(mount, file);
+        if (previous == null ||
+            previous.remoteId != file.id ||
+            previous.size != file.size ||
+            previous.modifiedAt != file.modifiedAt?.millisecondsSinceEpoch) {
+          anyChanged = true;
+        }
         await _repo.upsertFile(
           mountId: mount.id,
           path: file.path,
@@ -569,7 +609,7 @@ class LibraryScanner {
         await _repo.refreshSourceAddedTimesForLeaves(touchedLeafIds);
       }
     });
-    return (videos: videos.length, addedPending: anyPendingAdded);
+    return (videos: videos.length, addedPending: anyPendingAdded, changed: anyChanged);
   }
 
   /// Bumped whenever parsing or classification changes in a way that files

@@ -4,15 +4,19 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
 import '../library_cloud/cloud_mount_mirror.dart';
+import '../media/ids.dart';
+import '../media/library_change_event.dart';
 import '../storage/drivers/quark_storage_driver.dart';
 import '../storage/mount_manager.dart';
 import '../storage/storage_driver.dart';
 import '../storage/storage_mount.dart';
 import '../storage/storage_path.dart';
 import '../utils/app_logger.dart';
+import '../utils/library_content_notifier.dart';
 import '../utils/quark_scan_log.dart';
 import 'library_repository.dart';
 import 'library_scanner.dart';
+import 'local_library_client.dart';
 
 class LibraryScrapeOutcome {
   const LibraryScrapeOutcome({this.note, this.hasChanges = false, this.failed = 0, this.firstFailure});
@@ -184,6 +188,13 @@ class LibraryScanService extends ChangeNotifier {
     for (final listener in _libraryListeners.toList()) {
       listener();
     }
+    LibraryContentNotifier().notifyChanged(
+      LibraryChangeEvent(
+        serverId: ServerId(LocalLibraryClient.localServerId),
+        itemsAdded: true,
+        itemsUpdated: true,
+      ),
+    );
   }
 
   final LibraryRepository repository;
@@ -220,10 +231,36 @@ class LibraryScanService extends ChangeNotifier {
 
   bool canScan(String mountId) => _update == null && !_running.containsKey(mountId);
 
-  static bool supportsIncremental(StorageMount mount) =>
-      mount.kind == StorageKind.quark && QuarkMode.parse(mount.configString(MountKeys.quarkMode)).supportsIncremental;
+  static bool supportsIncremental(StorageMount mount) {
+    if (!mount.canScanOnDevice || CloudMountMirror.isCloudMountId(mount.id)) return false;
+    if (mount.kind == StorageKind.quark) {
+      return QuarkMode.parse(mount.configString(MountKeys.quarkMode)).supportsIncremental;
+    }
+    return true;
+  }
 
-  Future<bool> hasIncrementalBaseline(StorageMount mount) => _libraryScanner.hasQuarkBaseline(mount);
+  static bool _autoIncrementalEnabled(StorageMount mount) {
+    final configured = mount.config[MountKeys.autoIncrementalScan];
+    if (configured is bool) return configured;
+    // File-backed mounts have no provider-side change feed. Keeping their
+    // periodic scan enabled by default is what makes newly added files appear
+    // without the user having to find a separate toggle.
+    return mount.kind != StorageKind.quark;
+  }
+
+  Future<bool> hasIncrementalBaseline(StorageMount mount) => mount.kind == StorageKind.quark
+      ? _libraryScanner.hasQuarkBaseline(mount)
+      : _libraryScanner.hasFilesystemBaseline(mount);
+
+  Duration _incrementalInterval(StorageMount mount) {
+    final minutes = mount.configInt(MountKeys.autoIncrementalIntervalMinutes);
+    if (minutes == null || minutes <= 0) {
+      return mount.kind == StorageKind.quark
+          ? automaticInterval
+          : const Duration(minutes: MountKeys.defaultAutoIncrementalIntervalMinutes);
+    }
+    return Duration(minutes: minutes.clamp(1, 1440));
+  }
 
   String? _incrementalBlocker(bool Function() canRun) {
     if (_disposed) return '扫描服务已关闭';
@@ -253,7 +290,7 @@ class LibraryScanService extends ChangeNotifier {
     try {
       var nextCheck = automaticInterval;
       final due = <StorageMount>[];
-      final mounts = (await _mountManager.registry.list()).where((m) => m.kind == StorageKind.quark).toList();
+      final mounts = (await _mountManager.registry.list()).where(supportsIncremental).toList();
       bool local(StorageMount m) => m.canScanOnDevice && !CloudMountMirror.isCloudMountId(m.id);
       _automaticFailures.removeWhere((id, _) => !mounts.any((m) => m.id == id && local(m)));
       for (final mount in mounts) {
@@ -261,11 +298,11 @@ class LibraryScanService extends ChangeNotifier {
         final skip = switch (mount) {
           _ when !local(mount) => '此挂载不在本机扫描',
           _ when allowedMountIds != null && !allowedMountIds.contains(mount.id) => '不在本次检查范围',
-          _ when !force && !mount.configBool(MountKeys.autoIncrementalScan) => '未开启自动增量扫描',
+          _ when !force && !_autoIncrementalEnabled(mount) => '未开启自动增量扫描',
           _ when !_mountManager.isMountOnline(mount.id) =>
             _mountManager.statusOf(mount.id) == MountOnlineStatus.authExpired ? '登录已过期' : '挂载离线',
-          _ when !supportsIncremental(mount) => '当前夸克模式不支持增量',
-          _ when cookie == null => '缺少登录凭据',
+          _ when !supportsIncremental(mount) => '当前媒体源不支持增量',
+          _ when mount.kind == StorageKind.quark && cookie == null => '缺少登录凭据',
           _ => null,
         };
         void skipped(String reason) =>
@@ -275,7 +312,9 @@ class LibraryScanService extends ChangeNotifier {
           skipped(skip);
           continue;
         }
-        final lastScan = await _libraryScanner.quarkLastSuccessfulScan(mount);
+        final lastScan = mount.kind == StorageKind.quark
+            ? await _libraryScanner.quarkLastSuccessfulScan(mount)
+            : await _libraryScanner.filesystemLastSuccessfulScan(mount);
         if (lastScan == null) {
           skipped('当前根目录没有可用的增量断点，需要先完成一次全量扫描');
           continue;
@@ -289,18 +328,19 @@ class LibraryScanService extends ChangeNotifier {
           skipped('上次请求失败，${(failure.retryAt.difference(now).inMilliseconds / 1000).ceil()} 秒后重试');
           continue;
         }
+        final interval = _incrementalInterval(mount);
         final elapsed = now.difference(lastScan);
-        if (!force && !elapsed.isNegative && elapsed < automaticInterval) {
-          final remaining = automaticInterval - elapsed;
+        if (!force && !elapsed.isNegative && elapsed < interval) {
+          final remaining = interval - elapsed;
           if (remaining < nextCheck) nextCheck = remaining;
           continue;
         }
         due.add(mount);
-        if (QuarkScanLog.isManual && !mount.configBool(MountKeys.autoIncrementalScan)) {
+        if (QuarkScanLog.isManual && !_autoIncrementalEnabled(mount)) {
           QuarkScanLog.event('${QuarkScanLog.source(mount.id)} 后台自动增量已关闭，本次按手动刷新检查');
         }
       }
-      if (QuarkScanLog.isManual) QuarkScanLog.event('检查到 ${mounts.length} 个夸克挂载，选中 ${due.length} 个执行增量');
+      if (QuarkScanLog.isManual) QuarkScanLog.event('检查到 ${mounts.length} 个可增量媒体源，选中 ${due.length} 个执行增量');
       if (canRun()) {
         final started = await _updateMounts(due, LibraryUpdateMode.incremental, canRun: canRun);
         if (!started && due.isNotEmpty && QuarkScanLog.isManual) QuarkScanLog.event('扫描未启动，服务状态或运行中的任务已变化');
@@ -707,10 +747,11 @@ class LibraryScanService extends ChangeNotifier {
         }
       }
 
-      final result = mode == LibraryUpdateMode.incremental
+      final incrementalQuark = mode == LibraryUpdateMode.incremental && driver is QuarkStorageDriver;
+      final result = incrementalQuark
           ? await _libraryScanner.scanQuarkIncremental(
               mount,
-              driver as QuarkStorageDriver,
+              driver,
               cancel: token,
               onProgress: onProgress,
             )
@@ -743,19 +784,21 @@ class LibraryScanService extends ChangeNotifier {
         return null;
       }
       LibraryScanner.logFailure(mount, e);
-      if (mount.kind == StorageKind.quark) {
-        final attempts = ((_automaticFailures[mount.id]?.attempts ?? 0) + 1).clamp(1, 4);
-        _automaticFailures[mount.id] = (
-          attempts: attempts,
-          retryAt: clock.now().add(automaticInterval * (1 << attempts)),
-          rejectedCookie: e is StorageException && e.kind == StorageErrorKind.unauthorized
-              ? mount.secret(MountKeys.secretCookie)
-              : null,
-        );
-        if (silent) {
-          final kind = e is StorageException ? e.kind.name : e.runtimeType.toString();
-          QuarkScanLog.warning('${QuarkScanLog.source(mount.id)} 增量任务失败，错误=$kind');
-        }
+      // Every mount backs off after a failure. A file-backed share has no
+      // provider-side change feed, so without a retry deadline the automatic
+      // loop would re-walk an erroring SMB/WebDAV/OneDrive tree on every tick
+      // (a failed scan never advances its own last-successful-scan mark).
+      final attempts = ((_automaticFailures[mount.id]?.attempts ?? 0) + 1).clamp(1, 4);
+      _automaticFailures[mount.id] = (
+        attempts: attempts,
+        retryAt: clock.now().add(automaticInterval * (1 << attempts)),
+        rejectedCookie: e is StorageException && e.kind == StorageErrorKind.unauthorized
+            ? mount.secret(MountKeys.secretCookie)
+            : null,
+      );
+      if (silent) {
+        final kind = e is StorageException ? e.kind.name : e.runtimeType.toString();
+        QuarkScanLog.warning('${QuarkScanLog.source(mount.id)} 增量任务失败，错误=$kind');
       }
       final message = e is StorageException ? e.message : '$e';
       if (job != null) {

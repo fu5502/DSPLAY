@@ -796,6 +796,7 @@ class _CloudSourcesScreenState extends State<CloudSourcesScreen> {
       final serverManager = binder.serverManager;
       return StreamBuilder<Map<String, bool>>(
         stream: serverManager.statusStream,
+        initialData: serverManager.statusSnapshot,
         builder: (context, _) {
           return ValueListenableBuilder<Set<String>>(
             valueListenable: serverManager.probingServerIds,

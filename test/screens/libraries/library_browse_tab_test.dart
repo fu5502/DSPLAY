@@ -341,6 +341,8 @@ void main() {
 
     final harness = _PlexBrowseHarness();
     addTearDown(harness.dispose);
+    final storage = await StorageService.getInstance();
+    await storage.saveLibrarySort(harness.library.globalKey, 'titleSort', descending: false);
 
     await pumpLibraryTab(
       tester,
@@ -375,6 +377,8 @@ void main() {
 
     final harness = _PlexBrowseHarness();
     addTearDown(harness.dispose);
+    final storage = await StorageService.getInstance();
+    await storage.saveLibrarySort(harness.library.globalKey, 'titleSort', descending: false);
 
     await pumpLibraryTab(
       tester,

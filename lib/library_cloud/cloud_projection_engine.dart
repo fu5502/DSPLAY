@@ -1121,6 +1121,7 @@ class CloudProjectionEngine {
         }
 
         _lastDetailHydratedAt[trimmedKey] = DateTime.now();
+        onUserDataUpdated?.call();
         return true;
       } catch (e) {
         appLogger.d('Cloud detail hydration skipped for "$trimmedKey": $e');
