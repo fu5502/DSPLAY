@@ -295,7 +295,7 @@ extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
     }
     final hit = _edgeAdjustmentSurfaceHit(event.position);
     _handleEdgeAdjustmentEvent(
-      _mobileTouchGesturesAllowed && hit != null
+      _mobileEdgeAdjustmentAllowed && hit != null
           ? _edgeAdjustmentTracker.pointerDown(
               event.pointer,
               hit.position,
@@ -322,7 +322,10 @@ extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
       _cancelEdgeAdjustmentGesture();
       return;
     }
-    if (!_mobileTouchGesturesAllowed) {
+    // A 2x-speed hold owns the pointer: drifting past the slop while the
+    // viewer holds to speed up must not turn into a brightness or volume
+    // change that also cancels the hold.
+    if (!_mobileEdgeAdjustmentAllowed || _isLongPressing) {
       _cancelEdgeAdjustmentGesture();
       return;
     }
@@ -372,6 +375,12 @@ extension _PlexVideoControlsPlaybackInputMethods on PlexVideoControlsState {
         !_pipService.isPipActive.value &&
         !widget.chromeController.contentStripVisible;
   }
+
+  /// Brightness/volume swipes own the picture only while the chrome is down.
+  /// With the chrome up, a vertical swipe belongs to the content strip
+  /// (chapters/queue), which the same movement would otherwise drag while it
+  /// silently changed the level underneath.
+  bool get _mobileEdgeAdjustmentAllowed => _mobileTouchGesturesAllowed && !widget.chromeController.controlsVisible;
 
   ({Offset position, Size size})? _edgeAdjustmentSurfaceHit(Offset globalPosition) {
     final renderObject = context.findRenderObject();

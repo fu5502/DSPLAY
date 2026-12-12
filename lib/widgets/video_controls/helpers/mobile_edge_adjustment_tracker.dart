@@ -40,6 +40,20 @@ double mobileEdgeAdjustmentZoneWidth(Size size) {
   return math.min(preferredWidth, size.width / 2);
 }
 
+/// The side a vertical swipe adjusts: the whole picture is a swipe surface, the
+/// left half for brightness and the right half for volume, so a phone viewer
+/// does not have to find a narrow edge band. The top and bottom bars stay out
+/// of it — their buttons and sliders keep their own taps and drags.
+MobileEdgeAdjustmentSide? mobileEdgeAdjustmentSideForPosition({required Offset position, required Size size}) {
+  final dimensions = mobileSkipZoneDimensions(size);
+  final inVerticalRange = position.dy > dimensions.topExclude && position.dy < (size.height - dimensions.bottomExclude);
+  if (!inVerticalRange) return null;
+  return position.dx < size.width / 2 ? MobileEdgeAdjustmentSide.left : MobileEdgeAdjustmentSide.right;
+}
+
+/// The narrow edge band, kept for the content strip: a press that lands in it
+/// belongs to the swipe gesture, not to the strip's own drag (#1810), and the
+/// strip must keep working across the middle of the picture.
 MobileEdgeAdjustmentSide? mobileEdgeAdjustmentZoneForPosition({required Offset position, required Size size}) {
   final dimensions = mobileSkipZoneDimensions(size);
   final inVerticalRange = position.dy > dimensions.topExclude && position.dy < (size.height - dimensions.bottomExclude);
@@ -82,7 +96,7 @@ class MobileEdgeAdjustmentTracker {
     if (_activePointers.length > 1) return _cancelTracking(clearPointers: false, blockUntilAllPointersUp: true);
     if (_trackedPointer != null) return const MobileEdgeAdjustmentEvent.none();
 
-    final side = mobileEdgeAdjustmentZoneForPosition(position: position, size: size);
+    final side = mobileEdgeAdjustmentSideForPosition(position: position, size: size);
     if (side == null || (isSideEnabled != null && !isSideEnabled(side))) {
       return const MobileEdgeAdjustmentEvent.none();
     }

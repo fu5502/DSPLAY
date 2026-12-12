@@ -5,7 +5,7 @@ import 'package:dsplay/widgets/video_controls/helpers/mobile_edge_adjustment_tra
 void main() {
   const size = Size(1000, 600);
 
-  test('classifies narrow left and right edge zones', () {
+  test('classifies narrow left and right edge zones for the content strip', () {
     expect(
       mobileEdgeAdjustmentZoneForPosition(position: const Offset(40, 300), size: size),
       MobileEdgeAdjustmentSide.left,
@@ -17,9 +17,44 @@ void main() {
     expect(mobileEdgeAdjustmentZoneForPosition(position: const Offset(200, 300), size: size), isNull);
   });
 
+  test('the whole left half adjusts brightness and the right half volume', () {
+    expect(
+      mobileEdgeAdjustmentSideForPosition(position: const Offset(40, 300), size: size),
+      MobileEdgeAdjustmentSide.left,
+    );
+    expect(
+      mobileEdgeAdjustmentSideForPosition(position: const Offset(200, 300), size: size),
+      MobileEdgeAdjustmentSide.left,
+    );
+    expect(
+      mobileEdgeAdjustmentSideForPosition(position: const Offset(499, 300), size: size),
+      MobileEdgeAdjustmentSide.left,
+    );
+    expect(
+      mobileEdgeAdjustmentSideForPosition(position: const Offset(501, 300), size: size),
+      MobileEdgeAdjustmentSide.right,
+    );
+    expect(
+      mobileEdgeAdjustmentSideForPosition(position: const Offset(800, 300), size: size),
+      MobileEdgeAdjustmentSide.right,
+    );
+  });
+
   test('respects top and bottom exclusion bands', () {
     expect(mobileEdgeAdjustmentZoneForPosition(position: const Offset(40, 20), size: size), isNull);
     expect(mobileEdgeAdjustmentZoneForPosition(position: const Offset(960, 580), size: size), isNull);
+    expect(mobileEdgeAdjustmentSideForPosition(position: const Offset(40, 20), size: size), isNull);
+    expect(mobileEdgeAdjustmentSideForPosition(position: const Offset(960, 580), size: size), isNull);
+  });
+
+  test('a swipe anywhere on a half picks that half\'s control', () {
+    final tracker = MobileEdgeAdjustmentTracker(verticalSlop: 10, verticalDominance: 1.5);
+    expect(tracker.pointerDown(1, const Offset(250, 300), size).side, MobileEdgeAdjustmentSide.left);
+    expect(tracker.pointerMove(1, const Offset(252, 250)).side, MobileEdgeAdjustmentSide.left);
+    tracker.pointerUp(1, const Offset(252, 250));
+
+    expect(tracker.pointerDown(2, const Offset(750, 300), size).side, MobileEdgeAdjustmentSide.right);
+    expect(tracker.pointerMove(2, const Offset(748, 250)).side, MobileEdgeAdjustmentSide.right);
   });
 
   test('activates only after vertically dominant movement', () {
