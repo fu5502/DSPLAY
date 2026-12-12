@@ -1,5 +1,6 @@
 import '../database/app_database.dart';
 import '../services/credential_vault.dart';
+import '../services/dsplay_server.dart';
 import 'scrapers/tmdb_provider.dart';
 
 /// How the scrapers are configured.
@@ -96,7 +97,7 @@ class LibrarySettingsStore {
       language: rows[_language] ?? ScraperSettings.defaultLanguage,
       proxy: rows[_proxy] ?? '',
       bangumiEnabled: rows[_bangumiEnabled] != 'false',
-      metadataServerUrl: rows[_metadataServerUrl] ?? '',
+      metadataServerUrl: migrateOfficialServerUrl(rows[_metadataServerUrl] ?? ''),
       metadataAccessToken: storedToken == null ? '' : await CredentialVault.reveal(storedToken) ?? '',
     );
   }

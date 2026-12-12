@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import '../services/dsplay_server.dart';
+
 enum AppLoginMode {
   offline,
   selfHosted;
@@ -89,7 +91,7 @@ class SelfHostedSession {
     while (url.endsWith('/')) {
       url = url.substring(0, url.length - 1);
     }
-    return url;
+    return migrateOfficialServerUrl(url);
   }
 
   Map<String, dynamic> toJson() => {
