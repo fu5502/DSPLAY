@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
 import { CapabilitiesSection } from './components/CapabilitiesSection'
-import { DevicesSection } from './components/DevicesSection'
 import { DownloadSection } from './components/DownloadSection'
 import { Footer } from './components/Footer'
 import { HelpModal } from './components/HelpModal'
@@ -10,32 +9,29 @@ import { Navbar } from './components/Navbar'
 import { SourcesSection } from './components/SourcesSection'
 import { useDetectOS } from './hooks/useDetectOS'
 import { useLatestRelease } from './hooks/useLatestRelease'
-import type { LightboxItem, ModalId } from './types'
+import type { LightboxItem, ModalId, PlatformId } from './types'
 
 export function App() {
-  const { version, isLive } = useLatestRelease()
+  const { version } = useLatestRelease()
   const detectedOS = useDetectOS()
 
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>(detectedOS.platform)
   const [activeModal, setActiveModal] = useState<ModalId | null>(null)
-  const [highlightPulse, setHighlightPulse] = useState(false)
   const [lightboxState, setLightboxState] = useState<{
     items: LightboxItem[]
     index: number
   } | null>(null)
 
-  const handleJumpDownload = useCallback(() => {
-    const targetCardId = `download-${detectedOS.platformCard}`
-    const cardEl =
-      document.getElementById(targetCardId) || document.getElementById('download')
-    if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-    setHighlightPulse(false)
-    window.requestAnimationFrame(() => {
-      setHighlightPulse(true)
-    })
-    window.setTimeout(() => setHighlightPulse(false), 2800)
-  }, [detectedOS.platformCard])
+  const handleJumpDownload = useCallback(
+    (platform?: PlatformId) => {
+      setSelectedPlatform(platform ?? detectedOS.platform)
+      const downloadEl = document.getElementById('download')
+      if (downloadEl) {
+        downloadEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    },
+    [detectedOS.platform],
+  )
 
   const handleOpenLightbox = useCallback(
     (items: LightboxItem[], startIndex: number) => {
@@ -45,17 +41,13 @@ export function App() {
   )
 
   return (
-    <div className="cinema-backdrop min-h-screen text-zinc-100">
-      <Navbar
-        version={version}
-        isLiveVersion={isLive}
-        onJumpDownload={handleJumpDownload}
-      />
+    <div className="min-h-screen bg-black text-[#f5f5f7]">
+      <Navbar onJumpDownload={() => handleJumpDownload()} />
 
       <main>
         <HeroPreview
           version={version}
-          detectedOsLabel={detectedOS.label}
+          detectedOS={detectedOS}
           onJumpDownload={handleJumpDownload}
           onOpenModal={setActiveModal}
           onOpenLightbox={handleOpenLightbox}
@@ -65,13 +57,11 @@ export function App() {
 
         <CapabilitiesSection onOpenLightbox={handleOpenLightbox} />
 
-        <DevicesSection onOpenLightbox={handleOpenLightbox} />
-
         <DownloadSection
           version={version}
-          detectedPlatform={detectedOS.platformCard}
-          detectedOsLabel={detectedOS.label}
-          highlightPulse={highlightPulse}
+          selectedPlatform={selectedPlatform}
+          detectedPlatform={detectedOS.platform}
+          onSelectPlatform={setSelectedPlatform}
           onOpenModal={setActiveModal}
         />
       </main>

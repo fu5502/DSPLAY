@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export const FALLBACK_VERSION = 'v2.27.3'
+export const FALLBACK_VERSION = 'v2.27.17'
 const RELEASE_API_URL = 'https://api.github.com/repos/fu5502/DSPLAY/releases/latest'
 const CACHE_KEY = 'dsplay_latest_release_v1'
 const CACHE_TTL_MS = 1000 * 60 * 15

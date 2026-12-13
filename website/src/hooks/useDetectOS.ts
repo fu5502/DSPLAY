@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
+import { DOWNLOAD_LINKS } from '../data/content'
 import type { DetectedOS, PlatformId } from '../types'
 
-interface OSDetectionResult {
+export interface OSDetectionResult {
   os: DetectedOS
-  platformCard: PlatformId
+  platform: PlatformId
   label: string
-  ctaLabel: string
+  primaryCtaLabel: string
+  directDownloadUrl: string | null
 }
 
 export function useDetectOS(): OSDetectionResult {
@@ -13,9 +15,10 @@ export function useDetectOS(): OSDetectionResult {
     if (typeof navigator === 'undefined') {
       return {
         os: 'windows',
-        platformCard: 'windows',
+        platform: 'windows',
         label: 'Windows',
-        ctaLabel: '立即下载客户端',
+        primaryCtaLabel: '下载 Windows 版',
+        directDownloadUrl: DOWNLOAD_LINKS.windowsInstaller,
       }
     }
 
@@ -25,47 +28,54 @@ export function useDetectOS(): OSDetectionResult {
     if (/Android/i.test(ua)) {
       return {
         os: 'android',
-        platformCard: 'android',
+        platform: 'android',
         label: 'Android / TV',
-        ctaLabel: '立即下载 Android 客户端',
+        primaryCtaLabel: '下载 Android 版',
+        directDownloadUrl: DOWNLOAD_LINKS.androidArm64,
       }
     }
 
     if (
       /iPhone|iPad|iPod/i.test(ua) ||
-      (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1)
+      (/Macintosh/i.test(ua) &&
+        typeof navigator.maxTouchPoints === 'number' &&
+        navigator.maxTouchPoints > 1)
     ) {
       return {
         os: 'ios',
-        platformCard: 'ios',
+        platform: 'ios',
         label: 'iOS / iPadOS',
-        ctaLabel: '获取 iOS / iPadOS 客户端',
+        primaryCtaLabel: '获取 iOS 安装包',
+        directDownloadUrl: null,
       }
     }
 
     if (/Mac|Darwin/i.test(platform) || /Macintosh/i.test(ua)) {
       return {
         os: 'macos',
-        platformCard: 'desktop-source',
+        platform: 'macos',
         label: 'macOS',
-        ctaLabel: '查看 macOS 获取方式',
+        primaryCtaLabel: '下载 macOS 版',
+        directDownloadUrl: DOWNLOAD_LINKS.macosDmg,
       }
     }
 
     if (/Linux/i.test(platform) && !/Android/i.test(ua)) {
       return {
         os: 'linux',
-        platformCard: 'desktop-source',
+        platform: 'linux',
         label: 'Linux',
-        ctaLabel: '查看 Linux 构建指南',
+        primaryCtaLabel: '下载 Linux 版',
+        directDownloadUrl: null,
       }
     }
 
     return {
       os: 'windows',
-      platformCard: 'windows',
+      platform: 'windows',
       label: 'Windows',
-      ctaLabel: '立即下载 Windows 客户端',
+      primaryCtaLabel: '下载 Windows 版',
+      directDownloadUrl: DOWNLOAD_LINKS.windowsInstaller,
     }
   }, [])
 }

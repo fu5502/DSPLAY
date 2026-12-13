@@ -1,8 +1,10 @@
 export type ModalId = 'fnmov' | 'ios' | 'tv' | 'smb' | 'legal'
 
-export type PlatformId = 'windows' | 'android' | 'ios' | 'desktop-source'
+export type PlatformId = 'windows' | 'macos' | 'android' | 'ios' | 'linux'
 
-export type DetectedOS = 'windows' | 'android' | 'ios' | 'macos' | 'linux'
+export type DetectedOS = PlatformId
+
+export type LinuxArch = 'x64' | 'arm64'
 
 export interface LightboxItem {
   src: string
@@ -15,22 +17,14 @@ export interface LightboxItem {
 export interface PreviewTabItem {
   id: string
   label: string
-  shortLabel: string
-  windowTitle: string
-  badge: string
   title: string
-  description: string
-  highlights: string[]
+  caption: string
   image: string
+  fit?: 'cover' | 'contain'
 }
 
-export interface DeviceModeItem {
+export interface DeviceSummaryItem {
   id: 'desktop' | 'pad' | 'phone' | 'tv'
   label: string
-  tagline: string
   summary: string
-  inputMode: string
-  highlights: string[]
-  image: string
-  imageAlt: string
 }

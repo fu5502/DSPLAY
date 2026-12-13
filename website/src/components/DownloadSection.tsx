@@ -1,17 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ChevronDown,
+  ChevronRight,
   ChevronUp,
-  Code2,
   Download,
   ExternalLink,
-  Info,
+  Laptop,
   Monitor,
-  ShieldAlert,
   Smartphone,
-  Sparkles,
+  Tablet,
   Terminal,
-  Tv,
 } from 'lucide-react'
 import {
   BUILD_WORKFLOW_URL,
@@ -19,429 +17,308 @@ import {
   RELEASES_URL,
   SOURCE_BUILD_URL,
 } from '../data/content'
-import type { ModalId, PlatformId } from '../types'
+import type { LinuxArch, ModalId, PlatformId } from '../types'
 
 interface DownloadSectionProps {
   version: string
+  selectedPlatform: PlatformId
   detectedPlatform: PlatformId
-  detectedOsLabel: string
-  highlightPulse: boolean
+  onSelectPlatform: (platform: PlatformId) => void
   onOpenModal: (modal: ModalId) => void
 }
 
+const PLATFORM_TABS: { id: PlatformId; label: string }[] = [
+  { id: 'windows', label: 'Windows' },
+  { id: 'macos', label: 'macOS' },
+  { id: 'android', label: 'Android / TV' },
+  { id: 'ios', label: 'iOS / iPadOS' },
+  { id: 'linux', label: 'Linux' },
+]
+
 export function DownloadSection({
   version,
+  selectedPlatform,
   detectedPlatform,
-  detectedOsLabel,
-  highlightPulse,
+  onSelectPlatform,
   onOpenModal,
 }: DownloadSectionProps) {
-  const [iosGuideExpanded, setIosGuideExpanded] = useState(false)
-  const [linuxGuideExpanded, setLinuxGuideExpanded] = useState(false)
+  const [linuxArch, setLinuxArch] = useState<LinuxArch>('x64')
+  const [showMoreFormats, setShowMoreFormats] = useState(false)
 
-  const cardClass = (id: PlatformId) => {
-    const isRecommended = detectedPlatform === id
-    return `relative flex flex-col justify-between rounded-3xl p-6 sm:p-7 transition ${
-      isRecommended
-        ? `border border-[#ff9f1c]/55 bg-gradient-to-b from-[#ff9f1c]/[0.11] via-[#0e1118]/95 to-[#090b10] shadow-[0_24px_64px_-28px_rgba(255,140,24,0.35)] ${
-            highlightPulse ? 'highlight-pulse' : ''
-          }`
-        : 'glass-card glass-card-hover'
-    }`
+  useEffect(() => {
+    setShowMoreFormats(false)
+  }, [selectedPlatform])
+
+  const renderPlatformIcon = (id: PlatformId) => {
+    switch (id) {
+      case 'windows':
+        return <Monitor className="h-3.5 w-3.5" />
+      case 'macos':
+        return <Laptop className="h-3.5 w-3.5" />
+      case 'android':
+        return <Smartphone className="h-3.5 w-3.5" />
+      case 'ios':
+        return <Tablet className="h-3.5 w-3.5" />
+      default:
+        return <Terminal className="h-3.5 w-3.5" />
+    }
   }
+
+  const getActiveConfig = () => {
+    switch (selectedPlatform) {
+      case 'windows':
+        return {
+          primaryLabel: '下载 Windows 安装程序 (.exe)',
+          primaryUrl: DOWNLOAD_LINKS.windowsInstaller,
+          requirement: 'Windows 10 / 11 · 支持应用内自动更新',
+          secondaryLinks: [
+            { label: '便携版 x64 (.7z)', href: DOWNLOAD_LINKS.windowsPortableX64, external: false },
+            { label: '便携版 ARM64 (.7z)', href: DOWNLOAD_LINKS.windowsPortableArm64, external: false },
+            { label: 'appcast.xml', href: DOWNLOAD_LINKS.windowsAppcast, external: true },
+          ],
+          guideAction: null,
+        }
+      case 'macos':
+        return {
+          primaryLabel: '下载 macOS 通用版 (.dmg)',
+          primaryUrl: DOWNLOAD_LINKS.macosDmg,
+          requirement: 'macOS · Apple Silicon 与 Intel 通用',
+          secondaryLinks: [],
+          guideAction: null,
+        }
+      case 'android':
+        return {
+          primaryLabel: '下载 Android APK (arm64-v8a)',
+          primaryUrl: DOWNLOAD_LINKS.androidArm64,
+          requirement: '手机、平板与 Android TV 通用',
+          secondaryLinks: [
+            { label: 'armeabi-v7a (32位)', href: DOWNLOAD_LINKS.androidArmv7, external: false },
+            { label: 'x86_64', href: DOWNLOAD_LINKS.androidX86_64, external: false },
+          ],
+          guideAction: { label: 'TV 安装教程', modal: 'tv' as ModalId },
+        }
+      case 'ios':
+        return {
+          primaryLabel: '下载未签名 IPA (.ipa)',
+          primaryUrl: DOWNLOAD_LINKS.iosIpa,
+          requirement: 'iOS 15.5+ · 需个人自签或企业证书重签',
+          secondaryLinks: [],
+          guideAction: { label: '查看自签与企业重签指南', modal: 'ios' as ModalId },
+        }
+      case 'linux': {
+        const pkgs = DOWNLOAD_LINKS.linux[linuxArch]
+        return {
+          primaryLabel: `下载 Linux AppImage (${linuxArch === 'x64' ? 'x64' : 'ARM64'})`,
+          primaryUrl: pkgs.appImage,
+          requirement: 'Linux · AppImage / Flatpak 视频渲染需 Wayland 会话',
+          secondaryLinks: [
+            { label: '.flatpak', href: pkgs.flatpak, external: false },
+            { label: '.deb', href: pkgs.deb, external: false },
+            { label: '.rpm', href: pkgs.rpm, external: false },
+            { label: '.pkg.tar.zst', href: pkgs.pkgTarZst, external: false },
+            { label: '.tar.gz', href: pkgs.tarGz, external: false },
+            { label: '源码构建', href: SOURCE_BUILD_URL, external: true },
+          ],
+          guideAction: null,
+        }
+      }
+    }
+  }
+
+  const config = getActiveConfig()
+  const hasSecondary = config.secondaryLinks.length > 0
 
   return (
     <section
       id="download"
-      className="relative scroll-mt-24 border-t border-white/[0.06] py-20 sm:py-28"
+      className="relative scroll-mt-24 border-t border-white/[0.06] bg-black py-24 sm:py-32"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div className="max-w-3xl">
-            <div className="section-eyebrow">
-              <Download className="h-3.5 w-3.5" />
-              <span>05 · GET DSplay</span>
-            </div>
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
-              全平台客户端下载
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base">
-              当前稳定版本{' '}
-              <strong className="font-semibold text-amber-300">{version}</strong>
-              ，所有预编译安装包直链指向 GitHub Official Releases，已自动为您识别当前设备环境：
-              <span className="ml-1 inline-flex items-center rounded-md border border-[#ff9f1c]/35 bg-[#ff9f1c]/10 px-2 py-0.5 text-xs font-semibold text-amber-200">
-                {detectedOsLabel}
-              </span>
-            </p>
-          </div>
-
-          <a
-            href={RELEASES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-secondary inline-flex shrink-0 items-center gap-2 self-start rounded-xl px-4 py-2.5 text-xs font-semibold sm:text-sm"
-          >
-            <span>查看全部历史 Release</span>
-            <ExternalLink className="h-4 w-4" />
-          </a>
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        {/* Centered Header */}
+        <div className="mx-auto max-w-3xl text-center">
+          <h2 className="text-balance text-3xl font-semibold tracking-tight text-[#f5f5f7] sm:text-5xl">
+            获取 DSplay
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-[#a1a1aa] sm:text-base">
+            当前稳定版本 <span className="tabular-nums text-zinc-200">{version}</span> · 直链自 GitHub Releases，纯净开源。
+          </p>
         </div>
 
-        {/* 4 Platform Cards */}
-        <div className="mt-10 grid gap-6 lg:grid-cols-2">
-          {/* 1. Windows */}
-          <article
-            id="download-windows"
-            data-recommended={detectedPlatform === 'windows'}
-            className={cardClass('windows')}
-          >
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#ff9f1c]/30 bg-[#ff9f1c]/12 text-[#ff9f1c]">
-                    <Monitor className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-extrabold text-white">Windows</h3>
-                    <p className="text-xs text-zinc-400">
-                      Windows 10 / 11 · 安装版与免安装便携版
-                    </p>
-                  </div>
-                </div>
-                {detectedPlatform === 'windows' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ff9f1c] px-2.5 py-1 text-[11px] font-bold text-[#08090c]">
-                    <Sparkles className="h-3 w-3" />
-                    当前设备推荐
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-6 space-y-2.5">
-                <a
-                  href={DOWNLOAD_LINKS.windowsInstaller}
-                  className="btn-primary flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold"
-                >
-                  <span className="flex items-center gap-2">
-                    <Download className="h-4 w-4" />
-                    <span>Windows 安装程序（.exe · 推荐）</span>
-                  </span>
-                  <span className="rounded bg-black/20 px-2 py-0.5 text-[11px]">
-                    Latest
-                  </span>
-                </a>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <a
-                    href={DOWNLOAD_LINKS.windowsPortableX64}
-                    className="btn-secondary flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold"
+        {/* Single Unified Download Console */}
+        <div className="mx-auto mt-10 max-w-3xl rounded-3xl bg-[#0b0c10] p-6 ring-1 ring-white/[0.09] sm:p-10">
+          {/* OS Segmented Tab Bar */}
+          <div className="flex justify-center">
+            <div
+              role="tablist"
+              aria-label="选择操作系统平台"
+              className="inline-flex flex-wrap justify-center gap-1 rounded-2xl bg-white/[0.04] p-1.5 ring-1 ring-white/[0.07]"
+            >
+              {PLATFORM_TABS.map((tab) => {
+                const isSelected = selectedPlatform === tab.id
+                const isDetected = detectedPlatform === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    data-testid={`download-tab-${tab.id}`}
+                    onClick={() => onSelectPlatform(tab.id)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition sm:text-[13px] ${
+                      isSelected
+                        ? 'bg-[#f5f5f7] text-[#050507]'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
                   >
-                    <span>便携版 x64 (.7z)</span>
-                    <Download className="h-3.5 w-3.5 text-[#ff9f1c]" />
-                  </a>
-                  <a
-                    href={DOWNLOAD_LINKS.windowsPortableArm64}
-                    className="btn-secondary flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold"
-                  >
-                    <span>便携版 arm64 (.7z)</span>
-                    <Download className="h-3.5 w-3.5 text-[#ff9f1c]" />
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-zinc-400">
-              <span className="inline-flex items-center gap-1.5">
-                <Info className="h-3.5 w-3.5 text-[#ff9f1c]" />
-                <span>
-                  支持{' '}
-                  <a
-                    href={DOWNLOAD_LINKS.windowsAppcast}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-mono text-amber-300 underline decoration-amber-400/40 underline-offset-2 hover:text-amber-200"
-                  >
-                    appcast.xml
-                  </a>{' '}
-                  应用内自动更新
-                </span>
-              </span>
-              <span className="text-zinc-500">内置 mpv + dsplay_stream</span>
-            </div>
-          </article>
-
-          {/* 2. Android / Android TV */}
-          <article
-            id="download-android"
-            data-recommended={detectedPlatform === 'android'}
-            className={cardClass('android')}
-          >
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#ff9f1c]/30 bg-[#ff9f1c]/12 text-[#ff9f1c]">
-                    <Smartphone className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-extrabold text-white">
-                      Android / Android TV
-                    </h3>
-                    <p className="text-xs text-zinc-400">
-                      手机、平板与电视盒子通用分架构 APK
-                    </p>
-                  </div>
-                </div>
-                {detectedPlatform === 'android' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ff9f1c] px-2.5 py-1 text-[11px] font-bold text-[#08090c]">
-                    <Sparkles className="h-3 w-3" />
-                    当前设备推荐
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-6 space-y-2.5">
-                <a
-                  href={DOWNLOAD_LINKS.androidArm64}
-                  className="btn-primary flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold"
-                >
-                  <span className="flex items-center gap-2">
-                    <Download className="h-4 w-4" />
-                    <span>Android arm64-v8a APK（绝大多数设备推荐）</span>
-                  </span>
-                  <span className="rounded bg-black/20 px-2 py-0.5 text-[11px]">
-                    64-bit
-                  </span>
-                </a>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <a
-                    href={DOWNLOAD_LINKS.androidArmv7}
-                    className="btn-secondary flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold"
-                  >
-                    <span>armeabi-v7a（旧 32 位盒子）</span>
-                    <Download className="h-3.5 w-3.5 text-[#ff9f1c]" />
-                  </a>
-                  <a
-                    href={DOWNLOAD_LINKS.androidX86_64}
-                    className="btn-secondary flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold"
-                  >
-                    <span>x86_64（模拟器 / x86）</span>
-                    <Download className="h-3.5 w-3.5 text-[#ff9f1c]" />
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-zinc-400">
-              <span>支持 ExoPlayer / mpv 双内核切换</span>
-              <button
-                type="button"
-                onClick={() => onOpenModal('tv')}
-                className="inline-flex cursor-pointer items-center gap-1 font-semibold text-amber-300 transition hover:text-amber-200"
-              >
-                <Tv className="h-3.5 w-3.5" />
-                <span>查看 TV 安装教程</span>
-              </button>
-            </div>
-          </article>
-
-          {/* 3. iOS / iPadOS */}
-          <article
-            id="download-ios"
-            data-recommended={detectedPlatform === 'ios'}
-            className={cardClass('ios')}
-          >
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.05] text-zinc-100">
-                    <ShieldAlert className="h-6 w-6 text-[#ff9f1c]" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-extrabold text-white">
-                        iOS / iPadOS
-                      </h3>
-                      <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                        未签名 IPA（GitHub Actions 构建）
+                    {renderPlatformIcon(tab.id)}
+                    <span>{tab.label}</span>
+                    {isDetected && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          isSelected
+                            ? 'bg-black/10 text-black/75'
+                            : 'bg-white/[0.08] text-[#ff9f1c]'
+                        }`}
+                      >
+                        本机
                       </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-zinc-400">
-                      不通过 App Store 分发 · 需个人 Apple ID 自签或企业证书重签
-                    </p>
-                  </div>
-                </div>
-                {detectedPlatform === 'ios' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ff9f1c] px-2.5 py-1 text-[11px] font-bold text-[#08090c]">
-                    <Sparkles className="h-3 w-3" />
-                    当前设备
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-5 flex flex-wrap gap-2.5">
-                <a
-                  href={BUILD_WORKFLOW_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-secondary inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold"
-                >
-                  <ExternalLink className="h-4 w-4 text-[#ff9f1c]" />
-                  <span>前往 GitHub Actions 获取未签名 IPA</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal('ios')}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#ff9f1c]/35 bg-[#ff9f1c]/12 px-4 py-3 text-xs font-semibold text-amber-200 transition hover:bg-[#ff9f1c]/20"
-                >
-                  <span>完整重签弹窗指南</span>
-                </button>
-              </div>
-
-              {/* Inline Expandable iOS Resign Checklist */}
-              <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#07090f]/80">
-                <button
-                  type="button"
-                  onClick={() => setIosGuideExpanded((prev) => !prev)}
-                  aria-expanded={iosGuideExpanded}
-                  className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left text-xs font-semibold text-zinc-200 transition hover:text-white"
-                >
-                  <span>自签与企业证书重签关键参数（点击展开）</span>
-                  {iosGuideExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-[#ff9f1c]" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-zinc-400" />
-                  )}
-                </button>
-                {iosGuideExpanded && (
-                  <div className="space-y-2 border-t border-white/[0.07] px-4 py-3 text-xs leading-relaxed text-zinc-300">
-                    <div>
-                      <strong className="text-white">Bundle ID：</strong>
-                      <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-amber-300">
-                        io.github.fu5502.dsplay
-                      </code>
-                    </div>
-                    <div>
-                      <strong className="text-white">最低系统版本：</strong>
-                      iOS 15.5+（iPhone / iPad 通用）
-                    </div>
-                    <div>
-                      <strong className="text-amber-300">嵌套签名必读：</strong>
-                      IPA 内含全部 <strong className="text-white">30 个嵌套 framework</strong>
-                      （Libmpv、ffmpeg 全套、Flutter、Sentry 等），重签时必须连同全部 30 个嵌套 framework 一并重签。
-                    </div>
-                    <p className="text-zinc-400">
-                      支持 Sideloadly / AltStore / SideStore 个人 Apple ID 7 天自签，或使用自备 .p12 + .mobileprovision 企业证书重签；每次升级请保持 Bundle ID 一致以保留本地数据。
-                    </p>
-                  </div>
-                )}
-              </div>
+                    )}
+                  </button>
+                )
+              })}
             </div>
+          </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-zinc-400">
-              <span>Bundle ID: io.github.fu5502.dsplay · iOS 15.5+</span>
-              <span className="text-amber-300/90">含 30 个嵌套 framework</span>
-            </div>
-          </article>
-
-          {/* 4. macOS / Linux */}
-          <article
-            id="download-desktop-source"
-            data-recommended={detectedPlatform === 'desktop-source'}
-            className={cardClass('desktop-source')}
+          {/* Single-Platform Focused Panel */}
+          <div
+            key={selectedPlatform}
+            role="tabpanel"
+            className="animate-fade-in mt-8 flex flex-col items-center text-center"
           >
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.05] text-zinc-100">
-                    <Terminal className="h-6 w-6 text-[#ff9f1c]" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-extrabold text-white">
-                        macOS / Linux
-                      </h3>
-                      <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-zinc-200">
-                        当前通过源码构建
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-zinc-400">
-                      当前 Release 暂不附带预编译包 · 源码侧完整保留构建与打包脚本
-                    </p>
-                  </div>
-                </div>
-                {detectedPlatform === 'desktop-source' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ff9f1c] px-2.5 py-1 text-[11px] font-bold text-[#08090c]">
-                    <Sparkles className="h-3 w-3" />
-                    当前设备
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-5 flex flex-wrap gap-2.5">
-                <a
-                  href={SOURCE_BUILD_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-secondary inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold"
-                >
-                  <Code2 className="h-4 w-4 text-[#ff9f1c]" />
-                  <span>查看源码构建文档（#building-from-source）</span>
-                </a>
-              </div>
-
-              {/* Expandable Flatpak / AppImage Build Guide */}
-              <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#07090f]/80">
-                <button
-                  type="button"
-                  onClick={() => setLinuxGuideExpanded((prev) => !prev)}
-                  aria-expanded={linuxGuideExpanded}
-                  className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left text-xs font-semibold text-zinc-200 transition hover:text-white"
-                >
-                  <span>Linux Flatpak / AppImage 构建与运行指引（点击展开）</span>
-                  {linuxGuideExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-[#ff9f1c]" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-zinc-400" />
-                  )}
-                </button>
-                {linuxGuideExpanded && (
-                  <div className="space-y-3 border-t border-white/[0.07] px-4 py-3 text-xs leading-relaxed text-zinc-300">
-                    <div>
-                      <div className="font-semibold text-amber-300">Flatpak 本地打包与运行</div>
-                      <pre className="mt-1.5 overflow-x-auto rounded-xl border border-white/10 bg-black/60 p-3 font-mono text-[11px] text-zinc-200">
-{`python3 linux/packaging/build-flatpak.py --bundle build/linux/x64/release/bundle --arch x64 --output "$PWD"
-flatpak install --user ./dsplay-linux-x64.flatpak
-flatpak run io.github.fu5502.dsplay`}
-                      </pre>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-amber-300">AppImage 赋予权限直接运行</div>
-                      <pre className="mt-1.5 overflow-x-auto rounded-xl border border-white/10 bg-black/60 p-3 font-mono text-[11px] text-zinc-200">
-{`chmod +x dsplay-linux-x64.AppImage
-./dsplay-linux-x64.AppImage`}
-                      </pre>
-                      <p className="mt-1.5 text-[11px] text-zinc-400">
-                        注：Linux 视频渲染平面依赖 Wayland 会话；无 FUSE 环境可追加{' '}
-                        <code className="text-zinc-200">--appimage-extract-and-run</code>。
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-zinc-400">
-              <span>支持 Flutter 3.47+ & Rust 工具链本地编译</span>
-              <a
-                href={BUILD_WORKFLOW_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-amber-300 hover:text-amber-200"
+            {/* Linux Architecture Switch */}
+            {selectedPlatform === 'linux' && (
+              <div
+                role="group"
+                aria-label="Linux 架构"
+                className="mb-5 inline-flex gap-1 rounded-full bg-white/[0.05] p-1 ring-1 ring-white/[0.08]"
               >
-                参考 build.yml 依赖配置 →
-              </a>
-            </div>
-          </article>
+                {(['x64', 'arm64'] as LinuxArch[]).map((arch) => (
+                  <button
+                    key={arch}
+                    type="button"
+                    onClick={() => setLinuxArch(arch)}
+                    className={`cursor-pointer rounded-full px-4 py-1 text-xs font-medium transition ${
+                      linuxArch === arch
+                        ? 'bg-white/15 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {arch === 'x64' ? 'x64' : 'ARM64'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Primary Download CTA */}
+            <a
+              href={config.primaryUrl}
+              className="btn-primary inline-flex items-center justify-center gap-2.5 rounded-full px-8 py-3.5 text-sm font-semibold sm:text-base"
+            >
+              <Download className="h-4 w-4" />
+              <span>{config.primaryLabel}</span>
+            </a>
+
+            {/* Short System Requirement */}
+            <p className="mt-3.5 text-xs text-zinc-400 sm:text-sm">
+              {config.requirement}
+            </p>
+
+            {/* Secondary Formats Toggle & Inline Modal Guide */}
+            {(hasSecondary || config.guideAction) && (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-4 text-xs">
+                {hasSecondary && (
+                  <button
+                    type="button"
+                    aria-expanded={showMoreFormats}
+                    onClick={() => setShowMoreFormats((prev) => !prev)}
+                    className="inline-flex cursor-pointer items-center gap-1 font-medium text-zinc-400 transition-colors hover:text-white"
+                  >
+                    <span>更多架构与格式</span>
+                    {showMoreFormats ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                )}
+
+                {config.guideAction && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal(config.guideAction.modal)}
+                    className="inline-flex cursor-pointer items-center gap-0.5 font-medium text-[#ff9f1c] transition-colors hover:text-amber-300"
+                  >
+                    <span>{config.guideAction.label}</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Collapsible Secondary Format Pills */}
+            {hasSecondary && showMoreFormats && (
+              <div className="animate-fade-in mt-4 flex flex-wrap justify-center gap-2">
+                {config.secondaryLinks.map((link) => (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    {...(link.external
+                      ? { target: '_blank', rel: 'noopener noreferrer' }
+                      : {})}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-300 ring-1 ring-white/[0.09] transition hover:bg-white/[0.1] hover:text-white"
+                  >
+                    <span>{link.label}</span>
+                    {link.external ? (
+                      <ExternalLink className="h-3 w-3 text-zinc-400" />
+                    ) : (
+                      <Download className="h-3 w-3 text-zinc-400" />
+                    )}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Console Footer Links */}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-5 text-xs text-zinc-500">
+            <a
+              href={RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-300"
+            >
+              <span>全部历史 Release</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
+              href={SOURCE_BUILD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-300"
+            >
+              <span>源码构建文档</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
+              href={BUILD_WORKFLOW_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-300"
+            >
+              <span>Actions 构建状态</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
         </div>
       </div>
     </section>
