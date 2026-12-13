@@ -24,13 +24,13 @@ export function Footer({ version, onOpenModal }: FooterProps) {
             <div className="flex items-center gap-2.5">
               <img
                 src="./assets/dsplay.png"
-                alt="DSplay"
+                alt="DSPlay"
                 width={22}
                 height={22}
                 className="h-5.5 w-5.5 rounded object-contain"
               />
               <span className="text-sm font-bold tracking-tight text-white">
-                DS<span className="text-gradient-brand">PLAY</span>
+                DS<span className="text-gradient-brand">Play</span>
               </span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-zinc-500">
@@ -86,7 +86,7 @@ export function Footer({ version, onOpenModal }: FooterProps) {
 
         {/* Bottom Row */}
         <div className="mt-6 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-          <span className="font-semibold text-zinc-300">DSplay</span>
+          <span className="font-semibold text-zinc-300">DSPlay</span>
           <span>·</span>
           <span className="tabular-nums">{version}</span>
           <span>·</span>

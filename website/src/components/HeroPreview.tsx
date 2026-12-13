@@ -62,7 +62,7 @@ export function HeroPreview({
         <div className="mx-auto max-w-4xl text-center">
           <div className="hero-enter mb-6 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#ff9f1c]/25 bg-[#ff9f1c]/[0.08] px-4 py-1.5 text-xs font-medium text-amber-200">
             <Sparkles className="h-3.5 w-3.5 text-[#ff9f1c]" />
-            <span className="tabular-nums">DSplay {version} · GPL-3.0 开源发布</span>
+            <span className="tabular-nums">DSPlay {version} · GPL-3.0 开源发布</span>
             <span className="hidden text-amber-200/40 sm:inline">|</span>
             <span className="hidden text-zinc-300 sm:inline">
               新增飞牛 ISO HLS 转码与 SMB 局域网发现

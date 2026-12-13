@@ -42,11 +42,7 @@ export function App() {
 
   return (
     <div className="cinema-backdrop min-h-screen text-zinc-100">
-      <Navbar
-        version={version}
-        isLiveVersion={isLive}
-        onJumpDownload={() => handleJumpDownload()}
-      />
+      <Navbar version={version} isLiveVersion={isLive} />
 
       <main>
         <HeroPreview

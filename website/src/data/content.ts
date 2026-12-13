@@ -70,7 +70,7 @@ export const PREVIEW_TABS: PreviewTabItem[] = [
     id: 'mobile',
     label: '移动端',
     title: '液态玻璃浮动底栏与单手手势影院',
-    caption: '专为掌上触控重塑的发现页、海报墙与剧集详情，内置 DSplay Remote 跨端遥控器。',
+    caption: '专为掌上触控重塑的发现页、海报墙与剧集详情，内置 DSPlay Remote 跨端遥控器。',
     image: './assets/mobile-showcase.webp',
     fit: 'contain',
   },

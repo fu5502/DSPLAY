@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Download, Github, LogIn, Menu, Sparkles, X } from 'lucide-react'
+import { Github, LogIn, Menu, Sparkles, X } from 'lucide-react'
 import { NAV_LINKS, REPO_URL } from '../data/content'
 
 interface NavbarProps {
   version: string
   isLiveVersion: boolean
-  onJumpDownload: () => void
 }
 
 const SPY_IDS = ['preview', 'sources', 'fnmov', 'capabilities', 'download'] as const
 
-export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) {
+export function Navbar({ version, isLiveVersion }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [scrollProgress, setScrollProgress] = useState(0)
@@ -65,11 +64,6 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [mobileOpen])
 
-  const handleDownloadClick = () => {
-    setMobileOpen(false)
-    onJumpDownload()
-  }
-
   return (
     <header
       className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
@@ -84,17 +78,17 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
           <a
             href="#top"
             className="group flex items-center gap-2.5 focus:outline-none"
-            aria-label="DSplay 返回顶部"
+            aria-label="DSPlay 返回顶部"
           >
             <img
               src="./assets/dsplay.png"
-              alt="DSplay Logo"
+              alt="DSPlay Logo"
               width={32}
               height={32}
               className="h-8 w-8 rounded-lg object-contain transition-transform duration-200 group-hover:scale-105"
             />
             <span className="text-lg font-bold tracking-tight text-white">
-              DS<span className="text-gradient-brand">PLAY</span>
+              DS<span className="text-gradient-brand">Play</span>
             </span>
           </a>
 
@@ -149,13 +143,6 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
         {/* Desktop Actions */}
         <div className="hidden items-center gap-2.5 lg:flex">
           <a
-            href="/login"
-            className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium"
-          >
-            <LogIn className="h-4 w-4" />
-            <span>登录</span>
-          </a>
-          <a
             href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
@@ -164,26 +151,24 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
             <Github className="h-4 w-4" />
             <span>GitHub</span>
           </a>
-          <button
-            type="button"
-            onClick={handleDownloadClick}
-            className="btn-primary inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold"
+          <a
+            href="/login"
+            className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold"
           >
-            <Download className="h-4 w-4" />
-            <span>获取客户端</span>
-          </button>
+            <LogIn className="h-4 w-4" />
+            <span>登录</span>
+          </a>
         </div>
 
         {/* Mobile Actions */}
         <div className="flex items-center gap-2 lg:hidden">
-          <button
-            type="button"
-            onClick={handleDownloadClick}
-            className="btn-primary inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+          <a
+            href="/login"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
           >
-            <Download className="h-3.5 w-3.5" />
-            <span>获取客户端</span>
-          </button>
+            <LogIn className="h-3.5 w-3.5" />
+            <span>登录</span>
+          </a>
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
@@ -230,15 +215,7 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
             ))}
           </nav>
 
-          <div className="mt-3 grid grid-cols-3 gap-2.5 border-t border-white/[0.08] pt-3">
-            <a
-              href="/login"
-              onClick={() => setMobileOpen(false)}
-              className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-medium"
-            >
-              <LogIn className="h-4 w-4" />
-              <span>登录</span>
-            </a>
+          <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-white/[0.08] pt-3">
             <a
               href={REPO_URL}
               target="_blank"
@@ -249,14 +226,14 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
               <Github className="h-4 w-4" />
               <span>GitHub</span>
             </a>
-            <button
-              type="button"
-              onClick={handleDownloadClick}
-              className="btn-primary inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold"
+            <a
+              href="/login"
+              onClick={() => setMobileOpen(false)}
+              className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold"
             >
-              <Download className="h-4 w-4" />
-              <span>立即下载</span>
-            </button>
+              <LogIn className="h-4 w-4" />
+              <span>登录</span>
+            </a>
           </div>
         </div>
       )}

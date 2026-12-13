@@ -148,7 +148,7 @@ export function DownloadSection({
             <span>04 · GET DSPLAY</span>
           </div>
           <h2 className="mt-3 text-balance text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
-            获取 <span className="text-gradient-brand">DSplay 客户端</span>
+            获取 <span className="text-gradient-brand">DSPlay 客户端</span>
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base">
             当前稳定版本{' '}
