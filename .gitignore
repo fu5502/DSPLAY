@@ -84,3 +84,10 @@ server/Caddyfile
 /参考图/
 /docs/media-library-deploy.md
 /media_library/deploy.py
+
+# Local workspace: dev logs, CI artifacts, research, debug shots, signing keys
+/_workspace/
+
+# Keep all Markdown docs local; only the root README.md is published
+*.md
+!/README.md
