@@ -131,27 +131,31 @@ export function DownloadSection({
   return (
     <section
       id="download"
-      className="relative scroll-mt-24 border-t border-white/[0.06] bg-black py-24 sm:py-32"
+      className="relative scroll-mt-24 border-t border-white/[0.06] py-20 sm:py-28"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Centered Header */}
         <div className="mx-auto max-w-3xl text-center">
-          <h2 className="text-balance text-3xl font-semibold tracking-tight text-[#f5f5f7] sm:text-5xl">
-            获取 DSplay
+          <h2 className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+            获取 DSplay 客户端
           </h2>
-          <p className="mt-4 text-sm leading-relaxed text-[#a1a1aa] sm:text-base">
-            当前稳定版本 <span className="tabular-nums text-zinc-200">{version}</span> · 直链自 GitHub Releases，纯净开源。
+          <p className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base">
+            当前稳定版本{' '}
+            <strong className="font-semibold tabular-nums text-amber-300">
+              {version}
+            </strong>
+            {' '}· 直链自 GitHub Releases，纯净开源。
           </p>
         </div>
 
         {/* Single Unified Download Console */}
-        <div className="mx-auto mt-10 max-w-3xl rounded-3xl bg-[#0b0c10] p-6 ring-1 ring-white/[0.09] sm:p-10">
+        <div className="glass-console mx-auto mt-10 max-w-3xl rounded-3xl p-6 sm:p-10">
           {/* OS Segmented Tab Bar */}
           <div className="flex justify-center">
             <div
               role="tablist"
               aria-label="选择操作系统平台"
-              className="inline-flex flex-wrap justify-center gap-1 rounded-2xl bg-white/[0.04] p-1.5 ring-1 ring-white/[0.07]"
+              className="inline-flex flex-wrap justify-center gap-1.5 rounded-2xl border border-white/[0.08] bg-[#07090e]/85 p-1.5"
             >
               {PLATFORM_TABS.map((tab) => {
                 const isSelected = selectedPlatform === tab.id
@@ -164,20 +168,20 @@ export function DownloadSection({
                     aria-selected={isSelected}
                     data-testid={`download-tab-${tab.id}`}
                     onClick={() => onSelectPlatform(tab.id)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition sm:text-[13px] ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-[13px] ${
                       isSelected
-                        ? 'bg-[#f5f5f7] text-[#050507]'
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'tab-pill-active'
+                        : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     {renderPlatformIcon(tab.id)}
                     <span>{tab.label}</span>
                     {isDetected && (
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                           isSelected
-                            ? 'bg-black/10 text-black/75'
-                            : 'bg-white/[0.08] text-[#ff9f1c]'
+                            ? 'bg-black/20 text-black/85'
+                            : 'bg-[#ff9f1c]/15 text-amber-300'
                         }`}
                       >
                         本机
@@ -200,17 +204,17 @@ export function DownloadSection({
               <div
                 role="group"
                 aria-label="Linux 架构"
-                className="mb-5 inline-flex gap-1 rounded-full bg-white/[0.05] p-1 ring-1 ring-white/[0.08]"
+                className="mb-5 inline-flex gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] p-1"
               >
                 {(['x64', 'arm64'] as LinuxArch[]).map((arch) => (
                   <button
                     key={arch}
                     type="button"
                     onClick={() => setLinuxArch(arch)}
-                    className={`cursor-pointer rounded-full px-4 py-1 text-xs font-medium transition ${
+                    className={`cursor-pointer rounded-full px-4 py-1 text-xs font-semibold transition ${
                       linuxArch === arch
-                        ? 'bg-white/15 text-white'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'border border-[#ff9f1c]/40 bg-[#ff9f1c]/20 text-amber-200'
+                        : 'border border-transparent text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
                     {arch === 'x64' ? 'x64' : 'ARM64'}
@@ -222,9 +226,9 @@ export function DownloadSection({
             {/* Primary Download CTA */}
             <a
               href={config.primaryUrl}
-              className="btn-primary inline-flex items-center justify-center gap-2.5 rounded-full px-8 py-3.5 text-sm font-semibold sm:text-base"
+              className="btn-primary inline-flex items-center justify-center gap-2.5 rounded-xl px-7 py-3.5 text-sm font-bold sm:text-base"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4.5 w-4.5" />
               <span>{config.primaryLabel}</span>
             </a>
 
@@ -245,7 +249,7 @@ export function DownloadSection({
                   >
                     <span>更多架构与格式</span>
                     {showMoreFormats ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
+                      <ChevronUp className="h-3.5 w-3.5 text-[#ff9f1c]" />
                     ) : (
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
@@ -256,7 +260,7 @@ export function DownloadSection({
                   <button
                     type="button"
                     onClick={() => onOpenModal(config.guideAction.modal)}
-                    className="inline-flex cursor-pointer items-center gap-0.5 font-medium text-[#ff9f1c] transition-colors hover:text-amber-300"
+                    className="inline-flex cursor-pointer items-center gap-0.5 font-semibold text-amber-300 transition-colors hover:text-amber-200"
                   >
                     <span>{config.guideAction.label}</span>
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -275,13 +279,13 @@ export function DownloadSection({
                     {...(link.external
                       ? { target: '_blank', rel: 'noopener noreferrer' }
                       : {})}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-300 ring-1 ring-white/[0.09] transition hover:bg-white/[0.1] hover:text-white"
+                    className="btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
                   >
                     <span>{link.label}</span>
                     {link.external ? (
-                      <ExternalLink className="h-3 w-3 text-zinc-400" />
+                      <ExternalLink className="h-3 w-3 text-[#ff9f1c]" />
                     ) : (
-                      <Download className="h-3 w-3 text-zinc-400" />
+                      <Download className="h-3 w-3 text-[#ff9f1c]" />
                     )}
                   </a>
                 ))}
@@ -290,12 +294,12 @@ export function DownloadSection({
           </div>
 
           {/* Console Footer Links */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-white/[0.06] pt-5 text-xs text-zinc-500">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-white/[0.07] pt-5 text-xs text-zinc-500">
             <a
               href={RELEASES_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-300"
+              className="inline-flex items-center gap-1 transition-colors hover:text-amber-300"
             >
               <span>全部历史 Release</span>
               <ExternalLink className="h-3 w-3" />
@@ -304,7 +308,7 @@ export function DownloadSection({
               href={SOURCE_BUILD_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-300"
+              className="inline-flex items-center gap-1 transition-colors hover:text-amber-300"
             >
               <span>源码构建文档</span>
               <ExternalLink className="h-3 w-3" />
@@ -313,7 +317,7 @@ export function DownloadSection({
               href={BUILD_WORKFLOW_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-300"
+              className="inline-flex items-center gap-1 transition-colors hover:text-amber-300"
             >
               <span>Actions 构建状态</span>
               <ExternalLink className="h-3 w-3" />

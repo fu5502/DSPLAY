@@ -16,8 +16,8 @@ const HELP_BUTTONS: { id: ModalId; label: string }[] = [
 
 export function Footer({ version, onOpenModal }: FooterProps) {
   return (
-    <footer className="border-t border-white/[0.07] bg-black py-14">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <footer className="border-t border-white/[0.08] bg-[#040507] py-14">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Top Row: Brand & Attribution + Core Links */}
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
           <div className="max-w-2xl">
@@ -29,7 +29,9 @@ export function Footer({ version, onOpenModal }: FooterProps) {
                 height={22}
                 className="h-5.5 w-5.5 rounded object-contain"
               />
-              <span className="text-sm font-semibold text-[#f5f5f7]">DSplay</span>
+              <span className="text-sm font-bold tracking-tight text-white">
+                DS<span className="text-gradient-brand">PLAY</span>
+              </span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-zinc-500">
               基于 Plezy 与 TTPlay 独立二次开发，无上游隶属或官方背书；遵循 GPL-3.0 开源协议，许可仅涵盖源码本身，不涵盖上游项目名称与徽标。
@@ -37,14 +39,14 @@ export function Footer({ version, onOpenModal }: FooterProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-zinc-400">
-            <a href="/login" className="transition-colors hover:text-white">
+            <a href="/login" className="transition-colors hover:text-amber-300">
               登录
             </a>
             <a
               href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="transition-colors hover:text-white"
+              className="transition-colors hover:text-amber-300"
             >
               GitHub
             </a>
@@ -52,7 +54,7 @@ export function Footer({ version, onOpenModal }: FooterProps) {
               href={RELEASES_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="transition-colors hover:text-white"
+              className="transition-colors hover:text-amber-300"
             >
               Releases
             </a>
@@ -60,7 +62,7 @@ export function Footer({ version, onOpenModal }: FooterProps) {
               href={ISSUES_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="transition-colors hover:text-white"
+              className="transition-colors hover:text-amber-300"
             >
               Issues
             </a>
@@ -75,7 +77,7 @@ export function Footer({ version, onOpenModal }: FooterProps) {
               type="button"
               data-testid={`help-trigger-${btn.id}`}
               onClick={() => onOpenModal(btn.id)}
-              className="cursor-pointer text-xs text-zinc-400 transition-colors hover:text-white"
+              className="cursor-pointer text-xs text-zinc-400 transition-colors hover:text-amber-300"
             >
               {btn.label}
             </button>
@@ -83,8 +85,8 @@ export function Footer({ version, onOpenModal }: FooterProps) {
         </div>
 
         {/* Bottom Row */}
-        <div className="mt-6 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
-          <span>DSplay</span>
+        <div className="mt-6 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+          <span className="font-semibold text-zinc-300">DSplay</span>
           <span>·</span>
           <span className="tabular-nums">{version}</span>
           <span>·</span>

@@ -12,7 +12,7 @@ import { useLatestRelease } from './hooks/useLatestRelease'
 import type { LightboxItem, ModalId, PlatformId } from './types'
 
 export function App() {
-  const { version } = useLatestRelease()
+  const { version, isLive } = useLatestRelease()
   const detectedOS = useDetectOS()
 
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>(detectedOS.platform)
@@ -41,8 +41,12 @@ export function App() {
   )
 
   return (
-    <div className="min-h-screen bg-black text-[#f5f5f7]">
-      <Navbar onJumpDownload={() => handleJumpDownload()} />
+    <div className="cinema-backdrop min-h-screen text-zinc-100">
+      <Navbar
+        version={version}
+        isLiveVersion={isLive}
+        onJumpDownload={() => handleJumpDownload()}
+      />
 
       <main>
         <HeroPreview

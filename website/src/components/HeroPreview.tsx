@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, Download, Maximize2 } from 'lucide-react'
+import { BookOpen, Download, Layers, Maximize2, Sparkles } from 'lucide-react'
 import { PREVIEW_TABS } from '../data/content'
 import type { OSDetectionResult } from '../hooks/useDetectOS'
 import type { LightboxItem, ModalId, PlatformId } from '../types'
@@ -32,82 +32,126 @@ export function HeroPreview({
   return (
     <section
       id="top"
-      className="relative overflow-hidden pb-24 pt-28 sm:pb-32 sm:pt-36"
+      className="relative overflow-hidden pb-20 pt-24 sm:pb-28 sm:pt-32"
     >
-      {/* Subtle single cinema backlight */}
+      {/* Warm cinema ambient glow */}
       <div
         aria-hidden="true"
-        className="hero-ambient pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px]"
+        className="pointer-events-none absolute left-1/2 top-14 -z-10 h-[440px] w-[820px] -translate-x-1/2 rounded-full bg-[#ff8c1a]/[0.11] blur-[135px]"
       />
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Hero Copy */}
-        <div className="mx-auto max-w-3xl text-center">
-          <div
-            data-testid="version-badge"
-            className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#ff9f1c]" />
-            <span className="tabular-nums">DSplay {version} · GPL-3.0 开源</span>
+        <div className="mx-auto max-w-4xl text-center">
+          <div className="mb-6 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#ff9f1c]/25 bg-[#ff9f1c]/[0.08] px-4 py-1.5 text-xs font-medium text-amber-200">
+            <Sparkles className="h-3.5 w-3.5 text-[#ff9f1c]" />
+            <span className="tabular-nums">DSplay {version} · GPL-3.0 开源发布</span>
+            <span className="hidden text-amber-200/40 sm:inline">|</span>
+            <span className="hidden text-zinc-300 sm:inline">
+              新增飞牛 ISO HLS 转码与 SMB 局域网发现
+            </span>
           </div>
 
-          <h1 className="mt-6 text-balance text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#f5f5f7] sm:text-6xl lg:text-[4.25rem]">
-            一座影院，汇聚你的全部片库。
+          <h1 className="text-balance text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.6rem] lg:leading-[1.12]">
+            全平台智能媒体库
+            <br />
+            与<span className="text-gradient-brand">全能影音播放器</span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-2xl text-pretty text-base leading-relaxed text-[#a1a1aa] sm:text-lg">
-            聚合 Plex、Jellyfin、Emby、飞牛影视、六大网盘与本地 NAS，原生 4K HDR 杜比视界直放，全端一致体验。
+          <p className="mx-auto mt-5 max-w-3xl text-pretty text-base leading-relaxed text-zinc-300 sm:text-lg">
+            聚合{' '}
+            <strong className="font-semibold text-white">
+              Plex、Jellyfin、Emby、飞牛影视（FnMOV）
+            </strong>
+            、六大网盘与{' '}
+            <strong className="font-semibold text-white">SMB / NAS</strong>
+            。内置 Rust 并发流引擎与 mpv / ExoPlayer 双核，全端呈现 4K HDR 杜比视界与蓝光原盘影院体验。
           </p>
 
-          {/* Primary Action Row */}
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          {/* 3 Balanced Action Buttons */}
+          <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             {detectedOS.directDownloadUrl ? (
               <a
                 href={detectedOS.directDownloadUrl}
-                className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold sm:w-auto"
+                className="btn-primary inline-flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-bold sm:text-base"
               >
-                <Download className="h-4 w-4" />
-                <span>{detectedOS.primaryCtaLabel}</span>
+                <Download className="h-4.5 w-4.5" />
+                <span>立即下载客户端</span>
+                <span className="rounded-md bg-black/20 px-2 py-0.5 text-xs font-semibold text-black/90">
+                  {detectedOS.label}
+                </span>
               </a>
             ) : (
               <button
                 type="button"
                 onClick={() => onJumpDownload(detectedOS.platform)}
-                className="btn-primary inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold sm:w-auto"
+                className="btn-primary inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-bold sm:text-base"
               >
-                <Download className="h-4 w-4" />
-                <span>{detectedOS.primaryCtaLabel}</span>
+                <Download className="h-4.5 w-4.5" />
+                <span>立即下载客户端</span>
+                <span className="rounded-md bg-black/20 px-2 py-0.5 text-xs font-semibold text-black/90">
+                  {detectedOS.label}
+                </span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => onJumpDownload(detectedOS.platform)}
-              className="btn-secondary inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full px-6 py-3 text-sm font-medium sm:w-auto"
+              className="btn-secondary inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold sm:text-base"
             >
+              <Layers className="h-4.5 w-4.5 text-zinc-300" />
               <span>查看全部平台</span>
             </button>
-          </div>
 
-          <div className="mt-4">
             <button
               type="button"
               onClick={() => onOpenModal('fnmov')}
-              className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-zinc-400 transition-colors hover:text-[#ff9f1c]"
+              className="btn-amber-ghost inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold sm:text-base"
             >
+              <BookOpen className="h-4.5 w-4.5 text-[#ff9f1c]" />
               <span>飞牛影视接入指南</span>
-              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Frameless Product Stage */}
+        {/* Interactive Frameless Product Stage (#preview) */}
         <div id="preview" className="mt-14 scroll-mt-24 sm:mt-16">
-          <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl bg-[#07080a] ring-1 ring-white/[0.09] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] sm:rounded-[28px]">
+          {/* 4 Preview Tabs Above the Stage */}
+          <div
+            role="tablist"
+            aria-label="界面功能预览切换"
+            className="mx-auto mb-6 flex max-w-4xl flex-wrap items-center justify-center gap-2"
+          >
+            {PREVIEW_TABS.map((tab, idx) => {
+              const isActive = idx === activeIndex
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`preview-panel-${tab.id}`}
+                  data-testid={`preview-tab-${tab.id}`}
+                  onClick={() => setActiveIndex(idx)}
+                  className={`cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                    isActive
+                      ? 'tab-pill-active'
+                      : 'border border-white/10 bg-white/[0.04] text-zinc-300 hover:border-[#ff9f1c]/35 hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Frameless Cinema Stage */}
+          <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0a0c12] shadow-[0_40px_100px_-32px_rgba(0,0,0,0.95),0_0_85px_-36px_rgba(255,140,24,0.22)]">
             <div
               id={`preview-panel-${currentTab.id}`}
               role="tabpanel"
-              className="aspect-[16/9] w-full overflow-hidden bg-black"
+              className="aspect-[16/9] w-full overflow-hidden bg-[#06070a]"
             >
               <button
                 type="button"
@@ -120,54 +164,25 @@ export function HeroPreview({
                   key={currentTab.image}
                   src={currentTab.image}
                   alt={`${currentTab.label} — ${currentTab.title}`}
-                  className={`animate-fade-in h-full w-full transition-transform duration-500 group-hover:scale-[1.01] ${
+                  className={`animate-fade-in h-full w-full transition-transform duration-500 group-hover:scale-[1.015] ${
                     currentTab.fit === 'contain'
-                      ? 'bg-black object-contain p-2 sm:p-4'
+                      ? 'bg-[#06070a] object-contain p-2 sm:p-4'
                       : 'object-cover'
                   }`}
                 />
-                <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[11px] font-medium text-zinc-200 ring-1 ring-white/15 backdrop-blur-md transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                  <Maximize2 className="h-3 w-3 text-[#ff9f1c]" />
-                  <span>查看大图</span>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#06070a]/75 via-transparent to-transparent" />
+                <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-xs font-medium text-zinc-100 backdrop-blur-md transition group-hover:border-[#ff9f1c]/50 group-hover:bg-black/85 sm:bottom-4 sm:right-4">
+                  <Maximize2 className="h-3.5 w-3.5 text-[#ff9f1c]" />
+                  <span>点击查看大图</span>
                 </span>
               </button>
             </div>
           </div>
 
-          {/* Segmented Switcher & Single-Line Caption */}
-          <div className="mt-6 flex flex-col items-center">
-            <div
-              role="tablist"
-              aria-label="界面预览切换"
-              className="inline-flex flex-wrap justify-center gap-1 rounded-full bg-white/[0.05] p-1 ring-1 ring-white/[0.08]"
-            >
-              {PREVIEW_TABS.map((tab, idx) => {
-                const isActive = idx === activeIndex
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-controls={`preview-panel-${tab.id}`}
-                    data-testid={`preview-tab-${tab.id}`}
-                    onClick={() => setActiveIndex(idx)}
-                    className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-medium transition sm:text-[13px] ${
-                      isActive
-                        ? 'bg-[#f5f5f7] text-[#050507]'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            <p className="mt-3.5 max-w-2xl text-center text-xs leading-relaxed text-zinc-400 sm:text-sm">
-              {currentTab.caption}
-            </p>
-          </div>
+          {/* Single-line centered caption */}
+          <p className="mx-auto mt-4 max-w-2xl text-center text-xs leading-relaxed text-zinc-400 sm:text-sm">
+            {currentTab.caption}
+          </p>
         </div>
       </div>
     </section>

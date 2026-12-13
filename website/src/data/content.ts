@@ -34,10 +34,11 @@ export const DOWNLOAD_LINKS = {
 } as const
 
 export const NAV_LINKS = [
-  { href: '#top', label: '概览' },
-  { href: '#sources', label: '片源' },
-  { href: '#capabilities', label: '特性' },
-  { href: '#download', label: '下载' },
+  { href: '#preview', label: '界面预览' },
+  { href: '#sources', label: '片源生态' },
+  { href: '#capabilities', label: '核心能力' },
+  { href: '#fnmov', label: '飞牛专区' },
+  { href: '#download', label: '客户端下载' },
 ] as const
 
 export const PREVIEW_TABS: PreviewTabItem[] = [
