@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme-showcase.webp" alt="DSPlay 界面预览" width="900" />
+  <img src="website/public/assets/hero-desktop.webp" alt="DSPlay 桌面端发现首页" width="900" />
 </p>
 
 ---
@@ -127,6 +127,10 @@ DSPlay 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --re
 - **智能海报墙**：内置 TMDB 刮削、清晰度 / HDR / 杜比视界 / 音频规格角标、筛选排序、字母索引与随机播放
 - **跨库续播聚合**：沉浸式影院级发现首页把「继续观看」与「下一集」自动聚合多库、多服中的同一片源，播前可一键切换清晰度与来源路径，播放中也可自选版本或片源
 
+<p align="center">
+  <img src="website/public/assets/feature-library.webp" alt="DSPlay 跨库海报墙" width="800" />
+</p>
+
 ### <img src="assets/readme_icons/explore.svg" height="20" alt="" align="center" /> 自托管媒体库服务端（`media_library`）
 - **Go + React 一体化服务端**：内置轻量后端与 Web 管理控制台，可一键部署到自有服务器
 - **成员与权限体系**：支持多账号/成员管理、设备管理、扫码配对与个人偏好/观影记录云端同步
@@ -141,11 +145,23 @@ DSPlay 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --re
 - **字幕、弹幕与调校**：ASS / SSA / SRT / PGS 全格式渲染与实时样式预览、在线字幕搜索[^plex]、弹幕密度调节、0.25x–8x 倍速、音画延迟偏移与 50%–200% 画面缩放
 - **音频与增强**：多声道音频直通[^pass]、声道限制与响度均衡、环境光效、Anime4K 等 GLSL 着色器预设[^mpv]、片头片尾跳过、画中画[^pip]、刷新率匹配[^rrm] 与外部播放器联动[^android]
 
+<p align="center">
+  <img src="website/public/assets/feature-player.webp" alt="DSPlay 4K HDR 杜比视界播放" width="800" />
+</p>
+
+<p align="center">
+  <img src="website/public/assets/preview-subtitles.webp" alt="DSPlay 字幕与弹幕调校" width="800" />
+</p>
+
 ### <img src="assets/readme_icons/customization.svg" height="20" alt="" align="center" /> 全平台 V3 交互体验
 - **全端覆盖**：适配 Windows（x64 / arm64）、macOS、Linux（x64 / arm64）、Android / Android TV、iOS / iPadOS / tvOS
 - **三端专属布局**：桌面端固定侧栏、面包屑顶栏与单页平铺设置中心；移动端液态玻璃浮动底栏与单手手势影院；平板 Touch-Desktop V3 布局；TV 端完整遥控器 / 键盘 / 手柄焦点导航
 - **桌面端画面拖窗**：窗口模式下在播放画面上按住鼠标左键拖动即可移动窗口，无需按住标题栏；先按住不动仍是长按 2 倍速，控制栏显示或隐藏时都可用
 - **外观与个性化**：默认 OLED 纯黑与多套主题色（支持自定义主题编辑器）、强制桌面 TV 模式、自定义桌面快捷键[^desktop]、配置导入导出与多语言界面
+
+<p align="center">
+  <img src="website/public/assets/mobile-showcase.webp" alt="DSPlay 移动端发现、剧集与详情界面" width="800" />
+</p>
 
 ### <img src="assets/readme_icons/live-tv.svg" height="20" alt="" align="center" /> IPTV、直播与 DVR
 - **自定义 IPTV**：支持 M3U 播放列表管理、多直播源切换与卡片化频道浏览
@@ -178,6 +194,10 @@ DSPlay 的 iOS 包不通过 App Store 分发。CI 使用 `flutter build ios --re
 ## 飞牛影视（FnMOV）接入
 
 DSPlay 原生兼容飞牛 NAS 自带的 **飞牛影视（FnMOV）** 服务端，无需安装插件，也不需要额外的转码或代理服务。
+
+<p align="center">
+  <img src="website/public/assets/preview-fnmov.webp" alt="DSPlay 飞牛影视兼容层界面" width="800" />
+</p>
 
 ### 添加服务器
 
