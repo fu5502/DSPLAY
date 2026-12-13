@@ -175,7 +175,7 @@ static void ConfigureLauncherTaskbarProperties(HWND hwnd) {
 
   set_string_prop(PKEY_AppUserModel_ID, L"io.github.fu5502.dsplay");
   set_string_prop(PKEY_AppUserModel_RelaunchCommand, L"\"" + launcher_exe + L"\"");
-  set_string_prop(PKEY_AppUserModel_RelaunchDisplayNameResource, L"DSplay");
+  set_string_prop(PKEY_AppUserModel_RelaunchDisplayNameResource, L"DSPLAY");
   set_string_prop(PKEY_AppUserModel_RelaunchIconResource, launcher_exe + L",0");
 
   store->Commit();

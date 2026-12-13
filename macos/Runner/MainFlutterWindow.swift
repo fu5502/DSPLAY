@@ -20,6 +20,9 @@ class MainFlutterWindow: NSWindow {
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
     self.styleMask.insert(.fullSizeContentView)
+    // Keep the all-caps brand in Mission Control / the Window menu; the
+    // titlebar itself stays hidden.
+    self.title = "DSPLAY"
 
     // Add forwarding toolbar for click-through in titlebar area
     let toolbar = ForwardingToolbar(flutterViewController: flutterViewController)
