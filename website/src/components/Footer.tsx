@@ -16,7 +16,7 @@ const HELP_BUTTONS: { id: ModalId; label: string }[] = [
 
 export function Footer({ version, onOpenModal }: FooterProps) {
   return (
-    <footer className="border-t border-white/[0.08] bg-[#040507] py-14">
+    <footer className="section-divider bg-[#040507] py-14">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Top Row: Brand & Attribution + Core Links */}
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">

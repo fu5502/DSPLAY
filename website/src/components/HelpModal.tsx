@@ -86,11 +86,11 @@ export function HelpModal({ modalId, onClose }: HelpModalProps) {
       aria-modal="true"
       aria-labelledby="help-modal-title"
       data-testid={`help-modal-${modalId}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-4 backdrop-blur-lg sm:p-6"
+      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-4 backdrop-blur-lg sm:p-6"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0b0e15] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
+        className="animate-modal-panel flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0b0e15] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

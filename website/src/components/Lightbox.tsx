@@ -46,11 +46,11 @@ export function Lightbox({
       aria-modal="true"
       aria-label={`高清图片预览：${current.title}`}
       data-testid="lightbox-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-xl sm:p-8"
+      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-xl sm:p-8"
       onClick={onClose}
     >
       <div
-        className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#090b10] shadow-2xl"
+        className="animate-modal-panel relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#090b10] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top bar */}

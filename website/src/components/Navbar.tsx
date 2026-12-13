@@ -8,15 +8,52 @@ interface NavbarProps {
   onJumpDownload: () => void
 }
 
+const SPY_IDS = ['preview', 'sources', 'fnmov', 'capabilities', 'download'] as const
+
 export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [scrollProgress, setScrollProgress] = useState(0)
+  const [activeSection, setActiveSection] = useState<string>('')
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 18)
-    onScroll()
+    let rafId = 0
+
+    const updateScrollState = () => {
+      rafId = 0
+      const y = window.scrollY
+      setScrolled(y > 18)
+
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight
+      setScrollProgress(docHeight > 0 ? Math.min(1, Math.max(0, y / docHeight)) : 0)
+
+      if (y < 40) {
+        setActiveSection('')
+        return
+      }
+
+      let current = ''
+      for (const id of SPY_IDS) {
+        const el = document.getElementById(id)
+        if (el && el.getBoundingClientRect().top <= 160) {
+          current = `#${id}`
+        }
+      }
+      setActiveSection(current)
+    }
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateScrollState)
+      }
+    }
+
+    updateScrollState()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
   }, [])
 
   useEffect(() => {
@@ -67,33 +104,46 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
             title={isLiveVersion ? '实时同步自 GitHub Releases' : '当前稳定版本'}
             className="inline-flex items-center gap-1.5 rounded-full border border-[#ff9f1c]/30 bg-[#ff9f1c]/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-amber-300 transition hover:border-[#ff9f1c]/60 hover:bg-[#ff9f1c]/15"
           >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isLiveVersion ? 'bg-emerald-400' : 'bg-[#ff9f1c]'
-              }`}
-            />
+            <span className="relative flex h-2 w-2 items-center justify-center">
+              {isLiveVersion && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              )}
+              <span
+                className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
+                  isLiveVersion ? 'bg-emerald-400' : 'bg-[#ff9f1c]'
+                }`}
+              />
+            </span>
             <span>{version}</span>
           </a>
         </div>
 
-        {/* Desktop Anchor Navigation */}
+        {/* Desktop Anchor Navigation with Scroll-Spy */}
         <nav aria-label="主导航" className="hidden items-center gap-1 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className={`rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                item.href === '#fnmov'
-                  ? 'text-amber-300/90 hover:bg-[#ff9f1c]/10 hover:text-amber-200'
-                  : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
-              }`}
-            >
-              {item.href === '#fnmov' && (
-                <Sparkles className="mr-1.5 inline-block h-3.5 w-3.5 text-[#ff9f1c]" />
-              )}
-              {item.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const isActive = activeSection === item.href
+            const isFnmov = item.href === '#fnmov'
+            return (
+              <a
+                key={item.href}
+                href={item.href}
+                className={`rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                  isFnmov
+                    ? isActive
+                      ? 'bg-[#ff9f1c]/16 text-amber-200'
+                      : 'text-amber-300/90 hover:bg-[#ff9f1c]/10 hover:text-amber-200'
+                    : isActive
+                      ? 'bg-white/[0.08] text-white'
+                      : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                }`}
+              >
+                {isFnmov && (
+                  <Sparkles className="mr-1.5 inline-block h-3.5 w-3.5 text-[#ff9f1c]" />
+                )}
+                {item.label}
+              </a>
+            )
+          })}
         </nav>
 
         {/* Desktop Actions */}
@@ -146,9 +196,19 @@ export function Navbar({ version, isLiveVersion, onJumpDownload }: NavbarProps) 
         </div>
       </div>
 
+      {/* Scroll Progress Beam */}
+      <div
+        aria-hidden="true"
+        style={{
+          transform: `scaleX(${scrollProgress})`,
+          opacity: scrolled ? 1 : 0,
+        }}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-[#ff9f1c]/40 via-[#ffad33] to-[#ff6b00] shadow-[0_0_12px_rgba(255,159,28,0.65)] transition-opacity duration-300"
+      />
+
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="border-t border-white/[0.08] bg-[#07090e]/95 px-4 pb-5 pt-3 backdrop-blur-xl lg:hidden">
+        <div className="animate-panel-enter border-t border-white/[0.08] bg-[#07090e]/95 px-4 pb-5 pt-3 backdrop-blur-xl lg:hidden">
           <nav aria-label="移动端导航" className="flex flex-col gap-1">
             {NAV_LINKS.map((item) => (
               <a

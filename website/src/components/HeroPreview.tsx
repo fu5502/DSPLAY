@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BookOpen, Download, Layers, Maximize2, Sparkles } from 'lucide-react'
 import { PREVIEW_TABS } from '../data/content'
 import type { OSDetectionResult } from '../hooks/useDetectOS'
@@ -20,7 +20,24 @@ export function HeroPreview({
   onOpenLightbox,
 }: HeroPreviewProps) {
   const [activeIndex, setActiveIndex] = useState(0)
+  const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({})
   const currentTab = PREVIEW_TABS[activeIndex]
+  const isCurrentLoaded = Boolean(loadedImages[currentTab.image])
+
+  useEffect(() => {
+    let active = true
+    for (const tab of PREVIEW_TABS) {
+      const img = new window.Image()
+      img.onload = () => {
+        if (!active) return
+        setLoadedImages((prev) => (prev[tab.image] ? prev : { ...prev, [tab.image]: true }))
+      }
+      img.src = tab.image
+    }
+    return () => {
+      active = false
+    }
+  }, [])
 
   const lightboxItems: LightboxItem[] = PREVIEW_TABS.map((tab) => ({
     src: tab.image,
@@ -34,16 +51,16 @@ export function HeroPreview({
       id="top"
       className="relative overflow-hidden pb-20 pt-24 sm:pb-28 sm:pt-32"
     >
-      {/* Warm cinema ambient glow */}
+      {/* Breathing warm cinema ambient glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-14 -z-10 h-[440px] w-[820px] -translate-x-1/2 rounded-full bg-[#ff8c1a]/[0.11] blur-[135px]"
+        className="animate-ambient-breath pointer-events-none absolute left-1/2 top-14 -z-10 h-[440px] w-[820px] rounded-full bg-[#ff8c1a]/[0.12] blur-[135px]"
       />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Hero Copy */}
         <div className="mx-auto max-w-4xl text-center">
-          <div className="mb-6 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#ff9f1c]/25 bg-[#ff9f1c]/[0.08] px-4 py-1.5 text-xs font-medium text-amber-200">
+          <div className="hero-enter mb-6 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#ff9f1c]/25 bg-[#ff9f1c]/[0.08] px-4 py-1.5 text-xs font-medium text-amber-200">
             <Sparkles className="h-3.5 w-3.5 text-[#ff9f1c]" />
             <span className="tabular-nums">DSplay {version} · GPL-3.0 开源发布</span>
             <span className="hidden text-amber-200/40 sm:inline">|</span>
@@ -52,13 +69,13 @@ export function HeroPreview({
             </span>
           </div>
 
-          <h1 className="text-balance text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.6rem] lg:leading-[1.12]">
+          <h1 className="hero-enter hero-delay-1 text-balance text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.6rem] lg:leading-[1.12]">
             全平台智能媒体库
             <br />
             与<span className="text-gradient-brand">全能影音播放器</span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-3xl text-pretty text-base leading-relaxed text-zinc-300 sm:text-lg">
+          <p className="hero-enter hero-delay-2 mx-auto mt-5 max-w-3xl text-pretty text-base leading-relaxed text-zinc-300 sm:text-lg">
             聚合{' '}
             <strong className="font-semibold text-white">
               Plex、Jellyfin、Emby、飞牛影视（FnMOV）
@@ -69,11 +86,11 @@ export function HeroPreview({
           </p>
 
           {/* 3 Balanced Action Buttons */}
-          <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="hero-enter hero-delay-3 mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             {detectedOS.directDownloadUrl ? (
               <a
                 href={detectedOS.directDownloadUrl}
-                className="btn-primary inline-flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-bold sm:text-base"
+                className="btn-primary btn-primary-glint inline-flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-bold sm:text-base"
               >
                 <Download className="h-4.5 w-4.5" />
                 <span>立即下载客户端</span>
@@ -85,7 +102,7 @@ export function HeroPreview({
               <button
                 type="button"
                 onClick={() => onJumpDownload(detectedOS.platform)}
-                className="btn-primary inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-bold sm:text-base"
+                className="btn-primary btn-primary-glint inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-bold sm:text-base"
               >
                 <Download className="h-4.5 w-4.5" />
                 <span>立即下载客户端</span>
@@ -121,7 +138,7 @@ export function HeroPreview({
           <div
             role="tablist"
             aria-label="界面功能预览切换"
-            className="mx-auto mb-6 flex max-w-4xl flex-wrap items-center justify-center gap-2"
+            className="hero-enter hero-delay-4 mx-auto mb-6 flex max-w-4xl flex-wrap items-center justify-center gap-2"
           >
             {PREVIEW_TABS.map((tab, idx) => {
               const isActive = idx === activeIndex
@@ -147,12 +164,15 @@ export function HeroPreview({
           </div>
 
           {/* Frameless Cinema Stage */}
-          <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0a0c12] shadow-[0_40px_100px_-32px_rgba(0,0,0,0.95),0_0_85px_-36px_rgba(255,140,24,0.22)]">
+          <div className="hero-enter hero-delay-5 mx-auto max-w-6xl overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0a0c12] shadow-[0_40px_100px_-32px_rgba(0,0,0,0.95),0_0_85px_-36px_rgba(255,140,24,0.22)]">
             <div
               id={`preview-panel-${currentTab.id}`}
               role="tabpanel"
-              className="aspect-[16/9] w-full overflow-hidden bg-[#06070a]"
+              className="relative aspect-[16/9] w-full overflow-hidden bg-[#06070a]"
             >
+              {!isCurrentLoaded && (
+                <div aria-hidden="true" className="skeleton-shimmer absolute inset-0" />
+              )}
               <button
                 type="button"
                 onClick={() => onOpenLightbox(lightboxItems, activeIndex)}
@@ -164,7 +184,14 @@ export function HeroPreview({
                   key={currentTab.image}
                   src={currentTab.image}
                   alt={`${currentTab.label} — ${currentTab.title}`}
-                  className={`animate-fade-in h-full w-full transition-transform duration-500 group-hover:scale-[1.015] ${
+                  onLoad={() =>
+                    setLoadedImages((prev) =>
+                      prev[currentTab.image] ? prev : { ...prev, [currentTab.image]: true },
+                    )
+                  }
+                  className={`animate-panel-enter h-full w-full transition-all duration-500 group-hover:scale-[1.015] ${
+                    isCurrentLoaded ? 'opacity-100' : 'opacity-0'
+                  } ${
                     currentTab.fit === 'contain'
                       ? 'bg-[#06070a] object-contain p-2 sm:p-4'
                       : 'object-cover'
@@ -180,7 +207,10 @@ export function HeroPreview({
           </div>
 
           {/* Single-line centered caption */}
-          <p className="mx-auto mt-4 max-w-2xl text-center text-xs leading-relaxed text-zinc-400 sm:text-sm">
+          <p
+            key={currentTab.id}
+            className="animate-fade-in mx-auto mt-4 max-w-2xl text-center text-xs leading-relaxed text-zinc-400 sm:text-sm"
+          >
             {currentTab.caption}
           </p>
         </div>
