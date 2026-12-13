@@ -3706,8 +3706,8 @@ class Translations$about$en {
 	/// en: 'GNU GPL-3.0 and third-party library licenses'
 	String get viewLicensesDescription => 'GNU GPL-3.0 and third-party library licenses';
 
-	/// en: 'Based on Plezy · GPL-3.0'
-	String get basedOnPlezyBadge => 'Based on Plezy · GPL-3.0';
+	/// en: 'Based on Plezy & TTPlay · GPL-3.0'
+	String get basedOnPlezyBadge => 'Based on Plezy & TTPlay · GPL-3.0';
 
 	/// en: 'Official Website'
 	String get website => 'Official Website';
@@ -3718,11 +3718,11 @@ class Translations$about$en {
 	/// en: 'Based on Plezy'
 	String get upstreamProject => 'Based on Plezy';
 
-	/// en: 'Independently developed on top of the open-source Plezy project'
-	String get upstreamProjectDescription => 'Independently developed on top of the open-source Plezy project';
+	/// en: 'Independently developed on top of the open-source Plezy and TTPlay projects'
+	String get upstreamProjectDescription => 'Independently developed on top of the open-source Plezy and TTPlay projects';
 
-	/// en: '© 2026 DSplay'
-	String get copyright => '© 2026 DSplay';
+	/// en: '© 2026 DSPlay'
+	String get copyright => '© 2026 DSPlay';
 }
 
 // Path: serverSelection
@@ -11490,12 +11490,12 @@ extension on Translations {
 			'about.versionLabel' => ({required Object version}) => 'Version ${version}',
 			'about.appDescription' => 'Cross-platform smart media library and universal player for Plex, Jellyfin, Emby, cloud drives, NAS, and local media',
 			'about.viewLicensesDescription' => 'GNU GPL-3.0 and third-party library licenses',
-			'about.basedOnPlezyBadge' => 'Based on Plezy · GPL-3.0',
+			'about.basedOnPlezyBadge' => 'Based on Plezy & TTPlay · GPL-3.0',
 			'about.website' => 'Official Website',
 			'about.sourceCode' => 'Source Code',
 			'about.upstreamProject' => 'Based on Plezy',
-			'about.upstreamProjectDescription' => 'Independently developed on top of the open-source Plezy project',
-			'about.copyright' => '© 2026 DSplay',
+			'about.upstreamProjectDescription' => 'Independently developed on top of the open-source Plezy and TTPlay projects',
+			'about.copyright' => '© 2026 DSPlay',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => 'No servers found for ${username} (${email})',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => 'Failed to load servers: ${error}',
 			'serverSelection.noValidServers' => 'No usable servers were found on this account',

@@ -16,7 +16,7 @@ import 'licenses_screen.dart';
 const String _gitCommit = String.fromEnvironment('GIT_COMMIT');
 const String _repoUrl = 'https://github.com/fu5502/DSPLAY';
 const String _upstreamUrl = 'https://github.com/edde746/plezy';
-const String _ttplayUrl = 'https://github.com/ttainet/TTPlay';
+const String _websiteUrl = 'https://play.cfanok.com';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key, this.embedded = false});
@@ -130,11 +130,11 @@ class _AboutScreenState extends State<AboutScreen> {
                 onTap: () => _launchExternalUrl(_upstreamUrl),
               ),
               FocusableListTile(
-                leading: const AppIcon(Symbols.history_rounded, fill: 1),
-                title: const Text('TTPlay'),
-                subtitle: const Text('github.com/ttainet/TTPlay'),
+                leading: const AppIcon(Symbols.public_rounded, fill: 1),
+                title: Text(t.about.website),
+                subtitle: const Text('Play.Cfanok.com'),
                 trailing: const AppIcon(Symbols.open_in_new_rounded, fill: 1),
-                onTap: () => _launchExternalUrl(_ttplayUrl),
+                onTap: () => _launchExternalUrl(_websiteUrl),
               ),
               FocusableListTile(
                 leading: const AppIcon(Symbols.description_rounded, fill: 1),

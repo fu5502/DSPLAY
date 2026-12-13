@@ -1477,12 +1477,12 @@ class _Translations$about$zh_Hant extends Translations$about$zh {
 	@override String versionLabel({required Object version}) => '版本 ${version}';
 	@override String get appDescription => '全平台智慧媒體庫與全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、雲端硬碟、NAS 與本機影視資源';
 	@override String get viewLicensesDescription => '檢視 GNU GPL-3.0 及第三方開源元件授權條款';
-	@override String get basedOnPlezyBadge => '基於 Plezy 二次開發 · GPL-3.0';
+	@override String get basedOnPlezyBadge => '基於 Plezy 與 TTPlay 二次開發 · GPL-3.0';
 	@override String get website => '官方網站';
 	@override String get sourceCode => '開源倉庫';
 	@override String get upstreamProject => '上游專案致謝';
-	@override String get upstreamProjectDescription => '基於開源專案 Plezy 二次開發，獨立維護與演進';
-	@override String get copyright => '© 2026 DSplay · 木易雲智';
+	@override String get upstreamProjectDescription => '基於 Plezy 與 TTPlay 二次開發，獨立維護與演進';
+	@override String get copyright => '© 2026 DSPlay · CFAN';
 }
 
 // Path: serverSelection
@@ -5033,12 +5033,12 @@ extension on TranslationsZhHant {
 			'about.versionLabel' => ({required Object version}) => '版本 ${version}',
 			'about.appDescription' => '全平台智慧媒體庫與全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、雲端硬碟、NAS 與本機影視資源',
 			'about.viewLicensesDescription' => '檢視 GNU GPL-3.0 及第三方開源元件授權條款',
-			'about.basedOnPlezyBadge' => '基於 Plezy 二次開發 · GPL-3.0',
+			'about.basedOnPlezyBadge' => '基於 Plezy 與 TTPlay 二次開發 · GPL-3.0',
 			'about.website' => '官方網站',
 			'about.sourceCode' => '開源倉庫',
 			'about.upstreamProject' => '上游專案致謝',
-			'about.upstreamProjectDescription' => '基於開源專案 Plezy 二次開發，獨立維護與演進',
-			'about.copyright' => '© 2026 DSplay · 木易雲智',
+			'about.upstreamProjectDescription' => '基於 Plezy 與 TTPlay 二次開發，獨立維護與演進',
+			'about.copyright' => '© 2026 DSPlay · CFAN',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => '找不到 ${username}（${email}） 的伺服器',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => '無法載入伺服器：${error}',
 			'serverSelection.noValidServers' => '此帳號中找不到可用的伺服器',

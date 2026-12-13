@@ -1486,12 +1486,12 @@ class Translations$about$zh extends Translations$about$en {
 	@override String versionLabel({required Object version}) => '版本 ${version}';
 	@override String get appDescription => '全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源';
 	@override String get viewLicensesDescription => '查看 GNU GPL-3.0 及第三方开源组件许可证';
-	@override String get basedOnPlezyBadge => '基于 Plezy 二次开发 · GPL-3.0';
+	@override String get basedOnPlezyBadge => '基于 Plezy 与 TTPlay 二次开发 · GPL-3.0';
 	@override String get website => '官方网站';
 	@override String get sourceCode => '开源仓库';
 	@override String get upstreamProject => '上游项目致谢';
-	@override String get upstreamProjectDescription => '基于开源项目 Plezy 二次开发，独立维护与演进';
-	@override String get copyright => '© 2026 DSplay';
+	@override String get upstreamProjectDescription => '基于 Plezy 与 TTPlay 二次开发，独立维护与演进';
+	@override String get copyright => '© 2026 DSPlay';
 }
 
 // Path: serverSelection
@@ -5475,12 +5475,12 @@ extension on TranslationsZh {
 			'about.versionLabel' => ({required Object version}) => '版本 ${version}',
 			'about.appDescription' => '全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源',
 			'about.viewLicensesDescription' => '查看 GNU GPL-3.0 及第三方开源组件许可证',
-			'about.basedOnPlezyBadge' => '基于 Plezy 二次开发 · GPL-3.0',
+			'about.basedOnPlezyBadge' => '基于 Plezy 与 TTPlay 二次开发 · GPL-3.0',
 			'about.website' => '官方网站',
 			'about.sourceCode' => '开源仓库',
 			'about.upstreamProject' => '上游项目致谢',
-			'about.upstreamProjectDescription' => '基于开源项目 Plezy 二次开发，独立维护与演进',
-			'about.copyright' => '© 2026 DSplay',
+			'about.upstreamProjectDescription' => '基于 Plezy 与 TTPlay 二次开发，独立维护与演进',
+			'about.copyright' => '© 2026 DSPlay',
 			'serverSelection.noServersFoundForAccount' => ({required Object username, required Object email}) => '未找到 ${username}（${email}）的服务器',
 			'serverSelection.failedToLoadServers' => ({required Object error}) => '无法加载服务器：${error}',
 			'serverSelection.noValidServers' => '此账号下未找到可用的服务器',
