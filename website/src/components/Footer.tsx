@@ -30,7 +30,7 @@ export function Footer({ version, onOpenModal }: FooterProps) {
                 className="h-5.5 w-5.5 rounded object-contain"
               />
               <span className="text-sm font-bold tracking-tight text-white">
-                DS<span className="text-gradient-brand">Play</span>
+                DS<span className="text-gradient-brand">PLAY</span>
               </span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-zinc-500">

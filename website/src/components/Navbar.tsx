@@ -88,7 +88,7 @@ export function Navbar({ version, isLiveVersion }: NavbarProps) {
               className="h-8 w-8 rounded-lg object-contain transition-transform duration-200 group-hover:scale-105"
             />
             <span className="text-lg font-bold tracking-tight text-white">
-              DS<span className="text-gradient-brand">Play</span>
+              DS<span className="text-gradient-brand">PLAY</span>
             </span>
           </a>
 
