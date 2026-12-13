@@ -2,33 +2,52 @@ import 'iptv_models.dart';
 
 /// Resolves a channel logo without requiring every IPTV provider to publish
 /// `tvg-logo` metadata. Providers commonly ship only a channel name, so fall
-/// back to the public Fanmingming TV logo library for national and provincial
-/// channels. Unknown local channels still get a readable monogram fallback in
-/// the UI.
+/// back to public logo libraries: the wide Fanmingming set for national and
+/// provincial channels, then a tighter-cropped pack that also carries many
+/// provincial sub-channels. Unknown local channels still get a readable
+/// monogram fallback in the UI.
 abstract final class IptvLogoResolver {
   static const String _logoBaseUrl = 'https://raw.githubusercontent.com/fanmingming/live/main/tv/';
+  static const String _packBaseUrl = 'https://raw.githubusercontent.com/akiralereal/iptv/main/logo-pack/';
 
   static final RegExp _backupSuffix = RegExp(r'\s*(?:备用|线路|镜像|源)\s*\d+\s*$', caseSensitive: false);
   static final RegExp _qualitySuffix = RegExp(r'\s*(?:高清|超清|蓝光|HD|FHD|UHD)\s*$', caseSensitive: false);
   static final RegExp _cctvCETV = RegExp(r'^(CCTV|CETV)\s*[- ]?\s*(\d+)\s*(?:综合)?$', caseSensitive: false);
   static final RegExp _letterDigitSeparator = RegExp(r'([A-Za-z])\s*[- ]\s*(\d)');
   static final RegExp _spaces = RegExp(r'\s+');
+  static final RegExp _numericId = RegExp(r'^\d+$');
   static final RegExp _cctvLogoName = RegExp(r'^CCTV(\d+\+?)$');
   static final RegExp _cetvLogoName = RegExp(r'^CETV(\d+)$');
 
-  /// Returns the provider logo when it is a usable HTTP(S) URL, otherwise a
-  /// derived URL from the public logo library. The returned URL is never
-  /// fetched here, so callers can let [CachedNetworkImage] load it lazily as
-  /// the channel card enters the viewport.
-  static String? resolve(IptvChannel channel) {
-    final explicit = channel.logo?.trim();
-    if (explicit != null && explicit.isNotEmpty && _isHttpUrl(explicit)) {
-      return explicit;
+  /// Names that differ between playlists and the logo libraries.
+  static const Map<String, String> _aliases = {
+    // CCTV's English channel became CGTN in 2016; playlists still ship the
+    // old name and the libraries only carry the new one.
+    'CCTVNEWS': 'CGTN',
+  };
+
+  /// Every logo URL worth trying for [channel], in order: the provider's own
+  /// artwork first, then the wide library, then the supplementary pack. The
+  /// caller tries them in order and only shows a monogram when all fail, so a
+  /// channel the first library misses can still find artwork in the second.
+  static List<String> candidates(IptvChannel channel) {
+    final urls = <String>[];
+    void add(String? url) {
+      if (url == null || url.isEmpty || urls.contains(url)) return;
+      urls.add(url);
     }
 
-    final name = _firstUsableName(channel);
-    if (name == null) return null;
-    return '$_logoBaseUrl${Uri.encodeComponent(name)}.png';
+    final explicit = channel.logo?.trim();
+    if (explicit != null && _isHttpUrl(explicit)) add(explicit);
+
+    final names = _usableNames(channel);
+    for (final name in names) {
+      add('$_logoBaseUrl${Uri.encodeComponent(name)}.png');
+    }
+    for (final name in names) {
+      add('$_packBaseUrl${Uri.encodeComponent(name)}.png');
+    }
+    return urls;
   }
 
   /// A compact, stable label for the logo placeholder and for channels whose
@@ -46,7 +65,7 @@ abstract final class IptvLogoResolver {
   }
 
   /// Normalizes provider names to the file names used by the public logo
-  /// library, e.g. `CCTV-1 综合` -> `CCTV1`, `CCTV13 备用1` -> `CCTV13`.
+  /// libraries, e.g. `CCTV-1 综合` -> `CCTV1`, `CCTV13 备用1` -> `CCTV13`.
   static String normalize(String raw) {
     var value = raw.trim();
     if (value.isEmpty) return '';
@@ -60,19 +79,22 @@ abstract final class IptvLogoResolver {
 
     value = value.replaceAllMapped(_letterDigitSeparator, (match) => '${match.group(1)}${match.group(2)}');
     value = value.replaceAll(_spaces, '');
-    return value.length > 64 ? '' : value.toUpperCase();
+    if (value.length > 64) return '';
+    final upper = value.toUpperCase();
+    return _aliases[upper] ?? upper;
   }
 
-  static String? _firstUsableName(IptvChannel channel) {
+  static List<String> _usableNames(IptvChannel channel) {
+    final names = <String>[];
     for (final candidate in [channel.tvgName, channel.name, channel.tvgId]) {
       if (candidate == null) continue;
       final normalized = normalize(candidate);
       if (normalized.isEmpty) continue;
       // Numeric IDs identify the EPG channel, not its artwork.
-      if (RegExp(r'^\d+$').hasMatch(normalized)) continue;
-      return normalized;
+      if (_numericId.hasMatch(normalized)) continue;
+      if (!names.contains(normalized)) names.add(normalized);
     }
-    return null;
+    return names;
   }
 
   static bool _isHttpUrl(String value) {

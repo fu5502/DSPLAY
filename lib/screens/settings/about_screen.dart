@@ -7,6 +7,7 @@ import '../../i18n/strings.g.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/app_version.dart';
+import '../../widgets/dsplay_wordmark.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/settings_section.dart';
@@ -54,7 +55,6 @@ class _AboutScreenState extends State<AboutScreen> {
   Widget build(BuildContext context) {
     final tTokens = tokens(context);
     final theme = Theme.of(context);
-    final appName = t.app.title;
 
     return FutureBuilder<String>(
       future: _versionFuture,
@@ -76,9 +76,10 @@ class _AboutScreenState extends State<AboutScreen> {
                   child: Image.asset('assets/dsplay.png', width: 76, height: 76),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  appName,
-                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, color: tTokens.text),
+                DSplayWordmark(
+                  fontSize: 28,
+                  color: tTokens.text,
+                  style: theme.textTheme.headlineMedium,
                 ),
                 if (versionText.isNotEmpty) ...[
                   const SizedBox(height: 8),

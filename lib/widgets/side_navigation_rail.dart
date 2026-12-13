@@ -50,6 +50,7 @@ import '../theme/mono_tokens.dart';
 import '../utils/update_dialog.dart';
 import '../widgets/account_avatar.dart';
 import '../widgets/backend_badge.dart';
+import 'dsplay_wordmark.dart';
 import '../i18n/strings.g.dart';
 
 enum _LibraryNavSection { visible, hidden }
@@ -1423,11 +1424,9 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                   ),
                   const SizedBox(width: 9),
                   Expanded(
-                    child: Text(
-                      'DSplay',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.text, letterSpacing: -0.3),
+                    child: DSplayWordmark(
+                      fontSize: 16,
+                      color: t.text,
                     ),
                   ),
                   Tooltip(

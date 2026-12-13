@@ -44,6 +44,7 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/companion_remote/remote_device_menu.dart';
+import '../../widgets/dsplay_wordmark.dart';
 import '../../widgets/hub_section.dart';
 import '../../widgets/library_management_sheet.dart';
 import '../../widgets/library_scan_controls.dart';
@@ -610,9 +611,10 @@ class _PhoneLibraryScreenState extends State<PhoneLibraryScreen>
         children: [
           Row(
             children: [
-              Text(
-                'DSplay',
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+              DSplayWordmark(
+                fontSize: theme.textTheme.titleLarge?.fontSize ?? 22,
+                color: theme.textTheme.titleLarge?.color,
+                style: theme.textTheme.titleLarge,
               ),
               const SizedBox(width: 8),
               Expanded(

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -12,6 +11,7 @@ import '../../focus/focusable_action_bar.dart';
 import '../../focus/focusable_text_field.dart';
 import '../../focus/focusable_wrapper.dart';
 import '../../i18n/strings.g.dart';
+import '../../iptv/iptv_logo_image.dart';
 import '../../iptv/iptv_logo_resolver.dart';
 import '../../iptv/iptv_models.dart';
 import '../../iptv/iptv_playback_session.dart';
@@ -1384,7 +1384,7 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
     final accent = tTokens?.accent ?? scheme.primary;
     final tint = _ambientTint();
     final isDark = theme.brightness == Brightness.dark;
-    final logoUrl = IptvLogoResolver.resolve(channel);
+    final logoUrls = IptvLogoResolver.candidates(channel);
     final logoFallback = IptvLogoResolver.fallbackLabel(channel);
 
     String programLabel;
@@ -1469,7 +1469,7 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(isTv ? 54 : 44, isTv ? 12 : 9, isTv ? 54 : 44, isTv ? 16 : 12),
                         child: _ChannelHeroLogo(
-                          logoUrl: logoUrl,
+                          logoUrls: logoUrls,
                           fallbackLabel: logoFallback,
                           accentTint: tint,
                         ),
@@ -1746,39 +1746,53 @@ class _IptvChannelCardState extends State<_IptvChannelCard> {
 }
 
 class _ChannelHeroLogo extends StatelessWidget {
-  final String? logoUrl;
+  final List<String> logoUrls;
   final String fallbackLabel;
   final Color accentTint;
 
   const _ChannelHeroLogo({
-    this.logoUrl,
+    required this.logoUrls,
     required this.fallbackLabel,
     required this.accentTint,
   });
 
   @override
   Widget build(BuildContext context) {
-    final url = logoUrl?.trim();
-    final fallback = _LogoFallback(
-      label: fallbackLabel,
-      accentTint: accentTint,
-      fontSize: 30,
-    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox.expand(
-        child: (url != null && (url.startsWith('http://') || url.startsWith('https://')))
-            ? CachedNetworkImage(
-                imageUrl: url,
-                fit: BoxFit.contain,
-                alignment: Alignment.center,
-                fadeInDuration: const Duration(milliseconds: 200),
-                fadeInCurve: Curves.easeOut,
-                memCacheWidth: 900,
-                placeholder: (_, _) => fallback,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
+        child: TrimmedLogoImage(
+          urls: logoUrls,
+          fallback: _LogoBadge(label: fallbackLabel, accentTint: accentTint),
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder for channels no public library carries. A fixed badge keeps its
+/// visual weight in line with a real logo instead of stretching the first two
+/// characters across the whole banner.
+class _LogoBadge extends StatelessWidget {
+  final String label;
+  final Color accentTint;
+
+  const _LogoBadge({required this.label, required this.accentTint});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SizedBox(
+        width: 56,
+        height: 56,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: _LogoFallback(
+            label: label,
+            accentTint: accentTint,
+            fontSize: 20,
+          ),
+        ),
       ),
     );
   }

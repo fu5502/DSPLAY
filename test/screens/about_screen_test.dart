@@ -36,7 +36,8 @@ void main() {
     await tester.pumpWidget(buildTestApp(const AboutScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('DSplay'), findsOneWidget);
+    expect(find.text('DS'), findsOneWidget);
+    expect(find.text('PLAY'), findsOneWidget);
     expect(find.text('Version 2.26.47'), findsOneWidget);
     expect(
       find.text(
@@ -68,7 +69,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('DSplay'), findsOneWidget);
+    expect(find.text('DS'), findsOneWidget);
+    expect(find.text('PLAY'), findsOneWidget);
     expect(find.text('版本 2.26.47'), findsOneWidget);
     expect(find.text('全平台智能媒体库与全能影音播放器，一站式聚合 Plex、Jellyfin、Emby、网盘、NAS 与本地影视资源'), findsOneWidget);
     expect(find.text('基于 Plezy 二次开发 · GPL-3.0'), findsOneWidget);

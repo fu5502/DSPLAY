@@ -24,6 +24,7 @@ import '../theme/v3_surfaces.dart';
 import '../dsplay/dsplay_session_binder.dart';
 import '../utils/platform_detector.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/dsplay_wordmark.dart';
 import 'auth/device_login_screen.dart';
 
 /// Initial dual-mode onboarding screen:
@@ -321,13 +322,10 @@ class _AuthScreenState extends State<AuthScreen> {
       children: [
         Image.asset('assets/dsplay.png', width: desktopHero ? 92 : 120, height: desktopHero ? 92 : 120),
         const SizedBox(height: 20),
-        Text(
-          t.app.title,
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            fontSize: desktopHero ? 36 : null,
-          ),
-          textAlign: desktopHero ? TextAlign.left : TextAlign.center,
+        DSplayWordmark(
+          fontSize: desktopHero ? 36 : 28,
+          color: theme.textTheme.headlineMedium?.color,
+          style: theme.textTheme.headlineMedium,
         ),
         if (desktopHero) ...[
           const SizedBox(height: 10),
